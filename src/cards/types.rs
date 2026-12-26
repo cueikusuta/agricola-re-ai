@@ -1933,6 +1933,19 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment whose house material is reduced by `amount`
+    /// (clay when the house is wooden, stone when it is clay), e.g., B128
+    /// Plumber's granted 「レンガ2または石材2安く」 renovation. Unlike
+    /// [`RenovateCost::DiscountOneBuildingResource`] the discount never falls
+    /// back to the reed: the printed text discounts only the building
+    /// material, so the reed stays at the normal amount and the material
+    /// saturates at zero (D081 precedent). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    MaterialDiscount {
+        /// Building resources removed from the house-material cost.
+        amount: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.

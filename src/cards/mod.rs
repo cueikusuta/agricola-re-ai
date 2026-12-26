@@ -3918,6 +3918,28 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// B128 配管工 (Plumber): each time the owner uses `space` (printed: the
+    /// Major Improvement action space), they may afterwards take a `renovate`
+    /// action that costs `discount` fewer building resources (printed: 2 clay
+    /// or 2 stone cheaper). The offer is the shared card-triggered renovation
+    /// decision (`PendingKind::RenovationPayment` / `PendingKind::Renovate`
+    /// carrying `source_card: "B128"`) with the tail cost mode
+    /// [`RenovateCost::MaterialDiscount`], so the granted renovation pays
+    /// through the canonical `renovation_payment` and the discount applies to
+    /// that one offer only (never a permanent modifier). The grant re-arms on
+    /// every use of the space (printed 「使うたびに」); an unpayable
+    /// renovation resolves without a decision (A023/A095 precedent) and the
+    /// one-shot headless path (`pause_permitted == false`) declines the
+    /// optional action (B016/E115 precedent), so headless trajectories stay
+    /// deterministic. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceGrantRenovation {
+        /// Action space whose use grants the discounted renovation.
+        space: Space,
+        /// Building-resource discount applied to the granted renovation.
+        discount: u32,
+    },
 }
 
 impl CardEffect {
@@ -4856,7 +4878,10 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
             // These offers resolve on worker placement, never when played.
             CardEffect::AfterWorkerSpaceOptionalPlow { .. }
-            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+            // B128 配管工's granted renovation is opened by the after-worker
+            // handler, so playing the card itself changes nothing.
+            | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by

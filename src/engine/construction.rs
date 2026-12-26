@@ -297,6 +297,11 @@ fn renovation_payment(
             .checked_sub(1)
             .and_then(|m| quote(m, reed))
             .or_else(|| reed.checked_sub(1).and_then(|r| quote(material, r))),
+        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+        // building resources, so the material saturates at zero while the
+        // reed keeps its normal amount (the printed text discounts only the
+        // building material; no reed fallback, unlike E087 above).
+        MaterialDiscount { amount } => quote(material.saturating_sub(amount), reed),
     }
 }
 

@@ -858,6 +858,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_grant_sow_on_space",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpaceGrantRenovation { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_grant_renovation",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_wood_play_occupation",
