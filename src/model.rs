@@ -3869,7 +3869,26 @@ impl Game {
                 )
             })
             .count();
-        let placed = placed + dual_secondaries;
+        // A worker placed on a card (D103) consumes quota without a board
+        // space, even after returning home. Temporary supply workers use a
+        // board space and remain part of the ordinary occupancy count.
+        let history = &p.round_placement_history;
+        let card_workers = history
+            .card_hosted_workers
+            .iter()
+            .chain(&history.returned_card_workers)
+            .filter(|w| w.card_id != "TEMPORARY_SUPPLY");
+        let mut off_board = [0usize; 4];
+        for worker in card_workers {
+            if worker.round != p.round || worker.player >= p.players.len() {
+                return Err("invalid card worker placement".into());
+            }
+            off_board[worker.player] += 1;
+            if off_board[worker.player] > usize::from(p.workers_placed[worker.player]) {
+                return Err("card workers exceed placed workers".into());
+            }
+        }
+        let placed = placed - off_board.iter().sum::<usize>() + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed

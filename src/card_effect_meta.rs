@@ -1821,6 +1821,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_extra_accumulation_placement",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_person_on_card_for_resources",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_and_build_fences",

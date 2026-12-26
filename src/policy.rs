@@ -510,6 +510,16 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "E125" => {
+            // E125 requires an explicit resource even when all options tie.
+            let option = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } if !options.is_empty() => {
+                    Some(choice_index(player, options))
+                }
+                _ => None,
+            })?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) if card_id == "B141" => {
             let option = crate::cards::B141_TIERS
                 .iter()

@@ -646,6 +646,83 @@ impl Game {
         Ok(())
     }
 
+    /// D103 運河の船頭 (Canal Boatman), confirmed follow-up: pay the printed
+    /// food, place another unplaced person from the owner's home on this
+    /// card through `worker_relocation::place_worker_on_card` (it counts
+    /// against the work quota and returns home at the Returning Home phase),
+    /// and grant the reward the owner chose (`"stone_3"` or
+    /// `"grain_1_vegetable_1"`). A decline changes nothing. Runs inside the
+    /// caller's snapshot transaction, so a failure restores the paused
+    /// state. Where the person comes from and the card's person limit are
+    /// unresolved (U8); see `data/bga-card-specs/D103.json`.
+    fn apply_d103_place_person_on_card(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::model::Good;
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "D103")
+        {
+            return Err("stale D103 decision".into());
+        }
+        let crate::pending::PendingKind::Custom {
+            payload: kind_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("D103 decision is not a custom placement offer".into());
+        };
+        let food_cost = kind_payload
+            .get("cost_food")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("D103 decision lacks its food cost")?;
+        let gains: Vec<(Good, u32)> =
+            match payload.get("reward").and_then(serde_json::Value::as_str) {
+                Some("stone_3") => vec![(Good::Stone, 3)],
+                Some("grain_1_vegetable_1") => vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                Some(other) => return Err(format!("invalid D103 reward: {other}")),
+                None => return Err("D103 requires a reward choice".into()),
+            };
+        // The triggering placement may still be uncommitted at this pause
+        // and then consumes one quota slot before this person is placed
+        // (the C042 reservation rule).
+        let triggering_uncommitted = match &pending.continuation {
+            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
+            _ => false,
+        };
+        let reserved = if triggering_uncommitted { 1 } else { 0 };
+        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
+            return Err("D103 requires an unplaced person".into());
+        }
+        if self.public.players[owner].supply.get(Good::Food) < food_cost {
+            return Err("D103 requires food for the placement".into());
+        }
+        crate::worker_relocation::place_worker_on_card(&mut self.public, owner, "D103")?;
+        let supply = &mut self.public.players[owner].supply;
+        supply.pay(Good::Food, food_cost)?;
+        for (good, amount) in gains {
+            let next = supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            supply.set(good, next);
+        }
+        Ok(())
+    }
+
     /// C042 激しい空腹 (Ravenous Hunger), confirmed follow-up: place another
     /// unplaced person on the chosen unoccupied accumulation space, take
     /// that space's whole accumulation, and additionally gain 1 good (or
@@ -1807,6 +1884,15 @@ impl Game {
                                 == Some("c042_extra_accumulation_placement")
                 ) {
                     return self.apply_c042_extra_accumulation_placement(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "D103"
+                            && p.get("action").and_then(|v| v.as_str())
+                                == Some("place_person_on_card_for_resources")
+                ) {
+                    return self.apply_d103_place_person_on_card(pending, payload);
                 }
                 if matches!(
                     &pending.kind,
