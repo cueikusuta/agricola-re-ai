@@ -410,7 +410,6 @@ pub(super) fn buy_improvement_with_e123_stack(
     )
 }
 
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn buy_improvement_on_space_with_e123_stack(
     p: &mut Player,
