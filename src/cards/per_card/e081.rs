@@ -106,30 +106,53 @@ mod tests {
         plain(Space::AlchemistsLab)
     }
 
-    /// `n` occupation IDs drawn from the shared 2-player pool, used as
-    /// already-played occupation fixtures.
-    fn pool_occupations(n: usize) -> Vec<String> {
-        let set = card_set_for_game(2, true);
-        let ids: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .collect();
-        ids[..n].to_vec()
-    }
-
-    /// Plays E081 for player 0 with `n` occupations already played and
-    /// asserts the card space was registered.
+    /// Moves `n` occupations from player 0's hand into their played area
+    /// (preserving the card-location partition), plays E081, and asserts
+    /// the card space was registered.
     fn played_game_with_occupations(n: usize) -> Game {
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = pool_occupations(n);
+        let occs: Vec<String> = g.cards.hands[0]
+            .iter()
+            .filter(|id| {
+                g.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .cloned()
+            .collect();
+        assert!(occs.len() >= n, "hand holds {}", occs.len());
+        for id in &occs[..n] {
+            let pos = g.cards.hands[0].iter().position(|x| x == id).unwrap();
+            g.cards.hands[0].remove(pos);
+        }
+        g.public.players[0].played_cards = occs[..n].to_vec();
         g.apply(play()).unwrap();
         assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
         assert_eq!(
             g.public.card_action_spaces.space_for_card(ID),
             Some(Space::AlchemistsLab)
         );
+        g
+    }
+
+    /// Moves `n` occupations from player 0's hand into their played area
+    /// without playing E081 (for the prerequisite rejection case).
+    fn game_with_played_occupations(n: usize) -> Game {
+        let mut g = game_with_e081_in_hand();
+        let occs: Vec<String> = g.cards.hands[0]
+            .iter()
+            .filter(|id| {
+                g.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .cloned()
+            .collect();
+        for id in &occs[..n] {
+            let pos = g.cards.hands[0].iter().position(|x| x == id).unwrap();
+            g.cards.hands[0].remove(pos);
+        }
+        g.public.players[0].played_cards = occs[..n].to_vec();
         g
     }
 
@@ -219,12 +242,10 @@ mod tests {
     fn e081_prerequisite_needs_three_occupations() {
         // With fewer than 3 played occupations the free play is illegal and
         // leaves the state untouched.
-        let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = pool_occupations(2);
+        let mut g = game_with_played_occupations(2);
         rejected(&mut g, play());
         // Exactly 3 played occupations satisfy the prerequisite.
-        let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = pool_occupations(3);
+        let mut g = game_with_played_occupations(3);
         g.apply(play()).unwrap();
         assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
     }
