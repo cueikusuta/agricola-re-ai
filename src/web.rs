@@ -725,6 +725,46 @@ impl HarvestWork {
 
 type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
 
+fn b097_entry(pending: &PendingDecision) -> Option<usize> {
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    if pending.player != 0 {
+        return None;
+    }
+    entries.iter().position(|entry| entry.card_id == "B097")
+}
+
+// B097 Scholar: dry-run each hand branch against the actual reservation
+// (occupation branch pays the 1-food fee through the B097 gate in
+// execute_round_space_delivery) and offer only resolutions that succeed.
+fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
+    use crate::cards::CardKind;
+    let mut options = Vec::new();
+    for id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        let detail = match card.kind {
+            CardKind::Occupation => Detail::PlayOccupation {
+                card_id: id.clone(),
+            },
+            CardKind::MinorImprovement => Detail::PlayMinor {
+                card_id: id.clone(),
+            },
+            _ => continue,
+        };
+        let answer = PendingResolution::RoundSpace {
+            entry,
+            detail: detail.clone(),
+        };
+        if game.clone().resolve_pending_and_resume(answer).is_ok() {
+            options.push((id.clone(), detail));
+        }
+    }
+    options
+}
+
 fn e152_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
@@ -2354,6 +2394,14 @@ impl Session {
                         .map(|(label, _)| label)
                         .collect();
                     json!({"type":"e152_minor","decision_id":pending.id,"options":options})
+                },
+                PendingKind::RoundSpace { .. } if b097_entry(pending).is_some() => {
+                    let entry = b097_entry(pending).unwrap();
+                    let options: Vec<_> = b097_options(&self.game, entry)
+                        .into_iter()
+                        .map(|(label, _)| label)
+                        .collect();
+                    json!({"type":"b097_play","decision_id":pending.id,"options":options})
                 },
                 PendingKind::RoundSpace { .. } if free_plow_offer(&self.game).is_some() => {
                     // B020 鎖状農具 shares A019's typed form; `source_card`
@@ -4481,6 +4529,33 @@ impl Session {
             };
             let mut next = self.clone();
             next.after_card_answer(work)?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("b097_play") {
+            let entry = self
+                .game
+                .pending()
+                .filter(|p| input["decision_id"].as_u64() == Some(p.id))
+                .and_then(b097_entry)
+                .ok_or("current scholar play choice is not active")?;
+            let detail = if value.is_null() {
+                None
+            } else {
+                let index = value
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("select a card to play")?;
+                let (_, detail) = b097_options(&self.game, entry)
+                    .into_iter()
+                    .nth(index)
+                    .ok_or("card cannot be played")?;
+                Some(detail)
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
             *self = next;
             return Ok(());
         }

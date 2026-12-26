@@ -128,6 +128,16 @@ impl Game {
             _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
+        if delivery.card_id == "B097" {
+            if self.public.players[player].house != crate::model::House::Stone {
+                return Err("B097 offer requires a stone house".into());
+            }
+            if matches!(detail, Detail::PlayOccupation { .. })
+                && self.public.players[player].supply.food < 1
+            {
+                return Err("B097 occupation requires 1 food".into());
+            }
+        }
         if delivery.card_id == "E152" {
             // Pending resolution is transactional: a rejected minor also
             // rolls back the deposit and leaves the reservation available.
@@ -353,7 +363,7 @@ impl Game {
                             player,
                             card_id,
                             crate::cards::CardKind::Occupation,
-                            0,
+                            if delivery.card_id == "B097" { 1 } else { 0 },
                             None,
                         )?;
                         let mut ctx = CardMoveCtx {
