@@ -166,12 +166,11 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         }
     }
     assert_eq!(game.public.round, 5);
-    let boundary_delta: Option<u32>;
     // Round 5. In the minority case D048 was already played in round 4
     // (see above), so seat 0's round-5 turns are Fishing then Lessons
     // (the second occupation, 1-food fee funded by Fishing). Otherwise
     // D048 is played at the MeetingPlace as seat 0's first round-5 turn.
-    if play_occupations >= 2 {
+    let boundary_delta: Option<u32> = if play_occupations >= 2 {
         assert!(game
             .public
             .players[0]
@@ -184,7 +183,7 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         play_occupation(&mut game);
         let before = game.public.players[0].supply.food;
         work(&mut game, 1, Space::Forest, Detail::None);
-        boundary_delta = Some(game.public.players[0].supply.food - before);
+        Some(game.public.players[0].supply.food - before)
     } else if play_card {
         let clay_before = game.public.players[0].supply.clay;
         work(
@@ -209,7 +208,7 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         assert!(game.public.players[0].supply.food > food_after_play);
         let before = game.public.players[0].supply.food;
         work(&mut game, 1, Space::Forest, Detail::None);
-        boundary_delta = Some(game.public.players[0].supply.food - before);
+        Some(game.public.players[0].supply.food - before)
     } else {
         work(&mut game, 0, Space::DayLaborer, Detail::None);
         assert!(game.cards.hands[0].iter().any(|id| id == CARD));
@@ -223,8 +222,8 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         work(&mut game, 0, Space::ReedBank, Detail::None);
         let before = game.public.players[0].supply.food;
         work(&mut game, 1, Space::ClayPit, Detail::None);
-        boundary_delta = Some(game.public.players[0].supply.food - before);
-    }
+        Some(game.public.players[0].supply.food - before)
+    };
     // The round-6 boundary has been crossed inside the branch above;
     // each branch recorded seat 0 food immediately before and after
     // that crossing in boundary_delta.
