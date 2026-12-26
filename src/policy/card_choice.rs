@@ -736,7 +736,8 @@ fn card_priority(
                                     horizon * 2
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -1014,6 +1015,13 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // C048 農園: 1 food after each own turn that
+                                // uses a previously unused farmyard space;
+                                // valued at the printed grant discounted
+                                // for the turns that qualify.
+                                CardEffect::AfterTurnUnusedFarmSpaceGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
                                 // D027 再教育: an optional facility exchange
                                 // (Joinery→Pottery or Pottery→Basketry) —
                                 // valued like a granted workshop action.
@@ -1162,6 +1170,10 @@ fn card_priority(
                                                                     amount,
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                                                // C159 漁師の友人: the dynamic accumulation
+                                                                // difference is valued optimistically as one
+                                                                // printed good per remaining round.
+                                                                CardEffect::StartRoundGainAccumulationDifference { good, .. } => card_good_value(*good) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
                                                                                                 // ongoing value as a built one (~2 wood saved +
                                                                                                 // 2-animal capacity); E001's 3-stable "up to"
@@ -1201,7 +1213,8 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
-                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                CardEffect::AfterSowGainPerStable { good, amount, .. }
+                                | CardEffect::AfterSowGainPerVegetableField { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
                                                                                                 // E079: one stone per sow action at a conditional half-weight;
@@ -1227,6 +1240,11 @@ fn card_priority(
                                                                                               amount,
                                                                                               ..
                                                                                           }
+                                | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                }
                                 | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
@@ -1247,6 +1265,7 @@ fn card_priority(
                                         / 2
                                 }
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
                                 // A035 水泳教室: bonus points per newborn
@@ -1281,6 +1300,13 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // E023 Apiary: the headless path declines the
+                                // optional sow, so it adds no value here.
+                                CardEffect::ReturningHomeApiarySowOneField => 0,
+                                // D051 Archway: the relocation offer is
+                                // declined on automatic/headless paths, so
+                                // this static projection adds no value.
+                                CardEffect::ReturningHomeRelocateArchwayWorker => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action
@@ -1293,6 +1319,11 @@ fn card_priority(
                                 CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
                                     ..
                                 } => 2 * horizon / 4,
+                                // E020: free plow when owner holds both seed spaces;
+                                // declined on automatic paths, so no simulated value.
+                                CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                                    ..
+                                } => 0,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per

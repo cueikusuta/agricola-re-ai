@@ -187,6 +187,9 @@ pub enum CardSpaceEffect {
         reset_on_quarry_reveal: bool,
     },
     ChoiceExchange(Vec<CardSpaceExchangeOption>),
+    /// Grant the actor 1 of each building resource type already present in
+    /// their stock at resolution time (`E081`, Issue #3733).
+    OneEachPresentBuildingResource,
 }
 
 /// Runtime state of a single card-provided action space.
@@ -479,6 +482,14 @@ impl CardActionSpaceRegistry {
         self.spaces.get(card_id)
     }
 
+    /// Clears the occupant of one registered card space (D051 Archway
+    /// relocation vacates Archway when its person moves elsewhere).
+    pub fn clear_occupied_by(&mut self, card_id: &str) {
+        if let Some(space) = self.spaces.get_mut(card_id) {
+            space.occupied_by = None;
+        }
+    }
+
     /// Refills all personal accumulation card spaces at the start of a round.
     pub fn refill_round_accumulations(&mut self) {
         for space in self.spaces.values_mut() {
@@ -763,6 +774,19 @@ impl CardActionSpaceRegistry {
                 if taken > 0 {
                     add_good(&mut supplies[actor_seat], *good, taken);
                     resources_gained.push((*good, taken));
+                }
+            }
+            CardSpaceEffect::OneEachPresentBuildingResource => {
+                // Snapshot the actor's stock before granting: only types
+                // already present (amount >= 1) yield one more, and the
+                // freshly granted unit never re-triggers its own type.
+                let present: Vec<Good> = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                    .into_iter()
+                    .filter(|good| supplies[actor_seat].get(*good) >= 1)
+                    .collect();
+                for good in present {
+                    add_good(&mut supplies[actor_seat], good, 1);
+                    resources_gained.push((good, 1));
                 }
             }
         }

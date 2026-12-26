@@ -916,6 +916,14 @@ pub struct Player {
     /// models feeding-requirement modifiers).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub feeding_discount_per_person: u32,
+    /// B140 農場労働者 (Farmyard Worker): goods newly placed on the owner's
+    /// farmyard by worker actions during the current work phase (crops sown
+    /// plus animals placed from supply; animal moves and card-local zones
+    /// excluded; see `Player::farmyard_goods_count`). Cleared at round start.
+    /// Zero-skipped so saves without B140 keep their JSON, and excluded from
+    /// `PlayerHashMaterialV5` (allowlisted in `data/player-model-allowlist.json`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_phase_farmyard_goods_placed: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -1047,6 +1055,17 @@ pub struct Player {
     /// Skipped when zero for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
     pub sow_yield_delta: i32,
+    /// C037 人工丘の集落 (Dwelling Mound): food that must be paid for each
+    /// new field tile placed on the farm, accumulated on play by
+    /// `PassiveRule::FieldTileFoodCost`. Zero-skipped so pre-C037 saves and
+    /// JSON stay byte-identical, and excluded from `PlayerHashMaterialV5`
+    /// (C3a: allowlisted in `data/player-model-allowlist.json` because the
+    /// placement primitives `engine::plow_at` / `Player::plow_field` /
+    /// `available_field` receive only the player and no typed extension slot
+    /// models a per-placement mandatory cost; the value is derived from
+    /// `played_cards`, like `sow_yield_delta`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub field_tile_food_cost_per_tile: u32,
     /// C108 居候 (Layabout) one-shot skip flag for the next harvest.
     /// Excluded from `PlayerHashMaterialV5` and skipped when unarmed for
     /// `LOG_VERSION=5` compatibility.
@@ -3035,6 +3054,26 @@ impl Game {
         {
             return Err("saved sow yield differs from logged action replay".into());
         }
+        let field_food_cost_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FieldTileFoodCost(..)
+                }
+            )
+        });
+        if field_food_cost_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| {
+                    saved.field_tile_food_cost_per_tile != actual.field_tile_food_cost_per_tile
+                })
+        {
+            return Err("saved field tile food cost differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3343,6 +3382,7 @@ impl Game {
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
+            p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();

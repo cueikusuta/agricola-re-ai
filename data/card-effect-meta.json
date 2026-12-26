@@ -467,6 +467,11 @@
       "tag": "after_turn_retraining_swap_offer"
     },
     {
+      "variant": "AfterTurnUnusedFarmSpaceGain",
+      "phase": "after",
+      "tag": "after_turn_unused_farm_space_gain"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -475,11 +480,6 @@
       "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
       "phase": "after",
       "tag": "after_work_phase_gain_if_resource_greater_than"
-    },
-    {
-      "variant": "EndOfWorkPhaseGainPerAccumulationSpaceWithGood",
-      "phase": "after",
-      "tag": "end_of_work_phase_gain_per_accumulation_space_with_good"
     },
     {
       "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
@@ -520,6 +520,11 @@
       "variant": "AfterWorkerChoiceGain",
       "phase": "after",
       "tag": "after_worker_choice_gain"
+    },
+    {
+      "variant": "AfterWorkerDayLaborerChoice",
+      "phase": "after",
+      "tag": "after_worker_day_laborer_choice"
     },
     {
       "variant": "AfterWorkerDayLaborerReplaceFoodWithAnimals",
@@ -1032,6 +1037,11 @@
       "tag": "end_game_score_from_card"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
+    },
+    {
       "variant": "EndOfWorkPhaseGainIfOwnerUsedSpaces",
       "phase": "after",
       "tag": "end_of_work_phase_gain_if_owner_used_spaces"
@@ -1040,6 +1050,21 @@
       "variant": "EndOfWorkPhaseGainIfSpacesOccupied",
       "phase": "after",
       "tag": "end_of_work_phase_gain_if_spaces_occupied"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainIfSpacesUnoccupied",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_spaces_unoccupied"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainPerAccumulationSpaceWithGood",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_per_accumulation_space_with_good"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainIfSpacesUnoccupied",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_spaces_unoccupied"
     },
     {
       "variant": "EndScoringGainVegetablesByCardSets",
@@ -1845,6 +1870,11 @@
       "variant": "StartRoundGain",
       "phase": "after",
       "tag": "start_round_gain"
+    },
+    {
+      "variant": "StartRoundGainAccumulationDifference",
+      "phase": "after",
+      "tag": "start_round_gain_accumulation_difference"
     },
     {
       "variant": "StartRoundGainAnimalPerUnoccupiedRoomByHouse",

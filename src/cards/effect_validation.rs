@@ -135,6 +135,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                        | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -208,6 +209,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkerDayLaborerChoice { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -357,10 +359,13 @@ pub(crate) fn has_invalid_card_structure(
                         // B054/B117/B160: fixed printed amounts (1) on the
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
+                        | CardEffect::AfterSowGainPerVegetableField { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // E143: the printed per-good amounts (1 stone,
                         // 1 food) bound the sanity check.
@@ -382,6 +387,8 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
+                        // E023 Apiary: exactly one planting per offer.
+                        CardEffect::ReturningHomeApiarySowOneField => 1,
                         // D010 コウノトリの巣: the printed food payment bounds
                         // the sanity check (twin of the registry builder's
                         // amount arm).
@@ -572,6 +579,7 @@ pub(crate) fn has_invalid_card_structure(
                         // occupation play per round; the returning-home
                         // resolver validates the hand choice.
                         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+                        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -746,6 +754,11 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         } => (*amount).max(*round14_amount),
                         CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        // C159 漁師の友人: the granted amount is the dynamic
+                        // positive difference of two accumulation counts; the
+                        // neutral unit bounds the sanity check like other
+                        // computed round-start gains.
+                        CardEffect::StartRoundGainAccumulationDifference { .. } => 1,
                         // C021 石の心臓: family growth grants no supply good, so
                         // the resource-amount sanity check uses the neutral unit.
                         CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => 1,
@@ -819,7 +832,8 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
-                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. }
+                        | CardEffect::AfterTurnUnusedFarmSpaceGain { amount, .. } => *amount,
                         CardEffect::AfterFenceBuildExchange {
                             food_amount,
                             points,

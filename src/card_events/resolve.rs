@@ -102,6 +102,7 @@ pub(super) fn resolve_effect(
             | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
             | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
             | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
             | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
@@ -152,6 +153,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -255,6 +257,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. }
         | CardEffect::AfterWorkerGainPerAnimal { .. }
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
@@ -329,6 +332,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
@@ -391,6 +395,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainPerVegetableField { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
         | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
@@ -530,6 +535,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the per-harvest free occupation play is
@@ -539,8 +545,11 @@ pub(super) fn resolve_effect(
         // returning-home machinery (`scheduled_gains` + the fee-0
         // `seed_pair_free_occupation_effects` offer).
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -565,6 +574,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnUnusedFarmSpaceGain { .. }
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
         | CardEffect::CardActionSpace { .. }

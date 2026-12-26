@@ -151,7 +151,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
-        Space::Chapel | Space::ForestInn | Space::Archway => 24,
+        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
         // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
         // 1 wood for the owner, so it ranks with the other card-hosted
         // wood sites.
@@ -726,6 +726,7 @@ impl SimpleDetails {
             | Space::Chapel
             | Space::ForestInn
             | Space::Archway
+            | Space::AlchemistsLab
             | Space::ForestOwner => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
@@ -775,9 +776,15 @@ impl SimpleDetails {
                 }
             }
             Space::Farmland => {
+                // C037 Dwelling Mound: a two-tile plow is only generated
+                // when the owner can pay the mandatory food cost per tile.
+                if p.supply.food < p.field_tile_food_cost_per_tile {
+                    return None;
+                }
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
-                    .flatten();
+                    .flatten()
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     Detail::PlowTwo { cells }
                 } else {
@@ -913,9 +920,14 @@ impl SimpleDetails {
                 }
             }
             Space::Cultivation => {
+                // C037 Dwelling Mound: two plowed tiles need twice the
+                // mandatory food cost (the projected `plow_at` below also
+                // enforces it); a single plow half is dropped when the
+                // owner cannot pay for even one tile.
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
-                    .flatten();
+                    .flatten()
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {
@@ -926,7 +938,8 @@ impl SimpleDetails {
                         plantings: plantings(&projected, None),
                     }
                 } else {
-                    let cell = empty_field_target(p);
+                    let cell = empty_field_target(p)
+                        .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile);
                     let sowings = plantings(p, cell);
                     if cell.is_none() && sowings.is_empty() {
                         // The engine's Cultivation legality also accepts

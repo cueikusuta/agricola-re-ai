@@ -514,6 +514,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_sow_gain_per_stable",
             &[AfterSow],
         ),
+        CardEffect::AfterSowGainPerVegetableField { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_vegetable_field",
+            &[AfterSow],
+        ),
         CardEffect::AfterSowGainWithRoundAlternative { .. } => row(
             TriggerPhase::After,
             "after_sow_gain_with_round_alternative",
@@ -695,6 +700,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_buy_animal_from_table",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_choice",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",
@@ -809,6 +819,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterTurnBuildWorkshopGrant => row(
             TriggerPhase::After,
             "after_turn_build_workshop_grant",
+            &[WorkerPlaced],
+        ),
+        // C048 農園: the post-turn unused-farmyard-space food grant rides
+        // the after-worker snapshot diff.
+        CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => row(
+            TriggerPhase::After,
+            "after_turn_unused_farm_space_gain",
             &[WorkerPlaced],
         ),
         // D027 再教育: the post-renovation-turn swap offer rides the
@@ -991,9 +1008,19 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "end_of_work_phase_gain_if_spaces_occupied",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_farmyard_good_placed",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_unoccupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_owner_exactly_one_space_unoccupied_by_anyone",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
@@ -1020,6 +1047,18 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomePaidFarmlandUse { .. } => {
             row(TriggerPhase::After, "returning_home_paid_farmland_use", &[])
         }
+        // E023 Apiary: the optional one-field sow is owned by the
+        // returning-home machinery (AfterReturningHome stage).
+        CardEffect::ReturningHomeApiarySowOneField => row(
+            TriggerPhase::After,
+            "returning_home_apiary_sow_one_field",
+            &[],
+        ),
+        CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_farmland_use_if_owner_both_spaces_occupied",
+            &[],
+        ),
         CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
             TriggerPhase::After,
             "returning_home_discard_all_clay_choice",
@@ -1033,6 +1072,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeCopyEffect { .. } => {
             row(TriggerPhase::After, "returning_home_copy_effect", &[])
         }
+        CardEffect::ReturningHomeRelocateArchwayWorker => row(
+            TriggerPhase::After,
+            "returning_home_relocate_archway_worker",
+            &[],
+        ),
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => row(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",
@@ -1634,6 +1678,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainFromCard { .. } => {
             row(TriggerPhase::After, "start_round_gain_from_card", &[])
         }
+        CardEffect::StartRoundGainAccumulationDifference { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_accumulation_difference",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_accumulation_at_least",

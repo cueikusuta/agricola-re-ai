@@ -2420,6 +2420,15 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// D058 (Gritter): at the end of an action in which the owner sowed
+    /// vegetables, gain `amount` of `good` per vegetable field the owner
+    /// then has (farm tiles and card fields with a vegetable planted,
+    /// including fields sown by that very action). Appended at the enum
+    /// tail region so existing serde variants stay unchanged.
+    AfterSowGainPerVegetableField {
+        good: Good,
+        amount: u32,
+    },
     /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
     /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
     /// respectively (non-cumulative).
@@ -3948,6 +3957,45 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// D051 Archway (Issue #3724): just before the returning-home phase,
+    /// the person standing on this card's action space may be moved onto
+    /// one unoccupied action space instead of returning home from Archway.
+    /// Offered at the ReturningHomeStart stage through
+    /// ReturningHomeOp::RelocateArchwayWorker; accepting runs
+    /// relocate_worker(MoveAndVacate, ignore_occupancy=false) and executes
+    /// the target space once, declining leaves the worker on Archway.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unaffected.
+    ReturningHomeRelocateArchwayWorker,
+    /// E020 Iron Hoe: at the end of each work phase, if the OWNER's own
+    /// people are on both `first` and `second` (printed: Grain Seeds and
+    /// Vegetable Seeds), the owner may plow 1 field. Scheduled and resolved
+    /// by the returning-home machinery as a fee-0 `PaidFarmlandUse` offer in
+    /// the AfterReturningHome window (the D018 window, before the harvest);
+    /// the headless path declines. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
+    /// C159 漁師の友人 (Fisherman's Friend): at the start of each round, if
+    /// the goods standing on the `higher` accumulation space exceed those on
+    /// `lower`, gain the positive difference in `good` from the general
+    /// supply (printed: 小劇場の食料が漁の食料を上回っていれば、その差分の
+    /// 食料を得る). Both counts are read read-only from the public
+    /// `accumulations` map threaded through `DispatchContext` by the
+    /// round-start dispatcher; the standing goods are never consumed and a
+    /// map-less dispatch grants nothing. The comparison and difference use
+    /// `crate::space_accum::compare_accumulation_spaces` /
+    /// `diff_accumulation_spaces` semantics. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainAccumulationDifference {
+        higher: Space,
+        lower: Space,
+        good: Good,
+    },
     /// C168 動物捕り (Animal Catcher): each time the owner uses `space`
     /// (Day Laborer), they may replace the space's printed `replaced_food`
     /// food (2) with one animal of each species in `animals` from the
@@ -3968,9 +4016,9 @@ pub enum CardEffect {
         animals: Vec<Animal>,
         food_per_remaining_harvest: u32,
     },
-    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// E168 見習い調教師 (Apprentice Animal Trainer): at the
     /// start of each round, gain 1 animal per unoccupied room of the
-    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// owner's house — sheep for wood rooms, boar for clay rooms, cattle
     /// for stone rooms. Unoccupied means rooms minus family members
     /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
     /// standard gained-animal placement (pasture, stable, pet, then
@@ -3997,6 +4045,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C138 家畜餌やり (Animal Feeder): after the owner uses the Day Laborer
+    /// space, choose one of: gain `sheep_amount` sheep, gain `grain_amount`
+    /// grain, pay `boar_food` food for 1 boar, or pay `cattle_food` food for
+    /// 1 cattle. The two purchase options require the animal to fit on the
+    /// farm. The owner's choice pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `day_laborer_choice`); the chosen
+    /// gain or purchase happens at resolution (`model::pending_resume`).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for unaffected
+    /// cards.
+    AfterWorkerDayLaborerChoice {
+        sheep_amount: u32,
+        grain_amount: u32,
+        boar_food: u32,
+        cattle_food: u32,
+    },
     /// E143 Hewer: from round 3 onward, at the end of the work phase,
     /// if every clay accumulation space on the board (ClayPit in 1-2
     /// player games; ClayPit + Hollow in 3+ player games) is
@@ -4011,6 +4075,57 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         min_round: u8,
         gains: Vec<(Good, u32)>,
+    },
+    /// E023 Apiary: at the end of each round the owner MAY sow exactly one
+    /// crop on one empty plowed field. Scheduled and resolved by the
+    /// returning-home machinery (ReturningHomeOp::ApiarySowOneField) at the
+    /// AfterReturningHome stage (strictly before any harvest), one offer
+    /// per round and only when a legal planting exists; the headless path
+    /// declines. Accepting runs the canonical sow, so field and seed rules
+    /// apply. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical for
+    /// unaffected cards.
+    ReturningHomeApiarySowOneField,
+    /// C048 農園 (Farmstead): after each of the owner's own turns in which
+    /// at least one previously unused farmyard space became used — a room
+    /// or field tile placed, a stable built, or a cell fenced into a
+    /// pasture — gain `amount` of `good` (printed: 1 food; ledger
+    /// card_text row C048: 「未使用の農場スペースを使った各手番の後に食料1
+    /// を得る」, spec `data/bga-card-specs/C048.json` trigger
+    /// `unused_farm_space_used`). "Unused" is the reading shared with
+    /// scoring (`crate::cards::unused_farm_spaces`: `Tile::Empty` with no
+    /// stable; fencing flips the cell to `Tile::Pasture`, so a fenced cell
+    /// counts as used). The trigger is the after-worker snapshot diff
+    /// (`EventKind::WorkerPlaced` with `previous_player`, the B027 family),
+    /// so several spaces used inside one action still grant once per turn.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterTurnUnusedFarmSpaceGain {
+        good: Good,
+        amount: u32,
+    },
+    /// D142 Potato Planter: at the end of the work phase, if the owner
+    /// occupies exactly one of spaces and the other space is unoccupied
+    /// by any player, gain amount of good. Settled by the owner-usage
+    /// pass (dispatch_work_phase_owner_usage), which sees both per-player
+    /// and board-wide occupancy. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes stay unchanged.
+    EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase in
+    /// which the owner placed at least one good (crop sown or animal placed
+    /// from supply) on a farmyard space by a worker action, gain `amount` of
+    /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
+    /// moves excluded). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+        good: Good,
+        amount: u32,
     },
 }
 
@@ -4281,6 +4396,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+            | CardEffect::ReturningHomeRelocateArchwayWorker
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -4290,8 +4406,11 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
+            | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
+            | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
-            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
+            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4564,6 +4683,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SowFieldGoodsReduction { per_field } => {
                     player.sow_yield_delta -= *per_field as i32
                 }
+                PassiveRule::FieldTileFoodCost(n) => {
+                    player.field_tile_food_cost_per_tile =
+                        player.field_tile_food_cost_per_tile.saturating_add(*n)
+                }
                 PassiveRule::BuildStableAlternateCost { .. } | PassiveRule::OrderedPlowPair => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
@@ -4673,6 +4796,12 @@ pub(crate) fn apply_on_play_with_receipts(
                     crate::field_sow_occ_ops::register_flexible_cost_substitution(
                         player,
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
+                }
+                PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
                 PassiveRule::Millwright => {
@@ -4942,6 +5071,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterTurnBuildWorkshop`), so the on-play
             // projection intentionally does nothing here.
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // C048 農園: the mandatory food grant resolves on the owner's
+            // own after-worker snapshot diff, never while playing.
+            CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {}
             // D027 再教育: the post-renovation-turn swap offer is an
             // after-worker decision
             // (`PendingKind::AfterTurnRetrainingSwapOffer`), so the on-play
@@ -5035,6 +5167,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

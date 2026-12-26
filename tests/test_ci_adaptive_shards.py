@@ -168,6 +168,31 @@ class ChooseBuildModeTests(unittest.TestCase):
         mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split=False)
         self.assertEqual(mode, "single")
 
+    def test_plan_limits_with_idle_runners(self) -> None:
+        for jobs, cap, build, shards in [
+            ("", "  ", "split3", "4"),
+            ("20", "2", "split3", "2"),
+            ("bad", "4", "single", "1"),
+            ("0", "4", "single", "1"),
+            ("20", "bad", "split3", "1"),
+            ("20", "-1", "split3", "1"),
+        ]:
+            env = {
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": jobs,
+                "CI_MAX_SHARDS": cap,
+            }
+            with self.subTest(jobs=jobs, cap=cap), mock.patch.dict(
+                os.environ, env, clear=True
+            ), mock.patch.object(mod, "query_live_job_counts", return_value=(2, 0)), mock.patch.object(
+                mod, "_write_github_outputs"
+            ) as output:
+                self.assertEqual(mod.cmd_plan_build(), 0)
+                self.assertEqual(output.call_args.args[0]["build_mode"], build)
+                self.assertEqual(mod.cmd_plan(), 0)
+                self.assertEqual(output.call_args.args[0]["shards"], shards)
+
     def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_file = Path(tmp) / "gh_out.txt"
