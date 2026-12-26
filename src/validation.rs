@@ -102,6 +102,9 @@ pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
     if pre.public.round == post.public.round && d150_recall_happens(pre, post) {
         return check_d150_placement(pre, post);
     }
+    if pre.public.round == post.public.round && c022_move_happens(pre, post) {
+        return check_c022_placement(pre, post);
+    }
     check_incremental_impl(post, pre, PLAIN_MOVE)
 }
 
@@ -168,6 +171,106 @@ fn d150_recall_happens(pre: &Game, post: &Game) -> bool {
         return false;
     };
     post_first.status == crate::worker_relocation::PlacementStatus::RetrievedHome
+}
+
+fn c022_hosted_count(game: &Game, actor: usize) -> usize {
+    game.public
+        .round_placement_history
+        .card_hosted_workers
+        .iter()
+        .filter(|worker| worker.player == actor && worker.card_id == "C022")
+        .count()
+}
+
+// C022 籠椅子 (Basket Chair): the actor just played C022 and confirmed
+// moving the first person placed this work phase onto the card. The
+// hosted count rising for the actor in this very transition (plus the
+// card newly entering the played area) is the evidence; a hosted worker
+// already present in `pre` (the resume segment after a Case A move) is
+// handled by the plain checks falling back to full validation via the
+// consumed extra-turn flag.
+fn c022_move_happens(pre: &Game, post: &Game) -> bool {
+    let actor = pre.public.active_player;
+    if actor >= pre.public.players.len()
+        || !post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C022")
+    {
+        return false;
+    }
+    c022_hosted_count(post, actor) > c022_hosted_count(pre, actor)
+}
+
+fn check_c022_placement(pre: &Game, post: &Game) -> Verdict {
+    use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
+    let actor = pre.public.active_player;
+    let Some(placement) = post
+        .public
+        .round_placement_history
+        .records
+        .iter()
+        .rev()
+        .find(|record| record.player == actor)
+    else {
+        return Verdict::Fail("missing placement for C022".into());
+    };
+    let current_space = placement.space;
+    let mut simulated = pre.search_clone();
+    match pre
+        .public
+        .round_placement_history
+        .records
+        .iter()
+        .find(|record| record.player == actor && record.player_ordinal == 1)
+    {
+        Some(first) => {
+            // Case A: the pre-existing first placement is retrieved and
+            // hosted before the current placement commits.
+            let Some(first_space) = first.occupied_spaces().first().copied() else {
+                return Verdict::Fail("C022 first placement has no space".into());
+            };
+            if first.status != crate::worker_relocation::PlacementStatus::Active
+                || first_space == Space::MeetingPlace
+            {
+                return Verdict::Fail("C022 first placement is not movable".into());
+            }
+            if let Err(e) = retrieve_worker_mid_round(
+                &mut simulated.public,
+                actor,
+                first_space,
+                ReturnHomeSpacePolicy::VacateSpace,
+            ) {
+                return Verdict::Fail(e);
+            }
+            if let Err(e) =
+                crate::worker_relocation::place_worker_on_card(&mut simulated.public, actor, "C022")
+            {
+                return Verdict::Fail(e);
+            }
+        }
+        None => {
+            // Case B: the confirmed offer armed the after-commit marker;
+            // committing the current placement consumes it and moves
+            // that just-committed first worker onto the card.
+            let key = crate::cards::per_card_generated::c022::after_commit_marker(actor);
+            simulated.public.card_uses.insert(key, 1);
+        }
+    }
+    simulated.commit_worker_placement(actor, current_space);
+    let (want, got) = (&simulated.public, &post.public);
+    if want.workers_placed != got.workers_placed
+        || want.used != got.used
+        || want.used_by_player != got.used_by_player
+        || want.space_occupants != got.space_occupants
+        || want.space_occupant_owner != got.space_occupant_owner
+        || want.round_placement_history != got.round_placement_history
+    {
+        return Verdict::Fail("C022 worker move and placement disagree".into());
+    }
+    // The subset above is proven; the extra-turn rotation and the rest
+    // of the transition are left to full validation.
+    Verdict::Unsure
 }
 
 fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {

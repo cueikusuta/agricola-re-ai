@@ -1249,6 +1249,64 @@ impl Game {
             }
         }
 
+        // C022 籠椅子 (Basket Chair): offer the optional move of the first
+        // person placed this work phase onto this card. The current
+        // placement has not committed yet, so a first record already
+        // present is the target (Case A); when none exists the playing
+        // person will become the first on commit and the resolution arms
+        // a marker consumed by `commit_worker_placement` (Case B). A
+        // first person on MeetingPlace is never offered (BGA restriction,
+        // recorded in data/bga-card-specs/C022.json). The offer pauses
+        // through the post-work chain like every other play pending.
+        if self.pending.is_none()
+            && self.public.active_player == player
+            && self.public.workers_placed.get(player).copied().unwrap_or(0)
+                < self.public.work_quota.get(player).copied().unwrap_or(0)
+            && card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                )
+            })
+        {
+            let first = self
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .find(|record| record.player == player && record.player_ordinal == 1);
+            let offer_from_space: Option<Option<Space>> = match first {
+                Some(record)
+                    if record.status == crate::worker_relocation::PlacementStatus::Active =>
+                {
+                    record
+                        .occupied_spaces()
+                        .first()
+                        .copied()
+                        .filter(|space| *space != Space::MeetingPlace)
+                        .map(Some)
+                }
+                Some(_) => None,
+                None => Some(None),
+            };
+            if let Some(from_space) = offer_from_space {
+                self.pending = Some(crate::pending::PendingDecision::new(
+                    0,
+                    player,
+                    crate::pending::PendingKind::Custom {
+                        source_card: "C022".to_owned(),
+                        payload: serde_json::json!({
+                            "type": "c022_move_first_person",
+                            "card": "C022",
+                            "from_space": from_space,
+                        }),
+                    },
+                    String::new(),
+                    serde_json::json!({"phase": "After", "card_index": 0, "effect_index": 0}),
+                ));
+            }
+        }
+
         // Register card-provided action spaces (A039, A162, D116, E161).
         self.register_card_action_spaces(player, card_id);
 
@@ -1543,6 +1601,25 @@ impl Game {
             player,
             crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
         );
+        // C022 籠椅子 Case B: the confirmed offer armed a marker before
+        // this commit; the just-committed worker is the first person
+        // placed this work phase, so move them onto the card now (the
+        // origin space is vacated) and grant the immediate extra turn.
+        let c022_marker = crate::cards::per_card_generated::c022::after_commit_marker(player);
+        if self.public.card_uses.remove(&c022_marker).is_some()
+            && space != Space::MeetingPlace
+            && crate::worker_relocation::retrieve_worker_mid_round(
+                &mut self.public,
+                player,
+                space,
+                crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+            )
+            .is_ok()
+            && crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")
+                .is_ok()
+        {
+            self.immediate_extra_worker_player = Some(player);
+        }
     }
 
     /// Commit a legacy registry-only card action space placement.
@@ -1710,7 +1787,22 @@ impl Game {
             self.dispatch_work_phase_end()?;
         }
         self.run_pre_harvest_returning_home_stages()?;
-        let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        // C022 Basket Chair: hosted workers return home here. Their
+        // `workers_placed` accounting is unwound (the person stands at
+        // home again) and the entries move to `returned_hosted_workers`
+        // so end-of-game validation can still prove full placement.
+        for worker in crate::worker_relocation::return_card_hosted_workers(&mut self.public) {
+            if worker.card_id == "TEMPORARY_SUPPLY" {
+                continue;
+            }
+            if let Some(placed) = self.public.workers_placed.get_mut(worker.player) {
+                *placed = placed.saturating_sub(1);
+            }
+            self.public
+                .round_placement_history
+                .returned_hosted_workers
+                .push(worker);
+        }
         // B029 料理教室 (Cookery Lesson): every work turn of the round is over
         // before the harvest, so a Lessons flag from the last placement can
         // never combine with feeding-phase cooking or a round-end bake (the

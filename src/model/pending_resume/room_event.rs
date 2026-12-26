@@ -352,6 +352,28 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // C022 籠椅子: a confirmed follow-up moves the first
+                    // person placed this work phase onto the card (or arms
+                    // the after-commit marker when the playing person is
+                    // that first person), inside the same snapshot
+                    // transaction, before the resume commits the placement.
+                    if pending.is_c022_offer() {
+                        let offered_from_space: Option<Space> = match &pending.kind {
+                            crate::pending::PendingKind::Custom { payload, .. } => payload
+                                .get("from_space")
+                                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                            _ => None,
+                        };
+                        if let Err(error) = self.apply_c022_basket_chair(
+                            player,
+                            &completion,
+                            &resolution,
+                            offered_from_space,
+                        ) {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,

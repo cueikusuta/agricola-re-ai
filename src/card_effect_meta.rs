@@ -1452,6 +1452,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_return_worker_from_space",
             &[CardPlayed],
         ),
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => row(
+            TriggerPhase::Before,
+            "on_play_move_first_person_to_card_and_extra_turn",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => row(
             TriggerPhase::Before,
             "on_play_schedule_non_wood_house",

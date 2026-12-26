@@ -3814,8 +3814,25 @@ impl Game {
         if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
             return Err("invalid Forest Tallyman placement history".into());
         }
-        if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
-            return Err("game ended before all workers were placed".into());
+        if p.finished {
+            // C022: a hosted worker returned home at the boundary no
+            // longer counts in `workers_placed`; the returned-hosted
+            // history keeps the full-placement proof exact.
+            let returned = |seat: usize| {
+                p.round_placement_history
+                    .returned_hosted_workers
+                    .iter()
+                    .filter(|worker| worker.player == seat && worker.card_id != "TEMPORARY_SUPPLY")
+                    .count()
+            };
+            let finished_ok = p.round == 14
+                && p.workers_placed.iter().enumerate().all(|(seat, &placed)| {
+                    usize::from(placed) + returned(seat)
+                        == usize::from(p.work_quota.get(seat).copied().unwrap_or(0))
+                });
+            if !finished_ok {
+                return Err("game ended before all workers were placed".into());
+            }
         }
         // A025 Bassinet / A026 Sleeping Corner re-entry: two workers may
         // share one already-used space, so the placement total can exceed
@@ -3843,7 +3860,21 @@ impl Game {
             .count();
         let placed = placed + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
-        let placements_ok = if p.space_occupants.is_empty() {
+        // C022 Basket Chair (and the card-hosted foundation): a worker
+        // moved onto a played card counts in `workers_placed` but holds
+        // no action space, so hosted workers (the TEMPORARY_SUPPLY
+        // bookkeeping entries, whose workers also stand on a space, are
+        // excluded) add to the occupant total. With no hosted worker the
+        // legacy strict count stands byte-for-byte.
+        let hosted: usize = p
+            .round_placement_history
+            .card_hosted_workers
+            .iter()
+            .filter(|worker| worker.card_id != "TEMPORARY_SUPPLY")
+            .count();
+        let placements_ok = if hosted > 0 {
+            occupants + hosted == placed && p.used.len() <= placed
+        } else if p.space_occupants.is_empty() {
             p.used.len() == placed
         } else {
             occupants == placed && p.used.len() <= placed

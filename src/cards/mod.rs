@@ -3769,6 +3769,19 @@ pub enum CardEffect {
     AfterWorkerSpaceOptionalImprovementAction {
         spaces: Vec<Space>,
     },
+    /// C022 籠椅子 (Basket Chair): when played, the owner may immediately
+    /// move the first person they placed this work phase onto this card
+    /// (the origin space is vacated; a person on MeetingPlace cannot be
+    /// moved — the BGA restriction recorded in the spec). If they do, they
+    /// may immediately afterwards place another (still unplaced) person,
+    /// expressed by granting the owner the next consecutive work turn.
+    /// The offer pauses through the engine's post-play hook
+    /// (`apply_post_play_engine_effects`); confirmation moves the worker
+    /// onto the card (`card_hosted_workers`) and declines change nothing.
+    /// The one-shot headless path declines. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayMoveFirstPersonToCardAndExtraTurn,
     /// C097 種子研究者 (Seed Researcher): in each round's returning-home
     /// phase, when BOTH `first` and `second` (printed: the Grain Seeds and
     /// Vegetable Seeds action spaces) held a person during that round's work
@@ -4065,7 +4078,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)

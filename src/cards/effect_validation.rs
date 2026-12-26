@@ -444,7 +444,8 @@ pub(crate) fn has_invalid_card_structure(
                         } => u32::from(*count),
                         CardEffect::OnPlayAddGoodToSingleRemainingFields
                         | CardEffect::OnPlayPlowZigzagField
-                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
+                        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft
