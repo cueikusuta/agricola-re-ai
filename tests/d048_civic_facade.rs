@@ -155,14 +155,14 @@ fn food_after_round5_boundary(mut play_occupations: usize, play_card: bool, expe
             );
             play_occupations -= 1;
             seat0_plays_left -= 1;
-            work(&mut game, 1, if seat1_moves % 2 == 0 { Space::Forest } else { Space::ReedBank }, Detail::None);
+            work(&mut game, 1, if seat1_moves.is_multiple_of(2) { Space::Forest } else { Space::ReedBank }, Detail::None);
             seat1_moves += 1;
             continue;
         }
         // No (more) occupations to play: take Fishing food.
         work(&mut game, 0, Space::Fishing, Detail::None);
         seat0_plays_left -= 1;
-        work(&mut game, 1, if seat1_moves % 2 == 0 { Space::Forest } else { Space::ReedBank }, Detail::None);
+        work(&mut game, 1, if seat1_moves.is_multiple_of(2) { Space::Forest } else { Space::ReedBank }, Detail::None);
         seat1_moves += 1;
     }
     assert_eq!(game.public.round, 5);
@@ -172,7 +172,7 @@ fn food_after_round5_boundary(mut play_occupations: usize, play_card: bool, expe
         if expect_gain { 1 } else { 0 },
         "boundary: pre-boundary food minus 4 feeding, plus D048 only when favourable"
     );
-    return food;
+    food
 }
 
 #[test]
