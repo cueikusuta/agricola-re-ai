@@ -212,7 +212,6 @@ pub struct ResolvedPlayCostOption {
     pub goods: std::collections::BTreeMap<Good, u32>,
     pub animals: std::collections::BTreeMap<Animal, u32>,
     pub return_stables: u32,
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub return_supply_stables: u32,
 }
 
