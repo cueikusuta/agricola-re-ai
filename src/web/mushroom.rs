@@ -114,6 +114,13 @@ fn resume(
 }
 
 impl MushroomWork {
+    /// Exactly one answered wood exchange, without a later owner choice.
+    pub(super) fn is_single_exchange(&self) -> bool {
+        matches!(&self.answers[..], [PendingResolution::Custom { payload }]
+            if payload.as_object().is_some_and(|object| object.len() == 1)
+                && payload["confirmed"].is_boolean())
+    }
+
     pub(super) fn answer_cards(
         &self,
         game: &mut Game,

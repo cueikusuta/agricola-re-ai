@@ -650,6 +650,11 @@ impl HarvestWork {
                 if action.space == Space::GrainSeeds && matches!(&action.detail, Detail::None)
                     && game.public.players[0].played_cards.iter().any(|id| id == "B166")
                     && matches!(choice.as_ref(), PendingResolution::Custom { payload } if payload.get("option").is_some()))
+            || matches!(self, Self::Mushroom(work)
+                if work.action.space == Space::Forest && matches!(&work.action.detail, Detail::None)
+                    && work.is_single_exchange()
+                    && game.public.players[0].played_cards.iter().any(|id| id == "A108")
+                    && !game.public.players[0].played_cards.iter().any(|id| id == "A164"))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
