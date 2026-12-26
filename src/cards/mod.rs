@@ -3918,6 +3918,21 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// E158 Stone Custodian: at the end of each work phase, gain `amount`
+    /// `good` (printed: 1 food) per listed accumulation space that is
+    /// revealed and currently holds at least 1 unit of the accumulating
+    /// good (printed: the Western/Eastern Quarry stone spaces). Multiple
+    /// stones on one space count once. Fired from the end-of-work-phase
+    /// dispatcher (`EventKind::WorkPhaseEnd`), which threads the live
+    /// accumulation snapshot through `DispatchContext::accumulations`.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {

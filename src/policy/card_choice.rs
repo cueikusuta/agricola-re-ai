@@ -1192,7 +1192,12 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 }
-                                                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                                                | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+                                                                                              good: gain,
+                                                                                              amount,
+                                                                                              ..
+                                                                                          }
+                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
                                                                                                                                     ..

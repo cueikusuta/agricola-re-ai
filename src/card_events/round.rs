@@ -671,6 +671,34 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
     Ok(EffectResult::Resolved)
 }
 
+// E158 Stone Custodian: at the end of each work phase, gain `amount` of
+// `good` per listed accumulation space currently holding at least 1 unit
+// (counted per space, not per unit). The condition scan already gated the
+// site to `EventKind::WorkPhaseEnd` with the live accumulation snapshot;
+// re-counted here for defense in depth (chosen-order executor parity).
+pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(board) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let count = spaces
+        .iter()
+        .filter(|space| board.get(*space).copied().unwrap_or(0) > 0)
+        .count() as u32;
+    let gain = amount.checked_mul(count).ok_or("resource overflow")?;
+    if gain == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p.supply.get(*good).checked_add(gain).ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // B160 飲み屋の亭主 (Pub Owner): the end-of-work-phase gain. The condition
 // scan already gated the site to `EventKind::WorkPhaseEnd` and required
 // every listed space inside the round's used set (the handler threads the

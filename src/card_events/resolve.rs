@@ -102,6 +102,7 @@ pub(super) fn resolve_effect(
             | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
             | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
             | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
             | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
     );

@@ -82,10 +82,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.amount: V02/V03 count source 'stone_accumulation_spaces_with_stone' (number of revealed stone accumulation spaces currently holding >=1 stone, via any_stone_accumulation + accumulation_resource_count) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E158-one-space",
       "E158-two-spaces",
@@ -93,8 +91,8 @@
       "E158-multiple-stones-one-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Rules PDF + BGA wiki): at the end of each work phase, gain 1 food per revealed stone accumulation space with at least 1 stone on it (0/1/2 spaces depending on whether Western Quarry [Stage 2] and Eastern Quarry [Stage 4] have been revealed; both round cards exist in all 1-4 player games, correcting the earlier inaccurate 2p/3-4p note). Remains needs_resolution solely due to V02/V03 vocabulary/engine gap."
+    "checked_on": "2026-12-26",
+    "implementation_status": "implemented",
+    "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Rules PDF + BGA wiki): at the end of each work phase, gain 1 food per revealed stone accumulation space with at least 1 stone on it (0/1/2 spaces depending on whether Western Quarry [Stage 2] and Eastern Quarry [Stage 4] have been revealed; both round cards exist in all 1-4 player games, correcting the earlier inaccurate 2p/3-4p note). Implemented (Issue #3738): the V02/V03 count source stone_accumulation_spaces_with_stone is registered in the core engine as CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood (WesternQuarry/EasternQuarry, food, 1), fired from EventKind::WorkPhaseEnd with the live public.accumulations snapshot."
   }
 }
