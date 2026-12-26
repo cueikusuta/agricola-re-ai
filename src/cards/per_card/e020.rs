@@ -106,7 +106,7 @@ mod tests {
         take(&mut game, Space::GrainSeeds);
         take(&mut game, Space::Forest);
         let step = game.apply_with_decisions(Action { space: Space::ReedBank, detail: Detail::None });
-        assert!(matches!(step, Transition::Completed));
+        assert!(matches!(step, Ok(Transition::Completed)));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
     }
@@ -120,7 +120,7 @@ mod tests {
         take(&mut game, Space::Fishing);
         take(&mut game, Space::VegetableSeeds);
         let step = game.apply_with_decisions(Action { space: Space::Forest, detail: Detail::None });
-        assert!(matches!(step, Transition::Completed));
+        assert!(matches!(step, Ok(Transition::Completed)));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
     }
