@@ -3,6 +3,7 @@
 
 use super::*;
 
+mod harvest_offers;
 mod post_work;
 mod room_event;
 
@@ -217,6 +218,20 @@ impl Game {
         )
     }
 
+    pub(crate) fn preview_resume_renovation_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+            return Err("expected a renovation worker space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -242,7 +257,7 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
-    fn apply_bake_bread_optional_exchange(
+    fn apply_optional_resource_exchange(
         player: &mut Player,
         give: Good,
         give_amount: u32,
@@ -328,7 +343,19 @@ impl Game {
             pause_permitted: matches!(
                 &pending.continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
-            ),
+            ) || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { .. }
+            ) && order.trigger_data.site
+                == crate::registry::EventKind::ClayConstruction
+                && match &pending.kind {
+                    PendingKind::ChooseTriggerOrder { triggers, .. } => {
+                        triggers.iter().any(|(card, _, _)| self.card_set.definition(card).is_some_and(|def| def.effects.iter().any(|effect| matches!(effect, crate::cards::CardEffect::AfterRenovationOptionalExchange { .. }))))
+                    }
+                    PendingKind::RenovationExchange { .. }
+                    | PendingKind::AfterRenovationBuildStable { .. } => true,
+                    _ => false,
+                }),
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
@@ -359,7 +386,11 @@ impl Game {
             || (matches!(
                 &pending.continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
-            ) && !matches!(&child.kind, PendingKind::AfterRenovationBuildStable { .. }))
+            ) && !matches!(
+                &child.kind,
+                PendingKind::AfterRenovationBuildStable { .. }
+                    | PendingKind::RenovationExchange { .. }
+            ))
         {
             return Err("unexpected ordered effect continuation".into());
         }
@@ -1043,6 +1074,118 @@ impl Game {
         Ok(())
     }
 
+    /// B152 駆け出し画家 (Junior Artist), confirmed follow-up: pay the
+    /// printed food, execute the chosen empty target space's core action
+    /// with the same person (Traveling Players takes its accumulation with
+    /// `Detail::None`; Lessons plays the confirmed occupation for its normal
+    /// fee), run the target's post-work card effects, and rewrite the
+    /// pending completion onto the target so `resume_post_work` commits the
+    /// placement there — Day Laborer is vacated and never enters `used`.
+    /// A decline changes nothing. Runs inside the caller's snapshot
+    /// transaction, so any failure restores the paused state unchanged.
+    fn apply_b152_junior_artist(
+        &mut self,
+        player: usize,
+        completion: &mut crate::pending::WorkCompletion,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("B152 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("B152 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let (trigger_space, target_spaces, cost_good, cost_amount) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToChoiceSpace {
+                        trigger_space,
+                        target_spaces,
+                        cost_good,
+                        cost_amount,
+                    } => Some((
+                        *trigger_space,
+                        target_spaces.clone(),
+                        *cost_good,
+                        *cost_amount,
+                    )),
+                    _ => None,
+                })
+            })
+            .ok_or("B152 is not in play for this player")?;
+        if completion.action.space != trigger_space {
+            return Err("B152 requires the printed trigger space".into());
+        }
+        let target_space: Space = match payload.get("target_space") {
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|e| format!("B152 target space is invalid: {e}"))?,
+            None => return Err("B152 resolution missing target_space".into()),
+        };
+        if !target_spaces.contains(&target_space) {
+            return Err("B152 target space is not printed on the card".into());
+        }
+        if self.public.used.contains(&target_space)
+            || self.public.space_occupancy_ledger.is_occupied(target_space)
+        {
+            return Err("B152 target space is no longer empty".into());
+        }
+        let detail: crate::engine::Detail = match payload.get("detail") {
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|e| format!("B152 target detail is invalid: {e}"))?,
+            // Traveling Players is a pure accumulation take with no detail;
+            // Lessons has no deterministic occupation selection, so it needs
+            // an explicit detail from the caller (the B130 Grain Utilization
+            // precedent).
+            None => match target_space {
+                Space::TravelingPlayers => crate::engine::Detail::None,
+                _ => return Err("B152 requires an explicit Lessons detail".into()),
+            },
+        };
+        let detail_ok = match target_space {
+            Space::TravelingPlayers => matches!(detail, crate::engine::Detail::None),
+            Space::Lessons | Space::ExtraLessons => matches!(
+                detail,
+                crate::engine::Detail::PlayOccupation { .. }
+                    | crate::engine::Detail::PlayOccupationChoice { .. }
+            ),
+            _ => false,
+        };
+        if !detail_ok {
+            return Err("B152 detail does not match the target space".into());
+        }
+        self.public.players[player]
+            .supply
+            .pay(cost_good, cost_amount)?;
+        let before = self.public.players[player].clone();
+        let second = crate::engine::Action {
+            space: target_space,
+            detail,
+        };
+        self.execute_worker_with_field_gains(&before, &second)?;
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        let (transition, _) = self.apply_post_work_card_effects(
+            player,
+            &second,
+            &before,
+            crate::engine::PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        if !matches!(transition, crate::pending::Transition::Completed) {
+            return Err("unresolved B152 follow-up choice".into());
+        }
+        completion.action = second;
+        Ok(())
+    }
+
     /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
     /// offer of one build's up-to-2 grant. The offer only re-opens while a
     /// hand occupation is actually playable at fee 0 (the same gate the
@@ -1267,7 +1410,7 @@ impl Game {
                 PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
             ) => {
                 let recipient = &mut self.public.players[pending.player];
-                Self::apply_bake_bread_optional_exchange(
+                Self::apply_optional_resource_exchange(
                     recipient,
                     *give,
                     *give_amount,
@@ -1554,6 +1697,32 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid full peasant follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_junior_artist_offer() {
+                    // B152 駆け出し画家: shape-check only here; the confirmed
+                    // move itself runs in `apply_b152_junior_artist` just
+                    // before `resume_post_work` rewrites the completion onto
+                    // the chosen target space. A decline changes nothing.
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("B152 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || resume.space_applied
+                        || resume.step != crate::pending::ChainStep::FinishPlacement
+                        || completion.action.space != Space::DayLaborer
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid junior artist follow-up".into());
                     }
                     return Ok(());
                 }
@@ -2903,6 +3072,14 @@ impl Game {
                 let candidate = options
                     .get(*position)
                     .ok_or("invalid major-or-minor improvement index")?;
+                // D102 厩の見本作り grants a Minor Improvement action only:
+                // a hand-made Major candidate under this source is refused,
+                // keeping the printed 「小さい進歩」scope tamper-proof.
+                if matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "D102")
+                    && matches!(candidate, crate::pending::MajorOrMinorOption::Major { .. })
+                {
+                    return Err("D102 granted action is a minor improvement only".into());
+                }
                 match candidate {
                     crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
                         // Re-resolve the offered market entry from its stable
@@ -3425,6 +3602,40 @@ impl Game {
                 // trigger `after_animal_acquisition` evaluates after every
                 // acquisition route.
                 crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                Ok(())
+            }
+            (
+                PendingKind::RenovationExchange {
+                    source_card,
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                },
+                PendingResolution::RenovationExchange { confirmed },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                if !player.played_cards.contains(source_card) {
+                    return Err("renovation exchange requires its played card".into());
+                }
+                Self::apply_optional_resource_exchange(
+                    player,
+                    *give,
+                    *give_amount,
+                    *receive,
+                    *receive_amount,
+                    *bonus_points,
+                    *confirmed,
+                )?;
+                if *confirmed && *receive == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
                 Ok(())
             }
             (
@@ -4340,140 +4551,6 @@ impl Game {
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
-    }
-
-    fn apply_harvest_bonus_offer(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
-        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
-    ) -> Result<(), String> {
-        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
-        let round = self.public.round;
-        let player = &mut self.public.players[pending.player];
-        if payload.offer.player != pending.player
-            || payload.offer.stage != HarvestSubStage::FieldPhaseAfterFields
-            || !payload.offer.optional
-            || !payload.follow_up_choices.is_empty()
-            || !payload.offer.discard_down_to.is_empty()
-            || !matches!(
-                &pending.continuation,
-                crate::pending::Continuation::HarvestWindow(window)
-                    if window.round == round
-                        && window.paused_stage == HarvestSubStage::FieldPhaseAfterFields
-            )
-            || !player.played_cards.contains(&payload.offer.card_id)
-        {
-            return Err("bonus-point exchange requires its active field offer".into());
-        }
-        let rule =
-            crate::harvest::field_bonus_exchange_rule(&self.card_set, &payload.offer.card_id)
-                .ok_or("bonus-point exchange requires a valid played card")?;
-        if choice == HarvestDecisionChoice::Accept {
-            let other_gain = rule.other_players_gain;
-            crate::bonus_scoring_ops::apply_harvest_bonus_exchange(player, rule, 1)?;
-            if let Some((good, amount)) = other_gain {
-                let owner = pending.player;
-                for (i, other) in self.public.players.iter_mut().enumerate() {
-                    if i != owner {
-                        let next = other
-                            .supply
-                            .get(good)
-                            .checked_add(amount)
-                            .ok_or("resource overflow")?;
-                        other.supply.set(good, next);
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn apply_harvest_breeding_buy_offer(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
-        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
-    ) -> Result<(), String> {
-        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
-        let round = self.public.round;
-        let harvest_idx = crate::harvest::harvest_index_for_round(round)
-            .ok_or("breeding-phase buy requires a harvest round")?;
-        let player = &mut self.public.players[pending.player];
-        if payload.offer.player != pending.player
-            || payload.offer.stage != HarvestSubStage::BreedingPhase
-            || !player
-                .played_cards
-                .iter()
-                .any(|id| id == &payload.offer.card_id)
-        {
-            return Err("breeding-phase buy requires a valid played card".into());
-        }
-        let (costs, gain_good, gain_amount) =
-            crate::harvest::breeding_optional_buy_rule(&self.card_set, &payload.offer.card_id)
-                .ok_or("breeding-phase buy requires a matching card effect")?;
-        // C108 居候: the owner's breeding phase is skipped in this harvest,
-        // so a C124 offer that somehow reaches resolution cannot buy.
-        if player.c108_next_harvest_skip.armed {
-            return Ok(());
-        }
-        if choice == HarvestDecisionChoice::Accept {
-            player.supply.pay(Good::Food, costs[harvest_idx])?;
-            player
-                .supply
-                .set(gain_good, player.supply.get(gain_good) + gain_amount);
-        }
-        Ok(())
-    }
-
-    /// D132 隠れ農夫 (Hide Farmer): commit the owner's scoring-time
-    /// exemption. Accepting pays 1 food per selected unused farm space and
-    /// records the count once on
-    /// `Player::unused_space_food_exemptions`; declining (or an empty
-    /// selection) commits nothing. The decision must still be its own
-    /// round-14 EndOfHarvest offer held by a D132 owner, and every named
-    /// cell must be one of the owner's unused scoring spaces at resolution
-    /// time, so a stale or tampered answer is refused instead of buying off
-    /// a used space or another player's farm.
-    fn apply_d132_unused_space_exemption(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
-        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
-        sites: &[usize],
-    ) -> Result<(), String> {
-        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
-        if self.public.round != 14
-            || self.public.finished
-            || !matches!(
-                &pending.continuation,
-                crate::pending::Continuation::HarvestWindow(window)
-                    if window.round == 14
-                        && window.paused_stage == HarvestSubStage::EndOfHarvest
-            )
-            || payload.offer.player != pending.player
-            || payload.offer.stage != HarvestSubStage::EndOfHarvest
-            || payload.offer.follow_up.as_ref()
-                != Some(
-                    &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
-                        "d132_unused_space_exemption".to_string(),
-                    ),
-                )
-        {
-            return Err("unused-space exemption requires its real final harvest offer".into());
-        }
-        let player = &mut self.public.players[pending.player];
-        if !player
-            .played_cards
-            .iter()
-            .any(|id| id == &payload.offer.card_id)
-        {
-            return Err("unused-space exemption requires the played D132".into());
-        }
-        if choice == HarvestDecisionChoice::Decline {
-            return Ok(());
-        }
-        crate::player_targeting::commit_unused_space_food_exemption(player, sites).map(|_| ())
     }
 
     /// A149's grant builds real rooms without placing a worker on Farm Expansion.

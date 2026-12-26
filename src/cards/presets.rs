@@ -1540,21 +1540,22 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A037 大枠のこぎり (Bucksaw): the printed effect is an OPTIONAL
-        // exchange after each renovation (pay 1 wood to gain 1 grain and 1
-        // point). That combination has no slot in the current effect
-        // vocabulary (no "pay X to gain Y + points" effect exists), so the
-        // effect part is recorded as needs_resolution in the PR body and the
-        // card is registered with its printed cost and no effects. Nothing is
-        // silently dropped from the spec: data/bga-card-specs/A037.json stays
-        // the source of record until the vocabulary gains the exchange.
+        // A037 Bucksaw: optional exchange after each renovation (pay 1 wood
+        // to gain 1 grain and 1 point), via AfterRenovationOptionalExchange.
+        // Spec of record: data/bga-card-specs/A037.json.
         CardDefinition {
             use_limit: None,
             id: "A037".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![],
+            effects: vec![crate::cards::CardEffect::AfterRenovationOptionalExchange {
+                give: Good::Wood,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                bonus_points: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

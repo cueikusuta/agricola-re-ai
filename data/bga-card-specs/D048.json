@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1）: 各ラウンド開始前（ラウンド開始時）、手札（未プレイ）の職業枚数が小進歩枚数より多ければ食料1を得る。残課題は手札比較述語の語彙不足と観測契約の整備。 [2026-12-06 verify] Collated against ledger card_text (text is the norm): the hand-side reading (both counts are the owner's own HAND: occupations vs minor improvements) is settled by 「手札の進歩よりも職業のほうが」; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution (no engine implementation). Not implemented per instruction. post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

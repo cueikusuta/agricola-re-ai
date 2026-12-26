@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Verified against BGA wiki card page. On play: 1 wood on next 2 odd round spaces. Each odd round start: gain wood + Minor Improvement action."
   }
 }

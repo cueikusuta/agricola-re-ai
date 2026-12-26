@@ -1070,6 +1070,12 @@ if(decision.type==="e152_minor"){
   }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);
+ }else if(decision.type==="a037_renovation_exchange"){
+  $("notice").textContent="木材1を支払い、小麦1とボーナス点1を得られます。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});$("actions").append(b);
+  }
  }else if(decision.type==="e013_renovation_stable"){
   $("notice").textContent="改築後の無料の厩を建てるか、辞退してください。";
   for(const cell of [...decision.cells,null]){

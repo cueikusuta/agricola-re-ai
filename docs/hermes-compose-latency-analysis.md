@@ -1,5 +1,7 @@
 # 束ね方式（Compose）の完了時間短縮 — 原因分析と改善案の検討
 
+> **過去スナップショット（2026-12-08 時点の旧 Hermes 運用の分析）。** 本書の数値・枠数（`compose.config.max_active_cards` など）・モデル名・待機カードは当時のPC側 `lb/` 運用の実測であり、現行値ではない。現行の自律開発オーケストレーションは Hermes Atelier v2（GitHub ラベル `atelier:*` の状態機械と公開 gist の `status.json` / `report.md`）である。現行の CI・カード実装方針は `docs/ci-performance.md` と `docs/agents/operations-policy.md` を参照する。
+
 - ステータス: **原因分析・改善提案（検討文書・実装なし）**
 - 対象: Hermes 振り分け基盤（PC側 `lb/`）の束ね方式（Compose、PR #670 案D）運用
 - 作成日: 2026-12-08
