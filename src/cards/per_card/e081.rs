@@ -106,30 +106,30 @@ mod tests {
         plain(Space::AlchemistsLab)
     }
 
-    /// Occupation IDs in player 0's starting hand, used as already-played
-    /// occupation fixtures.
-    fn hand_occupations(g: &Game) -> Vec<String> {
-        let mut occs: Vec<String> = g.cards.hands[0]
+    /// `n` occupation IDs drawn from the shared 2-player pool, used as
+    /// already-played occupation fixtures.
+    fn pool_occupations(n: usize) -> Vec<String> {
+        let set = card_set_for_game(2, true);
+        let ids: Vec<String> = set
+            .definitions
             .iter()
-            .filter(|id| {
-                g.card_set
-                    .definition(id)
-                    .is_some_and(|c| c.kind == CardKind::Occupation)
-            })
-            .cloned()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
             .collect();
-        occs.sort();
-        occs
+        ids[..n].to_vec()
     }
 
-    /// Like played_game, with `n` occupations already played by player 0
-    /// before E081 is played.
+    /// Plays E081 for player 0 with `n` occupations already played and
+    /// asserts the card space was registered.
     fn played_game_with_occupations(n: usize) -> Game {
         let mut g = game_with_e081_in_hand();
-        let occs = hand_occupations(&g);
-        g.public.players[0].played_cards = occs[..n].to_vec();
-        assert_eq!(g.public.players[0].played_cards.len(), n);
+        g.public.players[0].played_cards = pool_occupations(n);
         g.apply(play()).unwrap();
+        assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
+        assert_eq!(
+            g.public.card_action_spaces.space_for_card(ID),
+            Some(Space::AlchemistsLab)
+        );
         g
     }
 
@@ -220,11 +220,11 @@ mod tests {
         // With fewer than 3 played occupations the free play is illegal and
         // leaves the state untouched.
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = hand_occupations(&g)[..2].to_vec();
+        g.public.players[0].played_cards = pool_occupations(2);
         rejected(&mut g, play());
         // Exactly 3 played occupations satisfy the prerequisite.
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = hand_occupations(&g)[..3].to_vec();
+        g.public.players[0].played_cards = pool_occupations(3);
         g.apply(play()).unwrap();
         assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
     }
