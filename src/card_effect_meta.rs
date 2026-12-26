@@ -1762,6 +1762,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "return_first_person_on_second_family_growth",
             &[WorkerPlaced],
         ),
+        // D094 恐妻家 (Henpecked Husband): same shape as D150 but tied to the
+        // Build Rooms action space; resolved by the inline post-work hook.
+        CardEffect::ReturnFirstPersonOnSecondBuildRoom => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_build_room",
+            &[WorkerPlaced],
+        ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => row(
             TriggerPhase::After,
             "start_round_plow_field_if_house",

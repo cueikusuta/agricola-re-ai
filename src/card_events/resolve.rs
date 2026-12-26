@@ -305,6 +305,7 @@ pub(super) fn resolve_effect(
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
         // in `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }

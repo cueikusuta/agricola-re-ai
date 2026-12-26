@@ -435,6 +435,7 @@ pub(super) fn effect_condition_holds(
         // post-work offer owns it.
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
@@ -1031,7 +1032,8 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
-        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => false,
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom => false,
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.

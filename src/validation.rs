@@ -142,12 +142,14 @@ fn flail_passed_left(pre: &Game, post: &Game) -> bool {
 // left, D150's has neither.
 fn d150_recall_happens(pre: &Game, post: &Game) -> bool {
     let actor = pre.public.active_player;
-    if !pre
-        .public
-        .players
-        .get(actor)
-        .is_some_and(|player| player.played_cards.iter().any(|id| id == "D150"))
-    {
+    // D150 信仰深い配偶者と D094 恐妻家は同じ帰宅メカニズム（ラウンド2人目の
+    // アクション後に1人目をVacateSpaceで帰宅）なので、両方をここで捉える。
+    if !pre.public.players.get(actor).is_some_and(|player| {
+        player
+            .played_cards
+            .iter()
+            .any(|id| id == "D150" || id == "D094")
+    }) {
         return false;
     }
     let Some(pre_first) = pre
@@ -177,12 +179,25 @@ fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
     let Some(placement) = post.public.round_placement_history.records.last() else {
         return Verdict::Fail("missing placement for D150".into());
     };
-    if placement.player != actor
-        || !matches!(
+    if placement.player != actor {
+        return Verdict::Fail("invalid placement for D150".into());
+    }
+    let is_d094 = pre
+        .public
+        .players
+        .get(actor)
+        .is_some_and(|player| player.played_cards.iter().any(|id| id == "D094"));
+    let valid_space = if is_d094 {
+        // D094 恐妻家は部屋の建設（Build Rooms / FarmExpansion）がトリガー。
+        matches!(placement.space, Space::FarmExpansion)
+    } else {
+        // D150 信仰深い配偶者は家族を増やす（Family Growth）がトリガー。
+        matches!(
             placement.space,
             Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
         )
-    {
+    };
+    if !valid_space {
         return Verdict::Fail("invalid placement for D150".into());
     }
     // Reproduce the recall on a pre-commit clone: the 1st worker (still

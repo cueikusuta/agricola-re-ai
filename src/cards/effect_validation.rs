@@ -174,6 +174,7 @@ pub(crate) fn has_invalid_card_structure(
                         // D150 信仰深い配偶者: one recall per round (cap in
                         // `card_uses`), so the sanity ceiling is 1.
                         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }

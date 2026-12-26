@@ -1227,6 +1227,51 @@ impl Game {
                     }
                 }
             }
+
+            // D094 恐妻家 (Henpecked Husband): each time the owner's 2nd
+            // worker placed this round performs a Build Rooms action,
+            // return the 1st worker placed this round home unless it is on
+            // MeetingPlace (VacateSpace — the space can be re-used the same
+            // round). The ledger card_text returns only the 1st person at
+            // action spaces other than Meeting Place ("unless it is on the
+            // Meeting Place"), confirmed by BGA's D094 entry and the Agricola
+            // compendium. At most once per round per owner; cap lives in
+            // public.card_uses (cleared at round start).
+            let is_build_room = action.space == Space::FarmExpansion;
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d094 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D094");
+            let cap_key = format!("D094:once_per_round:{player}");
+            if is_build_room
+                && worker_ordinal == 2
+                && owns_d094
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
