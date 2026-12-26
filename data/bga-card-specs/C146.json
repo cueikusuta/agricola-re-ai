@@ -109,7 +109,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: placing unique pairs of different building resources from general supply onto each improvement and retrieving 1 pair when another player renovates lacks card-stored-pair vocabulary (resource source confirmed as general supply in docs/rule-decisions.md)"
+      "effects: whether played minor-improvement cards count toward the one-pair-per-improvement placement count rests only on the non-official open-agricola implementation; BGA has C146 disabled and no official source checked confirms the count",
+      "effects: who chooses the placed pairs (implemented as the card owner) rests only on the non-official open-agricola implementation; no official or BGA source checked names the chooser",
+      "bga: C146 is disabled on BGA, so placement/retrieval behavior cannot be verified against BGA; the six fixed distinct pairs and the optional retrieval follow the non-official open-agricola implementation, with pairs sourced from the general supply per the official appendix"
     ],
     "test_case_ids": [
       "C146-pairs-placed",
@@ -118,7 +120,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Resource source confirmed via Official Appendix p.3 & Compendium v4.1 (general supply onto each improvement; moved to owner supply on other player's renovation). Kept needs_resolution due to missing pair-storage vocabulary."
+    "implementation_status": "in_progress",
+    "notes": "Resource source confirmed via Official Appendix p.3 & Compendium v4.1 (general supply onto each improvement; moved to owner supply on other player's renovation). Pair-placement and pair-claim vocabulary implemented (PR #3801); kept needs_resolution because the placement-count and chooser details in unresolved_fields rest on the non-official implementation only."
   }
 }
