@@ -745,6 +745,12 @@ pub enum ReturningHomeOp {
     /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
     /// owner supplies the ordinary Farmland detail when accepting.
     PaidFarmlandUse { cost: BTreeMap<Good, u32> },
+    /// E023 Apiary: optionally sow exactly one crop on one empty plowed
+    /// field. options is the frozen candidate list computed at scheduling
+    /// time; acceptance re-validates the chosen planting via the canonical
+    /// sow. Appended at the enum tail so existing op-tagged serde payloads
+    /// stay byte-identical.
+    ApiarySowOneField { options: Vec<crate::engine::Plant> },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -1236,6 +1242,75 @@ pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHom
     effects
 }
 
+/// Legal (field, crop) plantings for the E023 Apiary offer: every empty
+/// plowed field cell paired with each affordable crop, in Crop enum order
+/// (grain first) so the headless default is deterministic. Grain is refused
+/// on B068 vegetable-only fields, matching engine::sow (the A115 handler
+/// enumeration).
+pub(crate) fn apiary_sow_options(player: &Player) -> Vec<crate::engine::Plant> {
+    let mut options = Vec::new();
+    for cell in 0..player.farm.len() {
+        if !matches!(
+            player.farm[cell].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) {
+            continue;
+        }
+        if player.supply.grain > 0 && !player.vegetable_only_fields.contains(&cell) {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: Crop::Grain,
+                extra: false,
+            });
+        }
+        if player.supply.vegetable > 0 {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: Crop::Vegetable,
+                extra: false,
+            });
+        }
+    }
+    options
+}
+
+/// Collect the E023 Apiary sow offers, made immediately after returning
+/// home at the end of each work phase. An offer is scheduled only when a
+/// legal planting exists right now; max_per_round Some(1) keeps it to the
+/// printed once-per-round frequency.
+pub(crate) fn apiary_sow_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                if !matches!(effect, CardEffect::ReturningHomeApiarySowOneField) {
+                    continue;
+                }
+                let options = apiary_sow_options(player);
+                if options.is_empty() {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::AfterReturningHome,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::ApiarySowOneField { options },
+                });
+            }
+        }
+    }
+    effects
+}
+
 /// Collect the paid Farmland uses offered immediately after returning home
 /// (D018 蒸気鋤). Affordability and a free site are checked at execution.
 pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
@@ -1517,6 +1592,29 @@ pub(crate) fn is_paid_farmland_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "paid_farmland_use"
 }
 
+/// The E023 Apiary optional one-field sow.
+pub(crate) fn is_apiary_sow_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "apiary_sow_one_field"
+}
+
+/// The frozen E023 candidate plantings carried by pending.
+pub(crate) fn apiary_sow_offer_options(pending: &PendingDecision) -> Vec<crate::engine::Plant> {
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .ok()
+    .and_then(|effect| match effect.op {
+        ReturningHomeOp::ApiarySowOneField { options } => Some(options),
+        _ => None,
+    })
+    .unwrap_or_default()
+}
+
 /// The harvest-start free occupation play of D097 無心する学生 (the shared
 /// Night-School occupation op at fee 0, offered under the owner's own card).
 pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
@@ -1559,13 +1657,15 @@ pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bo
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
         || is_paid_farmland_offer(pending)
+        || is_apiary_sow_offer(pending)
         || is_d097_free_occupation_offer(pending)
         || is_fee_zero_free_occupation_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !paid_farmland_effects(game).is_empty()
+    !apiary_sow_effects(game).is_empty()
+        || !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
         || !seed_pair_free_occupation_effects(game).is_empty()
         || game
@@ -2045,6 +2145,25 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::ApiarySowOneField { .. } => {
+                // Recompute at execution: an earlier effect in this queue may
+                // have spent the last crop or sown the last empty field.
+                let options = apiary_sow_options(&game.public.players[effect.owner]);
+                if options.is_empty() {
+                    continue;
+                }
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::ApiarySowOneField { options };
+                let decision = build_returning_home_pending(
+                    game,
+                    &effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::PaidFarmlandUse { cost } => {
                 let player = &game.public.players[effect.owner];
                 if !can_afford(player, cost) || !crate::engine::available_field(player) {
@@ -2208,6 +2327,39 @@ pub fn apply_returning_home_resolution(
             Ok(())
         }
         (ReturningHomeOp::PaidFarmlandUse { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (ReturningHomeOp::ApiarySowOneField { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::ApiarySowOneField { options },
+            ReturningHomeResolution::Accept,
+        ) => {
+            let planting: crate::engine::Plant =
+                serde_json::from_value(payload["detail"].clone())
+                    .map_err(|e| format!("invalid Apiary planting: {e}"))?;
+            // The chosen planting must be one of the frozen candidates; the
+            // canonical sow then re-validates it against the live farm, so a
+            // stale or tampered answer is refused instead of planting
+            // elsewhere (the A115 precedent).
+            if !options.contains(&planting) {
+                return Err("Apiary planting was not offered".into());
+            }
+            {
+                let player = &mut game.public.players[effect.owner];
+                crate::engine::sow(player, std::slice::from_ref(&planting))?;
+            }
+            let player = &game.public.players[effect.owner];
+            let sow_payload = crate::sow_hooks::SowPayload::from_plantings(
+                player,
+                None,
+                false,
+                std::slice::from_ref(&planting),
+                &[],
+            );
+            game.dispatch_after_sow_with_payload(effect.owner, sow_payload)?;
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
         (ReturningHomeOp::PaidFarmlandUse { cost }, ReturningHomeResolution::Accept) => {
             let detail: crate::engine::Detail =
                 serde_json::from_value(payload["detail"].clone())
