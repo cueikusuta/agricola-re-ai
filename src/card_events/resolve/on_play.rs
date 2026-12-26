@@ -176,12 +176,7 @@ pub(super) fn resolve_on_play(
             )?
         }
         CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { card_id, spaces } => {
-            handle_after_worker_space_extra_placement_any_space(
-                ctx,
-                card_id,
-                spaces,
-                trigger_data,
-            )?
+            handle_after_worker_space_extra_placement_any_space(ctx, card_id, spaces, trigger_data)?
         }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences {
             card_id,
