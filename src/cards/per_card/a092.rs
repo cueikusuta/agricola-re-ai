@@ -70,7 +70,8 @@ mod tests {
     use super::card_definition;
     use crate::card_effect_meta::{meta as effect_meta, TriggerPhase};
     use crate::cards::{all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination};
-    use crate::engine::{Action, Detail, Transition};
+    use crate::engine::{Action, Detail};
+    use crate::pending::Transition;
     use crate::hints::feeding_hints;
     use crate::model::{Config, Game, Space};
     use crate::pending::{PendingDecision, PendingKind, PendingResolution};
