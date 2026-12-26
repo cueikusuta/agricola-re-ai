@@ -1888,7 +1888,9 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
-        if !four_player_offer
+        let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
+        if carpenter.is_none()
+            && !four_player_offer
             && !archway_offer
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
@@ -1906,6 +1908,12 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
+            if let Some(owner) = carpenter {
+                if let Some(offer) = crate::cards::per_card_generated::d130::offer(self, owner) {
+                    self.pending = Some(offer.clone());
+                    return Ok(Some(Transition::Paused(Box::new(offer))));
+                }
+            }
         }
         self.run_returning_home_stages(true)?;
         Ok(self
@@ -2039,7 +2047,19 @@ impl Game {
         Ok((feeding, breeding))
     }
 
-    /// Finish the end of the round after the returning-home answer.
+    pub(crate) fn resume_after_work_phase_rooms(&mut self, manual: bool) -> Result<()> {
+        // Do not re-dispatch work-phase gains or reopen the room offer.
+        self.run_returning_home_stages(true)?;
+        if self.pending.is_none() {
+            if manual && HARVEST_ROUNDS.contains(&self.public.round) {
+                self.open_night_school_harvest()?;
+            } else {
+                self.finish_night_school_round()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish_night_school_round(&mut self) -> Result<()> {
         self.prepare_pre_harvest()?;
         if !HARVEST_ROUNDS.contains(&self.public.round) {

@@ -2925,6 +2925,7 @@ impl Game {
                 matches!(
                     pending.continuation,
                     crate::pending::Continuation::ReturningHome(_)
+                        | crate::pending::Continuation::AfterWorkPhaseRooms
                 )
             })
         };
