@@ -7158,3 +7158,68 @@ fn last_cpu_b130_registered_sibling_preserves_default_decline_and_manual_harvest
         session.game.public
     );
 }
+
+#[test]
+fn last_human_b130_after_registered_bake_can_move_the_same_worker_to_fencing() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let (game, cell) = final_b130_registered_sibling_game(0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+    let baking = vec![BakingSourceAllocation {
+        source:BakingSource::Minor(MinorBakingSlot::SimpleOven),grain:1,
+    }];
+    session.play(&json!({"space":Space::GrainUtilization,
+        "detail":Detail::BakeWithSources {baking}
+    })).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "b130_fences");
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session.resolve_decision(&json!({"decision_id":id.wrapping_add(1),"detail":null})).is_err());
+    assert_eq!(session.game.public,before);
+    for accepted in [false,true] {
+        let mut branch = session.clone();
+        branch.resolve_decision(&json!({"decision_id":id,
+            "detail":if accepted {json!(Detail::Fence {pastures:vec![vec![cell]]})} else {Value::Null}
+        })).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("B130 reverse answer must precede feeding");
+        };
+        let projected = work.preview(&branch.game,None).unwrap();
+        assert_eq!(projected.workers_placed,vec![2,2,2]);
+        assert_eq!(projected.used_by_player[0].contains(&Space::Fencing),accepted);
+        assert_eq!(projected.used_by_player[0].contains(&Space::GrainUtilization),!accepted);
+        assert_eq!(projected.players[0].supply.grain,0);
+        assert_eq!(projected.players[0].supply.food,before.players[0].supply.food+3-u32::from(accepted));
+        assert_eq!(projected.players[0].supply.wood,before.players[0].supply.wood-4*u32::from(accepted));
+        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {
+            panic!("B130 reverse answer preserves breeding");
+        };
+        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}
+
+#[test]
+fn last_cpu_b130_after_registered_bake_declines_fencing_and_replays() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let (game, _) = final_b130_registered_sibling_game(2);
+    let before = game.public.players[2].supply.clone();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.queue_or_apply(Action {space:Space::GrainUtilization,
+        detail:Detail::BakeWithSources {baking:vec![BakingSourceAllocation {
+            source:BakingSource::Minor(MinorBakingSlot::SimpleOven),grain:1,
+        }]}}).unwrap();
+    let Some(PendingHarvest::Feeding(work))=&session.pending else {
+        panic!("CPU B130 decline must leave manual feeding");
+    };
+    let projected=work.preview(&session.game,None).unwrap();
+    assert_eq!(projected.workers_placed,vec![2,2,2]);
+    assert!(projected.used_by_player[2].contains(&Space::GrainUtilization));
+    assert!(!projected.used_by_player[2].contains(&Space::Fencing));
+    assert_eq!(projected.players[2].supply.food,before.food+3);
+    assert_eq!(projected.players[2].supply.wood,before.wood);
+}

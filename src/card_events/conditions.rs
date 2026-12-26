@@ -660,6 +660,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home machinery owns the offer;
@@ -1512,6 +1513,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home phase machinery owns the

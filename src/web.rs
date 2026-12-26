@@ -1269,7 +1269,12 @@ fn registered_bake_sequence_offer(
                 "source_card":source_card}));
         }
     }
-    let sibling = crate::baking_capability::registered_b130_sibling_pending(game, decision);
+    let destination = crate::baking_capability::registered_b130_sibling_destination(game, decision);
+    if destination == Some(Space::Fencing) {
+        return Some(json!({"type":"b130_fences","player":0,"source_card":"B130","decision_id":id,
+            "cancellable":true,"hints":Game::fence_hints_for_payer(&game.public.players[0])}));
+    }
+    let sibling = destination == Some(Space::GrainUtilization);
     if sibling || crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
         let source_card = match &decision.kind {
             PendingKind::GrantedAction { source_card, .. } => source_card,
@@ -1486,6 +1491,25 @@ impl Session {
                     .ok_or("提示された小作農の資材を選んでください。")?
                     .clone();
                 PendingResolution::ChooseGain { chosen }
+            }
+            Some("b130_fences") => {
+                if !input.as_object().is_some_and(|obj| obj.len() == 2) {
+                    return Err("invalid B130 fence answer".into());
+                }
+                let detail: Option<Detail> = serde_json::from_value(
+                    input.get("detail").cloned().ok_or("fence or decline")?,
+                ).map_err(|_| "invalid B130 fence detail")?;
+                if detail.as_ref().is_some_and(|detail| !matches!(detail,
+                    Detail::Fence {..} | Detail::FenceDetailed {..}))
+                {
+                    return Err("B130 requires ordinary fencing detail".into());
+                }
+                PendingResolution::Custom {
+                    payload: match detail {
+                        Some(detail) => json!({"confirmed":true,"detail":detail}),
+                        None => json!({"confirmed":false}),
+                    },
+                }
             }
             Some("registered_bake_grant") => {
                 if !input.as_object().is_some_and(|obj| obj.len() == 2) {
@@ -2097,7 +2121,9 @@ impl Session {
             let worker = self.game.public.active_player;
             if worker != 0
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
-                    || (action.space == Space::Fencing
+                    || ((action.space == Space::Fencing
+                        || (action.space == Space::GrainUtilization
+                            && matches!(&action.detail, Detail::BakeWithSources {..})))
                         && self.game.public.players[worker]
                             .played_cards
                             .iter()
@@ -2773,6 +2799,15 @@ impl Session {
                         "type": "steam_plow",
                         "decision_id": pending.id,
                         "options": crate::returning_home::farmland_plow_options(&self.game, 0),
+                    })
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_apiary_sow_offer(pending) =>
+                {
+                    json!({
+                        "type": "apiary_sow",
+                        "decision_id": pending.id,
+                        "options": crate::returning_home::apiary_sow_offer_options(pending),
                     })
                 },
                 PendingKind::Custom { .. }
@@ -5376,6 +5411,31 @@ impl Session {
                         _ => return Err("このマスは選べません。".into()),
                     };
                     json!({"action":"accept", "detail":detail, "manual_harvest":true})
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_apiary_sow_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("apiary sow is not the current decision".into());
+            }
+            let planting: Option<crate::engine::Plant> = serde_json::from_value(
+                input
+                    .get("apiary_sow")
+                    .cloned()
+                    .ok_or("choose a field to sow or decline")?,
+            )
+            .map_err(|_| "this field cannot be chosen")?;
+            let payload = match planting {
+                None => json!({"action":"decline", "manual_harvest":true}),
+                Some(plant) => {
+                    json!({"action":"accept", "detail":plant, "manual_harvest":true})
                 }
             };
             let mut next = self.clone();

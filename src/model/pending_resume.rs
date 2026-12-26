@@ -95,14 +95,14 @@ impl Game {
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
-        let sibling = self.pending().is_some_and(|pending| {
-            crate::baking_capability::registered_b130_sibling_pending(self, pending)
+        let sibling = self.pending().and_then(|pending| {
+            crate::baking_capability::registered_b130_sibling_destination(self, pending)
         });
-        if sibling {
+        if let Some(destination) = sibling {
             let stop_space = if matches!(&resolution, PendingResolution::Custom { payload }
                 if payload["confirmed"] == true)
             {
-                Space::GrainUtilization
+                destination
             } else {
                 space
             };
