@@ -1237,6 +1237,9 @@ if(decision.type==="b097_play"){
   if(decision.fence_hints){
    const fence=document.createElement("button");fence.type="button";fence.textContent="柵：牧場を指定する";fence.onclick=openD051Fence;$("actions").append(fence);
   }
+  if(decision.redevelopment_hints){
+   const fence=document.createElement("button");fence.type="button";fence.textContent="農場再開発：改築と柵";fence.onclick=openD051Redevelopment;$("actions").append(fence);
+  }
   if(decision.sow_available){
    const sow=document.createElement("button");sow.type="button";sow.textContent="穀物活用：種まき";sow.onclick=openD051Sow;$("actions").append(sow);
   }
@@ -1975,6 +1978,11 @@ function openD051Fence(){
  fenceFields(hints);
  attachFarmPicker("fencing");
 }
+function openD051Redevelopment(){
+ const hints=state?.decision?.redevelopment_hints;if(!hints)return;
+ openEditor("門：農場再開発","通常の改築後に牧場と家畜再配置を指定してください。","d051_redevelopment","fencing");
+ fenceFields(hints);attachFarmPicker("fencing");
+}
 function openD051Build(){
  const hints=state?.decision?.build_hints;if(!hints)return;
  openEditor("門：農場拡張","通常支払いで建てる部屋・厩を指定してください。","d051_build","farm_expansion");
@@ -2254,6 +2262,11 @@ function editorPayload(){
     if(decision?.type!=="d051_archway"||!decision.sow_available||!plantings.length)throw Error("種をまく畑を指定してください。");
     return {decision_id:decision.decision_id,d051_archway_sow:{Sow:{plantings,bake:0}}};
   }
+  if(mode==="d051_redevelopment"){
+    const decision=state?.decision;
+    if(decision?.type!=="d051_archway"||!decision.redevelopment_hints)throw Error("現在の移動先ではありません。");
+    return {decision_id:decision.decision_id,d051_archway_redevelopment:workDetail("fencing")};
+  }
   if(mode==="d051_fence"){
     const decision=state?.decision;
     if(decision?.type!=="d051_archway"||!decision.fence_hints)throw Error("現在の移動先ではありません。");
@@ -2422,7 +2435,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal","d051_fence","d051_sow"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal","d051_fence","d051_sow","d051_redevelopment"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
