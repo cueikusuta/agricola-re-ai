@@ -169,13 +169,23 @@ impl ResolvedSpendOption {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlayCostAtom {
-    Good { good: Good, amount: u32 },
-    Animal { animal: Animal, amount: u32 },
-    ReturnStable { amount: u32 },
+    Good {
+        good: Good,
+        amount: u32,
+    },
+    Animal {
+        animal: Animal,
+        amount: u32,
+    },
+    ReturnStable {
+        amount: u32,
+    },
     /// Return unbuilt stables from the owner personal supply (C054
     /// printed cost). Distinct from ReturnStable, which returns a built
     /// farm stable.
-    ReturnSupplyStable { amount: u32 },
+    ReturnSupplyStable {
+        amount: u32,
+    },
 }
 
 /// Inclusive round band for [`PlayCostExpr::ByRound`].
