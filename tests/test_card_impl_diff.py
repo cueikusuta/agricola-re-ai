@@ -255,7 +255,8 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "A130", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # A130: reuse_second_person_space has no vocabulary yet (Issue #3532). C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                # A037 left this list in #2732: its optional renovation exchange is now wired.
+                "A130", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 "E021", "E031", "E038", "E052", "E056", "E062",
             ],
         )
@@ -289,8 +290,8 @@ class ReportHonestyTests(unittest.TestCase):
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
-        self.assertEqual(rows["A037"]["effects_state"], ["empty"])
-        self.assertEqual(rows["A037"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
+        self.assertNotIn("A037", {c["card_id"] for c in self.report["cards"] if c["finding_class"]["hard"]})
+        self.assertEqual(rows["E062"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
 
     def test_unparseable_effects_are_declared_as_a_parser_limit(self):
         # B121 builds its effects in a `let mut` vector the parser does not
@@ -318,11 +319,8 @@ class ReportHonestyTests(unittest.TestCase):
             "effect-wired-outside-definition",
             rows["D056"]["finding_class"]["informational"],
         )
-        # A037 ships the same `vec![]` but is genuinely unwired, so it stays hard.
-        self.assertEqual(
-            rows["A037"]["finding_class"]["hard"],
-            ["effect-hook-unresolved-in-code"],
-        )
+        # A037 carries a real definition since #2732, so it is no longer hard.
+        self.assertEqual(rows["A037"]["finding_class"]["hard"], [])
 
     def test_d082_animal_payment_is_not_a_cost_mismatch(self):
         # D082's spec cost is `return_or_cook_animal`, which the engine enforces

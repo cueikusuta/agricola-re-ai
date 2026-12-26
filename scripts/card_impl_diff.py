@@ -303,6 +303,12 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E090": (
+        "the harvest breeding plan's BreedingPlan::e090_plows is validated "
+        "(played card, at least 2 newborns, food, at most one per harvest) and "
+        "paid in BreedingPlan::apply, which plows through plow_at "
+        "(src/breeding.rs; src/engine.rs; e090 tests in src/cards/per_card/e090.rs)"
+    ),
     "E151": (
         "Game::delivery_nurse_growth_available admits the once-per-game "
         "no-room Wish for Children exception only when ordinary growth is "

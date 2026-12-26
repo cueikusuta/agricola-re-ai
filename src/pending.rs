@@ -334,6 +334,14 @@ pub enum PendingKind {
     /// cells that were legal stable sites when the renovation resolved; the
     /// player answers with one cell or declines. Appended at the enum tail so
     /// pre-B016 saves keep loading.
+    RenovationExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     AfterRenovationBuildStable {
         /// Source card ID that triggered this decision.
         source_card: String,
@@ -886,6 +894,9 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    RenovationExchange {
+        confirmed: bool,
+    },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
         entry: usize,
@@ -1193,6 +1204,11 @@ impl PendingDecision {
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
+    pub(crate) fn is_junior_artist_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B152" && payload["type"] == "junior_artist_followup")
+    }
+
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
     }
@@ -1338,6 +1354,15 @@ impl PendingDecision {
         // callers still receive the offer and may confirm with a detail for
         // the sibling space.
         if self.is_full_peasant_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // B152 駆け出し画家: same one-shot decline default as B130 — the
+        // printed 「〜できる」 move must never spend the food without a
+        // decision, and the Lessons target would need an explicit
+        // occupation selection anyway.
+        if self.is_junior_artist_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1666,6 +1691,9 @@ impl PendingKind {
             // `pause_permitted = false` dispatcher behavior. The decline
             // travels as a real `pending_resolution` event, so replay and the
             // re-run hash stay exact.
+            Self::RenovationExchange { .. } => {
+                Some(PendingResolution::RenovationExchange { confirmed: false })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -1771,6 +1799,21 @@ impl PendingKind {
             } if source_card == "B130"
                 && payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("full_peasant_followup") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
+            // B152 駆け出し画家: same one-shot decline default as B130 —
+            // the printed 「〜できる」 move never spends the food without a
+            // decision (and the Lessons target needs an explicit
+            // occupation selection).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B152"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("junior_artist_followup") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": false }),
@@ -2192,6 +2235,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::RenovationExchange { .. },
+                PendingResolution::RenovationExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
