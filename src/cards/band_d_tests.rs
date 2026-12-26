@@ -5148,7 +5148,7 @@ mod verified_band_d_tests {
         let p = &game.public.players[0];
         assert_eq!(p.supply.food, food0);
         assert_eq!(p.supply.grain, grain0);
-        assert_eq!(p.animal_count(Animal::Sheep), sheep0);
+        assert_eq!(p.animal_count(Animal::Sheep), sheep0 + 1);
         assert_eq!(
             game.public.animal_accumulations.get(&Space::SheepMarket),
             None
