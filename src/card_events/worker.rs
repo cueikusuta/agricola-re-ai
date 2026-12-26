@@ -4747,20 +4747,9 @@ pub(super) fn handle_after_worker_space_place_person_on_card_for_resources(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// D151 Spin Doctor: after the owner uses one of the trigger spaces
-/// (printed: Traveling Players / small-theater accumulation space), offer
-/// the printed "may place another person on any action space (even
-/// occupied)" as an after_worker_optional decision. Candidates are every
-/// action space on the board except the trigger space itself (no recursion
-/// onto the taken accumulation) and the Meeting Place (one person per
-/// round; Unofficial Compendium v4.1 errata reading in
-/// data/bga-card-specs/D151.json). Occupied spaces stay candidates: the
-/// printed text explicitly allows them. Confirmation (with an optional
-/// chosen "space" in the resolution payload) places the second person and
-/// executes that space in model::pending_resume
-/// (apply_d151_spin_doctor_placement), which re-validates against the live
-/// board. Like C042, the one-shot headless path declines the offer through
-/// PendingDecision::default_resolution.
+/// D151 Spin Doctor: the Game fills in the board-dependent target list
+/// at the pause boundary. DispatchContext alone cannot check access to
+/// card spaces, additional board options or personal restrictions.
 pub(super) fn handle_after_worker_space_extra_placement_any_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -4770,14 +4759,7 @@ pub(super) fn handle_after_worker_space_extra_placement_any_space(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !spaces.contains(&space) || ctx.player_count < 4 {
-        return Ok(EffectResult::Resolved);
-    }
-    let candidate_spaces: Vec<Space> = Space::regular_for(ctx.player_count)
-        .into_iter()
-        .filter(|candidate| *candidate != space && *candidate != Space::MeetingPlace)
-        .collect();
-    if candidate_spaces.is_empty() {
+    if !spaces.contains(&space) || ctx.player_count < 4 || trigger.worker_is_last {
         return Ok(EffectResult::Resolved);
     }
     let decision = PendingDecision::new(
@@ -4790,7 +4772,6 @@ pub(super) fn handle_after_worker_space_extra_placement_any_space(
                 "card": card_id,
                 "action": "d151_extra_placement_any_space",
                 "space": space,
-                "candidate_spaces": candidate_spaces,
             }),
         },
         String::new(),

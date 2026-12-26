@@ -874,20 +874,8 @@ impl Game {
         Ok(())
     }
 
-    /// D151 Spin Doctor, confirmed follow-up: place a second unplaced
-    /// person on the chosen action space (even an already-occupied one,
-    /// per the printed text), execute that space's core action with the
-    /// given detail (default Detail::None), run its post-work card
-    /// effects, and commit the placement. The trigger space itself and
-    /// the Meeting Place are never legal targets (no recursion onto the
-    /// taken accumulation; one person per round there). The placement
-    /// counts against the normal worker quota, mirroring
-    /// apply_c042_extra_accumulation_placement. A decline changes
-    /// nothing. Level-1 scope (C125/C042 precedent): the extra placement
-    /// is a rules placement resolved inside the pending resume, so other
-    /// cards' after-worker triggers do not fire on it. Runs inside the
-    /// caller's snapshot transaction, so any failure restores the paused
-    /// state unchanged.
+    /// D151 executes the second action inside the pending transaction. A
+    /// rejected target, invalid detail or nested choice restores the offer.
     fn apply_d151_spin_doctor_placement(
         &mut self,
         pending: &PendingDecision,
@@ -917,7 +905,6 @@ impl Game {
         if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
             return Err("D151 requires an unplaced person".into());
         }
-        let players = self.config.players;
         let target_space: Space = match payload.get("space") {
             Some(value) => serde_json::from_value(value.clone())
                 .map_err(|e| format!("invalid D151 target space: {e}"))?,
@@ -939,17 +926,8 @@ impl Game {
                     .ok_or("D151 has no candidate action space")?
             }
         };
-        if target_space == Space::TravelingPlayers || target_space == Space::MeetingPlace {
-            return Err("D151 target excludes the trigger space and Meeting Place".into());
-        }
-        let on_board = Space::regular_for(players).contains(&target_space)
-            || self
-                .public
-                .revealed
-                .iter()
-                .any(|round_card| Space::from(*round_card) == target_space);
-        if !on_board {
-            return Err("D151 target is not an action space on this board".into());
+        if !crate::cards::per_card_generated::d151::targets(self).contains(&target_space) {
+            return Err("D151 target is not available on this board".into());
         }
         let detail: crate::engine::Detail = match payload.get("detail") {
             Some(value) => serde_json::from_value(value.clone())
@@ -961,9 +939,20 @@ impl Game {
             space: target_space,
             detail,
         };
-        self.execute_worker_with_field_gains(&before, &second)?;
+        // A legacy card action can redirect a board space to a different
+        // destination. Require typed card targets to keep the selection exact.
+        if matches!(
+            second.detail,
+            crate::engine::Detail::UseCardActionSpace { .. }
+        ) {
+            return Err("D151 requires the card space as its target".into());
+        }
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
+        self.execute_growth_checked_worker(&before, &second)?;
+        if self.pending.is_some() {
+            return Err("unresolved D151 action detail".into());
+        }
         let (transition, _) = self.apply_post_work_card_effects(
             owner,
             &second,
@@ -975,8 +964,10 @@ impl Game {
         if !matches!(transition, crate::pending::Transition::Completed) {
             return Err("unresolved D151 follow-up choice".into());
         }
-        self.commit_worker_placement(owner, target_space);
-        self.record_work_phase_commit(owner, target_space, &before);
+        if !self.commit_typed_card_action(owner, &second, &before)? {
+            self.commit_work_action(owner, &second)?;
+            self.record_work_phase_commit(owner, target_space, &before);
+        }
         Ok(())
     }
 
