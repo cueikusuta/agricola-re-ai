@@ -231,6 +231,12 @@ pub struct FeedingPlan {
     /// E132: optionally convert one grain + vegetable pair before feeding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e132_exchange: bool,
+    /// E134: store 1 harvested crop this harvest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_crop: Option<crate::model::Good>,
+    /// E134: store 1 newborn animal this harvest (never both with crop).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_newborn: Option<crate::model::Animal>,
     /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
     /// owner may pay 1 food to plow 1 field. `true` accepts the optional
     /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
@@ -288,6 +294,8 @@ impl Default for FeedingPlan {
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
+            e134_store_crop: None,
+            e134_store_newborn: None,
             e091_plow: false,
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
@@ -365,6 +373,14 @@ impl FeedingPlan {
             }
             if self.e112_leave_crop_fields.contains(&field) {
                 return Err("e073 and e112 cannot name the same field".into());
+            }
+        }
+        if self.e134_store_crop.is_some() && self.e134_store_newborn.is_some() {
+            return Err("e134 may store at most one item per harvest".into());
+        }
+        if let Some(good) = self.e134_store_crop {
+            if !matches!(good, Good::Grain | Good::Vegetable) {
+                return Err("e134 stored crop must be grain or vegetable".into());
             }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
@@ -1899,6 +1915,20 @@ impl Game {
                     &self.card_set.definitions,
                 )?;
             }
+            // E134 Omnifarmer: store 1 harvested crop from this field phase.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan) in feeding.iter().enumerate() {
+                    let Some(good) = plan.e134_store_crop else { continue };
+                    let player = &mut self.public.players[seat_i];
+                    if !player.played_cards.iter().any(|c| c == "E134") {
+                        return Err("e134 crop storage requires a played E134".into());
+                    }
+                    if player.supply.get(good) < 1 { continue; }
+                    player.supply.pay(good, 1)?;
+                    let st = self.public.card_storage_mut(seat_i, "E134");
+                    st.push_stack(crate::card_storage::CardStorageItem::Good(good));
+                }
+            }
         }
 
         if start_stage <= HarvestSubStage::FieldPhaseAfterFields
@@ -1982,8 +2012,20 @@ impl Game {
             // judged right after the owner's plan applies. The definition
             // carries no CardEffect (src/cards/per_card/E133.rs); the card
             // set decides whether the card can be in play at all.
+            // E134: stored newborn must be a kept birth of this plan.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan_p) in feeding.iter().enumerate() {
+                    let Some(animal) = plan_p.e134_store_newborn else { continue };
+                    if !self.public.players[seat_i].played_cards.iter().any(|c| c == "E134") {
+                        return Err("e134 newborn storage requires a played E134".into());
+                    }
+                    let kept = breeding.get(seat_i).map(|bp| bp.births.iter().any(|b| b.species == animal && !matches!(b.destination, crate::breeding::BirthDestination::Discard))).unwrap_or(false);
+                    if !kept { return Err("e134 stored newborn must be a newborn kept this breeding phase".into()); }
+                }
+            }
+            let e134_plans: Vec<Option<crate::model::Animal>> = feeding.iter().map(|pp| pp.e134_store_newborn).collect();
             let e133_in_play = self.card_set.definition("E133").is_some();
-            for (player, plan) in self.public.players.iter_mut().zip(breeding) {
+            for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate() {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
@@ -1992,6 +2034,11 @@ impl Game {
                     crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
                         player, plan,
                     );
+                }
+                if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
+                    let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
+                    let st = self.public.card_storage_mut(seat_i, "E134");
+                    st.push_stack(crate::card_storage::CardStorageItem::Animal(animal));
                 }
             }
             // E083 牧人の笛: place the granted animals after births, following
@@ -2182,6 +2229,8 @@ impl Game {
                         || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
                         || frozen.e091_plow != plan.e091_plow
+                        || frozen.e134_store_crop != plan.e134_store_crop
+                        || frozen.e134_store_newborn != plan.e134_store_newborn
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }

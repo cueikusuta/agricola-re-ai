@@ -514,6 +514,15 @@ pub enum AnytimeActionKind {
         receive_animal: Animal,
         receive_amount: u32,
     },
+    /// E134 Omnifarmer: once per game, exchange one stored item of each
+    /// distinct type held on this card's own storage stack for bonus points
+    /// given by tiers (distinct_count, points; printed 2/3/4/5 -> 3/5/7/9).
+    /// The payload is AnytimePayload::Simple. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and CardSet::content_hash
+    /// stay identical.
+    ExchangeStoredDistinctForPoints {
+        tiers: Vec<(u32, i32)>,
+    },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -567,6 +576,9 @@ impl AnytimeActionKind {
                 !payments.is_empty()
                     && *receive_amount > 0
                     && payments.iter().all(|&(_, amount)| amount > 0)
+            }
+            Self::ExchangeStoredDistinctForPoints { tiers } => {
+                tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
             _ => true,
         }
