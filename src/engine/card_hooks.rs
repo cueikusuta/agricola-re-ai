@@ -1004,8 +1004,15 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
-        self.apply_post_worker_effects_from(player, action, previous, mode,
-            previous_accumulations, previous_animal_accumulations, None)
+        self.apply_post_worker_effects_from(
+            player,
+            action,
+            previous,
+            mode,
+            previous_accumulations,
+            previous_animal_accumulations,
+            None,
+        )
     }
 
     /// Finish the same native AfterWorker dispatcher and its entire tail,
@@ -1017,8 +1024,8 @@ impl Game {
         action: &Action,
         previous: &Player,
         mode: PostWorkMode<'_>,
-        previous_accumulations: &std::collections::BTreeMap<Space,u32>,
-        previous_animal_accumulations: &std::collections::BTreeMap<Space,u32>,
+        previous_accumulations: &std::collections::BTreeMap<Space, u32>,
+        previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
         resume_after: Option<crate::pending::ChainPosition>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         let allow_pause = matches!(mode, PostWorkMode::Commit(true));
@@ -1040,52 +1047,53 @@ impl Game {
         // An actual receipt can grow a seat other than the worker's owner, so
         // snapshot every seat's family count before the dispatch.
         let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
-        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations_from(
-            &self.card_set,
-            player,
-            action.space,
-            worker_detail,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.card_accumulations,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            self.public.start_player,
-            &self.public.used,
-            &self.public.used_by_player,
-            self.config.players,
-            self.config.additional_action_space_enabled,
-            &mut self.public.accumulations,
-            &mut self.public.animal_accumulations,
-            &mut self.public.space_extra_goods,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-            &mut self.public.well_food_schedule,
-            Some(previous.clone()),
-            // t_128d1f02 pre-placement snapshots: the caller passes the
-            // PRE-action public accumulations (this method runs on the
-            // post-action clone), so the accumulation-count tier cards
-            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-            // standing before the action took it. The worker ordinal is the
-            // just-placed worker's position among this player's workers this
-            // round. This dispatch precedes `commit_worker_placement`.
-            Some(previous_accumulations),
-            Some(previous_animal_accumulations),
-            self.public.workers_placed[player] + 1,
-            action_accommodated_all_accumulated_animals(action),
-            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
-            self.public.revealed.clone(),
-            // C081 資源拠点: the on-card multiset registry, so the
-            // dedicated after-worker scan can move a marker from the
-            // played card to its owner.
-            &mut self.public.card_stacks,
-            resume_after,
-        )?;
+        let result =
+            crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations_from(
+                &self.card_set,
+                player,
+                action.space,
+                worker_detail,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                self.public.start_player,
+                &self.public.used,
+                &self.public.used_by_player,
+                self.config.players,
+                self.config.additional_action_space_enabled,
+                &mut self.public.accumulations,
+                &mut self.public.animal_accumulations,
+                &mut self.public.space_extra_goods,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+                &mut self.public.well_food_schedule,
+                Some(previous.clone()),
+                // t_128d1f02 pre-placement snapshots: the caller passes the
+                // PRE-action public accumulations (this method runs on the
+                // post-action clone), so the accumulation-count tier cards
+                // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+                // standing before the action took it. The worker ordinal is the
+                // just-placed worker's position among this player's workers this
+                // round. This dispatch precedes `commit_worker_placement`.
+                Some(previous_accumulations),
+                Some(previous_animal_accumulations),
+                self.public.workers_placed[player] + 1,
+                action_accommodated_all_accumulated_animals(action),
+                self.public.workers_placed[player] + 1 == self.public.work_quota[player],
+                self.public.revealed.clone(),
+                // C081 資源拠点: the on-card multiset registry, so the
+                // dedicated after-worker scan can move a marker from the
+                // played card to its owner.
+                &mut self.public.card_stacks,
+                resume_after,
+            )?;
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
         }

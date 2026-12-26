@@ -1201,16 +1201,18 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
         worker_is_last,
     };
 
-    if resume_after.is_none() && matches!(
-        space,
-        Space::PigMarket
-            | Space::Forest
-            | Space::Grove
-            | Space::ReedBank
-            | Space::TravelingPlayers
-            | Space::WesternQuarry
-            | Space::EasternQuarry
-    ) {
+    if resume_after.is_none()
+        && matches!(
+            space,
+            Space::PigMarket
+                | Space::Forest
+                | Space::Grove
+                | Space::ReedBank
+                | Space::TravelingPlayers
+                | Space::WesternQuarry
+                | Space::EasternQuarry
+        )
+    {
         dispatch_after_worker_any_player(
             card_set,
             player,
@@ -1265,13 +1267,23 @@ pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
     let after_result = if let Some(after) = resume_after {
         let played_cards = ctx.player.played_cards.clone();
         resolve_phase_from(
-            &mut ctx, player, TriggerPhase::After, &trigger, &played_cards,
-            Some(after), &all_players, allow_choose_trigger_order_pause,
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &played_cards,
+            Some(after),
+            &all_players,
+            allow_choose_trigger_order_pause,
         )?
     } else {
         resolve_phase(
-            &mut ctx, player, TriggerPhase::After, &trigger,
-            &all_players, allow_choose_trigger_order_pause,
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            allow_choose_trigger_order_pause,
         )?
     };
     if let Transition::Paused(p) = after_result {
