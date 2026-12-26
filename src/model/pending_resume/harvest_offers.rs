@@ -80,8 +80,7 @@ impl Game {
             return Err("C071 sow requires its breeding-phase harvest offer".into());
         }
         let player = &mut self.public.players[pending.player];
-        if !player.played_cards.iter().any(|id| id == "C071")
-            || player.c108_next_harvest_skip.armed
+        if !player.played_cards.iter().any(|id| id == "C071") || player.c108_next_harvest_skip.armed
         {
             return Err("C071 sow requires the played C071 owner".into());
         }
