@@ -9794,7 +9794,12 @@ fn d051_actual_archway_farmland_c080_preserves_paid_field_and_manual_harvest() {
     )
     .unwrap();
     for (space, detail) in [
-        (Space::MeetingPlace, Detail::PlayMinor {card_id:"C080".into()}),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "C080".into(),
+            },
+        ),
         (Space::Fishing, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Forest, Detail::None),
@@ -9840,30 +9845,59 @@ fn d051_actual_archway_farmland_c080_preserves_paid_field_and_manual_harvest() {
     session
         .resolve_decision(&json!({"decision_id":offer["decision_id"],"d051_archway":index}))
         .unwrap();
-    let purchase=session.view()["decision"].clone();
-    assert_eq!(purchase["type"],"archway_c080_purchase");
-    assert_eq!(purchase["source_card"],"C080");
-    let food=before.players[0].supply.food;
-    let stone=before.players[0].supply.stone;
-    let fields=before.players[0].farm_fields();
-    assert_eq!(session.game.public.players[0].farm_fields(),fields+1);
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.game.public.players[0].supply.food,food);
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().pending(),session.game.pending());
-    for bought in [false,true] {
-        let mut branch=session.clone();
-        branch.resolve_decision(&json!({"decision_id":purchase["decision_id"],"option_index":bought.then_some(0)})).unwrap();
-        assert_eq!(branch.game.public.round,4);
-        assert_eq!(branch.game.public.players[0].supply.food,food-u32::from(bought));
-        assert_eq!(branch.game.public.players[0].supply.stone,stone+u32::from(bought));
-        assert_eq!(branch.view()["harvest"]["phase"],"feeding");
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding")};
-        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-        assert_eq!(branch.game.public.round,5);
-        assert_eq!(branch.game.public.players[0].farm_fields(),fields+1);
-        assert_eq!(branch.game.public.players[0].supply.stone,stone+u32::from(bought));
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    let purchase = session.view()["decision"].clone();
+    assert_eq!(purchase["type"], "archway_c080_purchase");
+    assert_eq!(purchase["source_card"], "C080");
+    let food = before.players[0].supply.food;
+    let stone = before.players[0].supply.stone;
+    let fields = before.players[0].farm_fields();
+    assert_eq!(session.game.public.players[0].farm_fields(), fields + 1);
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(session.game.public.players[0].supply.food, food);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .pending(),
+        session.game.pending()
+    );
+    for bought in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(
+                &json!({"decision_id":purchase["decision_id"],"option_index":bought.then_some(0)}),
+            )
+            .unwrap();
+        assert_eq!(branch.game.public.round, 4);
+        assert_eq!(
+            branch.game.public.players[0].supply.food,
+            food - u32::from(bought)
+        );
+        assert_eq!(
+            branch.game.public.players[0].supply.stone,
+            stone + u32::from(bought)
+        );
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding")
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(branch.game.public.players[0].farm_fields(), fields + 1);
+        assert_eq!(
+            branch.game.public.players[0].supply.stone,
+            stone + u32::from(bought)
+        );
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }

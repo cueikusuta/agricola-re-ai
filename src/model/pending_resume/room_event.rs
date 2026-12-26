@@ -4,34 +4,43 @@
 use super::super::*;
 
 impl Game {
-    fn validate_archway_c080_answers(&self,purchase:&PendingDecision)->Result<(),String>{
-        let PendingKind::SpendResource {source_card,options,optional:true}=&purchase.kind else {
+    fn validate_archway_c080_answers(&self, purchase: &PendingDecision) -> Result<(), String> {
+        let PendingKind::SpendResource {
+            source_card,
+            options,
+            optional: true,
+        } = &purchase.kind
+        else {
             return Err("invalid Archway C080 quote".into());
         };
-        if source_card!="C080" {return Err("invalid Archway C080 source".into());}
+        if source_card != "C080" {
+            return Err("invalid Archway C080 source".into());
+        }
         for option_index in std::iter::once(None).chain((0..options.len()).map(Some)) {
-            let answer=PendingResolution::SpendResource { option_index };
+            let answer = PendingResolution::SpendResource { option_index };
             purchase.validate_resolution(&answer)?;
-            let mut test=self.clone();
-            let before=test.clone();
-            test.apply_pending_with_field_gains(purchase,&answer,&before)?;
-            crate::returning_home::finish_archway_c080_child(&mut test,purchase)?;
+            let mut test = self.clone();
+            let before = test.clone();
+            test.apply_pending_with_field_gains(purchase, &answer, &before)?;
+            crate::returning_home::finish_archway_c080_child(&mut test, purchase)?;
         }
         Ok(())
     }
 
     fn stamp_archway_c080_child(
-        &mut self,mut child:PendingDecision,manual_harvest:bool,
-        cont:Box<crate::returning_home::ReturningHomeContinuation>,
-    )->Result<Transition,String>{
+        &mut self,
+        mut child: PendingDecision,
+        manual_harvest: bool,
+        cont: Box<crate::returning_home::ReturningHomeContinuation>,
+    ) -> Result<Transition, String> {
         self.validate_archway_c080_answers(&child)?;
-        child.id=self.next_decision_id;
-        self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
-        child.state_hash_before=self.state_hash();
-        child.context["archway_c080_child"]=serde_json::Value::Bool(true);
-        child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
-        child.continuation=crate::pending::Continuation::ReturningHome(cont);
-        self.pending=Some(child.clone());
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        child.context["archway_c080_child"] = serde_json::Value::Bool(true);
+        child.context["archway_manual"] = serde_json::Value::Bool(manual_harvest);
+        child.continuation = crate::pending::Continuation::ReturningHome(cont);
+        self.pending = Some(child.clone());
         Ok(Transition::Paused(Box::new(child)))
     }
 
@@ -470,7 +479,11 @@ impl Game {
                     if archway && self.pending.is_some() {
                         let mut child = self.pending.take().ok_or("missing Archway child")?;
                         if crate::returning_home::is_archway_c080_child(&child) {
-                            return self.stamp_archway_c080_child(child,manual_harvest,cont.clone());
+                            return self.stamp_archway_c080_child(
+                                child,
+                                manual_harvest,
+                                cont.clone(),
+                            );
                         }
                         if !crate::returning_home::is_archway_b091_child(&child) {
                             return Err("unsupported Archway child".into());
@@ -526,8 +539,14 @@ impl Game {
                         return Ok(Transition::Paused(Box::new(child)));
                     }
                     if archway_b091 {
-                        if let Some(child)=crate::returning_home::finish_archway_b091_child(self, &pending)? {
-                            return self.stamp_archway_c080_child(child,manual_harvest,cont.clone());
+                        if let Some(child) =
+                            crate::returning_home::finish_archway_b091_child(self, &pending)?
+                        {
+                            return self.stamp_archway_c080_child(
+                                child,
+                                manual_harvest,
+                                cont.clone(),
+                            );
                         }
                     }
                     if archway_c080 {
