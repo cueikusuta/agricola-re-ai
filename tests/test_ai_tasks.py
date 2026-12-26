@@ -28,9 +28,9 @@ class TaskTests(unittest.TestCase):
         self.assertIn("対象カード A001", self.draft("--cards", "a001")["body"])
 
     def test_reject_invalid_cards_and_empty_criteria(self):
-        for args in [("--cards", "A001", "a001"), ("--cards", "A01"),
-                     ("--cards", "A００１"), ("--accept", " ")]:
-            with self.assertRaises(SystemExit):
+        for args in [("--cards", "A001", "a001"), ("--cards", "A001", "B002", "a001"),
+                     ("--cards", "A01"), ("--cards", "A００１"), ("--accept", " ")]:
+            with self.subTest(args=args), self.assertRaises(SystemExit):
                 self.draft(*args)
 
     def test_queue_across_pages(self):
