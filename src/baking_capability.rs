@@ -1181,9 +1181,11 @@ pub(crate) mod tests {
 
         let opponent = 1 - owner;
         let mut set = card_set_for_game(2, true);
-        set.definitions.push(crate::cards::card_definition("E064").unwrap());
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
         let featured = ["B025", "E064", "A104"];
-        set.definitions.sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        set.definitions
+            .sort_by_key(|card| !featured.contains(&card.id.as_str()));
         let mut hands = vec![Vec::new(); 2];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
@@ -1192,15 +1194,37 @@ pub(crate) mod tests {
             }
         }
         let mut game = Game::with_cards_and_hands_with_start_player(
-            Config { players: 2, seed: 3600, additional_action_space_enabled: true },
+            Config {
+                players: 2,
+                seed: 3600,
+                additional_action_space_enabled: true,
+            },
             set,
             hands,
             owner,
-        ).unwrap();
+        )
+        .unwrap();
         for (first, second, detail, opponent_last) in [
-            (Space::Forest, Space::MeetingPlace, Detail::PlayMinor { card_id: "B025".into() }, Space::ReedBank),
-            (Space::ClayPit, Space::DayLaborer, Detail::None, Space::Forest),
-            (Space::GrainSeeds, Space::DayLaborer, Detail::None, Space::MeetingPlace),
+            (
+                Space::Forest,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "B025".into(),
+                },
+                Space::ReedBank,
+            ),
+            (
+                Space::ClayPit,
+                Space::DayLaborer,
+                Detail::None,
+                Space::Forest,
+            ),
+            (
+                Space::GrainSeeds,
+                Space::DayLaborer,
+                Detail::None,
+                Space::MeetingPlace,
+            ),
         ] {
             for (seat, space, detail) in [
                 (owner, first, Detail::None),
@@ -1215,7 +1239,13 @@ pub(crate) mod tests {
         assert_eq!(game.public.round, 4);
         for (seat, space, detail) in [
             (opponent, Space::Fishing, Detail::None),
-            (owner, Space::MajorImprovement, Detail::PlayMinor { card_id: "E064".into() }),
+            (
+                owner,
+                Space::MajorImprovement,
+                Detail::PlayMinor {
+                    card_id: "E064".into(),
+                },
+            ),
             (opponent, Space::Forest, Detail::None),
         ] {
             assert_eq!(game.public.active_player, seat);

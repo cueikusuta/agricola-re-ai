@@ -698,7 +698,9 @@ impl HarvestWork {
                         c016_fences(p, 0)
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
-                            || crate::baking_capability::registered_legacy_bake_pending(&projected, p)
+                            || crate::baking_capability::registered_legacy_bake_pending(
+                                &projected, p,
+                            )
                             || crate::baking_capability::oven_cottar_pending(p)
                     }))
                 {
