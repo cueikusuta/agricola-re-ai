@@ -2396,8 +2396,10 @@ impl Game {
                     let pay_gain_animal = matches!(
                         &pending.kind,
                         crate::pending::PendingKind::Custom { payload, .. }
-                            if payload.get("action").and_then(|v| v.as_str())
-                                == Some("optional_pay_good_gain_animal")
+                            if matches!(
+                                payload.get("action").and_then(|v| v.as_str()),
+                                Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
+                            )
                     );
                     let player_count = self.public.players.len();
                     crate::card_events::apply_after_worker_optional_decision_with_board(

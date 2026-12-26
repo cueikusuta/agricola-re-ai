@@ -517,6 +517,11 @@
       "tag": "after_worker_choice_gain"
     },
     {
+      "variant": "AfterWorkerDayLaborerReplaceFoodWithAnimals",
+      "phase": "after",
+      "tag": "after_worker_day_laborer_replace_food_with_animals"
+    },
+    {
       "variant": "AfterWorkerForestReturnToPlayFreeOcc",
       "phase": "after",
       "tag": "after_worker_forest_return_to_play_free_occ"
@@ -1835,6 +1840,11 @@
       "variant": "StartRoundGain",
       "phase": "after",
       "tag": "start_round_gain"
+    },
+    {
+      "variant": "StartRoundGainAnimalPerUnoccupiedRoomByHouse",
+      "phase": "after",
+      "tag": "start_round_gain_animal_per_unoccupied_room_by_house"
     },
     {
       "variant": "StartRoundGainFromCard",

@@ -3948,6 +3948,26 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C168 動物捕り (Animal Catcher): each time the owner uses `space`
+    /// (Day Laborer), they may replace the space's printed `replaced_food`
+    /// food (2) with one animal of each species in `animals` from the
+    /// general supply (sheep, wild boar, cattle), paying
+    /// `food_per_remaining_harvest` food per remaining harvest (the
+    /// current round included, harvest rounds 4/7/9/11/13/14) on top of
+    /// returning the replaced food. The space itself has already resolved
+    /// when the after-worker scan offers the choice (the B147
+    /// `after_worker_optional` shape), so accepting nets exactly
+    /// `-food_per_remaining_harvest * remaining_harvests(round)` food
+    /// versus taking the printed food, and the offer is made only when
+    /// the owner can pay that total. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerDayLaborerReplaceFoodWithAnimals {
+        space: Space,
+        replaced_food: u32,
+        animals: Vec<Animal>,
+        food_per_remaining_harvest: u32,
+    },
     /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
     /// start of each round, gain 1 animal per unoccupied room of the
     /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
@@ -4893,6 +4913,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B015 工作台: the pasture build is an after-worker decision
             // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
             // the on-play projection intentionally does nothing here.
