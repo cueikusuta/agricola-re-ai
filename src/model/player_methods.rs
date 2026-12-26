@@ -511,7 +511,9 @@ impl Player {
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
         let wood_expert = self.wood_expert_discount(scope);
-        if self.cost_substitutions.is_empty() && !wood_expert {
+        let gloves_auto =
+            scope == CostSubstitutionScope::OccupationCost && !self.e060_gloves_rules().is_empty();
+        if self.cost_substitutions.is_empty() && !wood_expert && !gloves_auto {
             return base_costs
                 .iter()
                 .all(|(&good, &amount)| self.supply.get(good) >= amount)
@@ -522,9 +524,6 @@ impl Player {
         let mut shortfalls = BTreeMap::<Good, u32>::new();
         // E060 auto fallback: if food shortfall remains after all 1:1 rules,
         // let 1 building resource cover up to 2 food (see tail handling).
-        let gloves_auto =
-            scope == CostSubstitutionScope::OccupationCost && !self.e060_gloves_rules().is_empty();
-        let _ = gloves_auto;
         for (&good, &amount) in base_costs {
             if amount == 0 {
                 continue;
