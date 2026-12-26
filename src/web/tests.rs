@@ -3639,20 +3639,33 @@ fn c071_real_r11_before_last_worker(owner: usize) -> Game {
 fn c071_real_web_r11_breeding_sow_allows_vegetable_and_cpu_decline() {
     use crate::model::{Crop, Tile};
     let game = c071_real_r11_before_last_worker(0);
-    let mut forged=game.clone();
+    let mut forged = game.clone();
     forged.enqueue_harvest_offer(crate::harvest_window_and_adjacency::QueuedHarvestOffer {
-        offer:crate::harvest_window_and_adjacency::HarvestDecisionOffer {
-            offer_id:"external-duplicate".into(),card_id:"C071".into(),player:0,
-            stage:HarvestSubStage::BreedingPhase,discard_down_to:vec![],
-            follow_up:Some(HarvestFollowUpAction::Sow),optional:true,
+        offer: crate::harvest_window_and_adjacency::HarvestDecisionOffer {
+            offer_id: "external-duplicate".into(),
+            card_id: "C071".into(),
+            player: 0,
+            stage: HarvestSubStage::BreedingPhase,
+            discard_down_to: vec![],
+            follow_up: Some(HarvestFollowUpAction::Sow),
+            optional: true,
         },
-        follow_up_choices:vec![],
+        follow_up_choices: vec![],
     });
-    let forged_before=forged.save_json().unwrap();
+    let forged_before = forged.save_json().unwrap();
     assert!(Game::load_json(&forged_before).is_err());
-    assert!(forged.apply_with_plans(Action {space:Space::ClayPit,detail:Detail::None},
-        None,None,&SimpleHarvestDetails).is_err());
-    assert_eq!(forged.save_json().unwrap(),forged_before);
+    assert!(forged
+        .apply_with_plans(
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None
+            },
+            None,
+            None,
+            &SimpleHarvestDetails
+        )
+        .is_err());
+    assert_eq!(forged.save_json().unwrap(), forged_before);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     assert!(session.try_cpu_candidate(&Action {
@@ -3685,13 +3698,18 @@ fn c071_real_web_r11_breeding_sow_allows_vegetable_and_cpu_decline() {
         .iter()
         .any(|p| p.cell == vegetable.cell && p.crop == Crop::Grain));
     let before = session.game.public.clone();
-    let mut forged=session.game.clone();
-    let pending=forged.pending_mut().unwrap();
-    let PendingKind::HarvestDecisionWindow(payload)=&pending.kind else {panic!("actual C071 offer")};
-    let duplicate=crate::harvest_window_and_adjacency::QueuedHarvestOffer {
-        offer:payload.offer.clone(),follow_up_choices:vec![],
+    let mut forged = session.game.clone();
+    let pending = forged.pending_mut().unwrap();
+    let PendingKind::HarvestDecisionWindow(payload) = &pending.kind else {
+        panic!("actual C071 offer")
     };
-    let crate::pending::Continuation::HarvestWindow(window)=&mut pending.continuation else {panic!("actual harvest continuation")};
+    let duplicate = crate::harvest_window_and_adjacency::QueuedHarvestOffer {
+        offer: payload.offer.clone(),
+        follow_up_choices: vec![],
+    };
+    let crate::pending::Continuation::HarvestWindow(window) = &mut pending.continuation else {
+        panic!("actual harvest continuation")
+    };
     window.remaining_offers.push(duplicate);
     assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
     assert!(session
