@@ -1770,3 +1770,188 @@ fn handle_after_improvement_printed_cost_gain(
     }
     Ok(EffectResult::Resolved)
 }
+
+/// E054 密輸品 (Contraband): the building resources listed in a printed
+/// improvement cost that the owner can still pay 1 of. An empty result means
+/// the optional offer cannot be made (the printed cost has no building
+/// resource, or the owner holds none of the qualifying kinds).
+pub(crate) fn e054_payable_building_resources(
+    owner: &Player,
+    printed_cost: &[(Good, u32)],
+) -> Vec<Good> {
+    let mut out = Vec::new();
+    for (good, amount) in printed_cost {
+        if *amount == 0
+            || !matches!(
+                *good,
+                Good::Wood | Good::Clay | Good::Reed | Good::Stone
+            )
+            || owner.supply.get(*good) < 1
+            || out.contains(good)
+        {
+            continue;
+        }
+        out.push(*good);
+    }
+    out
+}
+
+/// E054 密輸品: locate the owner's E054 copy and its printed food amount.
+/// `skip_last` excludes the card that just entered play (the trigger is
+/// "after this card", so the new copy never fires its own effect).
+fn e054_source(
+    played_cards: &[String],
+    skip_last: bool,
+    card_set: &CardSet,
+) -> Option<(String, u32)> {
+    let scan = if skip_last {
+        &played_cards[..played_cards.len().saturating_sub(1)]
+    } else {
+        played_cards
+    };
+    scan.iter().find_map(|id| {
+        let card = card_set.definition(id)?;
+        let food = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { food } => {
+                Some(*food)
+            }
+            _ => None,
+        })?;
+        Some((id.clone(), food))
+    })
+}
+
+/// E054 密輸品: build the optional pay-1-building-resource-for-food decision
+/// after an improvement play or build. `skip_last` excludes the card that
+/// just entered play (minor plays only; major builds have no card in
+/// `played_cards`). Returns `Ok(None)` when the owner has no E054 in play or
+/// no qualifying building resource.
+pub(crate) fn build_after_improvement_pay_printed_cost_pending(
+    owner: &Player,
+    card_set: &CardSet,
+    player: usize,
+    round: u8,
+    improvement: &str,
+    printed_cost: &[(Good, u32)],
+    skip_last: bool,
+) -> Result<Option<PendingDecision>, String> {
+    let Some((source_card, food)) = e054_source(&owner.played_cards, skip_last, card_set) else {
+        return Ok(None);
+    };
+    let options = e054_payable_building_resources(owner, printed_cost);
+    if options.is_empty() {
+        return Ok(None);
+    }
+    let resolved: Vec<crate::cards::ResolvedSpendOption> = options
+        .iter()
+        .map(|good| crate::cards::ResolvedSpendOption {
+            costs: vec![(*good, 1)],
+            gain_goods: vec![(Good::Food, food)],
+            gain_animal: None,
+            gain_animals: vec![],
+            gain_points: 0,
+            fence_cost: 0,
+        })
+        .collect();
+    let context = serde_json::json!({
+        "type": "after_improvement_pay_printed_cost_building_resource",
+        "card": source_card,
+        "owner": player,
+        "round": round,
+        "improvement": improvement,
+        "card_index": owner.played_cards.len(),
+        "effect_index": 0,
+        "phase": "Interrupt",
+    });
+    let kind = crate::pending::PendingKind::SpendResource {
+        source_card,
+        options: resolved,
+        optional: true,
+    };
+    Ok(Some(PendingDecision::new(
+        0, // decision id and state hash are stamped on commit
+        player,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
+/// E054 密輸品: offer the pay-1-building-resource-for-food decision for a
+/// worker action's detail, if that detail is a minor-improvement play.
+/// Shared by the engine's fresh post-work hook and the `AfterMinorFromHand`
+/// resume path (a play that paused on its own on-play decision never reaches
+/// the fresh hook).
+pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
+    detail: &crate::engine::Detail,
+    players: &mut [Player],
+    player: usize,
+    card_set: &CardSet,
+    round: u8,
+) -> Result<Option<PendingDecision>, String> {
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    let new_card_id = match detail {
+        crate::engine::Detail::PlayMinor { card_id }
+        | crate::engine::Detail::PlayMinorChoice { card_id, .. }
+        | crate::engine::Detail::PlayMinorRoundSpaceOrder { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithRoundSpaces { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithPlow { card_id, .. }
+        | crate::engine::Detail::GrowWithMinor { card_id } => card_id.as_str(),
+        _ => return Ok(None),
+    };
+    let definition = card_set.definition(new_card_id);
+    if !definition.is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement) {
+        return Ok(None);
+    }
+    // The printed text names the cost the improvement is DEFINED with, so the
+    // judgment uses the printed cost (definition cost plus the most expensive
+    // `PlayCost` branch), never what the owner actually paid — the same
+    // printed-cost reading as D080 レンガハンマー
+    // (`cards::printed_minor_improvement_cost`).
+    let cost = definition
+        .map(|card| crate::cards::printed_minor_improvement_cost(card, round))
+        .unwrap_or_default();
+    build_after_improvement_pay_printed_cost_pending(
+        &players[player],
+        card_set,
+        player,
+        round,
+        new_card_id,
+        &cost,
+        true,
+    )
+}
+
+/// E054 密輸品 generic-scan handler: after a major improvement build, offer
+/// the owner the pay-1-building-resource-for-food decision. When a pause is
+/// not permitted the optional offer declines (the shared `SpendResource`
+/// headless convention), so nothing is paid or gained.
+fn handle_after_improvement_pay_printed_cost_building_resource_for_food(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(improvement) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    let cost = improvement.cost();
+    if ctx.pause_permitted {
+        let decision = build_after_improvement_pay_printed_cost_pending(
+            ctx.player,
+            ctx.card_set,
+            player,
+            ctx.round,
+            improvement.id(),
+            &cost,
+            false,
+        )?;
+        return Ok(match decision {
+            Some(decision) => EffectResult::Pending(Box::new(decision)),
+            None => EffectResult::Resolved,
+        });
+    }
+    Ok(EffectResult::Resolved)
+}

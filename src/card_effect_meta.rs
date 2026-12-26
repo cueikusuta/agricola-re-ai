@@ -320,6 +320,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_improvement_gain_printed_cost",
             &[ClayConstruction],
         ),
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_pay_printed_cost_building_resource_for_food",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterImprovementPlayedGain { .. } => row(
             TriggerPhase::After,
             "after_improvement_played_gain",

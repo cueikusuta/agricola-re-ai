@@ -906,6 +906,12 @@ pub(crate) fn has_invalid_card_structure(
                         // the neutral unit like other non-resource effects
                         // (0 would fail the sanity range below).
                         CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // E054 密輸品: the food gain is fixed; the paid
+                        // building resource is chosen from the triggering
+                        // improvement's printed cost at trigger time.
+                        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { food } => {
+                            *food
+                        }
                         // check the same way a grant amount would. The
                         // multiset sibling (C081) behaves identically.
                         CardEffect::CardStackLoad { tokens }
