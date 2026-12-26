@@ -202,14 +202,14 @@ pub(crate) fn major_oven_without_immediate_bake(
     };
     let item = match (action.space, detail) {
         (
-            Space::MajorImprovement,
+            Space::MajorImprovement | Space::MeetingPlace,
             Detail::Buy {
                 improvement,
                 instant_bake,
             },
         ) if *instant_bake == 0 => *improvement,
         (
-            Space::MajorImprovement,
+            Space::MajorImprovement | Space::MeetingPlace,
             Detail::BuyDetailed {
                 improvement,
                 instant_baking,
