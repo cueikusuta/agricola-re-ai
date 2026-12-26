@@ -3075,6 +3075,12 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        if (result.pending().and_then(crate::pending::PendingDecision::c071_sow_options).is_some()
+            || replayed.pending().and_then(crate::pending::PendingDecision::c071_sow_options).is_some())
+            && result.pending != replayed.pending
+        {
+            return Err("saved C071 breeding sow offer differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(
