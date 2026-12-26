@@ -1775,7 +1775,7 @@ fn c016_fences(pending: &PendingDecision, player: usize) -> bool {
 
 fn c016_view(game: &Game, id: u64, cancellable: bool) -> Value {
     json!({"type":"c016_fences", "player":0, "source_card":"C016", "decision_id":id,
-        "cancellable":cancellable,"hints":game.fence_hints_for(Space::Fencing)})
+        "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
 }
 
 fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {

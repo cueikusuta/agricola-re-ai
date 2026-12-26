@@ -813,7 +813,7 @@ pub struct Player {
     /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_outer_edge_fences: bool,
-    /// C016 畑の柵 (Field Fences): one-shot flag — the next fencing action
+    /// C016 畑の柵 (Field Fences): one-shot flag — the immediate fencing action
     /// builds fences adjacent to field tiles for free.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_field_fences_once: bool,
@@ -3617,32 +3617,50 @@ impl Game {
         Ok(Transition::Completed)
     }
 
-    /// A granted minor is a hand play, not a worker placement. If the owner
-    /// has a paid plow, finish that decision before advancing the reservation
-    /// queue. Resolving the plow cannot itself be another hand play.
+    /// Finish a granted minor's immediate action before its after-play
+    /// observers, then resume the same reservation queue.
     pub(super) fn finish_reserved_action(
         &mut self,
         previous: &Self,
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<Transition, String> {
-        if let (
-            PendingKind::RoundSpace { .. },
-            PendingResolution::RoundSpace {
-                detail: Some(detail),
-                ..
-            },
-        ) = (&pending.kind, resolution)
-        {
-            let player = pending.player;
-            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
-                &self.card_set,
-                &previous.public.players[player],
-                &self.public.players[player],
-                Space::MajorImprovement,
-                detail,
-                None,
-            ) {
+        use crate::cards::per_card_generated::c016;
+        use crate::engine::Detail;
+        let player = pending.player;
+        let before = &previous.public.players[player];
+        let owner = &mut self.public.players[player];
+        let detail = match (&pending.kind, resolution) {
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(detail),
+                    ..
+                },
+            ) => Some(detail.clone()),
+            // The optional fencing choice is over. A paid plow may still
+            // follow the same hand play, whether or not fencing was accepted.
+            (PendingKind::GrantedAction { source_card, .. }, _) if source_card == "C016" => {
+                Some(Detail::PlayMinor {
+                    card_id: source_card.clone(),
+                })
+            }
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            let mut offer = c016::reserved_offer(&self.card_set, before, owner);
+            if offer.is_none() {
+                offer = crate::field_sow_special_ops::after_minor_plow_offer(
+                    &self.card_set,
+                    before,
+                    owner,
+                    Space::MajorImprovement,
+                    &detail,
+                    None,
+                )
+                .map(|(_, decision)| decision);
+            }
+            if let Some(mut dec) = offer {
                 if self.pending.is_some() {
                     return Err("another decision is pending".into());
                 }
