@@ -2489,7 +2489,15 @@ fn feed_animals(
     // was still free, so it cannot fund conversions that never happen.
     let c062_free_at_entry = c062_slots.saturating_sub(*c062_used);
     let owed_eligible = converted_during.iter().filter(|owed| **owed > 0).count() as u32;
-    let c062_grants = c062_free_at_entry.min(owed_eligible);
+    // Cap by the still-owed amount divided by the base yield (ceil):
+    // a conversion that finished the meal cannot also be doubled, and
+    // the doubling can only cover food still owed after the loops.
+    let grantable_by_owed = if c062_base_food == 0 {
+        0
+    } else {
+        (*owed + c062_base_food - 1) / c062_base_food
+    };
+    let c062_grants = c062_free_at_entry.min(owed_eligible).min(grantable_by_owed);
     if c062_grants > 0 {
         *c062_used += c062_grants;
         use_food(p, owed, c062_grants * c062_base_food);
