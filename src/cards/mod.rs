@@ -2420,6 +2420,15 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// D058 (Gritter): at the end of an action in which the owner sowed
+    /// vegetables, gain `amount` of `good` per vegetable field the owner
+    /// then has (farm tiles and card fields with a vegetable planted,
+    /// including fields sown by that very action). Appended at the enum
+    /// tail region so existing serde variants stay unchanged.
+    AfterSowGainPerVegetableField {
+        good: Good,
+        amount: u32,
+    },
     /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
     /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
     /// respectively (non-cumulative).
@@ -4110,6 +4119,28 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D142 Potato Planter: at the end of the work phase, if the owner
+    /// occupies exactly one of spaces and the other space is unoccupied
+    /// by any player, gain amount of good. Settled by the owner-usage
+    /// pass (dispatch_work_phase_owner_usage), which sees both per-player
+    /// and board-wide occupancy. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes stay unchanged.
+    EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase in
+    /// which the owner placed at least one good (crop sown or animal placed
+    /// from supply) on a farmyard space by a worker action, gain `amount` of
+    /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
+    /// moves excluded). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -5151,6 +5182,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -101,6 +101,17 @@ impl Game {
         )
     }
 
+    pub(crate) fn preview_resume_workshop(
+        &mut self,
+        option: Option<usize>,
+        space: Space,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            PendingResolution::AfterTurnBuildWorkshop { option },
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C016's immediate fencing decision precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c016_fences(
         &mut self,
