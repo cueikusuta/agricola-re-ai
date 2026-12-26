@@ -1224,7 +1224,9 @@ pub(crate) mod tests {
         assert_eq!(restored.public.active_player, 1);
         assert!(!restored.public.used.contains(&Space::GrainUtilization));
         assert_eq!(
-            Game::load_json(&restored.save_json().unwrap()).unwrap().public,
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .public,
             restored.public
         );
     }

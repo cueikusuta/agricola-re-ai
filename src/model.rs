@@ -3086,14 +3086,19 @@ impl Game {
                         action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
                         ..
                     }
-                ) || (matches!(&decision.kind, crate::pending::PendingKind::BakeBread { .. })
-                    && result.card_set.definitions.iter().any(|definition| {
-                        definition.effects.iter().any(|effect| matches!(
-                            effect, crate::cards::CardEffect::Passive {
+                ) || (matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::BakeBread { .. }
+                ) && result.card_set.definitions.iter().any(|definition| {
+                    definition.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::Passive {
                                 rule: crate::cards::PassiveRule::MinorBakingSlot(_),
                             }
-                        ))
-                    }))
+                        )
+                    })
+                }))
             })
         };
         if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
