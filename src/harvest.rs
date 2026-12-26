@@ -866,9 +866,7 @@ impl Game {
         self.harvest_fields_for_plans(plans)?;
         for (seat, plan) in plans.iter().enumerate() {
             let player = &mut self.public.players[seat];
-            if player.c108_next_harvest_skip.armed
-                || plan.e058_skip_field_and_breeding
-            {
+            if player.c108_next_harvest_skip.armed || plan.e058_skip_field_and_breeding {
                 continue;
             }
             if !plan.d072_extra_harvest_fields.is_empty() {
@@ -976,9 +974,15 @@ impl Game {
             // (the printed text names only the field and breeding phases).
             // Validate the card is played before granting, like the E073
             // up-front check, so a tampered plan cannot grant free food.
-            if plans.get(p).is_some_and(|plan| plan.e058_skip_field_and_breeding) {
+            if plans
+                .get(p)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            {
                 if !self.card_set.enabled()
-                    || !self.public.players[p].played_cards.iter().any(|id| id == "E058")
+                    || !self.public.players[p]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "E058")
                     || self.card_set.definition("E058").is_none()
                 {
                     return Err("E058 skip requires a played E058".into());
@@ -2113,7 +2117,9 @@ impl Game {
             // has no breeding-phase-start grant.
             .filter(|(index, _, _)| {
                 !self.public.players[*index].c108_next_harvest_skip.armed
-                    && !feeding.get(*index).is_some_and(|plan| plan.e058_skip_field_and_breeding)
+                    && !feeding
+                        .get(*index)
+                        .is_some_and(|plan| plan.e058_skip_field_and_breeding)
             })
             .collect::<Vec<_>>();
             // E133 チャンピオンブリーダー (Champion Breeder): the printed
@@ -2925,7 +2931,9 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
         // E058 昼どきのビール: the owner's field phase is skipped, so no
         // vegetables are harvested and the post-field window never opens.
         if player.c108_next_harvest_skip.armed
-            || plans.get(id).is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            || plans
+                .get(id)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
             || !player.played_cards.iter().any(|c| c == "A059")
         {
             continue;
