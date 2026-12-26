@@ -6764,6 +6764,7 @@ fn d130_web_last_worker_and_manual_harvest() {
                 game.apply(action(Space::DayLaborer)).unwrap();
             }
         }
+        assert!(crate::returning_home::may_open_pre_harvest_offer(game));
         for hand in &mut game.cards.hands {
             hand.retain(|id| id != "D130");
         }

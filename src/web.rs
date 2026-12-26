@@ -2355,11 +2355,12 @@ impl Session {
                     let PendingKind::BuildRooms { default_sites, .. } = &pending.kind else {
                         return Err("expected room sites".into());
                     };
-                    self.game
-                        .resolve_pending_and_resume(PendingResolution::WorkPhaseRoomsManual {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::WorkPhaseRoomsManual {
                             sites: default_sites.clone(),
                             wood_sites: vec![],
-                        })?;
+                        },
+                    )?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
@@ -5190,7 +5191,8 @@ impl Session {
                 return Err("not the human player's room offer".into());
             }
             check_construction_id(input, pending.id)?;
-            let sites = serde_json::from_value(input["sites"].clone()).map_err(|e| e.to_string())?;
+            let sites =
+                serde_json::from_value(input["sites"].clone()).map_err(|e| e.to_string())?;
             let wood_sites = input
                 .get("wood_sites")
                 .cloned()

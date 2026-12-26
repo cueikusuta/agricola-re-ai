@@ -1783,7 +1783,9 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    crate::cards::per_card_generated::d130::eligible_owner(game).is_some()
+    // The last placement can itself play D130. Probe before that action,
+    // but check ownership and Meeting Place history only after it commits.
+    game.card_set.definition("D130").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()
         || !free_farmland_effects(game).is_empty()
