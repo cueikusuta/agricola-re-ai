@@ -2428,9 +2428,9 @@ fn feed_animals(
             p.e085_food_on_card += e085_placed;
             let yield_food = food - e085_placed;
             let spent = (*owed).min(yield_food);
+            converted_during.push(*owed);
             *owed -= spent;
             p.supply.food += yield_food - spent;
-            converted_during.push(*owed);
         }
     }
     for pasture in &mut p.pastures {
@@ -2447,9 +2447,9 @@ fn feed_animals(
                 p.e085_food_on_card += e085_placed;
                 let yield_food = food - e085_placed;
                 let spent = (*owed).min(yield_food);
+                converted_during.push(*owed);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
-                converted_during.push(*owed);
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -2463,8 +2463,8 @@ fn feed_animals(
         let e085_placed = u32::from(e085_allowance > 0);
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
-        use_food(p, owed, food - e085_placed);
         converted_during.push(*owed);
+        use_food(p, owed, food - e085_placed);
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2479,9 +2479,9 @@ fn feed_animals(
             p.e085_food_on_card += e085_placed;
             let yield_food = food - e085_placed;
             let spent = (*owed).min(yield_food);
+            converted_during.push(*owed);
             *owed -= spent;
             p.supply.food += yield_food - spent;
-            converted_during.push(*owed);
         }
     }
     // C062 post-loop grant: one extra base yield per unused slot, but
