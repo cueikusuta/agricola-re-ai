@@ -323,7 +323,8 @@ pub(super) fn handle_passive(
         crate::cards::PassiveRule::Swagman
         | crate::cards::PassiveRule::BassinetFirstOccupied
         | crate::cards::PassiveRule::LargeScaleFarmer
-        | crate::cards::PassiveRule::JobContract => {}
+        | crate::cards::PassiveRule::JobContract
+        | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}

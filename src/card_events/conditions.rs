@@ -1344,7 +1344,10 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayCarriageTrip => false,
         CardEffect::OnPlayRenovate { .. } => true,
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayGainAnimal { .. } => true,
+        CardEffect::OnPlayGainAnimal { .. } => {
+            // E155: boar gain only when played in rounds 1-4 (printed).
+            card_id != "E155" || round <= 4
+        }
         CardEffect::OnPlayPlowField { .. } => true,
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
