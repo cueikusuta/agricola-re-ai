@@ -3448,7 +3448,11 @@ pub enum CardEffect {
     /// `return_to: accumulation_space`, data/bga-card-specs/B028.json) and
     /// play 1 occupation from hand without paying its occupation cost
     /// (spec `grant_action play_occupation`, `free: true`, `optional: true`,
-    /// frequency `every_use`). Mirrors the E015 釘入れかご shape:
+    /// frequency `every_use`). C028 教師机 (Teacher's Desk) reuses the same
+    /// decision shape for its own printed trigger: after Major Improvement or
+    /// House Redevelopment, pay 1 food to play 1 occupation from hand
+    /// (`card_events::worker` and `model::pending_resume` dispatch on the
+    /// `source_card`). Mirrors the E015 釘入れかご shape:
     /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
     /// accept/decline decision after the worker placement, and the wood
     /// payment plus the free occupation play both happen when the owner
