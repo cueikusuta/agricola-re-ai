@@ -372,7 +372,17 @@ pub(super) fn buy_improvement(
     item: Improvement,
     options: PurchaseArgs<'_>,
 ) -> Result<()> {
-    buy_improvement_with_e123_stack(p, market, delayed_well, well_food_schedule, round, item, options, None, &mut Default::default())
+    buy_improvement_with_e123_stack(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        None,
+        &mut Default::default(),
+    )
 }
 
 pub(super) fn buy_improvement_with_e123_stack(
@@ -386,7 +396,17 @@ pub(super) fn buy_improvement_with_e123_stack(
     active_space: Option<Space>,
     e123_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
-    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, e123_stacks)
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -400,7 +420,17 @@ pub(super) fn buy_improvement_on_space(
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
 ) -> Result<()> {
-    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, &mut Default::default())
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        &mut Default::default(),
+    )
 }
 
 pub(super) fn buy_improvement_on_space_with_e123_stack(
@@ -414,7 +444,17 @@ pub(super) fn buy_improvement_on_space_with_e123_stack(
     active_space: Option<Space>,
     e123_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
-    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, e123_stacks)
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]

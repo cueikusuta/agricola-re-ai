@@ -1753,9 +1753,20 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         if kind == CardKind::MinorImprovement {
             if let Some(stacks) = e123_stacks.as_deref_mut() {
                 if crate::cards::per_card_generated::e123::owns_e123(player) {
-                    let costs = payable_costs_with_plan(card, player, extra_food, Some(context.round()), substitution_plan)?;
+                    let costs = payable_costs_with_plan(
+                        card,
+                        player,
+                        extra_food,
+                        Some(context.round()),
+                        substitution_plan,
+                    )?;
                     let mut supply = player.supply.clone();
-                    e123_handled = crate::cards::per_card_generated::e123::try_pay_with_e123(stacks, player, &mut supply, &costs)?;
+                    e123_handled = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        stacks,
+                        player,
+                        &mut supply,
+                        &costs,
+                    )?;
                     e123_supply = supply;
                 }
             }

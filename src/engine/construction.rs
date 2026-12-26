@@ -81,7 +81,9 @@ fn construction_charge(
     scope: crate::field_sow_occ_ops::FlexibleCostScope,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<Supply> {
-    construction_charge_with_a123_preference(None, None, player, material, amount, reed_due, scope, selected, false)
+    construction_charge_with_a123_preference(
+        None, None, player, material, amount, reed_due, scope, selected, false,
+    )
 }
 
 /// A123 梁打ち (Frame Builder): exactly 2 clay or 2 stone may be replaced by
@@ -515,7 +517,15 @@ fn room_charge_for_round_preference(
     round: Option<u8>,
     prefer_frame_builder: bool,
 ) -> Result<Supply> {
-    room_charge_for_round_with_e123_stack(p, discount, selected, round, prefer_frame_builder, None, None)
+    room_charge_for_round_with_e123_stack(
+        p,
+        discount,
+        selected,
+        round,
+        prefer_frame_builder,
+        None,
+        None,
+    )
 }
 
 fn room_charge_for_round_with_e123_stack(
@@ -527,7 +537,11 @@ fn room_charge_for_round_with_e123_stack(
     stacks_key: Option<&crate::card_stack::CardStackKey>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Result<Supply> {
-    construction_charge_with_a123_preference(stacks_key, stacks, p, room_material(p),
+    construction_charge_with_a123_preference(
+        stacks_key,
+        stacks,
+        p,
+        room_material(p),
         room_build_cost_for_round(p, round),
         crate::persistent_effects::effective_room_reed_cost_for_round(p, discount, round),
         crate::field_sow_occ_ops::FlexibleCostScope::RoomBuilding,
@@ -938,7 +952,14 @@ pub(super) fn build_room_for_batch(
     reserved_wood: u32,
     round: Option<u8>,
 ) -> Result<()> {
-    build_room_for_batch_with_e123_stack(p, i, remaining_rooms, reserved_wood, round, &mut Default::default())
+    build_room_for_batch_with_e123_stack(
+        p,
+        i,
+        remaining_rooms,
+        reserved_wood,
+        round,
+        &mut Default::default(),
+    )
 }
 
 pub(super) fn build_room_for_batch_with_e123_stack(
@@ -956,25 +977,16 @@ pub(super) fn build_room_for_batch_with_e123_stack(
         remaining_rooms,
         reserved_wood,
     );
-    build_room_paid_at_round_preference_with_e123_stack(p, i, None, round, prefer_frame_builder, stacks)
+    build_room_paid_at_round_preference_with_e123_stack(
+        p,
+        i,
+        None,
+        round,
+        prefer_frame_builder,
+        stacks,
+    )
 }
 
-fn build_room_legacy(
-    p: &mut Player,
-    i: usize,
-    remaining_rooms: usize,
-    reserved_wood: u32,
-    round: Option<u8>,
-) -> Result<()> {
-    let prefer_frame_builder = frame_builder_preferred(
-        p,
-        room_material(p),
-        room_build_cost_for_round(p, round),
-        remaining_rooms,
-        reserved_wood,
-    );
-    build_room_paid_at_round_preference(p, i, None, round, prefer_frame_builder)
-}
 
 fn build_room_paid_at_round_preference(
     p: &mut Player,
@@ -983,7 +995,14 @@ fn build_room_paid_at_round_preference(
     round: Option<u8>,
     prefer_frame_builder: bool,
 ) -> Result<()> {
-    build_room_paid_at_round_preference_with_e123_stack(p, i, selected, round, prefer_frame_builder, &mut Default::default())
+    build_room_paid_at_round_preference_with_e123_stack(
+        p,
+        i,
+        selected,
+        round,
+        prefer_frame_builder,
+        &mut Default::default(),
+    )
 }
 
 fn build_room_paid_at_round_preference_with_e123_stack(
@@ -994,9 +1013,19 @@ fn build_room_paid_at_round_preference_with_e123_stack(
     prefer_frame_builder: bool,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
-    let key = crate::card_stack::CardStackKey { player: p.id, card_id: "E123".to_owned() };
+    let key = crate::card_stack::CardStackKey {
+        player: p.id,
+        card_id: "E123".to_owned(),
+    };
     let has_e123 = stacks.contains_key(&key);
-    let (stacks_key, stacks_mut): (Option<&crate::card_stack::CardStackKey>, Option<&mut crate::card_stack::CardStackRegistry>) = if has_e123 { (Some(&key), Some(stacks)) } else { (None, None) };
+    let (stacks_key, stacks_mut): (
+        Option<&crate::card_stack::CardStackKey>,
+        Option<&mut crate::card_stack::CardStackRegistry>,
+    ) = if has_e123 {
+        (Some(&key), Some(stacks))
+    } else {
+        (None, None)
+    };
     if i >= FARM_CELLS
         || !matches!(p.farm[i].tile, Tile::Empty)
         || p.farm[i].stable
@@ -1009,7 +1038,15 @@ fn build_room_paid_at_round_preference_with_e123_stack(
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
-    p.supply = room_charge_for_round_with_e123_stack(p, 0, selected, round, prefer_frame_builder, stacks_key, stacks_mut)?;
+    p.supply = room_charge_for_round_with_e123_stack(
+        p,
+        0,
+        selected,
+        round,
+        prefer_frame_builder,
+        stacks_key,
+        stacks_mut,
+    )?;
     p.farm[i].tile = Tile::Room;
     take_clay_from_cells(p, &[i]);
     Ok(())
