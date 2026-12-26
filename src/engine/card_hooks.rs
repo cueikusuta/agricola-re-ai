@@ -1004,6 +1004,24 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        self.apply_post_worker_effects_from(player, action, previous, mode,
+            previous_accumulations, previous_animal_accumulations, None)
+    }
+
+    /// Finish the same native AfterWorker dispatcher and its entire tail,
+    /// without replaying construction/card-play/bake hooks or worker placement.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_post_worker_effects_from(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous: &Player,
+        mode: PostWorkMode<'_>,
+        previous_accumulations: &std::collections::BTreeMap<Space,u32>,
+        previous_animal_accumulations: &std::collections::BTreeMap<Space,u32>,
+        resume_after: Option<crate::pending::ChainPosition>,
+    ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let allow_pause = matches!(mode, PostWorkMode::Commit(true));
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
@@ -1022,7 +1040,7 @@ impl Game {
         // An actual receipt can grow a seat other than the worker's owner, so
         // snapshot every seat's family count before the dispatch.
         let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
-        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
+        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations_from(
             &self.card_set,
             player,
             action.space,
@@ -1066,6 +1084,7 @@ impl Game {
             // dedicated after-worker scan can move a marker from the
             // played card to its owner.
             &mut self.public.card_stacks,
+            resume_after,
         )?;
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;

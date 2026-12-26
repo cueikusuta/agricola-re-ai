@@ -1684,6 +1684,54 @@ pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
 }
 
+/// Frozen, engine-produced relocation inputs for a genuine B091 child.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct ArchwayB091Resume {
+    owner: usize,
+    action: crate::engine::Action,
+    previous_player: Player,
+    accumulations: BTreeMap<Space,u32>,
+    animal_accumulations: BTreeMap<Space,u32>,
+    after: crate::pending::ChainPosition,
+}
+
+pub(crate) fn is_archway_b091_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.continuation, Continuation::ReturningHome(_))
+        && pending.context.get("archway_b091_resume").is_some()
+        && matches!(&pending.kind, PendingKind::PlowFields {
+            source_card, trigger_space: Space::DayLaborer, amount:1, cost:None, ..
+        } if source_card=="B091")
+}
+
+pub(crate) fn finish_archway_b091_child(game: &mut Game, pending: &PendingDecision) -> Result<(),String> {
+    if !is_archway_b091_child(pending) || game.pending.is_some() {
+        return Err("not a resolved Archway B091 child".into());
+    }
+    let resume: ArchwayB091Resume=serde_json::from_value(pending.context["archway_b091_resume"].clone())
+        .map_err(|e|format!("invalid Archway worker continuation: {e}"))?;
+    let owner=resume.owner;
+    if owner!=pending.player || resume.action.space!=Space::DayLaborer
+        || !game.public.used_by_player.get(owner).is_some_and(|spaces|spaces.contains(&Space::DayLaborer)&&!spaces.contains(&Space::Archway))
+        || !game.public.players.get(owner).and_then(|p|p.played_cards.get(resume.after.card_index)).is_some_and(|id|id=="B091")
+        || !game.card_set.definition("B091").and_then(|card|card.effects.get(resume.after.effect_index))
+            .is_some_and(|e|matches!(e,CardEffect::PlowField {trigger:crate::cards::PlowFieldTrigger::AfterWorkerSpaces {spaces}, amount:1, optional:true, ..} if spaces.contains(&Space::DayLaborer)))
+    {
+        return Err("invalid Archway B091 worker receipt".into());
+    }
+    let (transition,_)=game.apply_post_worker_effects_from(owner,&resume.action,&resume.previous_player,
+        crate::engine::PostWorkMode::Commit(false),&resume.accumulations,&resume.animal_accumulations,
+        Some(resume.after))?;
+    if !matches!(transition,Transition::Completed) || game.pending.is_some() {
+        return Err("Archway B091 requires an additional unsupported choice".into());
+    }
+    let newborn_delta=game.public.players[owner].newborns
+        .saturating_sub(resume.previous_player.newborns);
+    game.public.returning_home.attribute_archway_newborns(owner,Space::DayLaborer,newborn_delta);
+    game.public.returning_home.increment_stage_use("D051",ReturningHomeStage::ReturningHomeStart);
+    Ok(())
+}
+
+
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
 /// declinable `ReturningHomeOp::Choice` whose options are all
 /// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
@@ -1768,6 +1816,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
     is_pre_harvest_offer(pending)
         || is_copy_offer(pending)
         || is_archway_offer(pending)
+        || is_archway_b091_child(pending)
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
@@ -2810,7 +2859,7 @@ pub fn apply_returning_home_resolution(
             if game.pending.is_some() {
                 return Err("Archway target requires a nested decision".into());
             }
-            let (transition, _) = game.apply_post_work_card_effects(
+            let (transition, step) = game.apply_post_work_card_effects(
                 occupant,
                 &second,
                 &before,
@@ -2832,8 +2881,27 @@ pub fn apply_returning_home_resolution(
                 &goods,
                 &animals,
             )?;
-            if !matches!(transition, Transition::Completed) {
-                return Err("unresolved Archway relocation follow-up choice".into());
+            if let Transition::Paused(mut child)=transition {
+                if target!=Space::DayLaborer || step!=Some(crate::pending::ChainStep::AfterWorker)
+                    || child.player!=occupant || child.context["phase"]!="After"
+                    || child.context.get("ordered_effects").is_some()
+                    || !matches!(&child.kind,PendingKind::PlowFields {source_card,trigger_space:Space::DayLaborer,amount:1,cost:None,..} if source_card=="B091")
+                {
+                    return Err("unresolved Archway relocation follow-up choice".into());
+                }
+                let after=crate::pending::ChainPosition {
+                    card_index:child.context["card_index"].as_u64().and_then(|v|usize::try_from(v).ok()).ok_or("missing Archway card cursor")?,
+                    effect_index:child.context["effect_index"].as_u64().and_then(|v|usize::try_from(v).ok()).ok_or("missing Archway effect cursor")?,
+                };
+                child.context["archway_b091_resume"]=serde_json::to_value(ArchwayB091Resume{
+                    owner:occupant, action:second, previous_player:before,
+                    accumulations:goods,animal_accumulations:animals,after,
+                }).map_err(|e|e.to_string())?;
+                child.continuation=pending.continuation.clone();
+                game.pending=Some(*child);
+                // The parent continuation takes ownership of this child.
+                // Stage use is charged only when its native suffix completes.
+                return Ok(());
             }
             let newborn_delta = game.public.players[occupant]
                 .newborns

@@ -386,6 +386,8 @@ impl Game {
                 }
             }
             crate::pending::Continuation::ReturningHome(cont) => {
+                let archway = crate::returning_home::is_archway_offer(&pending);
+                let archway_b091 = crate::returning_home::is_archway_b091_child(&pending);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
@@ -411,6 +413,7 @@ impl Game {
                     _ => None,
                 };
                 let manual_harvest = pending.context["night_school_manual"] == true
+                    || pending.context["archway_manual"] == true
                     || answer.is_some_and(|payload| payload["manual_harvest"] == true);
                 let source = if night_school {
                     answer
@@ -432,6 +435,43 @@ impl Game {
                 };
 
                 let result = (|| {
+                    if archway && self.pending.is_some() {
+                        let mut child=self.pending.take().ok_or("missing Archway child")?;
+                        if !crate::returning_home::is_archway_b091_child(&child) {
+                            return Err("unsupported Archway child".into());
+                        }
+                        child.id=self.next_decision_id;
+                        self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        child.state_hash_before=self.state_hash();
+                        child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
+                        child.continuation=crate::pending::Continuation::ReturningHome(cont.clone());
+                        let PendingKind::PlowFields {valid_sites,..}=&child.kind else {
+                            return Err("invalid Archway B091 quote".into());
+                        };
+                        // Each advertised answer must finish the unchanged native
+                        // worker suffix. Unsupported grandchildren cannot leave a
+                        // live orphan: reject the move in the parent transaction.
+                        let can_finish=|resolution:PendingResolution| -> Result<(),String> {
+                            child.validate_resolution(&resolution)?;
+                            let mut probe=self.clone();
+                            let before=probe.clone();
+                            probe.apply_pending_with_field_gains(&child,&resolution,&before)?;
+                            crate::returning_home::finish_archway_b091_child(&mut probe,&child)
+                        };
+                        can_finish(PendingResolution::PlowFields {site_indices:vec![]})?;
+                        let legal:Vec<usize>=valid_sites.iter().enumerate()
+                            .filter_map(|(index,site)|can_finish(PendingResolution::PlowFields {site_indices:vec![index]}).is_ok().then_some(*site))
+                            .collect();
+                        // If every acceptance needs another unsupported child,
+                        // the printed voluntary effect can still be declined.
+                        let PendingKind::PlowFields {valid_sites,..}=&mut child.kind else {unreachable!()};
+                        *valid_sites=legal;
+                        self.pending=Some(child.clone());
+                        return Ok(Transition::Paused(Box::new(child)));
+                    }
+                    if archway_b091 {
+                        crate::returning_home::finish_archway_b091_child(self,&pending)?;
+                    }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
@@ -539,9 +579,9 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    let archway = crate::returning_home::is_archway_offer(&pending);
                     if (copy
                         || archway
+                        || archway_b091
                         || night_school
                         || farmland
                         || apiary
@@ -550,7 +590,7 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy || archway {
+                        if copy || archway || archway_b091 {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }

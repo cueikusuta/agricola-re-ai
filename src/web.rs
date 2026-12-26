@@ -2906,6 +2906,10 @@ impl Session {
                         })?;
                     continue;
                 }
+                if pending.player!=0 && crate::returning_home::is_archway_b091_child(pending) {
+                    self.game.resolve_pending_and_resume(PendingResolution::PlowFields {site_indices:vec![]})?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_archway_offer(pending) {
                     let choice = cpu_d051_archway_choice(&self.game, pending)?;
                     self.game.resolve_pending_and_resume(choice)?;
@@ -3293,6 +3297,12 @@ impl Session {
                     if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
                 {
                     web_furrows_decision(pending.id, options)
+                }
+                PendingKind::PlowFields {source_card,valid_sites,amount,cost,..}
+                    if pending.player==0 && crate::returning_home::is_archway_b091_child(pending) =>
+                {
+                    json!({"type":"archway_b091_plow","decision_id":pending.id,"source_card":source_card,
+                        "valid_sites":valid_sites,"amount":amount,"cost":cost})
                 }
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_archway_offer(pending) =>
@@ -5757,6 +5767,27 @@ impl Session {
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b091_child(pending) {
+            if pending.player!=0 || input["decision_id"].as_u64()!=Some(pending.id)
+                || input.as_object().is_none_or(|obj|obj.len()!=2)
+            {
+                return Err("現在の門の追加耕しではありません。".into());
+            }
+            let PendingKind::PlowFields {valid_sites,..}=&pending.kind else {unreachable!()};
+            let site_indices=match input.get("cell") {
+                Some(Value::Null)=>vec![],
+                Some(value)=>{
+                    let cell=value.as_u64().and_then(|v|usize::try_from(v).ok()).ok_or("畑を指定してください。")?;
+                    vec![valid_sites.iter().position(|site|*site==cell).ok_or("この場所には畑を作れません。")?]
+                }
+                None=>return Err("畑を選ぶか、辞退してください。".into()),
+            };
+            let mut next=self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::PlowFields {site_indices})?;
+            next.advance_cpu()?;
+            *self=next;
             return Ok(());
         }
         if crate::returning_home::is_archway_offer(pending) {

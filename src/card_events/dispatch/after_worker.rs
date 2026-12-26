@@ -1097,6 +1097,86 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     // to its owner.
     card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
+    dispatch_after_worker_with_board_spaces_and_accumulations_from(
+        card_set,
+        player,
+        space,
+        worker_detail,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        used_by_player,
+        player_count,
+        additional_enabled,
+        accumulations,
+        animal_accumulations,
+        space_extra_goods,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        all_accumulated_animals_accommodated,
+        worker_is_last,
+        revealed_round_cards,
+        card_stacks,
+        None,
+    )
+}
+
+/// Resume an already-started AfterWorker scan strictly after an actual
+/// paused effect. Ordinary callers keep the original entry point.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_from(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    worker_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    used_by_player: &[std::collections::BTreeSet<Space>],
+    player_count: usize,
+    additional_enabled: bool,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
+    // C081 資源拠点: the on-card multiset registry, threaded read-write so
+    // the dedicated after-worker scan can move a marker from the played card
+    // to its owner.
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    resume_after: Option<crate::pending::ChainPosition>,
+) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let animal_accumulations_snapshot = animal_accumulations.clone();
@@ -1121,7 +1201,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         worker_is_last,
     };
 
-    if matches!(
+    if resume_after.is_none() && matches!(
         space,
         Space::PigMarket
             | Space::Forest
@@ -1182,14 +1262,19 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         space_extra_goods: Some(space_extra_goods),
         player_count,
     };
-    if let Transition::Paused(p) = resolve_phase(
-        &mut ctx,
-        player,
-        TriggerPhase::After,
-        &trigger,
-        &all_players,
-        allow_choose_trigger_order_pause,
-    )? {
+    let after_result = if let Some(after) = resume_after {
+        let played_cards = ctx.player.played_cards.clone();
+        resolve_phase_from(
+            &mut ctx, player, TriggerPhase::After, &trigger, &played_cards,
+            Some(after), &all_players, allow_choose_trigger_order_pause,
+        )?
+    } else {
+        resolve_phase(
+            &mut ctx, player, TriggerPhase::After, &trigger,
+            &all_players, allow_choose_trigger_order_pause,
+        )?
+    };
+    if let Transition::Paused(p) = after_result {
         return Ok(Transition::Paused(p));
     }
 
