@@ -133,10 +133,14 @@ impl Player {
     }
 
     /// E060 Working Gloves ratio rules active for occupation costs.
-    pub(crate) fn e060_gloves_rules(&self) -> Vec<&crate::alt_action_access::OccupationCostSubstitution> {
+    pub(crate) fn e060_gloves_rules(
+        &self,
+    ) -> Vec<&crate::alt_action_access::OccupationCostSubstitution> {
         self.occupation_cost_substitutions
             .iter()
-            .filter(|r| r.card_id == "E060" && r.food_covered_per_unit > 0 && r.max_units_per_play > 0)
+            .filter(|r| {
+                r.card_id == "E060" && r.food_covered_per_unit > 0 && r.max_units_per_play > 0
+            })
             .collect()
     }
 
@@ -168,7 +172,7 @@ impl Player {
             .filter(|(_, &amount)| amount > 0)
             .map(|(&good, &amount)| (good, amount))
             .collect();
-// E060 ratio handling intercepts before the 1:1 loop when scope is
+        // E060 ratio handling intercepts before the 1:1 loop when scope is
         // OccupationCost and the player owns Working Gloves. Material_to
         // entries with material_from == Food are ratio entries: amount is
         // food covered (1 or 2), paid as 1 building resource per entry.
@@ -193,14 +197,19 @@ impl Player {
                     return Err("duplicate cost substitution pair in plan".into());
                 }
                 if entry.material_from != Good::Food
-                    || !gloves.iter().any(|r| r.allowed_resources.contains(&entry.material_to))
+                    || !gloves
+                        .iter()
+                        .any(|r| r.allowed_resources.contains(&entry.material_to))
                 {
                     return Err(format!(
                         "no active {:?} substitution rule allows {:?} -> {:?}",
                         scope, entry.material_from, entry.material_to
                     ));
                 }
-                let rule = gloves.iter().find(|r| r.allowed_resources.contains(&entry.material_to)).expect("gloves rule");
+                let rule = gloves
+                    .iter()
+                    .find(|r| r.allowed_resources.contains(&entry.material_to))
+                    .expect("gloves rule");
                 if entry.amount > rule.food_covered_per_unit {
                     return Err("E060 substitution exceeds 2 food per building resource".into());
                 }
@@ -213,7 +222,9 @@ impl Player {
                 }
                 substituted_units = substituted_units.checked_add(1).ok_or("overflow")?;
                 if substituted_units > rule.max_units_per_play {
-                    return Err("E060 substitution exceeds 1 building resource per occupation".into());
+                    return Err(
+                        "E060 substitution exceeds 1 building resource per occupation".into(),
+                    );
                 }
                 covered_food = covered_food.checked_add(entry.amount).ok_or("overflow")?;
                 base_remaining.insert(Good::Food, base_food - entry.amount);
@@ -222,7 +233,9 @@ impl Player {
                     actual_payment.insert(Good::Food, base_food - entry.amount);
                 }
                 let to_entry = actual_payment.entry(entry.material_to).or_default();
-                *to_entry = to_entry.checked_add(1).ok_or("cost substitution payment overflow")?;
+                *to_entry = to_entry
+                    .checked_add(1)
+                    .ok_or("cost substitution payment overflow")?;
             }
             let _ = covered_food;
             for (&good, &needed) in &actual_payment {
@@ -509,8 +522,8 @@ impl Player {
         let mut shortfalls = BTreeMap::<Good, u32>::new();
         // E060 auto fallback: if food shortfall remains after all 1:1 rules,
         // let 1 building resource cover up to 2 food (see tail handling).
-        let gloves_auto = scope == CostSubstitutionScope::OccupationCost
-            && !self.e060_gloves_rules().is_empty();
+        let gloves_auto =
+            scope == CostSubstitutionScope::OccupationCost && !self.e060_gloves_rules().is_empty();
         let _ = gloves_auto;
         for (&good, &amount) in base_costs {
             if amount == 0 {
