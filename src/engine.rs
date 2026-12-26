@@ -1833,6 +1833,9 @@ impl Game {
         if !four_player_offer
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+            // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
+            // every player count, so it must reach the offer window too.
+            && crate::returning_home::seed_pair_free_occupation_effects(self).is_empty()
         {
             return Ok(None);
         }
@@ -2023,6 +2026,8 @@ impl Game {
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
+                let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
+                effects.extend(seed_offers);
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
@@ -3036,6 +3041,9 @@ impl Game {
                     player,
                     &action,
                     &next.public.players,
+                    &next.cards.hands,
+                    &next.public.improvement_market,
+                    next.public.round,
                     &mut next.event_budget,
                     &mut next.public.card_uses,
                     &mut next.public.card_uses_game,
@@ -3734,6 +3742,9 @@ impl Game {
                     player,
                     &completion.action,
                     &next.public.players,
+                    &next.cards.hands,
+                    &next.public.improvement_market,
+                    next.public.round,
                     &mut next.event_budget,
                     &mut next.public.card_uses,
                     &mut next.public.card_uses_game,

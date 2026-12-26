@@ -1224,6 +1224,13 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C097 種子研究者: one fee-0 occupation play per
+                                // round whose seed-pair condition holds (the
+                                // owner answers the offer) at the same
+                                // granted-action weight as the D097 arm.
+                                CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
+                                    ..
+                                } => 2 * horizon / 4,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per
