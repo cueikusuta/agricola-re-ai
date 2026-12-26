@@ -7058,12 +7058,17 @@ fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay
     use crate::model::{Crop, RoundCard, Tile};
     let set = card_set_for_game(2, true);
     let mut hands = vec![
-        vec!["E112".to_owned(), "D126".to_owned(), "C098".to_owned()],
+        vec![
+            "E112".to_owned(),
+            "D126".to_owned(),
+            "C098".to_owned(),
+            "D056".to_owned(),
+        ],
         Vec::new(),
     ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| {
-            card.kind == kind && !matches!(card.id.as_str(), "E112" | "D126" | "C098")
+            card.kind == kind && !matches!(card.id.as_str(), "E112" | "D126" | "C098" | "D056")
         });
         for hand in &mut hands {
             let have = hand
@@ -7137,7 +7142,12 @@ fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay
         (Space::Forest, Detail::None),
         (Space::DayLaborer, Detail::None),
         (Space::Fishing, Detail::None),
-        (Space::ReedBank, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D056".into(),
+            },
+        ),
     ] {
         game.apply(Action { space, detail }).unwrap();
     }
