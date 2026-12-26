@@ -500,6 +500,29 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .map_err(|e| format!("animal placement failed: {e}"))?;
             Ok(())
         }
+        // C168 動物捕り (Animal Catcher): pay the recorded total (printed
+        // Day Laborer food returned plus 1 food per remaining harvest)
+        // and gain 1 animal of each recorded species. Each animal is
+        // placed with the same deterministic `auto_animal_plan`
+        // vocabulary as B147, recomputed after the previous placement so
+        // the three placements can never claim the same pasture/stable/
+        // pet slot. The animal-acquisition bonus scan (A153 豚持ち /
+        // B154 羊持ち) runs in `Game::apply_pending_resolution`, which
+        // owns the card set (the B147 arrangement in pending_resume).
+        (_, "c168_day_laborer_animals") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let animals: Vec<Animal> = payload
+                .get("animals")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .ok_or("after-worker optional decision missing animals")?;
+            player.supply.pay(cost_good, cost_amount)?;
+            for animal in animals {
+                let plan = auto_animal_plan(player, animal, 1);
+                crate::engine::place_animals(player, &plan, 1, &[])
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+            }
+            Ok(())
+        }
         // A108 キノコ探し (Mushroom Collector): the optional wood-for-food
         // exchange differs from C126 in where the paid wood goes — the
         // exchanged wood is placed back onto the USED action space (spec

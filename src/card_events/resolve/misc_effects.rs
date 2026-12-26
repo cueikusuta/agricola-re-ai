@@ -104,6 +104,13 @@ pub(super) fn resolve_misc_effects(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+            spaces,
+            good,
+            amount,
+        } => handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+            ctx, spaces, good, *amount,
+        )?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
@@ -117,6 +124,7 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
@@ -127,6 +135,7 @@ pub(super) fn resolve_misc_effects(
         // 2 food and `seed_pair_free_occupation_effects` for the optional
         // fee-0 occupation play), never by the generic dispatcher.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -137,6 +146,17 @@ pub(super) fn resolve_misc_effects(
             spaces,
             good,
             *amount,
+            trigger_data,
+        )?,
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied {
+            spaces,
+            min_round,
+            gains,
+        } => handle_end_of_work_phase_gain_if_spaces_unoccupied(
+            ctx,
+            spaces,
+            *min_round,
+            gains,
             trigger_data,
         )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player

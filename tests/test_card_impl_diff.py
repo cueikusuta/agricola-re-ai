@@ -247,12 +247,24 @@ class ReportHonestyTests(unittest.TestCase):
         # records a before_worker_placement effect. That gap is deliberate and
         # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3739): E164 山の耕作者 now has a per-card
+        # definition wired through the field-gain settlement (plow-only sheep
+        # grant in field_sow_occ_ops.rs), while the spec records its effect in
+        # the after_field_gained vocabulary plus the unresolved V01
+        # after_field_plowed trigger, which the code does not model as a
+        # CardEffect. That gap is deliberate and fail-closed
+        # (data/bga-card-specs/E164.json), so E164 joins the reviewed list.
         # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
         # wired through engine hooks (boar-gain counter + FinishPlacement offer),
         # while the spec records its effect in the AfterGoodGain vocabulary, which
         # the code does not model as a CardEffect. That gap is deliberate and
         # fail-closed (V01/V02 in data/bga-card-specs/E053.json), so E053 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3365): C071 Slurry ships `vec![]` on purpose (effect wired in
+        # the harvest breeding-phase offer), while the spec records it in the
+        # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
+        # code does not model as a CardEffect. That gap is deliberate and fail-closed
+        # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -262,14 +274,21 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
-                "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
+                "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                # C137 炭焼き (#3335): the spec records an after_improvement
+                # reaction, but the card ships with `effects: vec![]` because
+                # the reaction cannot be expressed in the CardEffect
+                # vocabulary; it is wired card-specifically in
+                # src/card_events (charcoal-burner hooks).
+                "C137",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
         self.assertNotIn("C053", hard)  # engine-wired batch bonus, not a missing effect.
+        self.assertNotIn("C051", hard)  # Issue #3718: toll/refill wired in engine, ENGINE_WIRED_EFFECTS.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("kind-differs-from-spec", hard["C117"])
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.
