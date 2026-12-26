@@ -21,7 +21,7 @@
 //! at Lessons in round 4 lowers the occupation count to reach equality
 //! (6 vs 6) or minority (5 vs 6) by the round-6 boundary.
 
-use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind};
+use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Space};
 
@@ -49,19 +49,22 @@ fn hands() -> Vec<Vec<String>> {
 }
 
 fn first_playable_occupation(game: &Game, seat: usize) -> String {
-    let set = &game.card_set;
-    let player = &game.public.players[seat];
-    game.cards.hands[seat]
-        .iter()
-        .filter_map(|id| set.definition(id).map(|def| (id.clone(), def)))
-        .filter(|(_, def)| {
-            def.kind == CardKind::Occupation
-                && def.cost.is_empty()
-                && can_play(set, def, player, game.public.round, 0)
+    // Use the engine's own playable hints for Lessons instead of
+    // re-deriving playability: can_play(.., extra_food=0) ignores the
+    // Lessons fee charged when the player already owns an occupation
+    // (engine.rs: playable(CardKind::Occupation, u32::from(occupations > 0))),
+    // so a helper based on can_play can select a card that Game::apply
+    // rejects as "illegal space Lessons".
+    assert_eq!(game.public.active_player, seat);
+    game.detail_hints(Space::Lessons)
+        .occupations
+        .into_iter()
+        .find(|id| {
+            game.card_set
+                .definition(id)
+                .is_some_and(|def| def.kind == CardKind::Occupation && def.cost.is_empty())
         })
-        .map(|(id, _)| id)
-        .next()
-        .expect("seat 0 must hold a cost-free playable occupation")
+        .expect("seat 0 must hold a cost-free occupation playable at Lessons")
 }
 
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
@@ -144,6 +147,8 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
         _ => {
+            // First occupation: Lessons is free. Second: Lessons charges
+            // 1 food, which seat 0's held 2 food covers.
             play_occupation(&mut game);
             work(&mut game, 1, Space::Forest, Detail::None);
             play_occupation(&mut game);
