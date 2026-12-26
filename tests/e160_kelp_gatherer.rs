@@ -77,7 +77,7 @@ fn opened() -> Game {
     let mut hands = vec![vec![]; players];
     for (kind, card, owner) in [
         (CardKind::Occupation, "E160", 0usize),
-        (CardKind::MinorImprovement, "E160_FILLER_0_0", 1usize),
+        (CardKind::MinorImprovement, "E160_FILLER_1_0", 1usize),
     ] {
         let mut ids = set
             .definitions
