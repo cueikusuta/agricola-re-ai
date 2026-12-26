@@ -2331,8 +2331,17 @@ impl Game {
                         }
                     }
                     crate::card_stack::CardStackToken::Animal(animal) => {
+                        let before = p.farmyard_goods_count().1;
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
+                        if matches!(window, ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork) {
+                            // The card's pile is outside the physical farmyard.
+                            // Only an actual kept animal from this successful
+                            // purchase counts, never the adjacent stored food.
+                            let placed = p.farmyard_goods_count().1.saturating_sub(before);
+                            p.work_phase_farmyard_goods_placed =
+                                p.work_phase_farmyard_goods_placed.saturating_add(placed);
+                        }
                     }
                     crate::card_stack::CardStackToken::Marker => {
                         return Err("a card-stack marker cannot be taken".into());

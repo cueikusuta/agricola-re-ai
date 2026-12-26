@@ -577,4 +577,74 @@ mod tests {
         assert_eq!(accepted.public.players[0].supply.food,game.public.players[0].supply.food+2);
     }
 
+
+    #[test]
+    fn b140_counts_b083_actual_card_stack_animal_not_food() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail, FreeAction, AnytimePayload};
+        let mut set=card_set_for_game(3,true);
+        if set.definition("B140").is_none() { set.definitions.push(card_definition()); }
+        assert!(set.definition("B083").is_some());
+        let featured=["B140","B083"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:3,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            let round=g.public.round;
+            g.apply(Action {space,detail}).unwrap_or_else(|err|panic!("round {round}, seat {seat}, {space:?}: {err}"));
+        };
+        for (seat,space,detail) in [
+            (0,Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()}),
+            (1,Space::Forest,Detail::None),(2,Space::Fishing,Detail::None),
+            (0,Space::ClayPit,Detail::None),
+            (1,Space::DayLaborer,Detail::None),(2,Space::Grove,Detail::None),
+            (0,Space::ClayPit,Detail::None),
+            (1,Space::Forest,Detail::None),(2,Space::Fishing,Detail::None),
+            (0,Space::MeetingPlace,Detail::PlayMinor {card_id:"B083".into()}),
+            (1,Space::DayLaborer,Detail::None),(2,Space::Grove,Detail::None),
+            (0,Space::ClayPit,Detail::None),
+            (1,Space::Forest,Detail::None),(2,Space::Fishing,Detail::None),
+        ] {work(&mut game,seat,space,detail);}
+        assert_eq!(game.public.round,3);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        let action=FreeAction::CardAnytime {card_id:"B083".into(),effect_index:1,payload:AnytimePayload::Simple};
+        let workers=game.public.workers_placed.clone();
+        let food=game.public.players[0].supply.food;
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0,action.clone()).unwrap();
+        assert_eq!(game.public.workers_placed,workers);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep),1);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,1);
+        work(&mut game,0,Space::DayLaborer,Detail::None);
+        work(&mut game,1,Space::ReedBank,Detail::None);
+        work(&mut game,2,Space::Grove,Detail::None);
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].supply.food,food+2+2);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        work(&mut game,0,Space::ClayPit,Detail::None);
+        work(&mut game,1,Space::Forest,Detail::None);
+        work(&mut game,2,Space::Fishing,Detail::None);
+        let food=game.public.players[0].supply.food;
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0,action).unwrap();
+        assert_eq!(game.public.players[0].supply.food,food+1);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        work(&mut game,0,Space::DayLaborer,Detail::None);
+        work(&mut game,1,Space::ReedBank,Detail::None);
+        work(&mut game,2,Space::Grove,Detail::None);
+        assert_eq!(game.public.round,5);
+        assert_eq!(game.public.players[0].supply.food,food+1+2-4);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep),1);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
