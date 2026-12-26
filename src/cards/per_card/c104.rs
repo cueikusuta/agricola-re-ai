@@ -137,7 +137,14 @@ mod tests {
             detail: Detail::CardActionSpaceChoice { option },
         };
         assert!(game.apply(choose(0)).is_err());
-        game.public.active_player = 0;
+        for space in [Space::Forest, Space::Grove, Space::Copse] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.active_player, 0);
         let before = game.public.clone();
         assert!(game.apply(choose(210)).is_err());
         assert_eq!(game.public, before);
@@ -148,5 +155,51 @@ mod tests {
         assert_eq!(owner.supply.wood, before.players[0].supply.wood + 1);
         assert_eq!(owner.supply.vegetable, before.players[0].supply.vegetable);
         assert!(game.public.used.contains(&Space::Collector));
+
+        // Finish each work phase with ordinary placements. The first harvest
+        // is after round four, so no feeding can affect the begging counts.
+        for round in 2..=4 {
+            while game.public.round < round {
+                let space = [
+                    Space::DayLaborer,
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                    Space::Grove,
+                    Space::Hollow,
+                    Space::Copse,
+                    Space::TravelingPlayers,
+                ]
+                .into_iter()
+                .find(|space| game.available_spaces().contains(space))
+                .unwrap();
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert_eq!(game.public.active_player, 0);
+            let vegetables = game.public.players[0].supply.vegetable;
+            game.apply(choose(0)).unwrap();
+            let owner = &game.public.players[0];
+            assert_eq!(owner.begging, u32::from(round));
+            assert_eq!(owner.supply.vegetable, vegetables + 1);
+        }
+        let mut registry = game.public.card_action_spaces.clone();
+        registry.clear_round_occupancy();
+        assert!(matches!(
+            registry.get(CARD).unwrap().effect,
+            CardSpaceEffect::Collector { uses: 4 }
+        ));
+        assert!(matches!(
+            registry.can_use_space(
+                CARD,
+                0,
+                &game.public.players[0].supply,
+                &game.card_action_board()
+            ),
+            Err(SpaceUseBlockReason::UsesExhausted)
+        ));
     }
 }
