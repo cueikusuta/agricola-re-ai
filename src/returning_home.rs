@@ -223,9 +223,12 @@ impl ReturningHomeRoundLedger {
         if count == 0 {
             return;
         }
-        if let Some(record) = self.placements.iter_mut().rev().find(|rec| {
-            rec.owner == owner && rec.space == Space::Archway && !rec.is_newborn
-        }) {
+        if let Some(record) = self
+            .placements
+            .iter_mut()
+            .rev()
+            .find(|rec| rec.owner == owner && rec.space == Space::Archway && !rec.is_newborn)
+        {
             record.newborns_created = record.newborns_created.saturating_add(count);
         }
         for _ in 0..count {
@@ -2667,11 +2670,9 @@ pub fn apply_returning_home_resolution(
             let newborn_delta = game.public.players[occupant]
                 .newborns
                 .saturating_sub(before.newborns);
-            game.public.returning_home.attribute_archway_newborns(
-                occupant,
-                target,
-                newborn_delta,
-            );
+            game.public
+                .returning_home
+                .attribute_archway_newborns(occupant, target, newborn_delta);
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);
