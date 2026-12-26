@@ -136,7 +136,9 @@ mod tests {
         assert!(registry.get_by_external(CARD).is_some());
         let cid = registry.card_id(CARD).expect("E134 registered");
         assert_eq!(registry.get(cid).expect("def").to_card_definition(), card_definition());
-        assert!(registry.event_candidates(EventKind::WorkerPlaced).contains(&cid));
+        // Anytime effects map to no event candidates (card_effect_meta),
+        // so E134 is reached through the anytime enumeration instead.
+        assert!(!registry.event_candidates(EventKind::WorkerPlaced).contains(&cid));
     }
 
     #[test]

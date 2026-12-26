@@ -1573,6 +1573,13 @@ impl Game {
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
 
+        // E134: reject storing both a crop and a newborn before any
+        // harvest mutation (the field phase grows crops first).
+        for plan in feeding {
+            if plan.e134_store_crop.is_some() && plan.e134_store_newborn.is_some() {
+                return Err("e134 may store at most one item per harvest".into());
+            }
+        }
         if start_stage <= HarvestSubStage::FieldPhase {
             if !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
                 && self.maybe_pause_harvest_window(
