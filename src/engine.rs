@@ -9,9 +9,10 @@ pub(crate) use construction::{
     build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
     build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
     can_renovate_with_cost, check_wood_sites, default_room_build_sites,
-    free_stable_site_candidates, renovate_for_action, renovate_with_cost, renovation_offer,
-    renovation_quote, room_build_candidates, room_quote, settle_renovation_decision,
-    stable_site_available, take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
+    free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
+    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
+    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
+    work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -43,10 +44,12 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
-    payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
+    major_improvement_cost_on_space_for_e123, payable_major_cost, payable_major_cost_with_cards,
+    schedule_after_major_improvement,
 };
 use improvements::{
-    buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_improvement, buy_improvement_on_space_with_e123_stack, buy_improvement_with_e123_stack,
+    can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;
@@ -1097,6 +1100,10 @@ impl Game {
                         &self.card_set.definitions,
                         &payer,
                         &self.public.improvement_market,
+                    ) || crate::cards::per_card_generated::e123::can_buy_major_with_stack(
+                        &self.card_set.definitions,
+                        &payer,
+                        &self.public,
                     ) || minor_affordable(&payer)
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
