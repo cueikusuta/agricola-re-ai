@@ -416,10 +416,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D138 動物好き (Pet Lover): Occupation, free, 0 VP, 3+ players.
         // After using an animal accumulation space (Sheep/Pig/Cattle Market)
         // that holds exactly 1 animal, the owner may leave that animal on the
-        // space and gain 3 food and 1 grain. The matching same-type animal
-        // gain from general supply (V03 `same_good_as_taken`) is not yet
-        // expressible with current engine vocabulary and remains tracked in
-        // data/bga-card-specs/D138.json `review.unresolved_fields`.
+        // space and instead gain 1 animal of the same kind from the common
+        // supply plus 3 food and 1 grain (Issue #2262; ledger card_text is
+        // authoritative). The resolver in src/card_events/worker.rs
+        // (`animal_space_leave_one`) removes the normally-taken animal,
+        // returns it to the space, and places the same-kind replacement.
         // Spec: data/bga-card-specs/D138.json (BGA wiki ?p=2783; Compendium
         // v4.1 p.41; BGA #75103 optional choice). Spec eligibility is 2:no, so
         // — like D141/D145/D147 — the TRAILING player-count prerequisite
