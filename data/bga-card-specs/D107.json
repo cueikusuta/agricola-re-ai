@@ -123,7 +123,7 @@
       ],
       "checked_by": "AI source comparison",
       "checked_on": "2026-11-20",
-      "implementation_status": "not_started",
+      "implementation_status": "in_progress",
       "notes": "Classification: stage 3 (return home phase). Uses RH. Whether 'all bricks' includes bricks on this card (STACK) is unresolved."
     }
 }

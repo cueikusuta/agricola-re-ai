@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Verified against BGA wiki card page. Each harvest: if any player has Furniture Workshop/upgrade, pay 2 food for 1 point (max 1 per harvest). Ban status: weak."
   }
 }
