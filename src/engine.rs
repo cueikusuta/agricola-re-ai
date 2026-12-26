@@ -1873,6 +1873,7 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         if !four_player_offer
+            && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
@@ -2073,6 +2074,7 @@ impl Game {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
