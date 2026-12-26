@@ -43,6 +43,26 @@ def gh(endpoint, *options):
     return json.loads(data)
 
 
+def outside_fences(body):
+    """Keep top-level Markdown prose, separating it across code blocks."""
+    prose = []
+    fence = None
+    for line in body.splitlines():
+        if fence:
+            closing = re.fullmatch(r" {0,3}(`{3,}|~{3,})[ \t]*", line)
+            if closing and closing[1].startswith(fence):
+                fence = None
+            continue
+        opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if opening and (opening[1][0] == "~" or "`" not in opening[2]):
+            fence = opening[1]
+            # A blank line would still match the whitespace in "Closes #N".
+            prose.append("---")
+        else:
+            prose.append(line)
+    return "\n".join(prose)
+
+
 def queue(rows):
     by_issue = defaultdict(list)
     replacements = defaultdict(list)
@@ -51,7 +71,7 @@ def queue(rows):
         if row.get("state", "").lower() != "open":
             continue
         number = int(row.get("number") or row["issue_number"])
-        body = row.get("body") or ""
+        body = outside_fences(row.get("body") or "")
         issues = sorted(set(map(int, re.findall(
             r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?))\s+#(\d+)\b", body))))
         for target in issues:
