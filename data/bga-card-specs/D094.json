@@ -3,7 +3,7 @@
   "card_id": "D094",
   "identity": {
     "kind": "occupation",
-    "name_ja": "恐妻家",
+    "name_ja": "\u6050\u59bb\u5bb6",
     "name_en": "Henpecked Husband"
   },
   "bga": {
@@ -62,7 +62,7 @@
           "params": {
             "kind": "place_unplaced_person",
             "action": "return_first_person_unless_meeting_place",
-            "notes": "そのラウンドの2人目で部屋を建てると、集会所以外にいる1人目を家へ戻す（集会所にいる1人目の人物は帰宅させない）"
+            "notes": "\u305d\u306e\u30e9\u30a6\u30f3\u30c9\u306e2\u4eba\u76ee\u3067\u90e8\u5c4b\u3092\u5efa\u3066\u308b\u3068\u3001\u96c6\u4f1a\u6240\u4ee5\u5916\u306b\u3044\u308b1\u4eba\u76ee\u3092\u5bb6\u3078\u623b\u3059\uff08\u96c6\u4f1a\u6240\u306b\u3044\u308b1\u4eba\u76ee\u306e\u4eba\u7269\u306f\u5e30\u5b85\u3055\u305b\u306a\u3044\uff09"
           }
         }
       ],
@@ -76,10 +76,10 @@
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: 2人目の人物で部屋建設時に集会所以外の1人目を帰宅"
+    "notes": "\u7d99\u7d9a\u52b9\u679c: 2\u4eba\u76ee\u306e\u4eba\u7269\u3067\u90e8\u5c4b\u5efa\u8a2d\u6642\u306b\u96c6\u4f1a\u6240\u4ee5\u5916\u306e1\u4eba\u76ee\u3092\u5e30\u5b85"
   },
   "review": {
-    "status": "needs_resolution",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "D094-second-person-build-room-returns-first",
@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison; ledger card_text cross-checked against BGA wiki and Agricola compendium",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Eligible 2/3/4. Effect: When building a room with the 2nd person placed this round, return the 1st person placed this round home UNLESS that 1st person is on the Meeting Place action space. This matches the ledger card_text (「集会所以外にいる1番目の人物」) and BGA/compendium wording (\"unless it is on the Meeting Place\"). The earlier spec draft said \"from the Meeting Place\" which was the opposite of the printed text and is corrected here. The 'second_person_this_round' condition is resolved by tracking the owner's placement ordinal this round (workers_placed + 1 == 2) in the engine's post-work hook; MeetingPlace recall is blocked by worker_relocation::can_retrieve_worker_from(.., allow_meeting_place = false). Sources: ledger data/bga-card-base-ledger.csv row D094; agricola.cloudfree.jp/?p=2827 and /cardlist_en/ (checked 2026-11-20, third-party); reedstonefood.com/agricola/compendium (checked 2026-12-26, unofficial)."
+    "implementation_status": "implemented",
+    "notes": "Cost: none. Prereq: none. Points: 0. Eligible 2/3/4. Effect: When building a room with the 2nd person placed this round, return the 1st person placed this round home UNLESS that 1st person is on the Meeting Place action space. This matches the ledger card_text (\u300c\u96c6\u4f1a\u6240\u4ee5\u5916\u306b\u3044\u308b1\u756a\u76ee\u306e\u4eba\u7269\u300d) and BGA/compendium wording (\"unless it is on the Meeting Place\"). The earlier spec draft said \"from the Meeting Place\" which was the opposite of the printed text and is corrected here. The 'second_person_this_round' condition is resolved by tracking the owner's placement ordinal this round (workers_placed + 1 == 2) in the engine's post-work hook; MeetingPlace recall is blocked by worker_relocation::can_retrieve_worker_from(.., allow_meeting_place = false). Sources: ledger data/bga-card-base-ledger.csv row D094; agricola.cloudfree.jp/?p=2827 and /cardlist_en/ (checked 2026-11-20, third-party); reedstonefood.com/agricola/compendium (checked 2026-12-26, unofficial)."
   }
 }
