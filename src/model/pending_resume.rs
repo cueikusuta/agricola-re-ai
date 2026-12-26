@@ -1155,6 +1155,14 @@ impl Game {
                     ));
                 }
             }
+            if card_id == "C085"
+                && matches!(self.public.players[pending.player].house, House::Clay | House::Stone)
+            {
+                selections.push((
+                    serde_json::json!({"card_id":card_id,"option":crate::cards::per_card_generated::c085::C085_PAY_OPTION}),
+                    "麦1と食料2で人物の住居を追加".to_owned(),
+                ));
+            }
             if card_id == "B141" {
                 for option in 0..crate::cards::B141_TIERS.len() {
                     selections.push((
@@ -5832,4 +5840,79 @@ mod e097_live_followup_tests {
             game.public
         );
     }
+    #[test]
+    fn e097_quotes_c085_paid_housing_after_a_real_clay_renovation() {
+        let mut set=card_set_for_game(2,true);
+        let named=["A104","A105","E097","C085"];
+        set.definitions.sort_by_key(|card|!named.contains(&card.id.as_str()));
+        let mut hands=vec![Vec::new();2];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed:3600,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        for (space,detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"A104".into()}),
+            (Space::Forest,Detail::None),(Space::ClayPit,Detail::None),(Space::Fishing,Detail::None),
+            (Space::Lessons,Detail::PlayOccupation {card_id:"A105".into()}),
+            (Space::Forest,Detail::None),(Space::ClayPit,Detail::None),(Space::Fishing,Detail::None),
+            (Space::ReedBank,Detail::None),(Space::Forest,Detail::None),
+            (Space::GrainSeeds,Detail::None),(Space::Fishing,Detail::None),
+            (Space::DayLaborer,Detail::None),(Space::Forest,Detail::None),
+            (Space::Fishing,Detail::None),(Space::ClayPit,Detail::None),
+        ] {game.apply(Action {space,detail}).unwrap();}
+        for _ in 0..32 {
+            let seat=game.public.active_player;
+            let player=&game.public.players[seat];
+            let legal=game.legal_spaces();
+            if seat==0 && player.house==House::Clay && player.supply.food>=4
+                && player.supply.grain>0 && legal.contains(&Space::Lessons)
+            {
+                break;
+            }
+            let action=if seat==0 && player.house==House::Wood
+                && legal.contains(&Space::HouseRedevelopment) {
+                Action {space:Space::HouseRedevelopment,detail:Detail::Renovate {
+                    bonus_improvement:None,instant_bake:0,pastures:vec![],
+                }}
+            } else {
+                let preferred=if seat==0 {
+                    [Space::DayLaborer,Space::Fishing,Space::GrainSeeds,Space::ReedBank,Space::Forest]
+                } else {
+                    [Space::Forest,Space::ClayPit,Space::ReedBank,Space::GrainSeeds,Space::Fishing]
+                };
+                let choices=if seat==0 && player.supply.grain==0 && legal.contains(&Space::GrainSeeds) {
+                    Space::GrainSeeds
+                } else {preferred.into_iter().find(|space|legal.contains(space)).unwrap()};
+                Action {space:choices,detail:Detail::None}
+            };
+            game.apply(action).unwrap();
+        }
+        assert_eq!(game.public.active_player,0);
+        assert_eq!(game.public.players[0].house,House::Clay);
+        let step=game.apply_with_decisions(Action {
+            space:Space::Lessons,detail:Detail::PlayOccupation {card_id:"E097".into()}
+        }).unwrap();
+        assert!(matches!(step,Transition::Paused(_)));
+        let before=game.public.players[0].clone();
+        let quotes=game.e097_work_quotes(game.pending().unwrap());
+        let pay=quotes.iter().find(|entry|entry["occupation"]==serde_json::json!({"card_id":"C085","option":0})).unwrap();
+        let plain=quotes.iter().find(|entry|entry["occupation"]==serde_json::json!({"card_id":"C085"})).unwrap();
+        let saved=game.save_json().unwrap();
+        for (accepted,entry) in [(false,plain),(true,pay)] {
+            let mut branch=Game::load_json(&saved).unwrap();
+            branch.resolve_pending_and_resume(answer(entry["occupation"].clone(),serde_json::Value::Null)).unwrap();
+            let owner=&branch.public.players[0];
+            assert_eq!(owner.card_housing_latches.contains("C085"),accepted);
+            assert_eq!(owner.housing_capacity(),before.housing_capacity()+usize::from(accepted));
+            assert_eq!(owner.supply.food,before.supply.food-1-2*u32::from(accepted));
+            assert_eq!(owner.supply.grain,before.supply.grain-u32::from(accepted));
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
+        }
+    }
+
 }
