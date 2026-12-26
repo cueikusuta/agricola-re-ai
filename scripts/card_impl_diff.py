@@ -230,6 +230,12 @@ ENGINE_WIRED_EFFECTS = {
         "cards::play_cost::prerequisites_met_in_context "
         "(src/d_round_and_cooking_ops.rs; src/cards/per_card/d048.rs)"
     ),
+    "C062": (
+        "c_cooking_and_bundle_ops::c062_doubled_food fires from harvest "
+        "feeding (src/harvest.rs feed/feed_animals): one additional base "
+        "yield per cooking improvement per harvest, for 1 animal or "
+        "1 vegetable (src/cards/per_card/c062.rs; ledger status tested)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "

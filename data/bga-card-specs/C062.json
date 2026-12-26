@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
-    "notes": "V08/V04 semantics are captured in this specification. This non-Rust-only change does not include engine code or executable card tests."
+    "implementation_status": "tested",
+    "notes": "Implemented (Issue #3440): engine-level harvest doubling in c_cooking_and_bundle_ops::c062_doubled_food, applied in src/harvest.rs feed (vegetables) and feed_animals (animals); per-card definition in src/cards/per_card/c062.rs with effects empty like D056/C053. Sources: printed card text in data/bga-card-base-ledger.csv (primary); Unofficial Agricola Compendium (reedstonefood.com/agricola/compendium, unofficial) and BGA Agricola card list wiki (agricola.cloudfree.jp/cardlist_en, unofficial) corroborate the same scope. No official Lookout FAQ entry for C062 found; no unresolved fields remain."
   }
 }
