@@ -1304,6 +1304,23 @@ if(decision.type==="b097_play"){
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:null});
   $("actions").append(b,d);
+ }else if(decision.type==="e097_beneficiary_play"){
+  $("notice").textContent="受益者：食料1＋個別費用で職業を出すか、費用を払って小さい進歩を出すか、両方選べます。";
+  const occupation=document.createElement("select"),minor=document.createElement("select");
+  const option=(select,value,label)=>{const node=document.createElement("option");node.value=value;node.textContent=label;select.append(node);};
+  decision.choices.forEach((choice,index)=>option(occupation,String(index),choice.occupation?
+    cardLabel(choice.occupation.card_id)+(choice.label?"："+choice.label:""):"職業を出さない"));
+  const submit=document.createElement("button");submit.textContent="確定する";
+  const refresh=()=>{
+   const selected=decision.choices[Number(occupation.value)];
+   minor.replaceChildren();option(minor,"","小さい進歩を出さない");
+   for(const id of selected?.minors??[])option(minor,id,cardLabel(id));
+   submit.disabled=!selected;
+  };
+  occupation.onchange=refresh;refresh();
+  submit.onclick=()=>{const selected=decision.choices[Number(occupation.value)];
+   if(selected)request("/api/decision",{decision_id:decision.decision_id,occupation:selected.occupation,minor:minor.value||null});};
+  $("actions").append(occupation,minor,submit);
  }else if(decision.type==="a003_granted_purchase"){
   $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{

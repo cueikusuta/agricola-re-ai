@@ -3065,6 +3065,17 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "E097")
+            })
+        };
+        if (e097_offer(&result.pending) || e097_offer(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved E097 offer differs from logged action replay".into());
+        }
         let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
             pending
                 .as_ref()
