@@ -638,6 +638,8 @@ impl HarvestWork {
                 if matches!(prior.as_ref(), Self::Ordinary(action) if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { .. })))
             || matches!(self, Self::WaresSalesman { action, .. }
                 if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { .. }))
+            || matches!(self, Self::Furrows { action, .. }
+                if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { card_id } if card_id == "D003"))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()

@@ -8820,3 +8820,78 @@ fn e134_actual_e144_cpu_e122_prefix_and_crop_storage() {
         );
     }
 }
+
+#[test]
+fn e134_actual_r4_furrows_new_crop_only_after_sowing() {
+    use crate::cards::{card_set_for_game,CardKind};
+    use crate::model::{Crop,Tile};
+    let set=card_set_for_game(2,true);
+    let featured=["E134","D003"];
+    let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new()];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+        }
+    }
+    let mut game=Game::with_cards_and_hands_with_start_player(
+        Config {players:2,seed:19,additional_action_space_enabled:false},set,hands,0,
+    ).unwrap();
+    let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space,detail) in [
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+        (Space::Forest,Detail::None),
+        (Space::Farmland,Detail::Plow {cell:field}),
+        (Space::Fishing,Detail::None),
+        (Space::GrainSeeds,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::Fishing,Detail::None),
+        (Space::GrainSeeds,Detail::None),
+        (Space::MeetingPlace,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::Forest,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::Fishing,Detail::None),
+    ] {
+        game.apply(Action {space,detail}).unwrap();
+    }
+    assert_eq!(game.public.round,4);
+    assert!(game.will_harvest_after_work());
+    assert!(game.public.players[0].supply.grain>=1);
+    assert!(matches!(game.public.players[0].farm[field].tile,Tile::Field {crop:None,remaining:0}));
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    session.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor {card_id:"D003".into()}})).unwrap();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"furrows_sow");
+    let id=offer["decision_id"].as_u64().unwrap();
+    let plant=Plant {cell:field,crop:Crop::Grain,extra:false};
+    for sowed in [false,true] {
+        let mut prepared=session.clone();
+        prepared.resolve_decision(&json!({"decision_id":id,"planting":sowed.then_some(plant.clone())})).unwrap();
+        assert_eq!(prepared.view()["harvest"]["e134_crop_options"],if sowed {json!([Good::Grain])} else {Value::Null});
+        for accepted in [false,true] {
+            let mut branch=prepared.clone();
+            let input=json!({"feeding":FeedingPlan {e134_store_crop:accepted.then_some(Good::Grain),..FeedingPlan::default()}});
+            if accepted&&!sowed {
+                let before=branch.game.public.clone();
+                assert!(branch.harvest(&input).is_err());
+                assert_eq!(branch.game.public,before);
+                continue;
+            }
+            branch.harvest(&input).unwrap();
+            let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding");};
+            let fed=work.preview(&branch.game,Some(feeding)).unwrap();
+            branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+            assert_eq!(branch.game.public.round,5);
+            assert_eq!(branch.game.public.card_storage(0,"E134").map_or(0,|s|s.stack.len()),usize::from(accepted));
+            assert!(matches!(branch.game.public.players[0].farm[field].tile,Tile::Field {crop,remaining} if crop==sowed.then_some(Crop::Grain)&&remaining==if sowed {2}else{0}));
+            assert!(!branch.game.public.players[0].played_cards.iter().any(|id|id=="D003"));
+            assert!(branch.game.cards.hands[1].iter().any(|id|id=="D003"));
+            assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+        }
+    }
+}
