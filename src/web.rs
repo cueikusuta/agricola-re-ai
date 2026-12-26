@@ -697,7 +697,9 @@ impl HarvestWork {
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
-                            || crate::cards::per_card_generated::c080::web_sequence_pending(&projected, p)
+                            || crate::cards::per_card_generated::c080::web_sequence_pending(
+                                &projected, p,
+                            )
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -1124,9 +1126,9 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_paper_knife(choice, space);
     }
-    if game.pending().is_some_and(|pending|
-        crate::cards::per_card_generated::c080::web_sequence_pending(game, pending))
-    {
+    if game.pending().is_some_and(|pending| {
+        crate::cards::per_card_generated::c080::web_sequence_pending(game, pending)
+    }) {
         return game.preview_resume_c080_sequence(choice, space);
     }
     if game.pending().is_some_and(is_renovation_work_choice) {
@@ -1248,11 +1250,21 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if crate::cards::per_card_generated::c080::web_sequence_pending(game, decision) {
         return match &decision.kind {
-            PendingKind::SpendResource { source_card, options, .. } => Some(json!({
+            PendingKind::SpendResource {
+                source_card,
+                options,
+                ..
+            } => Some(json!({
                 "type":"c080_purchase","source_card":source_card,"decision_id":id,
                 "options":options,
             })),
-            PendingKind::PlowFields { source_card, valid_sites, amount, cost, .. } => Some(json!({
+            PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                amount,
+                cost,
+                ..
+            } => Some(json!({
                 "type":"farmland_plow","source_card":source_card,"decision_id":id,
                 "valid_sites":valid_sites,"amount":amount,"cost":cost,
             })),
@@ -1492,11 +1504,17 @@ impl Session {
                     return Err("invalid C080 purchase answer".into());
                 }
                 let option_index: Option<usize> = serde_json::from_value(
-                    input.get("option_index").cloned().ok_or("purchase or decline")?,
-                ).map_err(|_| "invalid C080 purchase index")?;
-                if option_index.is_some_and(|index| offer["options"].as_array()
-                    .is_none_or(|options| index >= options.len()))
-                {
+                    input
+                        .get("option_index")
+                        .cloned()
+                        .ok_or("purchase or decline")?,
+                )
+                .map_err(|_| "invalid C080 purchase index")?;
+                if option_index.is_some_and(|index| {
+                    offer["options"]
+                        .as_array()
+                        .is_none_or(|options| index >= options.len())
+                }) {
                     return Err("C080 purchase is not offered".into());
                 }
                 PendingResolution::SpendResource { option_index }
@@ -2035,17 +2053,28 @@ impl Session {
                 }
             }
             let worker = self.game.public.active_player;
-            if worker != 0 && self.game.public.players[worker].played_cards.iter().any(|id| id == "C080") {
+            if worker != 0
+                && self.game.public.players[worker]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "C080")
+            {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
-                if matches!(&step, Transition::Paused(offer) if cpu_c080_default(&projected, offer).is_some()) {
+                if matches!(&step, Transition::Paused(offer) if cpu_c080_default(&projected, offer).is_some())
+                {
                     let mut answers = Vec::new();
                     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
                         let Transition::Paused(offer) = &step else {
-                            return self.queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                            return self
+                                .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
                         let answer = cpu_c080_default(&projected, offer)
                             .ok_or("CPU C080 continuation needs another choice")?;
-                        step = preview_resume_post_work_sequence(&mut projected, action.space, answer.clone())?;
+                        step = preview_resume_post_work_sequence(
+                            &mut projected,
+                            action.space,
+                            answer.clone(),
+                        )?;
                         answers.push(answer);
                     }
                     return Err("CPU C080 choices before harvest did not converge".into());
@@ -4077,15 +4106,22 @@ impl Session {
             }
             return Ok(());
         }
-        if projection.pending().is_some_and(|pending| pending.player == 0
-            && crate::cards::per_card_generated::c080::web_sequence_pending(&projection, pending))
-        {
+        if projection.pending().is_some_and(|pending| {
+            pending.player == 0
+                && crate::cards::per_card_generated::c080::web_sequence_pending(
+                    &projection,
+                    pending,
+                )
+        }) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("C080 choice could not be reproduced".into());
             };
             self.pending = Some(PendingHarvest::PostWorkSequence {
-                game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
             });
             return Ok(());
         }
