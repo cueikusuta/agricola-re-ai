@@ -316,6 +316,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -373,6 +376,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -1094,6 +1100,11 @@ impl Game {
         };
         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
         self.load_played_card_stacks(id, card_id);
+        // Occupations that declare `CardEffect::CardActionSpace` (C162 森林所有者)
+        // open their typed space here: the improvement path registers such
+        // spaces in `apply_post_play_engine_effects`, but occupation plays have
+        // no post-play engine hook, so the declared space would never register.
+        self.register_card_action_spaces(id, card_id);
         // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
         crate::card_events::dispatch_play_with_board_spaces(
