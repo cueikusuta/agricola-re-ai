@@ -127,15 +127,7 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         },
     );
     work(&mut game, 1, Space::DayLaborer, Detail::None);
-    if play_occupations >= 2 {
-        // First occupation at Lessons (free: no occupation owned yet).
-        // Replacing the ClayPit turn here frees both round-4 turns for
-        // food, which funds the second occupation's Lessons fee in
-        // round 5.
-        play_occupation(&mut game);
-    } else {
-        work(&mut game, 0, Space::ClayPit, Detail::None);
-    }
+    work(&mut game, 0, Space::ClayPit, Detail::None);
     work(&mut game, 1, Space::GrainSeeds, Detail::None);
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.players[0].rooms(), 3);
@@ -157,26 +149,43 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
         _ => {
-            // The first occupation was played at Lessons in round 3
-            // (replacing that round's ClayPit turn), so take ClayPit
-            // here to have the 1 clay D048 costs in round 5. The other
-            // turn takes DayLaborer (+2 food). Food entering round 5:
-            // 2 held + 2 = 4, 1 clay. At the round-5 boundary feeding
-            // leaves 4 - 4 = 0 (no D048 grant: not played yet, and
-            // occupations 6 do not exceed minors 6), so the second
-            // Lessons fee in round 5 is funded by begging-free legal
-            // play: seat 0's round-5 MeetingPlace turn comes first
-            // (no food cost), then seat 1, then seat 0 takes Fishing
-            // BEFORE Lessons in the reordered round-5 sequence below.
-            work(&mut game, 0, Space::ClayPit, Detail::None);
+            // Minority line: play the first occupation at Lessons (free),
+            // then D048 at the MeetingPlace (paying the 1 clay taken in
+            // round 3). Food stays at the 2 held from rounds 1-2.
+            play_occupation(&mut game);
             work(&mut game, 1, Space::Forest, Detail::None);
-            work(&mut game, 0, Space::DayLaborer, Detail::None);
+            work(
+                &mut game,
+                0,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            );
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
     }
     assert_eq!(game.public.round, 5);
-    // Round 5: play D048 at the MeetingPlace, or take DayLaborer instead.
-    if play_card {
+    let mut boundary_delta: Option<u32> = None;
+    // Round 5. In the minority case D048 was already played in round 4
+    // (see above), so seat 0's round-5 turns are Fishing then Lessons
+    // (the second occupation, 1-food fee funded by Fishing). Otherwise
+    // D048 is played at the MeetingPlace as seat 0's first round-5 turn.
+    if play_occupations >= 2 {
+        assert!(game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == CARD));
+        assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        play_occupation(&mut game);
+        let before = game.public.players[0].supply.food;
+        work(&mut game, 1, Space::Forest, Detail::None);
+        boundary_delta = Some(game.public.players[0].supply.food - before);
+    } else if play_card {
         let clay_before = game.public.players[0].supply.clay;
         work(
             &mut game,
@@ -196,19 +205,11 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             .iter()
             .any(|id| id == CARD));
         work(&mut game, 1, Space::DayLaborer, Detail::None);
-        if play_occupations >= 2 {
-            // Second occupation at Lessons in a fresh round (the first was
-            // in round 3). Seat 0 entered round 5 with 0 food after
-            // feeding, so take Fishing (+2) first, then pay the 1-food
-            // Lessons fee. This consumes seat 0's second round-5 turn;
-            // seat 1's remaining turn crosses the round-6 boundary.
-            assert_eq!(game.public.active_player, 0);
-            work(&mut game, 0, Space::Fishing, Detail::None);
-            play_occupation(&mut game);
-        } else {
-            work(&mut game, 0, Space::Fishing, Detail::None);
-            assert!(game.public.players[0].supply.food > food_after_play);
-        }
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        assert!(game.public.players[0].supply.food > food_after_play);
+        let before = game.public.players[0].supply.food;
+        work(&mut game, 1, Space::Forest, Detail::None);
+        boundary_delta = Some(game.public.players[0].supply.food - before);
     } else {
         work(&mut game, 0, Space::DayLaborer, Detail::None);
         assert!(game.cards.hands[0].iter().any(|id| id == CARD));
@@ -220,17 +221,15 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             .any(|id| id == CARD));
         work(&mut game, 1, Space::Forest, Detail::None);
         work(&mut game, 0, Space::ReedBank, Detail::None);
-    }
-    // Seat 0 has no turns left in round 5: snapshot its food, then let
-    // seat 1's final placement cross the round-6 boundary.
-    let before = game.public.players[0].supply.food;
-    if play_card {
-        work(&mut game, 1, Space::Forest, Detail::None);
-    } else {
+        let before = game.public.players[0].supply.food;
         work(&mut game, 1, Space::ClayPit, Detail::None);
+        boundary_delta = Some(game.public.players[0].supply.food - before);
     }
+    // The round-6 boundary has been crossed inside the branch above;
+    // each branch recorded seat 0 food immediately before and after
+    // that crossing in boundary_delta.
     assert_eq!(game.public.round, 6);
-    game.public.players[0].supply.food - before
+    boundary_delta.expect("every round-5 branch records the boundary delta")
 }
 
 #[test]
