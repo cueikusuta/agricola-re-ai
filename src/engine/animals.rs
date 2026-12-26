@@ -409,34 +409,87 @@ mod stable_rearrangement_tests {
             // Market in a separate branch; the rearrangement below retains
             // its original explicit receipt and negative controls.
             let mut direct = g.clone();
-            work(&mut direct, 0, Space::FarmExpansion, Detail::Build { rooms: vec![], stables: vec![3,4] });
+            work(
+                &mut direct,
+                0,
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![3, 4],
+                },
+            );
             work(&mut direct, 1, Space::Fishing, Detail::None);
             work(&mut direct, 2, Space::ClayPit, Detail::None);
             let mut twice = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
-            twice.to_stables = vec![3,3];
+            twice.to_stables = vec![3, 3];
             twice.pet = true;
             let mut too_many = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
-            too_many.to_stables = vec![3,3,3];
+            too_many.to_stables = vec![3, 3, 3];
             let before_direct = direct.save_json().unwrap();
-            assert!(direct.apply(Action {space:Space::SheepMarket, detail:Detail::Animals(too_many)}).is_err());
+            assert!(direct
+                .apply(Action {
+                    space: Space::SheepMarket,
+                    detail: Detail::Animals(too_many)
+                })
+                .is_err());
             assert_eq!(direct.save_json().unwrap(), before_direct);
-            let automatic = crate::card_events::auto_animal_plan(&direct.public.players[0],Animal::Sheep,3);
-            assert_eq!(automatic.to_stables.iter().filter(|cell| **cell==3).count(), if owns_e012 {2} else {1});
+            let automatic =
+                crate::card_events::auto_animal_plan(&direct.public.players[0], Animal::Sheep, 3);
+            assert_eq!(
+                automatic
+                    .to_stables
+                    .iter()
+                    .filter(|cell| **cell == 3)
+                    .count(),
+                if owns_e012 { 2 } else { 1 }
+            );
             if owns_e012 {
-                direct.apply(Action {space:Space::SheepMarket, detail:Detail::Animals(twice)}).unwrap();
-                assert_eq!(direct.public.players[0].farm[3].stable_extra,1);
-                assert_eq!(crate::hints::animal_locations(&direct.public.players[0],Animal::Sheep).into_iter().find(|(site,_)|*site==AnimalLocation::Stable(3)),Some((AnimalLocation::Stable(3),2)));
-                work(&mut direct,1,Space::Grove,Detail::None);
-                work(&mut direct,2,Space::Hollow,Detail::None);
-                assert_eq!(direct.public.round,6);
-                direct.apply_free(0,FreeAction::DiscardAnimal {animal:Animal::Sheep,source:AnimalLocation::Stable(3),quantity:1}).unwrap();
-                assert_eq!(direct.public.players[0].farm[3].stable_animal,Some(Animal::Sheep));
-                assert_eq!(direct.public.players[0].farm[3].stable_extra,0);
-                assert_eq!(direct.public.players[0].animal_count(Animal::Sheep),2);
-                assert_eq!(Game::load_json(&direct.save_json().unwrap()).unwrap().public,direct.public);
+                direct
+                    .apply(Action {
+                        space: Space::SheepMarket,
+                        detail: Detail::Animals(twice),
+                    })
+                    .unwrap();
+                assert_eq!(direct.public.players[0].farm[3].stable_extra, 1);
+                assert_eq!(
+                    crate::hints::animal_locations(&direct.public.players[0], Animal::Sheep)
+                        .into_iter()
+                        .find(|(site, _)| *site == AnimalLocation::Stable(3)),
+                    Some((AnimalLocation::Stable(3), 2))
+                );
+                work(&mut direct, 1, Space::Grove, Detail::None);
+                work(&mut direct, 2, Space::Hollow, Detail::None);
+                assert_eq!(direct.public.round, 6);
+                direct
+                    .apply_free(
+                        0,
+                        FreeAction::DiscardAnimal {
+                            animal: Animal::Sheep,
+                            source: AnimalLocation::Stable(3),
+                            quantity: 1,
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(
+                    direct.public.players[0].farm[3].stable_animal,
+                    Some(Animal::Sheep)
+                );
+                assert_eq!(direct.public.players[0].farm[3].stable_extra, 0);
+                assert_eq!(direct.public.players[0].animal_count(Animal::Sheep), 2);
+                assert_eq!(
+                    Game::load_json(&direct.save_json().unwrap())
+                        .unwrap()
+                        .public,
+                    direct.public
+                );
             } else {
-                assert!(direct.apply(Action{space:Space::SheepMarket,detail:Detail::Animals(twice)}).is_err());
-                assert_eq!(direct.save_json().unwrap(),before_direct);
+                assert!(direct
+                    .apply(Action {
+                        space: Space::SheepMarket,
+                        detail: Detail::Animals(twice)
+                    })
+                    .is_err());
+                assert_eq!(direct.save_json().unwrap(), before_direct);
             }
             let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
             plan.pet = true;

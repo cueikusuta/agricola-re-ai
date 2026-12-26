@@ -273,7 +273,9 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
         if remaining == 0 {
             break;
         }
-        let take = p.unfenced_stable_free_for(cell_index, animal).min(remaining);
+        let take = p
+            .unfenced_stable_free_for(cell_index, animal)
+            .min(remaining);
         for _ in 0..take {
             plan.to_stables.push(cell_index);
         }
