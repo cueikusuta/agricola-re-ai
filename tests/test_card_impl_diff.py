@@ -258,6 +258,11 @@ class ReportHonestyTests(unittest.TestCase):
         # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
         # code does not model as a CardEffect. That gap is deliberate and fail-closed
         # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
+        # Updated 2026-12-26 (#3461): B023 最終章 now has a per-card definition
+        # whose only code hook is its printed play prerequisite (rounds 1-13), while the
+        # spec records a round-14 early-reveal effect (reveal_round_space_early, operation:
+        # other) that has no engine vocabulary yet. That gap is deliberate and
+        # fail-closed in data/bga-card-specs/B023.json, so B023 joins the reviewed list.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -267,7 +272,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
-                "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
@@ -298,6 +303,12 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(["effect-hook-unresolved-in-code"], hard["E062"])
         self.assertNotIn("cost-differs-from-spec", hard["E062"])
         self.assertNotIn("points-differ-from-spec", hard["E062"])
+        # B023's prerequisite-only hooks are the reviewed unwired round-14 reveal gap,
+        # not a cost/points disagreement: kind, cost and points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["B023"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["B023"])
+        self.assertNotIn("cost-differs-from-spec", hard["B023"])
+        self.assertNotIn("points-differ-from-spec", hard["B023"])
         # E053's boar-conversion trigger is implemented through engine hooks
         # (boar-gain counter + FinishPlacement offer), not a CardEffect, so the
         # spec's after_good_gain is the reviewed V01/V02 gap; kind, cost and
