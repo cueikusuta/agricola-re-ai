@@ -186,6 +186,9 @@ pub enum Space {
     /// D023 開拓者の魂 (Pioneering Spirit): owner-only personal action space
     /// with round-dependent effects (R3–5 Renovation, R6–8 vegetable/boar/cattle).
     PioneeringSpirit,
+    /// E081 錬金術師の研究室 (Alchemists Lab): a card-hosted action space
+    /// shared by all players (Issue #3733).
+    AlchemistsLab,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -269,6 +272,7 @@ impl Space {
             Self::Chapel => Some("A039"),
             Self::ForestInn => Some("B042"),
             Self::Archway => Some("D051"),
+            Self::AlchemistsLab => Some("E081"),
             _ => None,
         }
     }
@@ -301,6 +305,7 @@ impl Space {
             "A039" => Some(Self::Chapel),
             "B042" => Some(Self::ForestInn),
             "D051" => Some(Self::Archway),
+            "E081" => Some(Self::AlchemistsLab),
             _ => None,
         }
     }

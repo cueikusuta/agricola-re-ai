@@ -151,7 +151,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
-        Space::Chapel | Space::ForestInn | Space::Archway => 24,
+        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -700,7 +700,8 @@ impl SimpleDetails {
             | Space::ForestClayGap
             | Space::Chapel
             | Space::ForestInn
-            | Space::Archway => Detail::None,
+            | Space::Archway
+            | Space::AlchemistsLab => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
