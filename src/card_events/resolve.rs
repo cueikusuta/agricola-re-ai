@@ -330,6 +330,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
