@@ -417,7 +417,7 @@ fn fence(
             for &cell in group {
                 if let Some(species) = p.farm[cell].stable_animal {
                     animal = Some(species);
-                    quantity += 1;
+                    quantity = quantity.checked_add(1)?.checked_add(p.farm[cell].stable_extra)?;
                 }
             }
             (animal, quantity)
@@ -431,6 +431,7 @@ fn fence(
         for &cell in group {
             p.farm[cell].tile = Tile::Pasture { id };
             p.farm[cell].stable_animal = None;
+            p.farm[cell].stable_extra = 0;
         }
     }
     p.pastures.retain(|old| !affected.contains(&old.id));
@@ -786,7 +787,9 @@ fn project_action_with_card_set(
                 }
             }
             for &cell in &plan.to_stables {
-                p.farm[cell].stable_animal = Some(plan.animal);
+                if !p.try_place_unfenced_stable(cell, plan.animal) {
+                    return None;
+                }
             }
             if plan.cook > 0 {
                 let cooked_food = plan.cook * animal_cooking_rate(&p, plan.animal)?;
@@ -1468,6 +1471,117 @@ mod projection_tests {
             let next = project_action(&obs, &action).unwrap().player;
             assert_eq!(next.supply.food, initial + expected_food, "{improvement:?}");
             assert_eq!(next.supply.grain, 0);
+        }
+    }
+
+    #[test]
+    fn e012_actual_market_and_fence_projection_preserves_same_stable_animals() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::Plant;
+        use crate::model::RoundCard;
+
+        let set = card_set_for_game(3, true);
+        assert!(set.definition("E012").is_some());
+        let mut hands = vec![vec!["E012".to_owned()], Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "E012");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config { players: 3, seed, additional_action_space_enabled: false },
+                    set.clone(), hands.clone(), 0,
+                ).unwrap();
+                [RoundCard::GrainUtilization, RoundCard::SheepMarket]
+                    .into_iter()
+                    .all(|card| {
+                        g.public.revealed.contains(&card)
+                            || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)
+                    })
+                    .then_some(g)
+            })
+            .unwrap();
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action { space, detail }).unwrap();
+        };
+        let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
+            work(g, 0, first.0, first.1);
+            work(g, 1, Space::Fishing, Detail::None);
+            work(g, 2, Space::ClayPit, Detail::None);
+            work(g, 0, second.0, second.1);
+            work(g, 1, Space::Grove, Detail::None);
+            work(g, 2, Space::Hollow, Detail::None);
+        };
+        round(&mut game, (Space::Farmland, Detail::Plow { cell: 2 }), (Space::GrainSeeds, Detail::None));
+        round(&mut game, (Space::Forest, Detail::None), (Space::DayLaborer, Detail::None));
+        round(&mut game, (Space::GrainUtilization, Detail::Sow {
+            plantings: vec![Plant {cell:2,crop:Crop::Grain,extra:false}], bake:0
+        }), (Space::Forest, Detail::None));
+        for bedding in [false, true] {
+            let mut branch = game.clone();
+            round(&mut branch, (Space::MeetingPlace, if bedding {
+                Detail::PlayMinor { card_id:"E012".into() }
+            } else { Detail::None }), (Space::DayLaborer, Detail::None));
+            assert_eq!(branch.public.round, 5);
+            let sheep = branch.public.animal_accumulations[&Space::SheepMarket];
+            assert!(sheep >= 3);
+            work(&mut branch,0,Space::FarmExpansion,Detail::Build{rooms:vec![],stables:vec![3,4]});
+            work(&mut branch,1,Space::Fishing,Detail::None);
+            work(&mut branch,2,Space::ClayPit,Detail::None);
+            let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-3);
+            plan.to_stables=vec![3,3];
+            plan.pet=true;
+            let market=Action{space:Space::SheepMarket,detail:Detail::Animals(plan)};
+            let obs=branch.observation(0).unwrap();
+            let projected=project_action(&obs,&market);
+            if !bedding {
+                assert!(projected.is_none());
+                let before=branch.save_json().unwrap();
+                assert!(branch.apply(market).is_err());
+                assert_eq!(branch.save_json().unwrap(),before);
+                continue;
+            }
+            let projected=projected.unwrap().player;
+            branch.apply(market).unwrap();
+            let actual=&branch.public.players[0];
+            assert_eq!(projected.farm[3],actual.farm[3]);
+            assert_eq!(projected.animal_count(Animal::Sheep),actual.animal_count(Animal::Sheep));
+            assert_eq!(actual.farm[3].stable_extra,1);
+            work(&mut branch,1,Space::Grove,Detail::None);
+            work(&mut branch,2,Space::Hollow,Detail::None);
+            assert_eq!(branch.public.round,6);
+            work(&mut branch,0,Space::Forest,Detail::None);
+            work(&mut branch,1,Space::Fishing,Detail::None);
+            work(&mut branch,2,Space::ClayPit,Detail::None);
+            let obs=branch.observation(0).unwrap();
+            for detail in [
+                Detail::Fence { pastures:vec![vec![3]] },
+                Detail::FenceDetailed { pastures:vec![vec![3]], occupancy:vec![PastureOccupancy {
+                    animal:Some(Animal::Sheep), quantity:2
+                }] },
+            ] {
+                let fence=Action{space:Space::Fencing,detail};
+                let projected=project_action(&obs,&fence).unwrap().player;
+                let mut executed=branch.clone();
+                executed.apply(fence).unwrap();
+                let actual=&executed.public.players[0];
+                assert_eq!(projected.farm[3],actual.farm[3]);
+                assert_eq!(projected.pastures,actual.pastures);
+                assert_eq!(projected.animal_count(Animal::Sheep),3);
+                assert_eq!(projected.animal_count(Animal::Sheep),actual.animal_count(Animal::Sheep));
+                assert_eq!(projected.supply.wood,actual.supply.wood);
+            }
         }
     }
 
