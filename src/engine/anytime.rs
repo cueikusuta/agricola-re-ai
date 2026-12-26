@@ -1334,9 +1334,6 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_d159(id);
-        }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
@@ -1368,6 +1365,17 @@ impl Game {
         }
         if !self.anytime_frequency_available(id, card_id, spec.frequency) {
             return Err(format!("anytime card {card_id} frequency limit reached"));
+        }
+        // Every accepted D159 declaration has to traverse the same buyer
+        // consent queue. Generic Exchange transports must never skip it.
+        if card_id == "D159" && effect_index == 1 {
+            if !matches!(
+                payload,
+                AnytimePayload::Simple | AnytimePayload::Quantity(1)
+            ) {
+                return Err("D159 must offer one reed at a time".into());
+            }
+            return self.declare_d159(id);
         }
 
         match &spec.action {
