@@ -843,9 +843,45 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                     op,
                 });
             }
+            // C155 食料供給人 (Food Distributor): at the start of the
+            // returning-home phase of the play round only, gain 1 food per
+            // occupied Round 1-14 action space card (any player's people,
+            // 1 per card). Uses the existing `ReturningHomeOp::Gain` primitive
+            // and `max_per_round: Some(1)` to guard against duplicate triggers,
+            // keeping the CardEffect enum closed (C140 id-hook precedent).
+            if card_id == "C155" && stage == ReturningHomeStage::ReturningHomeStart {
+                if let Some(op) = c155_food_distributor_op(game, owner) {
+                    effects.push(ScheduledHomeEffect {
+                        stage,
+                        owner,
+                        card_id: card_id.clone(),
+                        effect_order: 0,
+                        max_per_round: Some(1),
+                        worker_index: None,
+                        op,
+                    });
+                }
+            }
         }
     }
     effects
+}
+
+/// C155's returning-home food grant: `None` unless the owner played C155 in
+/// the current round and at least one Round 1-14 action space card is occupied.
+fn c155_food_distributor_op(game: &Game, owner: usize) -> Option<ReturningHomeOp> {
+    let ctx = ReturningHomeContext::from_game(game, ReturningHomeStage::ReturningHomeStart, None);
+    if !ctx.card_played_this_round(owner, "C155") {
+        return None;
+    }
+    let count = ctx.occupied_round_action_space_card_count() as u32;
+    if count == 0 {
+        return None;
+    }
+    Some(ReturningHomeOp::Gain {
+        goods: BTreeMap::from([(Good::Food, count)]),
+        points: 0,
+    })
 }
 
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
