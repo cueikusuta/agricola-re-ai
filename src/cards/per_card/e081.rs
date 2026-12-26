@@ -122,7 +122,7 @@ mod tests {
     /// Occupation IDs in player 0's starting hand, used as already-played
     /// occupation fixtures.
     fn hand_occupations(g: &Game) -> Vec<String> {
-        let mut occs: Vec<String> = g.public.cards.hands[0]
+        let mut occs: Vec<String> = g.cards.hands[0]
             .iter()
             .filter(|id| {
                 g.card_set
