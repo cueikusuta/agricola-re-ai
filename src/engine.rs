@@ -1444,7 +1444,9 @@ impl Game {
     /// Must run BEFORE commit_worker_placement.
     pub(crate) fn consume_c150_share(&mut self, player: usize, space: Space) {
         if self.c150_shared_space(player) == Some(space) {
-            let _ = self.public.players[player].supply.pay(crate::model::Good::Grain, 1);
+            let _ = self.public.players[player]
+                .supply
+                .pay(crate::model::Good::Grain, 1);
         }
     }
 

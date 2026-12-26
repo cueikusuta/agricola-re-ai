@@ -50,7 +50,7 @@
         "review_status": "needs_resolution"
       },
       "notes": "Fail-closed: neighbor restriction and frequency limit are unresolved."
-        ,
+    },
     {
       "id": "C150-no-grain",
       "scope": "effect_only",
