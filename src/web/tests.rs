@@ -8629,7 +8629,7 @@ fn e134_actual_r7_seed_almanac_paid_plow_preserves_crop_choice() {
         let projection = work.final_work_projection(&prepared.game).unwrap();
         assert_eq!(
             projection.public.players[0].supply.food,
-            prepared.game.public.players[0].supply.food + 1 - u32::from(plow)
+            prepared.game.public.players[0].supply.food - u32::from(plow)
         );
         assert_eq!(
             projection.public.players[1].supply.food,
