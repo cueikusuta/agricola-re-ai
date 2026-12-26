@@ -1178,13 +1178,6 @@ impl Game {
                 }
                 Space::FamilyGrowthWithRoom => {
                     self.can_grow_on_room_space(me, Space::FamilyGrowthWithRoom)
-                        || any_placement_payer(
-                            &self.card_set.definitions,
-                            me,
-                            &self.public,
-                            s,
-                            field_doctor_allows,
-                        )
                 }
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
