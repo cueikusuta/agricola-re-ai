@@ -264,7 +264,10 @@ mod tests {
             usize::from(game.public.round),
             "the fixture keeps revealed.len() == round"
         );
-        assert_eq!(game.public.round, 1, "with_cards already opened round 1");
+        assert_eq!(
+            game.public.round, 5,
+            "the reveal prefix through FamilyGrowthWithRoom is stage 2 (round 5)"
+        );
         assert_eq!(game.public.active_player, 0, "seat 0 starts the work phase");
         let owner = &mut game.public.players[0];
         if with_card {
