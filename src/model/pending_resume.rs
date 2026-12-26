@@ -5533,7 +5533,8 @@ mod e097_live_followup_tests {
         ];
         if paper_knife {
             if set.definition("A003").is_none() {
-                set.definitions.push(crate::cards::per_card_generated::a003::card_definition());
+                set.definitions
+                    .push(crate::cards::per_card_generated::a003::card_definition());
             }
             hands[0].push("A003".to_owned());
         }
@@ -5598,8 +5599,16 @@ mod e097_live_followup_tests {
         assert_eq!(game.public.round, 3);
         if harvesting {
             for space in [
-                if paper_knife { Space::Fishing } else { Space::Forest },
-                if paper_knife { Space::Forest } else { Space::DayLaborer },
+                if paper_knife {
+                    Space::Fishing
+                } else {
+                    Space::Forest
+                },
+                if paper_knife {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
                 Space::ClayPit,
                 Space::ReedBank,
             ] {
@@ -5628,12 +5637,20 @@ mod e097_live_followup_tests {
             assert!(game.will_harvest_after_work());
         } else {
             game.apply(Action {
-                space: if paper_knife { Space::Forest } else { Space::Fishing },
+                space: if paper_knife {
+                    Space::Forest
+                } else {
+                    Space::Fishing
+                },
                 detail: Detail::None,
             })
             .unwrap();
             game.apply(Action {
-                space: if paper_knife { Space::Fishing } else { Space::Forest },
+                space: if paper_knife {
+                    Space::Fishing
+                } else {
+                    Space::Forest
+                },
                 detail: Detail::None,
             })
             .unwrap();
@@ -5748,41 +5765,71 @@ mod e097_live_followup_tests {
     #[test]
     fn e097_granted_paper_knife_preserves_actual_child_and_original_worker() {
         let mut game = paper_knife_third_occupation(false);
-        let step = game.apply_with_decisions(Action {
-            space: Space::Lessons, detail: Detail::PlayOccupation { card_id:"E097".into() },
-        }).unwrap();
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E097".into(),
+                },
+            })
+            .unwrap();
         assert!(matches!(step, Transition::Paused(_)));
         let before = game.public.players[0].supply.wood;
         let workers = game.public.workers_placed.clone();
         let old_id = game.pending().unwrap().id;
         let quote = game.e097_work_quotes(game.pending().unwrap());
         assert!(quote.iter().any(|entry| entry["occupation"].is_null()
-            && entry["minors"].as_array().unwrap().contains(&serde_json::json!("A003"))));
-        let step = game.resolve_pending_and_resume(answer(
-            serde_json::Value::Null, serde_json::json!({"card_id":"A003"})
-        )).unwrap();
-        assert!(matches!(step, Transition::Paused(ref child) if crate::paper_knife::is_child(child)));
+            && entry["minors"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("A003"))));
+        let step = game
+            .resolve_pending_and_resume(answer(
+                serde_json::Value::Null,
+                serde_json::json!({"card_id":"A003"}),
+            ))
+            .unwrap();
+        assert!(
+            matches!(step, Transition::Paused(ref child) if crate::paper_knife::is_child(child))
+        );
         assert_ne!(game.pending().unwrap().id, old_id);
-        assert_eq!(game.public.players[0].supply.wood, before-1);
+        assert_eq!(game.public.players[0].supply.wood, before - 1);
         assert_eq!(game.public.workers_placed, workers);
-        assert!(game.public.players[0].played_cards.contains(&"A003".to_owned()));
+        assert!(game.public.players[0]
+            .played_cards
+            .contains(&"A003".to_owned()));
         assert!(!game.cards.hands[1].contains(&"A003".to_owned()));
         let saved = game.save_json().unwrap();
         let mut game = Game::load_json(&saved).unwrap();
-        let offer = crate::paper_knife::PaperKnifeOffer::from_hand(&game.cards.hands[0], &game.card_set);
-        let cards = offer.eligible().iter().take(offer.required()).cloned().collect::<Vec<_>>();
-        assert!(matches!(game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({"answer":"select","cards":cards})
-        }).unwrap(), Transition::Paused(_)));
+        let offer =
+            crate::paper_knife::PaperKnifeOffer::from_hand(&game.cards.hands[0], &game.card_set);
+        let cards = offer
+            .eligible()
+            .iter()
+            .take(offer.required())
+            .cloned()
+            .collect::<Vec<_>>();
+        assert!(matches!(
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"answer":"select","cards":cards})
+            })
+            .unwrap(),
+            Transition::Paused(_)
+        ));
         let mut game = Game::load_json(&game.save_json().unwrap()).unwrap();
         game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({"answer":"play","play":false})
-        }).unwrap();
-        assert!(!game.public.players[0].played_cards.contains(&"A003".to_owned()));
+            payload: serde_json::json!({"answer":"play","play":false}),
+        })
+        .unwrap();
+        assert!(!game.public.players[0]
+            .played_cards
+            .contains(&"A003".to_owned()));
         assert!(game.cards.hands[1].contains(&"A003".to_owned()));
-        assert_eq!(game.public.players[0].supply.wood, before-1);
-        assert_eq!(game.public.workers_placed[0],2);
-        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        assert_eq!(game.public.players[0].supply.wood, before - 1);
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
     }
-
 }
