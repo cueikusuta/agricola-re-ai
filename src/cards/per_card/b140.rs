@@ -154,4 +154,68 @@ mod tests {
         game.record_work_phase_commit(0, Space::GrainSeeds, &before);
         assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed, 0);
     }
+    #[test]
+    fn b140_receives_actual_a113_under_crop_without_new_occupied_field() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::RoundCard;
+        let mut set=card_set_for_game(4,true);
+        if set.definition("B140").is_none() {
+            set.definitions.push(card_definition());
+        }
+        assert!(set.definition("A113").is_some());
+        let mut hands=vec![vec!["B140".to_owned(),"A113".to_owned(),"D150".to_owned()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),"B140"|"A113"|"D150"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let game=Game::with_cards_and_hands_with_start_player(
+                Config {players:4,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0
+            ).unwrap();
+            (game.public.revealed.contains(&RoundCard::GrainUtilization)
+             || game.hidden_round_deck.iter().rev().take(2).any(|c|*c==RoundCard::GrainUtilization)).then_some(game)
+        }).unwrap();
+        let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        let work=|g:&mut Game,space,detail| g.apply(Action {space,detail}).unwrap();
+        for (card,space,detail) in [
+            ("B140",Space::Farmland,Detail::Plow {cell}),
+            ("A113",Space::GrainSeeds,Detail::None),
+        ] {
+            work(&mut game,Space::Lessons,Detail::PlayOccupation {card_id:card.into()});
+            for other in [Space::Fishing,Space::Forest,Space::ClayPit] {work(&mut game,other,Detail::None);}
+            work(&mut game,space,detail);
+            for other in [Space::DayLaborer,Space::ReedBank,Space::ResourceMarket] {work(&mut game,other,Detail::None);}
+        }
+        assert_eq!(game.public.round,3);
+        work(&mut game,Space::GrainUtilization,Detail::Sow {
+            plantings:vec![Plant {cell,crop:Crop::Grain,extra:false}],bake:0
+        });
+        for other in [Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse,Space::Grove] {
+            work(&mut game,other,Detail::None);
+        }
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        assert_eq!(game.public.players[0].farmyard_goods_count().0,1);
+        assert_eq!(game.public.players[0].under_crop_overlay.get(cell),0);
+        work(&mut game,Space::Lessons,Detail::PlayOccupation {card_id:"D150".into()});
+        assert_eq!(game.public.players[0].farmyard_goods_count().0,1);
+        assert_eq!(game.public.players[0].under_crop_overlay.get(cell),1);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,1);
+        for other in [Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse] {
+            work(&mut game,other,Detail::None);
+        }
+        let food=game.public.players[0].supply.food;
+        assert!(food>=2);
+        work(&mut game,Space::Grove,Detail::None);
+        assert_eq!(game.public.round,5);
+        assert_eq!(game.public.players[0].supply.food,food+2-4);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        assert_eq!(game.public.players[0].under_crop_overlay.get(cell),1);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
