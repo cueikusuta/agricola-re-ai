@@ -2476,8 +2476,12 @@ fn feed_animals(
     // C062 extra: one additional base yield per cooking improvement for
     // the animals actually converted here (see the note above).
     let converted = initially_removable - removable;
-    let c062_extra =
-        crate::c_cooking_and_bundle_ops::c062_doubled_food(p, converted, *c062_used, c062_base_food);
+    let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+        p,
+        converted,
+        *c062_used,
+        c062_base_food,
+    );
     if c062_extra > 0 {
         *c062_used += c062_extra / c062_base_food;
         use_food(p, owed, c062_extra);
@@ -2581,22 +2585,40 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                     owed -= 1;
                 }
             }
-            FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first, &mut c062_used)
-            }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first, &mut c062_used),
-            FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first, &mut c062_used)
-            }
+            FeedSource::Sheep => feed_animals(
+                p,
+                &mut owed,
+                Animal::Sheep,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Boar => feed_animals(
+                p,
+                &mut owed,
+                Animal::Boar,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Cattle => feed_animals(
+                p,
+                &mut owed,
+                Animal::Cattle,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
         }
     }
     if owed > 0 && plan.preserve_pairs_first {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false, &mut c062_used),
+                FeedSource::Sheep => {
+                    feed_animals(p, &mut owed, Animal::Sheep, false, &mut c062_used)
+                }
                 FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false, &mut c062_used),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false, &mut c062_used),
+                FeedSource::Cattle => {
+                    feed_animals(p, &mut owed, Animal::Cattle, false, &mut c062_used)
+                }
                 _ => (),
             }
         }
