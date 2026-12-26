@@ -139,7 +139,7 @@ mod tests {
         work(&mut game, Space::GrainSeeds);
         work(&mut game, Space::Forest);
         let step = work_decisions(&mut game, Space::ReedBank);
-        assert!(matches!(step, Ok(Transition::Completed)));
+        assert!(matches!(step, Transition::Completed));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
     }
@@ -153,7 +153,7 @@ mod tests {
         work(&mut game, Space::Fishing);
         work(&mut game, Space::VegetableSeeds);
         let step = work_decisions(&mut game, Space::Forest);
-        assert!(matches!(step, Ok(Transition::Completed)));
+        assert!(matches!(step, Transition::Completed));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
     }
