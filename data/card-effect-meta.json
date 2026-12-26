@@ -1907,6 +1907,11 @@
       "tag": "start_round_gain_if_lessons_occupants"
     },
     {
+      "variant": "StartRoundGainIfMoreBuildingResourcesThanAll",
+      "phase": "after",
+      "tag": "start_round_gain_if_more_building_resources_than_all"
+    },
+    {
       "variant": "StartRoundGainIfNoHarvestAndAnimals",
       "phase": "after",
       "tag": "start_round_gain_if_no_harvest_and_animals"

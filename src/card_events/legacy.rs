@@ -520,6 +520,11 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // C157 資源分析者: the round-start cross-player stock comparison
+            // belongs to the round-start dispatch; playing the card never
+            // grants anything. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             // E143 炭鉱夫: the work-phase-end gain belongs to the
             // EventKind::WorkPhaseEnd dispatcher, never to the on-play
             // projection. Listed explicitly so the legacy coverage guard

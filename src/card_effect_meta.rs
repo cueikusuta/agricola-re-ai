@@ -1635,6 +1635,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_collect_own_round_space",
             &[RoundStart],
         ),
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_more_building_resources_than_all",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => row(
             TriggerPhase::After,
             "start_round_copy_unused_round_space",
