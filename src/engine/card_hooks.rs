@@ -1022,7 +1022,7 @@ impl Game {
         // An actual receipt can grow a seat other than the worker's owner, so
         // snapshot every seat's family count before the dispatch.
         let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
-        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
+        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations_and_history(
             &self.card_set,
             player,
             action.space,

@@ -129,9 +129,7 @@
   },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1: 語彙・基盤不足（V05/V02提案） — R10終了まで家族増員を禁止（R11以降解禁、ただし他全プレイヤーが家族増員済みなら例外解除）する条件付きアクション制限（forbid_action + compare_with_other_players）がエンジン未実装"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "E155-round4",
       "E155-round5",
@@ -141,7 +139,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2598 / BGA #168788 開発者修正済み）: ラウンド1〜4にプレイすると石1・野菜1・猪2を得る（ラウンド5以降は即時資源なし）。プレイ後はラウンド11開始まで家族を増やせない（R10まで制限、R11から解禁。ただし他の全プレイヤーが家族を増やしていれば解除）。残課題は V05 forbid_action および V02 他プレイヤー比較述語の基盤不足のみ。"
   }
 }

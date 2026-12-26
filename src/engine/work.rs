@@ -316,6 +316,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -373,6 +376,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -1170,6 +1176,11 @@ impl Game {
             placements = placements.with_in_flight_space(space);
         }
         let placements = placements.into_owned();
+        // Occupations that declare `CardEffect::CardActionSpace` (C162 森林所有者)
+        // open their typed space here: the improvement path registers such
+        // spaces in `apply_post_play_engine_effects`, but occupation plays have
+        // no post-play engine hook, so the declared space would never register.
+        self.register_card_action_spaces(id, card_id);
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
         crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
@@ -1916,7 +1927,7 @@ impl Game {
         }
         let p = &mut self.public.players[id];
         match space {
-            Space::Chapel | Space::ForestInn | Space::Archway => {
+            Space::Chapel | Space::ForestInn | Space::Archway | Space::ForestOwner => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
             Space::PioneeringSpirit => {
@@ -2313,6 +2324,12 @@ impl Game {
                             &mut self.public.players,
                             &improvement.cost(),
                         )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
+                        )?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -2357,6 +2374,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     Detail::BuyWithMode {
@@ -2403,6 +2426,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
@@ -2545,6 +2574,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &imp.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *imp,
                         )?;
                     }
                 }
@@ -3211,6 +3246,12 @@ impl Game {
                         &mut self.public.players,
                         &improvement.cost(),
                     )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -3250,6 +3291,12 @@ impl Game {
                         id,
                         &mut self.public.players,
                         &improvement.cost(),
+                    )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
                     )?;
                 }
                 Detail::BuyWithMode {
@@ -3291,6 +3338,12 @@ impl Game {
                         id,
                         &mut self.public.players,
                         &improvement.cost(),
+                    )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
                     )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
@@ -3348,6 +3401,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &i.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *i,
                         )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
@@ -3414,6 +3473,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(

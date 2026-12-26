@@ -2437,8 +2437,10 @@ impl Game {
                     let pay_gain_animal = matches!(
                         &pending.kind,
                         crate::pending::PendingKind::Custom { payload, .. }
-                            if payload.get("action").and_then(|v| v.as_str())
-                                == Some("optional_pay_good_gain_animal")
+                            if matches!(
+                                payload.get("action").and_then(|v| v.as_str()),
+                                Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
+                            )
                     );
                     let player_count = self.public.players.len();
                     crate::card_events::apply_after_worker_optional_decision_with_board(
@@ -3314,6 +3316,12 @@ impl Game {
                     &mut self.public.players,
                     &item.cost(),
                 )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    item,
+                )?;
                 Ok(())
             }
             // D027 再教育: `None` declines the printed 「〜できる」; a chosen
@@ -3419,6 +3427,12 @@ impl Game {
                             pending.player,
                             &mut self.public.players,
                             &item.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            item,
                         )?;
                         Ok(())
                     }
@@ -3626,6 +3640,12 @@ impl Game {
                             owner,
                             &mut self.public.players,
                             &item.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            item,
                         )?;
                         Ok(())
                     }
