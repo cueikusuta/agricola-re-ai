@@ -9671,6 +9671,25 @@ fn d051_actual_archway_b091_c080_preserves_paid_field_and_manual_harvest() {
         .unwrap();
     let child = session.view()["decision"].clone();
     assert_eq!(child["type"], "archway_b091_plow");
+    assert!(before.players[0].played_cards.iter().any(|id| id == "C080"));
+    let sites = child["valid_sites"].as_array().unwrap();
+    if sites.is_empty() {
+        // Diagnostic only: a discarded clone recovers the native physical
+        // candidate to report why the production preflight hid it. Never
+        // adopt this quote; the actual Web regression must fail here.
+        let mut probe = session.game.clone();
+        let native = crate::sow_hooks::valid_plow_sites_for_player(&probe.public.players[0]);
+        let PendingKind::PlowFields { valid_sites, .. } =
+            &mut probe.pending_mut().unwrap().kind
+        else {
+            panic!("B091 pending kind");
+        };
+        *valid_sites = native;
+        let attempted = probe.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices: vec![0],
+        });
+        panic!("real B091 quote hid every field; diagnostic native resume: {attempted:?}");
+    }
     let before_stone = before.players[0].supply.stone;
     let before_food = before.players[0].supply.food;
     let before_fields = before.players[0].farm_fields();
@@ -9687,7 +9706,17 @@ fn d051_actual_archway_b091_c080_preserves_paid_field_and_manual_harvest() {
         )
         .unwrap();
     let purchase = session.view()["decision"].clone();
-    assert_eq!(purchase["type"], "archway_c080_purchase");
+    assert_eq!(
+        purchase["type"],
+        "archway_c080_purchase",
+        "real B091 receipt: {:?}; player food {}, fields {} (before {}), prior cards {:?}, view {:?}",
+        session.game.pending(),
+        session.game.public.players[0].supply.food,
+        session.game.public.players[0].farm_fields(),
+        before_fields,
+        before.players[0].played_cards,
+        purchase
+    );
     assert_eq!(purchase["source_card"], "C080");
     assert_eq!(purchase["options"].as_array().unwrap().len(), 1);
     assert_eq!(
