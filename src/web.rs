@@ -1704,10 +1704,26 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 // The printed "and/or" also permits sowing an existing
                 // empty field without placing a new field tile.
                 for (cell, site) in owner.farm.iter().enumerate() {
-                    if matches!(site.tile, crate::model::Tile::Field {crop:None,remaining:0}) {
-                        for (good,crop) in [(Good::Grain,crate::model::Crop::Grain),(Good::Vegetable,crate::model::Crop::Vegetable)] {
-                            if owner.supply.get(good)>0 {
-                                choices.push(Detail::Cultivate {plow:None,plantings:vec![Plant {cell,crop,extra:false}]});
+                    if matches!(
+                        site.tile,
+                        crate::model::Tile::Field {
+                            crop: None,
+                            remaining: 0
+                        }
+                    ) {
+                        for (good, crop) in [
+                            (Good::Grain, crate::model::Crop::Grain),
+                            (Good::Vegetable, crate::model::Crop::Vegetable),
+                        ] {
+                            if owner.supply.get(good) > 0 {
+                                choices.push(Detail::Cultivate {
+                                    plow: None,
+                                    plantings: vec![Plant {
+                                        cell,
+                                        crop,
+                                        extra: false,
+                                    }],
+                                });
                             }
                         }
                     }

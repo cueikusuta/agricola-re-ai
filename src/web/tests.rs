@@ -8529,7 +8529,7 @@ fn d051_actual_web_archway_cultivation_sows_existing_field_without_plow() {
     for (space, detail) in [
         (Space::ClayPit, Detail::None),
         (Space::Fishing, Detail::None),
-        (Space::Farmland, Detail::Plow {cell:2}),
+        (Space::Farmland, Detail::Plow { cell: 2 }),
         (Space::Forest, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Fishing, Detail::None),
@@ -8577,29 +8577,67 @@ fn d051_actual_web_archway_cultivation_sows_existing_field_without_plow() {
     assert_eq!(offer["type"], "d051_archway");
     let id = offer["decision_id"].as_u64().unwrap();
     let before = session.game.public.clone();
-    let grain=before.players[0].supply.grain;
-    assert!(grain>=1);
-    assert!(matches!(before.players[0].farm[2].tile,Tile::Field {crop:None,remaining:0}));
-    let fields=before.players[0].farm_fields();
-    let detail=Detail::Cultivate {
-        plow:None,
-        plantings:vec![Plant {cell:2,crop:Crop::Grain,extra:false}],
+    let grain = before.players[0].supply.grain;
+    assert!(grain >= 1);
+    assert!(matches!(
+        before.players[0].farm[2].tile,
+        Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    ));
+    let fields = before.players[0].farm_fields();
+    let detail = Detail::Cultivate {
+        plow: None,
+        plantings: vec![Plant {
+            cell: 2,
+            crop: Crop::Grain,
+            extra: false,
+        }],
     };
-    let index=offer["options"].as_array().unwrap().iter().position(|option|
-        option["space"]=="cultivation"&&option["detail"]==json!(detail)
-    ).expect("legal sow-only on an existing field");
-    session.resolve_decision(&json!({"decision_id":id,"d051_archway":index})).unwrap();
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.game.public.players[0].farm_fields(),fields);
-    assert_eq!(session.game.public.players[0].supply.grain,grain-1);
-    assert!(matches!(session.game.public.players[0].farm[2].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3}));
-    assert_eq!(session.view()["harvest"]["phase"],"feeding");
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else {panic!("manual breeding");};
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    assert!(matches!(fed.players[0].farm[2].tile,Tile::Field {crop:Some(Crop::Grain),remaining:2}));
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,14);
-    assert_eq!(session.game.public.players[0].farm_fields(),fields);
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+    let index = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|option| option["space"] == "cultivation" && option["detail"] == json!(detail))
+        .expect("legal sow-only on an existing field");
+    session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway":index}))
+        .unwrap();
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(session.game.public.players[0].farm_fields(), fields);
+    assert_eq!(session.game.public.players[0].supply.grain, grain - 1);
+    assert!(matches!(
+        session.game.public.players[0].farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3
+        }
+    ));
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    assert!(matches!(
+        fed.players[0].farm[2].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2
+        }
+    ));
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 14);
+    assert_eq!(session.game.public.players[0].farm_fields(), fields);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
