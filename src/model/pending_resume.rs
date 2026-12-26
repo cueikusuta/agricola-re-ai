@@ -5022,9 +5022,11 @@ impl Game {
                     // owner's physical farmyard by this successful free play.
                     let owner = &mut self.public.players[player_idx];
                     let after = owner.farmyard_goods_count();
-                    let placed = after.0.saturating_sub(before.0) + after.1.saturating_sub(before.1);
-                    owner.work_phase_farmyard_goods_placed =
-                        owner.work_phase_farmyard_goods_placed.saturating_add(placed);
+                    let placed =
+                        after.0.saturating_sub(before.0) + after.1.saturating_sub(before.1);
+                    owner.work_phase_farmyard_goods_placed = owner
+                        .work_phase_farmyard_goods_placed
+                        .saturating_add(placed);
                     Ok(())
                 })();
                 if result.is_err() {
