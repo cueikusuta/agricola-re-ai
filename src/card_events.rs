@@ -1782,10 +1782,7 @@ pub(crate) fn e054_payable_building_resources(
     let mut out = Vec::new();
     for (good, amount) in printed_cost {
         if *amount == 0
-            || !matches!(
-                *good,
-                Good::Wood | Good::Clay | Good::Reed | Good::Stone
-            )
+            || !matches!(*good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
             || owner.supply.get(*good) < 1
             || out.contains(good)
         {
