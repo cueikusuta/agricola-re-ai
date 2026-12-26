@@ -11812,3 +11812,106 @@ fn e134_actual_r7_stone_company_minor_c098_early_crop() {
         );
     }
 }
+
+
+#[test]
+fn e134_actual_r7_stone_company_minor_c098_late_newborn() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{Animal,Crop};
+    use crate::engine::AnimalPlan;
+    use crate::breeding::{BirthChoice,BirthDestination};
+    let set=card_set_for_game(3,true);
+    let featured=["E134","A023","E049","C098"];
+    let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new()];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+        }
+    }
+    let mut game=Game::with_cards_and_hands_with_start_player(
+        Config {players:3,seed:19,additional_action_space_enabled:false},set,hands,0
+    ).unwrap();
+    let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (seat,space,detail) in [
+        (0,Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+        (1,Space::Fishing,Detail::None),(2,Space::Forest,Detail::None),
+        (0,Space::Hollow,Detail::None),(1,Space::Grove,Detail::None),(2,Space::DayLaborer,Detail::None),
+        (0,Space::Farmland,Detail::Plow {cell:field}),
+        (1,Space::Fishing,Detail::None),(2,Space::Forest,Detail::None),
+        (0,Space::GrainSeeds,Detail::None),(1,Space::Grove,Detail::None),(2,Space::DayLaborer,Detail::None),
+        (0,Space::ReedBank,Detail::None),(1,Space::Fishing,Detail::None),(2,Space::Forest,Detail::None),
+        (0,Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}],bake:0}),
+        (1,Space::MeetingPlace,Detail::None),(2,Space::DayLaborer,Detail::None),
+        (1,Space::Fishing,Detail::None),(2,Space::Forest,Detail::None),
+        (0,Space::Hollow,Detail::None),(1,Space::ClayPit,Detail::None),(2,Space::Grove,Detail::None),
+        (0,Space::MeetingPlace,Detail::PlayMinor {card_id:"A023".into()}),
+        (0,Space::DayLaborer,Detail::None),(1,Space::Fishing,Detail::None),(2,Space::Grove,Detail::None),
+        (0,Space::Lessons,Detail::PlayOccupation {card_id:"C098".into()}),(1,Space::ClayPit,Detail::None),(2,Space::Hollow,Detail::None),
+        (0,Space::Forest,Detail::None),(1,Space::Fishing,Detail::None),(2,Space::Grove,Detail::None),
+        (0,Space::FarmExpansion,Detail::Build {rooms:vec![],stables:vec![9,10,11]}),(1,Space::MeetingPlace,Detail::None),(2,Space::Hollow,Detail::None),
+        (1,Space::Fishing,Detail::None),(2,Space::Grove,Detail::None),
+    ] {
+        assert_eq!(game.public.active_player,seat);
+        if matches!(&detail, Detail::PlayMinor { card_id } if card_id == "A023") {
+            assert!(game.public.players[0].supply.clay >= 2);
+            assert!(game.public.players[0].supply.reed >= 1);
+        }
+        let round = game.public.round;
+        game.apply(Action {space,detail}).unwrap_or_else(|err| panic!("round {round}, seat {seat}, {space:?}: {err}"));
+    }
+    assert_eq!(game.public.active_player,0);
+    let sheep=game.public.animal_accumulations[&Space::SheepMarket];
+    assert!(sheep>=2);
+    let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-2);
+    plan.to_stables=vec![9,10];
+    game.apply(Action {space:Space::SheepMarket,detail:Detail::Animals(plan)}).unwrap();
+    game.apply(Action {space:Space::ClayPit,detail:Detail::None}).unwrap();
+    game.apply(Action {space:Space::Hollow,detail:Detail::None}).unwrap();
+    assert_eq!(game.public.round,7);
+    assert!(game.will_harvest_after_work());
+    let stone=game.public.players[0].supply.stone;
+    let wood=game.public.players[0].supply.wood;
+    let bonus=game.public.players[0].bonus_points;
+    assert!(game.public.players[0].supply.food>=1 && wood>=1);
+    let quarry=game.public.accumulations[&Space::WesternQuarry];
+    assert!(quarry>=1);
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    session.play(&json!({"space":Space::WesternQuarry,"detail":Detail::None})).unwrap();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"a023_improvement_action");
+    assert!(offer["options"].as_array().unwrap().iter().any(|o|o["kind"]=="minor"&&o["id"]=="E049"));
+    session.resolve_decision(&json!({"decision_id":offer["decision_id"],"kind":"minor","id":"E049"})).unwrap();
+    let c098=session.view()["decision"].clone();
+    assert_eq!(c098["source_card"],"C098");
+    for accepted in [false,true] {
+        let mut branch=session.clone();
+        branch.resolve_decision(&json!({"cube_cutter":true,"decision_id":c098["decision_id"],"confirmed":accepted})).unwrap();
+        let feed=branch.view()["harvest"].clone();
+        branch.harvest(&json!({"cube_cutter":true,"decision_id":feed["decision_id"],"feeding":FeedingPlan::default()})).unwrap();
+        let view=branch.view()["harvest"].clone();
+        assert_eq!(view["e134_newborn_options"],json!([Animal::Sheep]));
+        for stored in [false,true] {
+            let mut final_branch=branch.clone();
+            let birth=BreedingPlan {
+                births:vec![BirthChoice {species:Animal::Sheep,destination:BirthDestination::Stable(11)}],
+                before_birth:None,e090_plows:0,
+            };
+            final_branch.harvest(&json!({"cube_cutter":true,"decision_id":view["decision_id"],
+                "breeding":birth,"e134_store_newborn":stored.then_some(Animal::Sheep)})).unwrap();
+            assert_eq!(final_branch.game.public.round,8);
+            let owner=&final_branch.game.public.players[0];
+            assert!(owner.played_cards.iter().any(|id|id=="E049"));
+            assert_eq!(owner.supply.stone,stone+quarry-1);
+            assert_eq!(owner.supply.wood,wood-u32::from(accepted));
+            assert_eq!(owner.bonus_points,bonus+i32::from(accepted));
+            assert_eq!(owner.farm[9].stable_animal,Some(Animal::Sheep));
+            assert_eq!(owner.farm[10].stable_animal,Some(Animal::Sheep));
+            assert_eq!(owner.farm[11].stable_animal,(!stored).then_some(Animal::Sheep));
+            assert_eq!(final_branch.game.public.card_storage(0,"E134").map_or(0,|s|s.stack.len()),usize::from(stored));
+            assert_eq!(Game::load_json(&final_branch.game.save_json().unwrap()).unwrap().public,final_branch.game.public);
+        }
+    }
+}
