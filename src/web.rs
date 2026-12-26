@@ -5696,8 +5696,10 @@ impl Session {
                 if !d051_archway_sow_and_bake_available(&self.game, pending) {
                     return Err("現在の門の種まき・パン焼き選択ではありません。".into());
                 }
-                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-                if !matches!(&detail, Detail::SowDetailed {plantings,baking} if !plantings.is_empty()&&!baking.is_empty()) {
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::SowDetailed {plantings,baking} if !plantings.is_empty()&&!baking.is_empty())
+                {
                     return Err("種まき先とパンを焼く改善を両方指定してください。".into());
                 }
                 let mut next = self.clone();

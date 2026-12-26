@@ -8825,11 +8825,11 @@ fn d051_actual_web_archway_sows_and_bakes_in_one_relocated_action() {
         0,
     )
     .unwrap();
-    let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    let cell = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
     for (space, detail) in [
         (Space::Forest, Detail::None),
         (Space::Fishing, Detail::None),
-        (Space::Farmland, Detail::Plow {cell}),
+        (Space::Farmland, Detail::Plow { cell }),
         (Space::ReedBank, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Forest, Detail::None),
@@ -8897,11 +8897,19 @@ fn d051_actual_web_archway_sows_and_bakes_in_one_relocated_action() {
         grain: 1,
     };
     let correct = Detail::SowDetailed {
-        plantings: vec![Plant {cell,crop:crate::model::Crop::Grain,extra:false}],
+        plantings: vec![Plant {
+            cell,
+            crop: crate::model::Crop::Grain,
+            extra: false,
+        }],
         baking: vec![good.clone()],
     };
     let wrong = Detail::SowDetailed {
-        plantings: vec![Plant {cell,crop:crate::model::Crop::Grain,extra:false}],
+        plantings: vec![Plant {
+            cell,
+            crop: crate::model::Crop::Grain,
+            extra: false,
+        }],
         baking: vec![BakeAllocation {
             improvement: Improvement::ClayOven,
             grain: 1,
@@ -8922,7 +8930,13 @@ fn d051_actual_web_archway_sows_and_bakes_in_one_relocated_action() {
     let owner = &session.game.public.players[0];
     assert_eq!(owner.supply.grain, before.players[0].supply.grain - 2);
     assert_eq!(owner.supply.food, before.players[0].supply.food + 2);
-    assert!(matches!(owner.farm[cell].tile,crate::model::Tile::Field {crop:Some(crate::model::Crop::Grain),remaining:3}));
+    assert!(matches!(
+        owner.farm[cell].tile,
+        crate::model::Tile::Field {
+            crop: Some(crate::model::Crop::Grain),
+            remaining: 3
+        }
+    ));
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
     session
         .harvest(&json!({"feeding":FeedingPlan::default()}))
