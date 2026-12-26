@@ -850,6 +850,12 @@ impl Game {
                     self.public.active_player,
                     s,
                 )
+                && crate::cards::per_card_generated::c051::can_use_space(
+                    &self.card_set,
+                    &self.public,
+                    self.public.active_player,
+                    s,
+                )
         });
         list
     }
@@ -1026,6 +1032,15 @@ impl Game {
                 &self.card_set,
                 &self.public,
                 players,
+                self.public.active_player,
+                s,
+            ) {
+                return false;
+            }
+            // C051 漁網: a non-owner who cannot pay the Fishing toll may not use it.
+            if !crate::cards::per_card_generated::c051::can_use_space(
+                &self.card_set,
+                &self.public,
                 self.public.active_player,
                 s,
             ) {
@@ -2019,6 +2034,12 @@ impl Game {
 
     fn run_returning_home_stages(&mut self, allow_offers: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        // C051 漁網: a round in which another player paid the Fishing toll
+        // refills Fishing with 2 food from the general supply. The round-scoped
+        // flag is consumed, so re-entering these stages cannot refill twice.
+        if self.card_set.enabled() {
+            crate::cards::per_card_generated::c051::return_home_refill(&mut self.public);
+        }
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
         let stages = [
@@ -2223,6 +2244,12 @@ impl Game {
             owner,
             space,
         )?;
+        crate::cards::per_card_generated::c051::collect_toll_before_using(
+            &self.card_set,
+            &mut self.public,
+            owner,
+            space,
+        )?;
         let n = self.public.accumulations.remove(&space).unwrap_or(0);
         self.public.players[owner].supply.gain(good, n);
         self.commit_worker_placement(owner, space);
@@ -2293,6 +2320,15 @@ impl Game {
             &self.card_set,
             &self.public,
             self.config.players,
+            player,
+            space,
+        ) {
+            return false;
+        }
+        // C051 漁網: sharing Fishing never bypasses the non-owner toll.
+        if !crate::cards::per_card_generated::c051::can_use_space(
+            &self.card_set,
+            &self.public,
             player,
             space,
         ) {

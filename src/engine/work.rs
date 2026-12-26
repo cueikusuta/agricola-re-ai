@@ -1908,6 +1908,13 @@ impl Game {
                     id,
                     space,
                 )?;
+                // C051 漁網: another player pays the owner 1 food before using Fishing.
+                crate::cards::per_card_generated::c051::collect_toll_before_using(
+                    &self.card_set,
+                    &mut self.public,
+                    id,
+                    space,
+                )?;
                 let n = self.public.accumulations.remove(&space).unwrap_or(0);
                 let (kind, _) = space
                     .accumulation_for(self.config.players)
