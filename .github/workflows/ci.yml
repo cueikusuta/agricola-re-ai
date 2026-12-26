@@ -78,7 +78,9 @@ jobs:
               - 'data/bga-card-specs/**'
       # Fetch only the tiny planner script on non-push events so we can decide
       # before Rust compilation whether to split --lib vs --tests/--bins across
-      # 2 runners (idle/moderate load) or keep 1 runner (congested fallback).
+      # 2-3 runners (split/split3) or fall back to 1 runner (single; only when
+      # fewer than 2 slots are free, because single compiles lib(test) at
+      # opt-level 1 and takes 430-500s vs ~240s for split).
       - name: Checkout adaptive planner script
         if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
         uses: actions/checkout@v6
@@ -181,8 +183,10 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      # Congested fallback: build & run the full test suite on 1 runner with zero
-      # extra runner consumption and zero artifact uploads.
+      # Last-resort fallback (fewer than 2 free runner slots): build & run the
+      # full test suite on 1 runner with zero extra runner consumption and zero
+      # artifact uploads. This compiles lib(test) at opt-level 1 (~293s), so
+      # the planner only picks it when a second runner cannot be scheduled.
       - name: Build Rust test binaries (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval

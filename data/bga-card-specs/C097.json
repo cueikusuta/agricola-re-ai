@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list row used to cross-check the card id, name and effect summary"
+      },
+      {
+        "url": "https://boardgamegeek.com/thread/2743776/question-about-c097-seed-researcher",
+        "language": "en",
+        "checked_on": "2026-12-25",
+        "note": "unofficial BoardGameGeek rules thread (2021-10-18); answers that a pair formed by two different players still triggers the effect, matching the bga_checked reading above"
       }
     ]
   },
@@ -130,7 +136,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: whenever people come back from both the Grain Seeds and the Vegetable Seeds action spaces (either space may have been filled by any player), the owner gains 2 food and may play 1 occupation card for free. The Japanese page commentary confirms the spaces need not have been filled by the owner. Encoded as one food gain plus one optional free occupation play in the same returning-home phase. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 3, returning-home phase with any-player overlap (RH). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
+    "implementation_status": "tested",
+    "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: whenever people come back from both the Grain Seeds and the Vegetable Seeds action spaces (either space may have been filled by any player), the owner gains 2 food and may play 1 occupation card for free. The Japanese page commentary confirms the spaces need not have been filled by the owner. Encoded as one food gain plus one optional free occupation play in the same returning-home phase. Classification (docs/all-cards-classification-final.md, PR #377 source): stage 3, returning-home phase with any-player overlap (RH). Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification. Implementation (PR for Issue #3590): the mandatory 2 food is a returning-home gain gated on both seed spaces being occupied at ReturningHomeStart (any player's person; the same pair condition the A141 vocabulary uses), and the optional fee-0 occupation play is offered once per round in the shared AfterReturningHome offer window on the existing fee-0 NightSchoolOccupation op (the D097 shape), so the headless path declines it. Sources for the any-player reading: the BGA wiki JA page and English list row above (third-party) plus the 2021-10-18 BoardGameGeek rules thread now listed in references (unofficial); no Lookout published ruling was located, and the ledger card_text is consistent with both."
   }
 }

@@ -320,27 +320,28 @@ pub(crate) fn resolve_decision_with_clock(
     // detail generator's farmyard-only plantings: the declined space must
     // stay out of the automatic choice instead of failing the game on the
     // engine's empty-detail "must cultivate" guard.
-    let declined = |space: Space| legal.contains(&space) && fallback_detail(obs, space).is_none();
-    let drop_grain_utilization = declined(Space::GrainUtilization);
-    let drop_cultivation = declined(Space::Cultivation);
+    // The same guard applies to every space the engine lists but the
+    // guaranteed-legal fallback generator cannot detail (e.g. Lessons /
+    // ExtraLessons / MajorImprovement when the only playable cards in
+    // hand have no producible detail): stay out of the automatic choice
+    // instead of failing the whole game with "detail policy declined".
+    // The space itself remains legal for explicit details.
+    let producible: Vec<Space> = legal
+        .iter()
+        .copied()
+        .filter(|&space| fallback_detail(obs, space).is_some())
+        .collect();
+
     // D023 開拓者の魂 (Pioneering Spirit): the owner-only space stays listed
     // for its whole R3-5 window, but its only action is the plain Renovation,
     // so an owner who can pay no renovation quote holds a space whose details
     // the automatic generator cannot produce. As with the two spaces above,
     // the declined space must stay out of the automatic choice instead of
     // failing the game; the space itself remains legal for explicit details.
-    let drop_pioneering_spirit = declined(Space::PioneeringSpirit);
+
     let filtered;
-    let legal = if drop_grain_utilization || drop_cultivation || drop_pioneering_spirit {
-        filtered = legal
-            .iter()
-            .copied()
-            .filter(|space| {
-                !(*space == Space::GrainUtilization && drop_grain_utilization)
-                    && !(*space == Space::Cultivation && drop_cultivation)
-                    && !(*space == Space::PioneeringSpirit && drop_pioneering_spirit)
-            })
-            .collect::<Vec<_>>();
+    let legal = if producible.len() < legal.len() {
+        filtered = producible;
         filtered.as_slice()
     } else {
         legal
