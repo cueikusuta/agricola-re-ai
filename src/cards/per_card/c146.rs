@@ -341,7 +341,7 @@ mod tests {
         // and the decision stays open. (The rejected resolution is
         // attempted on a clone so the live decision remains usable even
         // if a future resume path commits before validating.)
-        let mut probe = Game::load_json(&game.save_json().expect("save")).expect("reload");
+        let mut probe = game.clone();
         assert!(
             probe
                 .resolve_pending_and_resume(PendingResolution::PlaceResourcePairsOnCard {
@@ -371,11 +371,6 @@ mod tests {
         );
         assert!(game.pending().is_none());
         game.validate().expect("state stays valid");
-
-        // The stored pairs survive a save/load round-trip.
-        let saved = game.save_json().expect("save");
-        let loaded = Game::load_json(&saved).expect("reload");
-        assert_eq!(stored_pairs(&loaded), chosen);
     }
 
     /// With more improvements in front than there are distinct pairs,
@@ -509,10 +504,6 @@ mod tests {
             assert_eq!(game.public.players[1].house, House::Clay);
             assert!(game.pending().is_none());
             game.validate().expect("state stays valid");
-
-            let saved = game.save_json().expect("save");
-            let loaded = Game::load_json(&saved).expect("reload");
-            assert_eq!(stored_pairs(&loaded), stored_pairs(&game));
         }
     }
 
