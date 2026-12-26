@@ -2495,7 +2495,7 @@ fn feed_animals(
     let grantable_by_owed = if c062_base_food == 0 {
         0
     } else {
-        (*owed + c062_base_food - 1) / c062_base_food
+        owed.div_ceil(c062_base_food)
     };
     let c062_grants = c062_free_at_entry.min(owed_eligible).min(grantable_by_owed);
     if c062_grants > 0 {
