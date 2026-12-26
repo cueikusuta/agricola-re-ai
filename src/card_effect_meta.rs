@@ -995,6 +995,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomePaidFarmlandUse { .. } => {
             row(TriggerPhase::After, "returning_home_paid_farmland_use", &[])
         }
+        CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_farmland_use_if_owner_both_spaces_occupied",
+            &[],
+        ),
         CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
             TriggerPhase::After,
             "returning_home_discard_all_clay_choice",

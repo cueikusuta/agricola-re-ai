@@ -3918,6 +3918,18 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// E020 Iron Hoe: at the end of each work phase, if the OWNER's own
+    /// people are on both `first` and `second` (printed: Grain Seeds and
+    /// Vegetable Seeds), the owner may plow 1 field. Scheduled and resolved
+    /// by the returning-home machinery as a fee-0 `PaidFarmlandUse` offer in
+    /// the AfterReturningHome window (the D018 window, before the harvest);
+    /// the headless path declines. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
 }
 
 impl CardEffect {
@@ -4195,6 +4207,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
+            | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
