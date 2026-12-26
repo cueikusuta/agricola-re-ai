@@ -1879,18 +1879,29 @@ fn d051_archway_redevelopment_hints(game: &Game, pending: &PendingDecision) -> O
 fn d051_archway_redevelopment_detail(detail: Detail) -> Option<Detail> {
     match detail {
         Detail::Fence { pastures } if !pastures.is_empty() => Some(Detail::Renovate {
-            bonus_improvement: None, instant_bake: 0, pastures,
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures,
         }),
-        Detail::FenceDetailed { pastures, occupancy } if !pastures.is_empty() => Some(Detail::RenovateDetailed {
-            bonus_improvement: None, instant_baking: vec![],
+        Detail::FenceDetailed {
+            pastures,
+            occupancy,
+        } if !pastures.is_empty() => Some(Detail::RenovateDetailed {
+            bonus_improvement: None,
+            instant_baking: vec![],
             purchase_mode: crate::engine::PurchaseMode::Auto,
-            pastures, occupancy: Some(occupancy),
+            pastures,
+            occupancy: Some(occupancy),
         }),
         _ => None,
     }
 }
 
-fn d051_archway_fence_hints_for_space(game: &Game, pending: &PendingDecision, space: Space) -> Option<Value> {
+fn d051_archway_fence_hints_for_space(
+    game: &Game,
+    pending: &PendingDecision,
+    space: Space,
+) -> Option<Value> {
     if pending.player != 0
         || !crate::returning_home::is_archway_offer(pending)
         || !pending.context["effect"]["op"]["candidate_spaces"]
@@ -1904,14 +1915,21 @@ fn d051_archway_fence_hints_for_space(game: &Game, pending: &PendingDecision, sp
     hints.proposals.retain(|proposal| {
         let detail = match &proposal.occupancy {
             Some(occupancy) => Detail::FenceDetailed {
-                pastures: proposal.pastures.clone(), occupancy: occupancy.clone(),
+                pastures: proposal.pastures.clone(),
+                occupancy: occupancy.clone(),
             },
-            None => Detail::Fence { pastures: proposal.pastures.clone() },
+            None => Detail::Fence {
+                pastures: proposal.pastures.clone(),
+            },
         };
         let detail = if space == Space::FarmRedevelopment {
-            let Some(detail) = d051_archway_redevelopment_detail(detail) else { return false; };
+            let Some(detail) = d051_archway_redevelopment_detail(detail) else {
+                return false;
+            };
             detail
-        } else { detail };
+        } else {
+            detail
+        };
         let mut probe = game.clone();
         probe.resolve_pending_and_resume(PendingResolution::Custom {
             payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
@@ -5499,7 +5517,8 @@ impl Session {
                 if d051_archway_redevelopment_hints(&self.game, pending).is_none() {
                     return Err("現在の門の農場再開発選択ではありません。".into());
                 }
-                let fence: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                let fence: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
                 let detail = d051_archway_redevelopment_detail(fence)
                     .ok_or("建てる牧場を指定してください。")?;
                 let mut next = self.clone();

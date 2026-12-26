@@ -2711,7 +2711,10 @@ pub fn apply_returning_home_resolution(
             }
             if matches!(
                 target,
-                Space::GrainUtilization | Space::Cultivation | Space::HouseRedevelopment | Space::FarmRedevelopment
+                Space::GrainUtilization
+                    | Space::Cultivation
+                    | Space::HouseRedevelopment
+                    | Space::FarmRedevelopment
             ) && crate::card_events::dispatch_before_work_step(
                 &game.card_set,
                 occupant,
