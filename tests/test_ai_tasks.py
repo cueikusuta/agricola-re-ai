@@ -10,13 +10,21 @@ from scripts import ai_tasks as tasks
 
 
 class TaskTests(unittest.TestCase):
-    def draft(self, *extra):
+    def draft(self, *extra, allow=r".\src\engine\a.rs"):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             tasks.main(["issue", "--title", "支払い", "--context", "docs/design.md",
-                        "--tier", "3", "--accept", "割引は一度", "--allow", r".\src\engine\a.rs",
+                        "--tier", "3", "--accept", "割引は一度", "--allow", allow,
                         "--deny", "UI", "--check", "cargo test --locked --lib costs", *extra])
         return json.loads(out.getvalue())
+
+    def test_serial_label_normalizes_only_for_matching(self):
+        for path in ("src/./model.rs", r".\.\src\\registry.rs", "src/cards/../model.rs"):
+            with self.subTest(path=path):
+                draft = self.draft(allow=path)
+                self.assertIn("atelier:serial", draft["labels"])
+                self.assertIn(path, draft["body"])
+        self.assertNotIn("atelier:serial", self.draft(allow="src/engine/../web.rs")["labels"])
 
     def test_issue_is_a_draft_with_serial_label(self):
         draft = self.draft("--cards", "A001", "C123")
