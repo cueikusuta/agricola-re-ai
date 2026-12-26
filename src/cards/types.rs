@@ -1424,6 +1424,11 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
+    /// to use the action space your right neighbor just used. Read live from
+    /// the played area by the engine shared-space gates; no Player state.
+    /// Appended at the enum tail for serde stability.
+    ReuseRightNeighborLastSpace,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
