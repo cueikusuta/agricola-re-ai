@@ -247,6 +247,13 @@ class ReportHonestyTests(unittest.TestCase):
         # records a before_worker_placement effect. That gap is deliberate and
         # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3739): E164 山の耕作者 now has a per-card
+        # definition wired through the field-gain settlement (plow-only sheep
+        # grant in field_sow_occ_ops.rs), while the spec records its effect in
+        # the after_field_gained vocabulary plus the unresolved V01
+        # after_field_plowed trigger, which the code does not model as a
+        # CardEffect. That gap is deliberate and fail-closed
+        # (data/bga-card-specs/E164.json), so E164 joins the reviewed list.
         # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
         # wired through engine hooks (boar-gain counter + FinishPlacement offer),
         # while the spec records its effect in the AfterGoodGain vocabulary, which
@@ -263,7 +270,7 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
