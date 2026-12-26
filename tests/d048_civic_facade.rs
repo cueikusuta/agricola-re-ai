@@ -51,7 +51,7 @@ fn first_playable_occupation(game: &Game, seat: usize) -> String {
         .filter(|(_, def)| {
             def.kind == CardKind::Occupation
                 && def.cost.is_empty()
-                && agricola_re_ai::cards::can_play_in_context(set, def, player, None, 0)
+                && agricola_re_ai::cards::can_play(set, def, player, game.public.round, 0)
         })
         .map(|(id, _)| id)
         .next()
