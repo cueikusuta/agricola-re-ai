@@ -162,8 +162,20 @@ mod tests {
         priorities.insert(0, first);
         let mut feeding = vec![FeedingPlan::default(); 2];
         feeding[0] = FeedingPlan { priorities, preserve_pairs_first: false, ..Default::default() };
-        let breeding: Vec<BreedingPlan> =
-            game.public.players.iter().map(BreedingPlan::simple).collect();
+        // Breeding eligibility is judged after feeding, and every case
+        // here leaves a post-feeding sheep count below the threshold
+        // (0 or 1), so no birth decision is eligible. A pre-feeding
+        // simple() plan would wrongly demand one for the 3-sheep case.
+        let breeding: Vec<BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(|_| BreedingPlan {
+                births: Vec::new(),
+                before_birth: None,
+                e090_plows: 0,
+            })
+            .collect();
         game.harvest(&feeding, &breeding).expect("harvest succeeds");
     }
 
