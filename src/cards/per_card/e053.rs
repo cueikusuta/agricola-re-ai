@@ -199,8 +199,16 @@ mod tests {
             quantity: 0,
         });
         owner.fences.extend(crate::model::pasture_border(&[1, 2]));
+        // Revealing Pig Market must keep Game::validate's invariants
+        // (revealed.len() == round and an exact revealed/hidden partition of
+        // the 14 round cards), or validate rejects the setup with
+        // "round/revealed count mismatch" (E130 fixture pattern).
         if !game.public.revealed.contains(&crate::model::RoundCard::PigMarket) {
             game.public.revealed.push(crate::model::RoundCard::PigMarket);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
         }
         game
     }
