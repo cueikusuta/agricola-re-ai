@@ -15,7 +15,7 @@
 use agricola_re_ai::card_events::dispatch_work_phase_end;
 use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Space};
+use agricola_re_ai::model::{Config, Game, Space, Tile};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Move E143 into owner's played area, keeping the one-zone-per-card
@@ -51,7 +51,14 @@ fn game_with_card(owner: usize) -> Game {
 
 fn place(game: &mut Game, space: Space) {
     let detail = if space == Space::Farmland {
-        Detail::Plow { cell: 2 }
+        // The current player plows the first empty farm cell (adjacency
+        // holds because earlier fields are neighbouring cells 2, 3, ...).
+        let cell = game.public.players[game.public.active_player]
+            .farm
+            .iter()
+            .position(|c| matches!(c.tile, Tile::Empty) && !c.stable)
+            .expect("the farm always has another empty cell");
+        Detail::Plow { cell }
     } else {
         Detail::None
     };
