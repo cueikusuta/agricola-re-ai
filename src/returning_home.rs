@@ -1780,7 +1780,9 @@ pub(crate) fn finish_archway_c080_child(
     let action: crate::engine::Action =
         serde_json::from_value(pending.context["archway_c080_action"].clone())
             .map_err(|e| format!("invalid Archway C080 action: {e}"))?;
-    if action.space != Space::DayLaborer
+    if !matches!((&action.space,&action.detail),
+        (Space::DayLaborer,_) | (Space::Farmland,crate::engine::Detail::Plow {..})
+            | (Space::Cultivation,crate::engine::Detail::Cultivate {plow:Some(_),..}))
         || !game
             .public
             .used_by_player
@@ -2950,6 +2952,23 @@ pub fn apply_returning_home_resolution(
                 &animals,
             )?;
             if let Transition::Paused(mut child) = transition {
+                if matches!((&target,&second.detail),
+                    (Space::Farmland,crate::engine::Detail::Plow {..})
+                        | (Space::Cultivation,crate::engine::Detail::Cultivate {plow:Some(_),..}))
+                    && step==Some(crate::pending::ChainStep::FinishPlacement)
+                    && child.player==occupant
+                    && matches!(&child.kind,PendingKind::SpendResource{source_card,optional:true,..} if source_card=="C080")
+                {
+                    child.context["archway_c080_action"]=serde_json::to_value(&second)
+                        .map_err(|err|err.to_string())?;
+                    child.context["archway_c080_child"]=serde_json::Value::Bool(true);
+                    child.continuation=pending.continuation.clone();
+                    let newborn_delta=game.public.players[occupant].newborns.saturating_sub(before.newborns);
+                    game.public.returning_home.attribute_archway_newborns(occupant,target,newborn_delta);
+                    game.public.returning_home.increment_stage_use(&effect.card_id,effect.stage);
+                    game.pending=Some(*child);
+                    return Ok(());
+                }
                 if target != Space::DayLaborer
                     || step != Some(crate::pending::ChainStep::AfterWorker)
                     || child.player != occupant
