@@ -319,4 +319,101 @@ mod tests {
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
 
+    #[test]
+    fn e134_takes_the_newborn_from_its_selected_destination_not_its_parents() {
+        use crate::breeding::{BirthChoice, BirthDestination, BreedingPlan};
+        for destination in [BirthDestination::Pet, BirthDestination::Stable(9)] {
+            let mut game = game_with_e134();
+            owner_with_field_and_breeding(&mut game);
+            game.public.players[0].farm[9].stable = true;
+            let mut breeding: Vec<_> = game.public.players.iter().map(BreedingPlan::simple).collect();
+            breeding[0].births = vec![BirthChoice { species: Animal::Sheep, destination: destination.clone() }];
+            let mut feeding = vec![FeedingPlan::default();game.public.players.len()];
+            feeding[0].e134_store_newborn = Some(Animal::Sheep);
+            let mut skipped = game.clone();
+            skipped.public.players[0].c108_next_harvest_skip.armed = true;
+            let before = skipped.public.clone();
+            assert!(skipped.run_harvest_from_stage(crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase, &feeding, &breeding, None, false).is_err());
+            assert_eq!(skipped.public, before);
+            game.run_harvest_from_stage(crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase, &feeding, &breeding, None, false).unwrap();
+            let owner = &game.public.players[0];
+            assert_eq!(owner.pastures[0].quantity, 2, "the existing parents remain together");
+            assert_eq!(owner.pastures[0].animal, Some(Animal::Sheep));
+            assert_eq!(owner.pet, None);
+            assert_eq!(owner.farm[9].stable_animal, None);
+            assert_eq!(stored(&game,0), vec![CardStorageItem::Animal(Animal::Sheep)]);
+        }
+    }
+    #[test]
+    fn e134_real_r7_transfers_selected_newborn_from_stable_or_pet() {
+        use crate::breeding::{BirthChoice, BirthDestination, BreedingPlan};
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::Space;
+        let mut set = card_set_for_game(2, true);
+        set.definitions.sort_by_key(|card| card.id != CARD);
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3735, additional_action_space_enabled: false },
+            set, hands, 0,
+        ).unwrap();
+        for (space, detail) in [
+            (Space::Lessons, Detail::PlayOccupation {card_id:CARD.into()}),
+            (Space::ClayPit, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::FarmExpansion, Detail::Build {rooms:vec![], stables:vec![9,10,11]}),
+            (Space::Fishing, Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        for _ in 3..=4 {
+            for space in [Space::DayLaborer, Space::Forest, Space::Fishing, Space::ClayPit] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep >= 2);
+        let mut placement = AnimalPlan::discard_all(Animal::Sheep, sheep-2);
+        placement.to_stables = vec![9,10];
+        game.apply(Action {space:Space::SheepMarket,detail:Detail::Animals(placement)}).unwrap();
+        for space in [Space::Forest, Space::DayLaborer, Space::ClayPit] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        for space in [Space::DayLaborer, Space::Forest, Space::Fishing, Space::ClayPit] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        for space in [Space::DayLaborer, Space::Forest, Space::Fishing] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        assert_eq!(game.public.round, 7);
+        assert_eq!(game.public.active_player, 1);
+        assert!(game.public.players[0].supply.food >= 4);
+        for destination in [BirthDestination::Stable(11), BirthDestination::Pet] {
+            let mut resolved = game.clone();
+            let feeding = vec![FeedingPlan {e134_store_newborn:Some(Animal::Sheep),..Default::default()}, FeedingPlan::default()];
+            let breeding = vec![
+                BreedingPlan {births:vec![BirthChoice {species:Animal::Sheep,destination}],before_birth:None,e090_plows:0},
+                BreedingPlan::simple(&resolved.public.players[1]),
+            ];
+            assert!(matches!(resolved.apply_with_plans(Action {space:Space::ClayPit,detail:Detail::None},Some(feeding),Some(breeding),&SimpleHarvestDetails).unwrap(),Transition::Completed));
+            assert_eq!(resolved.public.round,8);
+            let owner = &resolved.public.players[0];
+            assert_eq!(owner.farm[9].stable_animal,Some(Animal::Sheep));
+            assert_eq!(owner.farm[10].stable_animal,Some(Animal::Sheep));
+            assert_eq!(owner.farm[11].stable_animal,None);
+            assert_eq!(owner.pet,None);
+            assert_eq!(stored(&resolved,0),vec![CardStorageItem::Animal(Animal::Sheep)]);
+            assert_eq!(Game::load_json(&resolved.save_json().unwrap()).unwrap().public,resolved.public);
+        }
+    }
 }

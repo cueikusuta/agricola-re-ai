@@ -1697,9 +1697,18 @@ impl Game {
 
         // E134: reject storing both a crop and a newborn before any
         // harvest mutation (the field phase grows crops first).
-        for plan in feeding {
+        for (seat, plan) in feeding.iter().enumerate() {
             if plan.e134_store_crop.is_some() && plan.e134_store_newborn.is_some() {
                 return Err("e134 may store at most one item per harvest".into());
+            }
+            if plan.e134_store_newborn.is_some() {
+                let owner = self.public.players.get(seat).ok_or("invalid E134 owner")?;
+                if self.card_set.definition("E134").is_none()
+                    || !owner.played_cards.iter().any(|id| id == "E134")
+                    || owner.c108_next_harvest_skip.armed
+                {
+                    return Err("E134 requires an actual owner breeding phase".into());
+                }
             }
         }
         if start_stage <= HarvestSubStage::FieldPhase {
@@ -2177,7 +2186,7 @@ impl Game {
                     );
                 }
                 if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
-                    let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
+                    plan.take_kept_newborn(player, animal)?;
                     e134_pending_storage.push((seat_i, animal));
                 }
             }
