@@ -340,6 +340,7 @@ pub(crate) fn post_play_offer(
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                fence_cost: 0,
             };
             return Some(crate::pending::PendingDecision::new(
                 0,

@@ -253,6 +253,11 @@ class ReportHonestyTests(unittest.TestCase):
         # the code does not model as a CardEffect. That gap is deliberate and
         # fail-closed (V01/V02 in data/bga-card-specs/E053.json), so E053 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3365): C071 Slurry ships `vec![]` on purpose (effect wired in
+        # the harvest breeding-phase offer), while the spec records it in the
+        # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
+        # code does not model as a CardEffect. That gap is deliberate and fail-closed
+        # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -262,7 +267,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
-                "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
