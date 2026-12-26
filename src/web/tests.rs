@@ -9686,68 +9686,106 @@ fn e134_real_r7_a108_c098_newborn_session() -> Session {
         (Space::Forest, Detail::None),
         (Space::DayLaborer, Detail::None),
         (Space::ClayPit, Detail::None),
-        (Space::Lessons, Detail::PlayOccupation {card_id:"C098".into()}),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C098".into(),
+            },
+        ),
         (Space::Forest, Detail::None),
         (Space::Fishing, Detail::None),
         (Space::MeetingPlace, Detail::None),
         (Space::DayLaborer, Detail::None),
-        (Space::Lessons, Detail::PlayOccupation {card_id:"A108".into()}),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A108".into(),
+            },
+        ),
         (Space::Fishing, Detail::None),
     ] {
-        game.apply(Action {space,detail}).unwrap();
+        game.apply(Action { space, detail }).unwrap();
     }
-    assert_eq!(game.public.round,7);
-    assert_eq!(game.public.active_player,0);
+    assert_eq!(game.public.round, 7);
+    assert_eq!(game.public.active_player, 0);
     assert!(game.will_harvest_after_work());
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
-    session.play(&json!({"space":Space::Forest,"detail":Detail::None})).unwrap();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
     session
 }
 
 #[test]
 fn e134_actual_r7_a108_c098_late_newborn_selection() {
-    use crate::breeding::{BirthChoice,BirthDestination};
-    let original=e134_real_r7_a108_c098_newborn_session();
-    let mushroom=original.view()["decision"].clone();
-    assert_eq!(mushroom["type"],"a108_exchange");
-    for exchanged in [false,true] {
-        let mut session=original.clone();
-        session.resolve_decision(&json!({
-            "decision_id":mushroom["decision_id"],"a108_exchange":exchanged
-        })).unwrap();
-        let c098=session.view()["decision"].clone();
-        assert_eq!(c098["source_card"],"C098");
-        for confirmed in [false,true] {
-            let mut prepared=session.clone();
-            prepared.resolve_decision(&json!({
-                "cube_cutter":true,"decision_id":c098["decision_id"],"confirmed":confirmed
-            })).unwrap();
-            let feeding_id=prepared.view()["harvest"]["decision_id"].clone();
-            prepared.harvest(&json!({
-                "cube_cutter":true,"decision_id":feeding_id,"feeding":FeedingPlan::default()
-            })).unwrap();
-            let view=prepared.view()["harvest"].clone();
-            assert_eq!(view["phase"],"breeding");
-            assert_eq!(view["e134_newborn_options"],json!([Animal::Sheep]));
-            for stored in [false,true] {
-                let mut branch=prepared.clone();
-                let birth=BreedingPlan {
-                    births:vec![BirthChoice {species:Animal::Sheep,destination:BirthDestination::Stable(11)}],
-                    before_birth:None,e090_plows:0,
+    use crate::breeding::{BirthChoice, BirthDestination};
+    let original = e134_real_r7_a108_c098_newborn_session();
+    let mushroom = original.view()["decision"].clone();
+    assert_eq!(mushroom["type"], "a108_exchange");
+    for exchanged in [false, true] {
+        let mut session = original.clone();
+        session
+            .resolve_decision(&json!({
+                "decision_id":mushroom["decision_id"],"a108_exchange":exchanged
+            }))
+            .unwrap();
+        let c098 = session.view()["decision"].clone();
+        assert_eq!(c098["source_card"], "C098");
+        for confirmed in [false, true] {
+            let mut prepared = session.clone();
+            prepared
+                .resolve_decision(&json!({
+                    "cube_cutter":true,"decision_id":c098["decision_id"],"confirmed":confirmed
+                }))
+                .unwrap();
+            let feeding_id = prepared.view()["harvest"]["decision_id"].clone();
+            prepared
+                .harvest(&json!({
+                    "cube_cutter":true,"decision_id":feeding_id,"feeding":FeedingPlan::default()
+                }))
+                .unwrap();
+            let view = prepared.view()["harvest"].clone();
+            assert_eq!(view["phase"], "breeding");
+            assert_eq!(view["e134_newborn_options"], json!([Animal::Sheep]));
+            for stored in [false, true] {
+                let mut branch = prepared.clone();
+                let birth = BreedingPlan {
+                    births: vec![BirthChoice {
+                        species: Animal::Sheep,
+                        destination: BirthDestination::Stable(11),
+                    }],
+                    before_birth: None,
+                    e090_plows: 0,
                 };
-                branch.harvest(&json!({
-                    "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth,
-                    "e134_store_newborn":stored.then_some(Animal::Sheep)
-                })).unwrap();
-                assert_eq!(branch.game.public.round,8);
-                let owner=&branch.game.public.players[0];
-                assert_eq!(owner.farm[9].stable_animal,Some(Animal::Sheep));
-                assert_eq!(owner.farm[10].stable_animal,Some(Animal::Sheep));
-                assert_eq!(owner.farm[11].stable_animal,(!stored).then_some(Animal::Sheep));
-                assert_eq!(branch.game.public.card_storage(0,"E134").map_or(0,|s|s.stack.len()),
-                    1+usize::from(stored));
-                assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+                branch
+                    .harvest(&json!({
+                        "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth,
+                        "e134_store_newborn":stored.then_some(Animal::Sheep)
+                    }))
+                    .unwrap();
+                assert_eq!(branch.game.public.round, 8);
+                let owner = &branch.game.public.players[0];
+                assert_eq!(owner.farm[9].stable_animal, Some(Animal::Sheep));
+                assert_eq!(owner.farm[10].stable_animal, Some(Animal::Sheep));
+                assert_eq!(
+                    owner.farm[11].stable_animal,
+                    (!stored).then_some(Animal::Sheep)
+                );
+                assert_eq!(
+                    branch
+                        .game
+                        .public
+                        .card_storage(0, "E134")
+                        .map_or(0, |s| s.stack.len()),
+                    1 + usize::from(stored)
+                );
+                assert_eq!(
+                    Game::load_json(&branch.game.save_json().unwrap())
+                        .unwrap()
+                        .public,
+                    branch.game.public
+                );
             }
         }
     }
