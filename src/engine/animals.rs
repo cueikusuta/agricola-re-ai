@@ -457,31 +457,52 @@ mod stable_rearrangement_tests {
         let set = card_set_for_game(4, true);
         let featured = ["A165", "E012"];
         assert!(featured.iter().all(|id| set.definition(id).is_some()));
-        let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new(), Vec::new(), Vec::new()];
+        let mut hands = vec![
+            featured.map(str::to_owned).to_vec(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut pool = set.definitions.iter().filter(|card| {
-                card.kind == kind && !featured.contains(&card.id.as_str())
-            });
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
             for hand in &mut hands {
-                let have = hand.iter().filter(|id| {
-                    set.definition(id).is_some_and(|card| card.kind == kind)
-                }).count();
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
                 hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
             }
         }
-        let mut game = (1..=128).find_map(|seed| {
-            let g = Game::with_cards_and_hands_with_start_player(
-                Config { players:4, seed, additional_action_space_enabled:false },
-                set.clone(), hands.clone(), 0,
-            ).unwrap();
-            (g.public.revealed.contains(&RoundCard::GrainUtilization)
-                || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == RoundCard::GrainUtilization))
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                (g.public.revealed.contains(&RoundCard::GrainUtilization)
+                    || g.hidden_round_deck
+                        .iter()
+                        .rev()
+                        .take(2)
+                        .any(|c| *c == RoundCard::GrainUtilization))
                 .then_some(g)
-        }).unwrap();
+            })
+            .unwrap();
         let work = |g: &mut Game, seat, space, detail| {
             assert_eq!(g.public.active_player, seat);
             let round = g.public.round;
-            g.apply(Action { space, detail }).unwrap_or_else(|err| panic!("round {round} seat {seat} {space:?}: {err}"));
+            g.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {round} seat {seat} {space:?}: {err}"));
         };
         let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
             work(g, 0, first.0, first.1);
@@ -493,22 +514,67 @@ mod stable_rearrangement_tests {
             work(g, 2, Space::Hollow, Detail::None);
             work(g, 3, Space::ReedBank, Detail::None);
         };
-        round(&mut game, (Space::Lessons, Detail::PlayOccupation { card_id: "A165".into() }),
-            (Space::Farmland, Detail::Plow { cell: 2 }));
+        round(
+            &mut game,
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A165".into(),
+                },
+            ),
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+        );
         assert_eq!(game.public.players[0].pet, Some(Animal::Boar));
-        round(&mut game, (Space::GrainSeeds, Detail::None), (Space::Forest, Detail::None));
-        round(&mut game, (Space::GrainUtilization, Detail::Sow {
-            plantings: vec![Plant {cell:2,crop:Crop::Grain,extra:false}], bake:0
-        }), (Space::FarmExpansion, Detail::Build { rooms:vec![], stables:vec![3] }));
+        round(
+            &mut game,
+            (Space::GrainSeeds, Detail::None),
+            (Space::Forest, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            ),
+            (
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![3],
+                },
+            ),
+        );
         assert_eq!(game.public.round, 4);
         for bedding in [false, true] {
             let mut branch = game.clone();
-            round(&mut branch, (Space::MeetingPlace, if bedding {
-                Detail::PlayMinor { card_id:"E012".into() }
-            } else { Detail::None }), (Space::DayLaborer, Detail::None));
+            round(
+                &mut branch,
+                (
+                    Space::MeetingPlace,
+                    if bedding {
+                        Detail::PlayMinor {
+                            card_id: "E012".into(),
+                        }
+                    } else {
+                        Detail::None
+                    },
+                ),
+                (Space::DayLaborer, Detail::None),
+            );
             for r in 5..=11 {
                 assert_eq!(branch.public.round, r);
-                round(&mut branch, (Space::Forest, Detail::None), (Space::DayLaborer, Detail::None));
+                round(
+                    &mut branch,
+                    (Space::Forest, Detail::None),
+                    (Space::DayLaborer, Detail::None),
+                );
             }
             assert_eq!(branch.public.round, 12);
             assert_eq!(branch.public.players[0].animal_count(Animal::Boar), 1);
@@ -516,16 +582,30 @@ mod stable_rearrangement_tests {
             assert!(boars >= 1);
             let mut plan = AnimalPlan::discard_all(Animal::Boar, boars - 1);
             plan.to_stables = vec![3];
-            round(&mut branch, (Space::PigMarket, Detail::Animals(plan)), (Space::DayLaborer, Detail::None));
+            round(
+                &mut branch,
+                (Space::PigMarket, Detail::Animals(plan)),
+                (Space::DayLaborer, Detail::None),
+            );
             assert_eq!(branch.public.round, 13);
             let owner = &branch.public.players[0];
             assert_eq!(owner.pet, Some(Animal::Boar));
             assert_eq!(owner.farm[3].stable_animal, Some(Animal::Boar));
             assert_eq!(owner.farm[3].stable_extra, u32::from(bedding));
             assert_eq!(owner.animal_count(Animal::Boar), 2 + u32::from(bedding));
-            let rule = owner.special_ops.round_end_extra_breeds.iter().find(|r| r.card_id == "A165").unwrap();
+            let rule = owner
+                .special_ops
+                .round_end_extra_breeds
+                .iter()
+                .find(|r| r.card_id == "A165")
+                .unwrap();
             assert_eq!(rule.triggered, bedding);
-            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public, branch.public);
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                branch.public
+            );
         }
     }
 
