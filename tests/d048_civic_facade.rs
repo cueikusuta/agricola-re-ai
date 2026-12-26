@@ -18,7 +18,7 @@
 //! minor improvements per seat (card_set validation), so seat 0 starts
 //! with D048 plus six other minors. After playing D048 the hand is
 //! 7 occupations vs 6 minors. Playing cost-free occupations
-//! at Lessons (first in round 4, second in round 5 for the minority
+//! at Lessons (first in round 3, second in round 5 for the minority
 //! case: Lessons cannot be reused within one round) lowers the count
 //! (6 vs 6) or minority (5 vs 6) by the round-6 boundary.
 
@@ -87,7 +87,7 @@ fn play_occupation(game: &mut Game) {
 
 /// Plays rounds 1-5 legally following the explicit turn order of the
 /// unit test in src/cards/per_card/d048.rs, optionally playing that many
-/// occupations at Lessons (round 4, second in round 5) and optionally playing D048 in
+/// occupations at Lessons (minority: first in round 3, second in round 5) and optionally playing D048 in
 /// round 5, then returns seat 0's food delta across the round-6 boundary
 /// (no harvest feeding at that boundary, so the delta is exactly the
 /// D048 round-start grant, if any).
@@ -158,14 +158,17 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         }
         _ => {
             // The first occupation was played at Lessons in round 3
-            // (see the round-3 branch above); both round-4 turns take
-            // food (Fishing, then DayLaborer: +4), so entering round 5
-            // seat 0 holds 2 + 4 = 6 food. After the round-5 boundary
-            // feeding (6 - 4 = 2; no D048 grant yet because D048 is not
-            // played and occupations 6 do not exceed minors 6), the
-            // 1-food fee for the second Lessons play in round 5 below
-            // is covered (2 >= 1).
-            work(&mut game, 0, Space::Fishing, Detail::None);
+            // (replacing that round's ClayPit turn), so take ClayPit
+            // here to have the 1 clay D048 costs in round 5. The other
+            // turn takes DayLaborer (+2 food). Food entering round 5:
+            // 2 held + 2 = 4, 1 clay. At the round-5 boundary feeding
+            // leaves 4 - 4 = 0 (no D048 grant: not played yet, and
+            // occupations 6 do not exceed minors 6), so the second
+            // Lessons fee in round 5 is funded by begging-free legal
+            // play: seat 0's round-5 MeetingPlace turn comes first
+            // (no food cost), then seat 1, then seat 0 takes Fishing
+            // BEFORE Lessons in the reordered round-5 sequence below.
+            work(&mut game, 0, Space::ClayPit, Detail::None);
             work(&mut game, 1, Space::Forest, Detail::None);
             work(&mut game, 0, Space::DayLaborer, Detail::None);
             work(&mut game, 1, Space::ReedBank, Detail::None);
@@ -195,8 +198,12 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         work(&mut game, 1, Space::DayLaborer, Detail::None);
         if play_occupations >= 2 {
             // Second occupation at Lessons in a fresh round (the first was
-            // in round 4); Lessons charges 1 food, already covered by the
-            // Fishing gain in round 4 plus the 2 food held on entry.
+            // in round 3). Seat 0 entered round 5 with 0 food after
+            // feeding, so take Fishing (+2) first, then pay the 1-food
+            // Lessons fee. This consumes seat 0's second round-5 turn;
+            // seat 1's remaining turn crosses the round-6 boundary.
+            assert_eq!(game.public.active_player, 0);
+            work(&mut game, 0, Space::Fishing, Detail::None);
             play_occupation(&mut game);
         } else {
             work(&mut game, 0, Space::Fishing, Detail::None);
