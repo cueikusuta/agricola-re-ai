@@ -4345,6 +4345,12 @@ impl Game {
             {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if pending.c071_sow_options().is_some() =>
+            {
+                let plantings = pending.c071_sow_selection(payload)?;
+                self.apply_c071_sow_plantings(pending, plantings.as_deref())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow { choice, sites, .. },
