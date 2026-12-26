@@ -681,7 +681,15 @@ function farmDecor(player,index){
   const id=tile.Pasture?.id,pasture=(player.pastures||[]).find(x=>x.id===id);
   const animal=pasture?.animal;icon=animal==="sheep"?"🐑":animal==="boar"?"🐗":animal==="cattle"?"🐄":"♧";
   note=animal?(animals[animal]||animal)+" "+pasture.quantity+"頭":"牧場";
- }else if(cell.stable)icon="🏚️";
+ }else if(cell.stable){
+  const animal=cell.stable_animal;
+  if(animal&&animals[animal]){
+   const stableCount=1+Number(cell.stable_extra||0);
+   icon=resourceIcons[animal];note="厩 "+animals[animal]+" "+stableCount+"頭";
+   return {label:note,cls,icon,stableCount};
+  }
+  icon="🏚️";
+ }
  return {label:note,cls,icon:icon||"🌱"};
 }
 function renderFarmSquare(player,index,mini){
@@ -689,7 +697,7 @@ function renderFarmSquare(player,index,mini){
  const d=document.createElement("div");d.className=(mini?"miniCell":"cell")+" "+info.cls;
  d.title="農場マス"+index+" "+info.label+(cell.stable?"・厩あり":"");
  d.setAttribute("aria-label",d.title);
- if(mini){d.textContent=info.icon;return d;}
+ if(mini){d.textContent=info.icon+(info.stableCount>1?String(info.stableCount):"");return d;}
  const indexTag=document.createElement("span");indexTag.className="cellIndex";indexTag.textContent=String(index);
  const icon=document.createElement("span");icon.className="cellIcon";icon.textContent=info.icon;icon.setAttribute("aria-hidden","true");
  const label=document.createElement("span");label.className="cellLabel";label.textContent=info.label+(cell.stable&&info.icon!=="♜"?" ▣":"");
@@ -2036,9 +2044,10 @@ function attachFarmPicker(space,a020=false){
   const selected=selectedMap();grid.replaceChildren();
   for(let n=0;n<pl.farm.length;n++){
    const cell=pl.farm[n],[label,cls]=tileName(cell),b=document.createElement("button");
+   const shown=purpose==="animalStable"?farmDecor(pl,n).label:label;
    b.type="button";b.className="cell "+cls;b.dataset.cell=String(n);b.setAttribute("aria-pressed",String(selected.has(n)));
-   b.setAttribute("aria-label","農場マス"+n+" "+label+(selected.has(n)?" 選択中":""));
-   b.textContent=n+" "+label+(cell.stable?" ▣":"");
+   b.setAttribute("aria-label","農場マス"+n+" "+shown+(selected.has(n)?" 選択中":""));
+   b.textContent=n+" "+shown+(cell.stable?" ▣":"");
    if(a020&&!selected.has(n)){
     const neighbors=Array.from(pl.farm.keys()).filter(i=>Math.abs(i%5-n%5)+Math.abs(Math.floor(i/5)-Math.floor(n/5))===1);
     const hasField=a020Sites.length>0||pl.farm.some(c=>c.tile&&typeof c.tile==="object"&&Object.hasOwn(c.tile,"Field"));
@@ -2053,7 +2062,25 @@ function attachFarmPicker(space,a020=false){
      invalidateActionPreview();
     }
     else if(purpose==="plow")$(space==="farmland"?"cell":"plow").value=String(n);
-    else if(purpose==="rooms"||purpose==="stables"||purpose==="animalStable")toggleCsv(purpose==="animalStable"?"animalStables":purpose,n);
+    else if(purpose==="rooms"||purpose==="stables")toggleCsv(purpose,n);
+    else if(purpose==="animalStable"){
+     const count=Number($("pickerAnimalCount").value),species=val("species");
+     const assigned=parts("animalStables").map(Number),previous=assigned.filter(id=>id===n).length;
+     if(previous===count){$("animalStables").value=assigned.filter(id=>id!==n).join(",");}
+     else{
+      const occupied=cell.stable_animal?1+Number(cell.stable_extra||0):0;
+      const capacity=1+Number(pl.unfenced_stable_bonus||0)-occupied;
+      if(!cell.stable||cell.tile!=="Empty"||(cell.stable_animal&&cell.stable_animal!==species)){
+       preview.textContent="この厩には選んだ種類の家畜を置けません。";return;
+      }
+      if(!Number.isSafeInteger(count)||count<1||count>capacity){
+       preview.textContent="この厩の空き頭数以内で指定してください。";return;
+      }
+      const next=assigned.filter(id=>id!==n);
+      for(let i=0;i<count;i++)next.push(n);
+      $("animalStables").value=next.sort((a,b)=>a-b).join(",");
+     }
+    }
     else if(purpose==="fence"){if(pendingFence.has(n))pendingFence.delete(n);else pendingFence.add(n);}
     else if(purpose==="grain"||purpose==="vegetable"){
      const others=parts("plants").filter(x=>Number(x.split(":")[0])!==n);
