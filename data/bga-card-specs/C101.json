@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: none. Own-word summary of the third-party wiki effect: once per round the owner may trade 2 grain for 1 bonus point and 1/2/3/4/5 food, the food rate set by how many stables on the farm are not enclosed by fences (0/1/2/3/4). Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: any time (once per round) / exchange plus points, PS. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
   }
 }
