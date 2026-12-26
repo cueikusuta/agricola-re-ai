@@ -1163,6 +1163,7 @@ pub(crate) fn take_clay_from_cells(p: &mut Player, cells: &[usize]) {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn settle_renovation_decision(
     p: &mut Player,
     set: &crate::cards::CardSet,
