@@ -444,7 +444,9 @@ mod stable_rearrangement_tests {
             assert_eq!(owner.farm[4].stable_extra, u32::from(whistle));
             assert_eq!(owner.animal_count(Animal::Sheep), 4 + u32::from(whistle));
             assert_eq!(
-                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .public,
                 branch.public
             );
         }
