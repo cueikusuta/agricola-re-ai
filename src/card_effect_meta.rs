@@ -720,6 +720,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_pay_good_gain_animal",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_replace_food_with_animals",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_other_accumulation",

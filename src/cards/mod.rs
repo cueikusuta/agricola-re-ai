@@ -3918,6 +3918,26 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C168 動物捕り (Animal Catcher): each time the owner uses `space`
+    /// (Day Laborer), they may replace the space's printed `replaced_food`
+    /// food (2) with one animal of each species in `animals` from the
+    /// general supply (sheep, wild boar, cattle), paying
+    /// `food_per_remaining_harvest` food per remaining harvest (the
+    /// current round included, harvest rounds 4/7/9/11/13/14) on top of
+    /// returning the replaced food. The space itself has already resolved
+    /// when the after-worker scan offers the choice (the B147
+    /// `after_worker_optional` shape), so accepting nets exactly
+    /// `-food_per_remaining_harvest * remaining_harvests(round)` food
+    /// versus taking the printed food, and the offer is made only when
+    /// the owner can pay that total. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerDayLaborerReplaceFoodWithAnimals {
+        space: Space,
+        replaced_food: u32,
+        animals: Vec<Animal>,
+        food_per_remaining_harvest: u32,
+    },
 }
 
 impl CardEffect {
