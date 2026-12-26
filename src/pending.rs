@@ -1255,6 +1255,18 @@ impl PendingDecision {
                 == Some("e167_dairy_crier")
     }
 
+    /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
+    /// using Day Laborer (sheep, grain, buy boar, buy cattle).
+    pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "C138"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("day_laborer_choice")
+        )
+    }
+
     /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
     /// build's up-to-2 grant. A confirmed play queues the follow-up offer
     /// (plays remaining), which suspends the owner's work step the same way
@@ -1767,6 +1779,37 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"confirmed": false}),
+                })
+            }
+            // C138 家畜餌やり (Animal Feeder): the printed 「〜できる」 choice
+            // includes free gains, so the one-shot headless path takes the
+            // first available option in printed order (sheep, grain, boar,
+            // cattle) instead of declining; interactive callers still get the
+            // owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C138"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("day_laborer_choice") =>
+            {
+                let choice = ["sheep", "grain", "buy_boar", "buy_cattle"]
+                    .into_iter()
+                    .find(|choice| {
+                        let flag = match *choice {
+                            "buy_boar" => "can_boar",
+                            "buy_cattle" => "can_cattle",
+                            "sheep" => "can_sheep",
+                            _ => "can_grain",
+                        };
+                        payload
+                            .get(flag)
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or("none");
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": choice }),
                 })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and

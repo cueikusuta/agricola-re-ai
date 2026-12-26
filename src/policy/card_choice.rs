@@ -736,7 +736,8 @@ fn card_priority(
                                     horizon * 2
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -786,6 +787,29 @@ fn card_priority(
                                         - card_good_value(*pay_good) * i64::from(*pay_amount))
                                         * horizon
                                         / 4
+                                }
+                                CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+                                    replaced_food,
+                                    animals,
+                                    food_per_remaining_harvest,
+                                    ..
+                                } => {
+                                    // C168 動物捕り: net value per Day Laborer
+                                    // use — the three species gained minus the
+                                    // food paid (the returned printed food
+                                    // plus the per-remaining-harvest payment,
+                                    // valued at the current round's remaining
+                                    // harvests).
+                                    let gained: i64 = animals
+                                        .iter()
+                                        .map(|animal| card_animal_value(*animal))
+                                        .sum();
+                                    let remaining =
+                                        crate::on_play_immediate_batch_ops::remaining_harvests(round);
+                                    let paid = i64::from(*replaced_food)
+                                        + i64::from(*food_per_remaining_harvest)
+                                            * i64::from(remaining);
+                                    (gained - card_good_value(Good::Food) * paid) * horizon / 4
                                 }
                                 // A164 柴刈り: net value per use; the paid wood
                                 // returns to the accumulation space, so the
@@ -1139,6 +1163,10 @@ fn card_priority(
                                                                     amount,
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                                                // C159 漁師の友人: the dynamic accumulation
+                                                                // difference is valued optimistically as one
+                                                                // printed good per remaining round.
+                                                                CardEffect::StartRoundGainAccumulationDifference { good, .. } => card_good_value(*good) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
                                                                                                 // ongoing value as a built one (~2 wood saved +
                                                                                                 // 2-animal capacity); E001's 3-stable "up to"
@@ -1203,7 +1231,12 @@ fn card_priority(
                                                                                                     good: gain,
                                                                                                     amount,
                                                                                                 }
-                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                                                | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+                                                                                              good: gain,
+                                                                                              amount,
+                                                                                              ..
+                                                                                          }
+                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
                                                                                                                                     ..
@@ -1269,6 +1302,11 @@ fn card_priority(
                                 CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
                                     ..
                                 } => 2 * horizon / 4,
+                                // E020: free plow when owner holds both seed spaces;
+                                // declined on automatic paths, so no simulated value.
+                                CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                                    ..
+                                } => 0,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per

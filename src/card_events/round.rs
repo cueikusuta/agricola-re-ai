@@ -178,6 +178,39 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C159 漁師の友人 (Fisherman's Friend): at round start, if the goods standing
+// on the `higher` accumulation space exceed those on `lower`, gain the
+// positive difference in `good` from the general supply. The printed text
+// names food on the 小劇場 (Traveling Players) space versus food on 漁
+// (Fishing); both counts come from the public `accumulations` map threaded
+// read-only through `DispatchContext`. Dispatches without the map grant
+// nothing, and the standing goods on either space are never consumed.
+pub(super) fn handle_start_round_gain_accumulation_difference(
+    ctx: &mut DispatchContext<'_>,
+    higher: Space,
+    lower: Space,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let (higher_count, lower_count) = match ctx.accumulations.as_deref() {
+        Some(map) => (
+            map.get(&higher).copied().unwrap_or(0),
+            map.get(&lower).copied().unwrap_or(0),
+        ),
+        None => (0, 0),
+    };
+    let amount = higher_count.saturating_sub(lower_count);
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// D079 Carrot Museum: at the end of a listed round (`EventKind::RoundEnd`),
 /// gain one stone per vegetable field still growing vegetables and one wood
 /// per vegetable in the owner's personal supply. The field count uses the
@@ -703,6 +736,38 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
     // Printed "after each work phase", so A053 must not count it. Gains "at
     // the end of" the phase share this event and do count.
     p.supply.set_uncounted(*gain, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E158 Stone Custodian: at the end of each work phase, gain `amount` of
+// `good` per listed accumulation space currently holding at least 1 unit
+// (counted per space, not per unit). The condition scan already gated the
+// site to `EventKind::WorkPhaseEnd` with the live accumulation snapshot;
+// re-counted here for defense in depth (chosen-order executor parity).
+pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(board) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let count = spaces
+        .iter()
+        .filter(|space| board.get(*space).copied().unwrap_or(0) > 0)
+        .count() as u32;
+    let gain = amount.checked_mul(count).ok_or("resource overflow")?;
+    if gain == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(gain)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 

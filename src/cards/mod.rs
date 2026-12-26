@@ -3958,6 +3958,56 @@ pub enum CardEffect {
         amount: u32,
     },
     /// E168 見習い調教師 (Apprentice Animal Trainer): at the
+    /// E020 Iron Hoe: at the end of each work phase, if the OWNER's own
+    /// people are on both `first` and `second` (printed: Grain Seeds and
+    /// Vegetable Seeds), the owner may plow 1 field. Scheduled and resolved
+    /// by the returning-home machinery as a fee-0 `PaidFarmlandUse` offer in
+    /// the AfterReturningHome window (the D018 window, before the harvest);
+    /// the headless path declines. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
+    /// C159 漁師の友人 (Fisherman's Friend): at the start of each round, if
+    /// the goods standing on the `higher` accumulation space exceed those on
+    /// `lower`, gain the positive difference in `good` from the general
+    /// supply (printed: 小劇場の食料が漁の食料を上回っていれば、その差分の
+    /// 食料を得る). Both counts are read read-only from the public
+    /// `accumulations` map threaded through `DispatchContext` by the
+    /// round-start dispatcher; the standing goods are never consumed and a
+    /// map-less dispatch grants nothing. The comparison and difference use
+    /// `crate::space_accum::compare_accumulation_spaces` /
+    /// `diff_accumulation_spaces` semantics. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainAccumulationDifference {
+        higher: Space,
+        lower: Space,
+        good: Good,
+    },
+    /// C168 動物捕り (Animal Catcher): each time the owner uses `space`
+    /// (Day Laborer), they may replace the space's printed `replaced_food`
+    /// food (2) with one animal of each species in `animals` from the
+    /// general supply (sheep, wild boar, cattle), paying
+    /// `food_per_remaining_harvest` food per remaining harvest (the
+    /// current round included, harvest rounds 4/7/9/11/13/14) on top of
+    /// returning the replaced food. The space itself has already resolved
+    /// when the after-worker scan offers the choice (the B147
+    /// `after_worker_optional` shape), so accepting nets exactly
+    /// `-food_per_remaining_harvest * remaining_harvests(round)` food
+    /// versus taking the printed food, and the offer is made only when
+    /// the owner can pay that total. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerDayLaborerReplaceFoodWithAnimals {
+        space: Space,
+        replaced_food: u32,
+        animals: Vec<Animal>,
+        food_per_remaining_harvest: u32,
+    },
+    /// E168 見習い調教師 (Apprentice Animal Trainer): at the
     /// start of each round, gain 1 animal per unoccupied room of the
     /// owner's house — sheep for wood rooms, boar for clay rooms, cattle
     /// for stone rooms. Unoccupied means rooms minus family members
@@ -3970,6 +4020,37 @@ pub enum CardEffect {
         wood_animal: Animal,
         clay_animal: Animal,
         stone_animal: Animal,
+    },
+    /// E158 Stone Custodian: at the end of each work phase, gain `amount`
+    /// `good` (printed: 1 food) per listed accumulation space that is
+    /// revealed and currently holds at least 1 unit of the accumulating
+    /// good (printed: the Western/Eastern Quarry stone spaces). Multiple
+    /// stones on one space count once. Fired from the end-of-work-phase
+    /// dispatcher (`EventKind::WorkPhaseEnd`), which threads the live
+    /// accumulation snapshot through `DispatchContext::accumulations`.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// C138 家畜餌やり (Animal Feeder): after the owner uses the Day Laborer
+    /// space, choose one of: gain `sheep_amount` sheep, gain `grain_amount`
+    /// grain, pay `boar_food` food for 1 boar, or pay `cattle_food` food for
+    /// 1 cattle. The two purchase options require the animal to fit on the
+    /// farm. The owner's choice pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `day_laborer_choice`); the chosen
+    /// gain or purchase happens at resolution (`model::pending_resume`).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for unaffected
+    /// cards.
+    AfterWorkerDayLaborerChoice {
+        sheep_amount: u32,
+        grain_amount: u32,
+        boar_food: u32,
+        cattle_food: u32,
     },
     /// E143 Hewer: from round 3 onward, at the end of the work phase,
     /// if every clay accumulation space on the board (ClayPit in 1-2
@@ -4264,8 +4345,11 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
+            | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
+            | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
-            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
+            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4902,6 +4986,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B015 工作台: the pasture build is an after-worker decision
             // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
             // the on-play projection intentionally does nothing here.

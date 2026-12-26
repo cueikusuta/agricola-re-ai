@@ -104,6 +104,13 @@ pub(super) fn resolve_misc_effects(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+            spaces,
+            good,
+            amount,
+        } => handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+            ctx, spaces, good, *amount,
+        )?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         // A035 水泳教室: the per-newborn bonus is applied by the
@@ -126,6 +133,7 @@ pub(super) fn resolve_misc_effects(
         // 2 food and `seed_pair_free_occupation_effects` for the optional
         // fee-0 occupation play), never by the generic dispatcher.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { good, amount } => {
             handle_end_of_work_phase_gain_if_farmyard_good_placed(ctx, good, *amount)?
