@@ -554,7 +554,7 @@ mod tests {
         assert_eq!(game.public.players[0].farm[field].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3});
         let action=FreeAction::CardAnytime {card_id:"C069".into(),effect_index:0,
             payload:AnytimePayload::FieldGrainToVegetable {field}};
-        let workers=game.public.workers_placed;
+        let workers=game.public.workers_placed.clone();
         let mut accepted=game.clone();
         assert!(accepted.legal_anytime_actions(0).contains(&action));
         accepted.apply_free(0,action.clone()).unwrap();
