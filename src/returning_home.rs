@@ -1753,7 +1753,8 @@ pub(crate) fn finish_archway_b091_child(
     // person has already completed their suffix; no second worker placement
     // or B091 offer is needed for this optional after-field purchase.
     Ok(crate::cards::per_card_generated::c080::plow_purchase_offer(
-        &game.public.players[owner], &resume.previous_player,
+        &game.public.players[owner],
+        &resume.previous_player,
     ))
 }
 

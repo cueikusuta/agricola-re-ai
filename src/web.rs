@@ -2907,7 +2907,10 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_c080_child(pending) {
-                    self.game.resolve_pending_and_resume(PendingResolution::SpendResource { option_index:None })?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::SpendResource {
+                            option_index: None,
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_b091_child(pending) {
@@ -5782,17 +5785,24 @@ impl Session {
             return Ok(());
         }
         if crate::returning_home::is_archway_c080_child(pending) {
-            if pending.player!=0 || input["decision_id"].as_u64()!=Some(pending.id)
-                || input.as_object().is_none_or(|obj|obj.len()!=2) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
                 return Err("現在の門の岩石地帯の選択ではありません。".into());
             }
-            let option_index:Option<usize>=serde_json::from_value(
-                input.get("option_index").cloned().ok_or("購入か辞退を選んでください。")?
-            ).map_err(|_|"現在の購入を選んでください。")?;
-            let mut next=self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::SpendResource {option_index})?;
+            let option_index: Option<usize> = serde_json::from_value(
+                input
+                    .get("option_index")
+                    .cloned()
+                    .ok_or("購入か辞退を選んでください。")?,
+            )
+            .map_err(|_| "現在の購入を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::SpendResource { option_index })?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if crate::returning_home::is_archway_b091_child(pending) {

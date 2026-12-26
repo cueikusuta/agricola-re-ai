@@ -459,19 +459,30 @@ impl Game {
                             let mut probe = self.clone();
                             let before = probe.clone();
                             probe.apply_pending_with_field_gains(&child, &resolution, &before)?;
-                            if let Some(purchase) = crate::returning_home::finish_archway_b091_child(&mut probe, &child)? {
-                                let PendingKind::SpendResource { options, .. } = &purchase.kind else {
+                            if let Some(purchase) =
+                                crate::returning_home::finish_archway_b091_child(
+                                    &mut probe, &child,
+                                )?
+                            {
+                                let PendingKind::SpendResource { options, .. } = &purchase.kind
+                                else {
                                     return Err("invalid Archway C080 quote".into());
                                 };
                                 // Preflight every advertised purchase and the
                                 // printed decline through the real payment.
-                                for option_index in std::iter::once(None).chain((0..options.len()).map(Some)) {
-                                    let answer=PendingResolution::SpendResource { option_index };
+                                for option_index in
+                                    std::iter::once(None).chain((0..options.len()).map(Some))
+                                {
+                                    let answer = PendingResolution::SpendResource { option_index };
                                     purchase.validate_resolution(&answer)?;
-                                    let mut test=probe.clone();
-                                    let before=test.clone();
-                                    test.apply_pending_with_field_gains(&purchase,&answer,&before)?;
-                                    if test.pending.is_some() {return Err("unsupported Archway C080 child".into());}
+                                    let mut test = probe.clone();
+                                    let before = test.clone();
+                                    test.apply_pending_with_field_gains(
+                                        &purchase, &answer, &before,
+                                    )?;
+                                    if test.pending.is_some() {
+                                        return Err("unsupported Archway C080 child".into());
+                                    }
                                 }
                             }
                             Ok(())
@@ -500,14 +511,19 @@ impl Game {
                         return Ok(Transition::Paused(Box::new(child)));
                     }
                     if archway_b091 {
-                        if let Some(mut child)=crate::returning_home::finish_archway_b091_child(self, &pending)? {
-                            child.id=self.next_decision_id;
-                            self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
-                            child.state_hash_before=self.state_hash();
-                            child.context["archway_c080_child"]=serde_json::Value::Bool(true);
-                            child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
-                            child.continuation=crate::pending::Continuation::ReturningHome(cont.clone());
-                            self.pending=Some(child.clone());
+                        if let Some(mut child) =
+                            crate::returning_home::finish_archway_b091_child(self, &pending)?
+                        {
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["archway_c080_child"] = serde_json::Value::Bool(true);
+                            child.context["archway_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
                             return Ok(Transition::Paused(Box::new(child)));
                         }
                     }
