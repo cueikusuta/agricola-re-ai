@@ -1023,6 +1023,17 @@ pub enum CardEffect {
         optional: bool,
         cap: Option<u32>,
     },
+    /// A037 Bucksaw: after each renovation the owner may pay `give` to
+    /// gain `receive` and bonus points. Pauses on
+    /// `PendingKind::RenovationExchange` when the dispatch can pause;
+    /// the headless one-shot path declines via `default_resolution`.
+    AfterRenovationOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// D081 屋根梯子 (Roof Ladder): at the end of each renovation (the clay
     /// construction trigger whose pre-action house differs in material from
     /// the house after it), gain `amount` of `good` (printed card: 1 stone).
@@ -2779,13 +2790,13 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093): explicitly
+    /// gated in hard_cluster_2_ops rather than falling into the
+    /// band-A/B/E per-card chains; B096 and E090 were migrated to per-card files.
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
     /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
-    /// rejoins the default pool through the band-A per-card chain; B096
-    /// 養樹園の指物師 followed the same route in Issue #3341
-    /// (src/cards/per_card/b096.rs).
+    /// (both migrated to per-card files; see src/cards/per_card/b096.rs and e090.rs).
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3728,6 +3739,28 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// B152 駆け出し画家 (Junior Artist): each time the owner uses
+    /// `trigger_space` (printed: Day Laborer), AFTER that use they may pay
+    /// `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to one of `target_spaces` — printed Small Theater (the
+    /// four-player Traveling Players space) or Lessons (both Lessons spaces,
+    /// the B029/C131 reading in `docs/rule-decisions.md`) — only while that
+    /// target is still unoccupied, to use it. The offer pauses at the
+    /// FinishPlacement step of the post-work chain (the B130 汎農 shape):
+    /// on confirmation the food is paid, the chosen target's core action
+    /// executes with the confirmed detail (Traveling Players takes its
+    /// accumulation; Lessons plays an occupation for its normal fee), and
+    /// the placement commit lands on the target instead of the trigger, so
+    /// Day Laborer is vacated; declining commits Day Laborer as usual. The
+    /// one-shot headless path declines. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerMoveSamePersonToChoiceSpace {
+        trigger_space: Space,
+        target_spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+    },
     /// C042 激しい空腹 (Ravenous Hunger): each time the owner uses one of
     /// `spaces` (printed: the Vegetable Seeds action space), they MAY
     /// immediately place another unplaced person on an unoccupied
@@ -3784,10 +3817,10 @@ pub enum CardEffect {
     /// C097 種子研究者 (Seed Researcher): in each round's returning-home
     /// phase, when BOTH `first` and `second` (printed: the Grain Seeds and
     /// Vegetable Seeds action spaces) held a person during that round's work
-    /// phase — any player's person, the owner need not have used either space
-    /// — the owner MAY play one occupation from hand without paying the
-    /// occupation cost. The mandatory 2-food half of the printed effect rides
-    /// the existing `ReturningHomeGainIf` condition
+    /// phase — any player's person, the owner need not have used either
+    /// space — the owner MAY play one occupation from hand without paying
+    /// the occupation cost. The mandatory 2-food half of the printed effect
+    /// rides the existing `ReturningHomeGainIf` condition
     /// `BothSpacesOccupied` (the A141 カブ農家 shape), evaluated at
     /// `ReturningHomeStart` while the occupants are still on the board.
     /// The optional play is offered by
@@ -3803,6 +3836,52 @@ pub enum CardEffect {
     ReturningHomeFreeOccupationIfBothSpacesOccupied {
         first: Space,
         second: Space,
+    },
+    /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
+    /// (counted after this card's own hand→played zone move), the owner may
+    /// immediately play one more occupation from hand for an occupation cost
+    /// of 1 food — PLUS the selected occupation's printed/individual cost,
+    /// which a card effect cannot remove (2016 Lookout appendix "Playing an
+    /// Occupation": the food stated on the card effect is the occupation
+    /// cost; the card's own printed cost is the separate individual cost) —
+    /// and/or play one minor improvement from hand by paying its normal
+    /// cost. The two halves are independent and each may be declined; playing
+    /// the extra occupation does not cancel the minor option. The offer is
+    /// created by `dispatch_play`'s dedicated E097 branch after the Before
+    /// phase (the play executor cannot pause inside Before, Issue #268
+    /// R2-P0-2), and the apply flow pauses it with the normal PostWork
+    /// continuation. Resolution runs the chosen plays through the canonical
+    /// helpers (`play_occupation_with_fee(..., 1, ...)` for the occupation —
+    /// additive occupation cost plus the card's individual cost — and the
+    /// ordinary minor-play path for the minor), with snapshot rollback on
+    /// any nested decision or error. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    OnPlayBeneficiaryPlay,
+    /// D102 厩の見本作り (Sample Stable Maker): at the start of each
+    /// returning-home phase the owner MAY return one built stable to
+    /// supply to gain 1 wood, 1 grain, 1 food and a Minor Improvement
+    /// action. Scheduled by
+    /// \`returning_home::scheduled_round_end_effects\` into a
+    /// \`ReturningHomeOp::Choice\` (one option per empty stable, decline
+    /// allowed) at the \`RoundEnd\` stage — the same optional-decision
+    /// stage A029/D010/D107 use, because pausing optional choices inside
+    /// the pre-harvest returning-home stages is not yet wired for this
+    /// shape. Only empty stables (built, holding no animal) are offered:
+    /// the foundation's \`ReturnStable\` primitive refuses an animal-held
+    /// cell, and whether an animal-held stable could be returned at all
+    /// stays recorded as unresolved in the spec JSON. Accepting returns
+    /// the stable, grants the printed goods, and opens a minor-only
+    /// \`PendingKind::MajorOrMinorImprovementAction\` decision under the
+    /// parent's RoundEnd continuation, so the granted action is consumed
+    /// before the round tail finishes; the one-shot headless path
+    /// declines the choice (the A029/D107 precedent). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// \`CardSet::content_hash\` stay byte-identical for unaffected cards.
+    ReturningHomeReturnStableForMinorAction {
+        wood: u32,
+        grain: u32,
+        food: u32,
     },
 }
 
@@ -4078,7 +4157,10 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
+            | CardEffect::OnPlayBeneficiaryPlay
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4775,6 +4857,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // machinery (`returning_home::scheduled_round_end_effects`),
             // so the on-play projection intentionally applies nothing here.
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
+            // D102 厩の見本作り: the optional return-stable choice is
+            // scheduled and executed by the RoundEnd returning-home
+            // machinery (`returning_home::scheduled_round_end_effects`),
+            // so the on-play projection intentionally applies nothing here.
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // C097 種子研究者: both halves (the mandatory seed-pair food gain

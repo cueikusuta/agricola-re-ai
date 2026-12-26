@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "V08 (return/cook 1 cattle cost) resolved via play.cost_expr; remaining gap: V01."
+    "implementation_status": "tested",
+    "notes": "Implemented (Issue #3340): ReturningHomeReturnStableForMinorAction scheduled at RoundEnd; empty stables only; minor-only child decision. Remaining unresolved: play-cost conflict, exact printed timing, animal-held stable scope, minor-action timing."
   }
 }
