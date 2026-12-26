@@ -84,7 +84,11 @@ pub fn c062_doubled_food(
             _ => {}
         }
     }
-    slots = if hearth_slots > 0 { hearth_slots } else { fireplace_slots };
+    slots = if hearth_slots > 0 {
+        hearth_slots
+    } else {
+        fireplace_slots
+    };
     slots
         .saturating_sub(already_doubled)
         .min(conversions)
