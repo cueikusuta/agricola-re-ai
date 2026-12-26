@@ -2193,6 +2193,13 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
+    /// E154 辺境伯 (Margrave), scoring half: while the holder lives in a stone
+    /// house, 1 bonus point per player (any seat) living in a wood or clay
+    /// house. Computed cross-player in `scoring::compute_cross_player_end_game_bonuses`;
+    /// the single-player projection cannot see other seats and returns 0.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    StoneHouseWoodClayOpponents,
     /// C134 牛の王子 (Prince of the Ox): at end-game scoring, 1 bonus point per
     /// farm space (including rooms) that has at least 1 cattle in its stable.
     /// "Farm space with cattle" is a cell where `stable_animal == Some(Animal::Cattle)`.

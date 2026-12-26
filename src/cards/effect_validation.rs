@@ -233,6 +233,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,

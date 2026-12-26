@@ -808,7 +808,8 @@ fn card_priority(
                                 // other-player renovation reward below.
                                 CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
-                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. }
+                                | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
