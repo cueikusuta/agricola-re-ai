@@ -1367,12 +1367,14 @@ impl Game {
             // nested optional pre/post-bake exchanges until the continuation
             // can represent their decisions.
             if !baking.iter().any(|entry| {
-                matches!(entry.source, crate::baking_capability::BakingSource::Minor(_))
-            }) || !crate::baking_capability::can_open_typed_bake_grant(
-                    self.card_set.card_set(),
-                    &self.public.players[player],
+                matches!(
+                    entry.source,
+                    crate::baking_capability::BakingSource::Minor(_)
                 )
-            {
+            }) || !crate::baking_capability::can_open_typed_bake_grant(
+                self.card_set.card_set(),
+                &self.public.players[player],
+            ) {
                 return Err("B130 registered bake requires a legal explicit source quote".into());
             }
         }

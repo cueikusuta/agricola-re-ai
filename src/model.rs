@@ -3093,15 +3093,15 @@ impl Game {
                     crate::pending::PendingKind::Custom { source_card, .. }
                     if source_card == "B130"))
                     && result.card_set.definitions.iter().any(|definition| {
-                    definition.effects.iter().any(|effect| {
-                        matches!(
-                            effect,
-                            crate::cards::CardEffect::Passive {
-                                rule: crate::cards::PassiveRule::MinorBakingSlot(_),
-                            }
-                        )
-                    })
-                }))
+                        definition.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Passive {
+                                    rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                                }
+                            )
+                        })
+                    }))
             })
         };
         if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
