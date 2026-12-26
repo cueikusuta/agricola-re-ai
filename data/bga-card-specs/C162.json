@@ -58,7 +58,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: public action space granting 3 wood to non-owner user + 1 wood to owner, or 4 wood if used by owner. Kept needs_resolution due to missing public action space vocabulary."
   }
 }

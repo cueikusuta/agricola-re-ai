@@ -58,7 +58,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: when using Day Laborer, instead of 2 food may take 1 of each animal type and must pay 1 food per remaining harvest. Kept needs_resolution due to missing replacement and dynamic-cost vocabulary."
   }
 }
