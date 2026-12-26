@@ -304,18 +304,20 @@ mod tests {
         game.public.players[0].supply.food = 0;
         game.public.players[1].supply.food = 0;
 
-        // Drive the round's placements through the headless engine path
-        // (the D093 fixture pattern): seat 0 takes the Meeting Place, seat
-        // 1 the Day Laborer, then seat 0 the Forest again. Those three
-        // placements fill the round-1 quota, so the engine runs its own
-        // work-phase-end dispatch before returning anyone home.
+        // Drive the round's placements through the headless engine path:
+        // seat 0 takes the Meeting Place, seat 1 takes Fishing (food-neutral,
+        // unlike the Day Laborer space which pays food itself), seat 0
+        // takes the Forest, and seat 1 takes the Grain Seeds. Those four
+        // placements fill the round-1 quota (two workers per seat), so the
+        // engine runs its own work-phase-end dispatch before returning
+        // anyone home.
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::None,
         })
         .expect("seat 0 placement resolves");
         game.apply(Action {
-            space: Space::DayLaborer,
+            space: Space::Fishing,
             detail: Detail::None,
         })
         .expect("seat 1 placement resolves");
@@ -323,7 +325,12 @@ mod tests {
             space: Space::Forest,
             detail: Detail::None,
         })
-        .expect("seat 0 second placement resolves and ends the work phase");
+        .expect("seat 0 second placement resolves");
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("seat 1 second placement resolves and ends the work phase");
         assert_eq!(
             game.public.players[0].supply.food, 2,
             "owner gains 1 food per quarry holding stone at work-phase end"
