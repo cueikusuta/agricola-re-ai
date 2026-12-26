@@ -1812,8 +1812,10 @@ fn d051_archway_build_hints(
 fn d051_archway_fence_hints(game: &Game, pending: &PendingDecision) -> Option<Value> {
     if pending.player != 0
         || !crate::returning_home::is_archway_offer(pending)
-        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()?
-            .iter().any(|space| *space == json!(Space::Fencing))
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()?
+            .iter()
+            .any(|space| *space == json!(Space::Fencing))
     {
         return None;
     }
@@ -5374,8 +5376,16 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の門の移動選択ではありません。".into());
             }
-            if ["d051_archway", "d051_archway_build", "d051_archway_animal", "d051_archway_fence"]
-                .iter().filter(|key| input.get(**key).is_some()).count() != 1
+            if [
+                "d051_archway",
+                "d051_archway_build",
+                "d051_archway_animal",
+                "d051_archway_fence",
+            ]
+            .iter()
+            .filter(|key| input.get(**key).is_some())
+            .count()
+                != 1
             {
                 return Err("移動先は一つだけ指定してください。".into());
             }
@@ -5383,8 +5393,10 @@ impl Session {
                 if d051_archway_fence_hints(&self.game, pending).is_none() {
                     return Err("現在の門の柵建設選択ではありません。".into());
                 }
-                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-                if !matches!(&detail, Detail::Fence { pastures } | Detail::FenceDetailed { pastures, .. } if !pastures.is_empty()) {
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Fence { pastures } | Detail::FenceDetailed { pastures, .. } if !pastures.is_empty())
+                {
                     return Err("建てる牧場を指定してください。".into());
                 }
                 let mut next = self.clone();

@@ -7021,29 +7021,58 @@ fn d051_ordinary_web_archway_builds_actual_pasture_before_manual_harvest() {
     let offer = session.view()["decision"].clone();
     let id = offer["decision_id"].as_u64().unwrap();
     assert_eq!(offer["type"], "d051_archway");
-    assert!(!offer["fence_hints"]["proposals"].as_array().unwrap().is_empty());
+    assert!(!offer["fence_hints"]["proposals"]
+        .as_array()
+        .unwrap()
+        .is_empty());
     let before = session.game.public.clone();
     assert!(before.players[0].supply.wood >= 4);
-    let fence = Detail::Fence { pastures: vec![vec![4]] };
-    let invalid = Detail::Fence { pastures: vec![vec![4],vec![4]] };
+    let fence = Detail::Fence {
+        pastures: vec![vec![4]],
+    };
+    let invalid = Detail::Fence {
+        pastures: vec![vec![4], vec![4]],
+    };
     for input in [
         json!({"decision_id":id+1,"d051_archway_fence":fence}),
         json!({"decision_id":id,"d051_archway_fence":invalid}),
         json!({"decision_id":id,"d051_archway_fence":fence,"d051_archway":null}),
     ] {
         assert!(session.resolve_decision(&input).is_err());
-        assert_eq!(session.game.public,before);
+        assert_eq!(session.game.public, before);
     }
-    session.resolve_decision(&json!({"decision_id":id,"d051_archway_fence":fence})).unwrap();
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.game.public.players[0].supply.wood,before.players[0].supply.wood-4);
-    assert_eq!(session.game.public.players[0].fences.len(),before.players[0].fences.len()+4);
-    assert!(matches!(session.game.public.players[0].farm[4].tile,crate::model::Tile::Pasture { .. }));
-    assert_eq!(session.view()["harvest"]["phase"],"feeding");
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else { panic!("manual breeding"); };
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,5);
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+    session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway_fence":fence}))
+        .unwrap();
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(
+        session.game.public.players[0].supply.wood,
+        before.players[0].supply.wood - 4
+    );
+    assert_eq!(
+        session.game.public.players[0].fences.len(),
+        before.players[0].fences.len() + 4
+    );
+    assert!(matches!(
+        session.game.public.players[0].farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
