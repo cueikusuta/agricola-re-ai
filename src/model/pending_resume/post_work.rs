@@ -263,7 +263,7 @@ impl Game {
                                 if card_index >= prev_len {
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
-                                        &players[player],
+                                        &mut players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,

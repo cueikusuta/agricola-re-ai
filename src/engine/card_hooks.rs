@@ -645,7 +645,7 @@ impl Game {
                     else {
                         if let Some(decision) = crate::on_play_real_actions::post_play_offer(
                             card,
-                            &self.public.players[player],
+                            &mut self.public.players[player],
                             action.space,
                             card_index,
                             effect_index,

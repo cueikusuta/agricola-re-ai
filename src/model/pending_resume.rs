@@ -100,6 +100,24 @@ impl Game {
         )
     }
 
+    /// C016's immediate fencing decision precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_c016_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| matches!(&pending.kind,
+            PendingKind::GrantedAction { source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences, .. }
+                if source_card == "C016"))
+        {
+            return Err("expected a C016 fencing choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,
@@ -3311,6 +3329,21 @@ impl Game {
                 } else {
                     Ok(())
                 }
+            }
+            (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    ..
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "C016"
+                && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences =>
+            {
+                crate::cards::per_card_generated::c016::resolve_fences(
+                    &mut self.public.players[pending.player],
+                    detail.as_ref(),
+                )
             }
             (
                 PendingKind::GrantedAction { action, .. },
