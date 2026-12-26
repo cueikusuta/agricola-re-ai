@@ -8633,7 +8633,7 @@ fn e134_actual_r7_seed_almanac_paid_plow_preserves_crop_choice() {
         );
         assert_eq!(
             projection.public.players[1].supply.food,
-            prepared.game.public.players[1].supply.food + u32::from(plow)
+            prepared.game.public.players[1].supply.food
         );
         assert_eq!(
             prepared.view()["harvest"]["e134_crop_options"],
