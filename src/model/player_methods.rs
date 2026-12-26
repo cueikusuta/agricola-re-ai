@@ -172,16 +172,38 @@ impl Player {
             .filter(|(_, &amount)| amount > 0)
             .map(|(&good, &amount)| (good, amount))
             .collect();
-        // E060 ratio handling intercepts before the 1:1 loop when scope is
-        // OccupationCost and the player owns Working Gloves. Material_to
-        // entries with material_from == Food are ratio entries: amount is
-        // food covered (1 or 2), paid as 1 building resource per entry.
+        // E060 ratio handling intercepts before the 1:1 loop only for a
+        // pure ratio plan: scope is OccupationCost, the player owns Working
+        // Gloves, and every entry is Food -> building good WITHOUT a 1:1
+        // CostSubstitutionRule for the same pair. Amount is then food
+        // covered (1 or 2), paid as 1 building resource per entry. A plan
+        // containing any 1:1-authorized pair (e.g. A028 Forest School:
+        // Food -> Wood) is resolved by the 1:1 loop below, so adding E060
+        // never reinterprets or rejects a legitimate 1:1 plan, including
+        // amounts above 2.
         let gloves = if scope == CostSubstitutionScope::OccupationCost {
             self.e060_gloves_rules()
         } else {
             Vec::new()
         };
-        if !plan.substitutions.is_empty() && !gloves.is_empty() {
+        let pure_ratio_plan = !plan.substitutions.is_empty()
+            && !gloves.is_empty()
+            && scope == CostSubstitutionScope::OccupationCost
+            && plan.substitutions.iter().all(|e| {
+                e.material_from == Good::Food
+                    && gloves
+                        .iter()
+                        .any(|r| r.allowed_resources.contains(&e.material_to))
+                    && !self.cost_substitutions.iter().any(|r| {
+                        r.scope == scope
+                            && r.material_from == e.material_from
+                            && r.material_to == e.material_to
+                    })
+                    && !(self.wood_expert_discount(scope)
+                        && e.material_from == Good::Wood
+                        && e.material_to == Good::Food)
+            });
+        if pure_ratio_plan {
             let mut base_remaining = actual_payment.clone();
             let mut covered_food: u32 = 0;
             let mut substituted_units: u32 = 0;
@@ -377,15 +399,40 @@ impl Player {
         {
             pairs.insert((Good::Wood, Good::Food));
         }
-        if scope == CostSubstitutionScope::OccupationCost {
-            // E060 ratio plans are appended after the 1:1 DFS below.
-            let empty_only = plans.clone();
-            let _ = empty_only;
-        }
         let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
         if pair_list.is_empty() {
-            return plans;
+            // No 1:1 pairs: still append E060 ratio plans (gloves-only
+            // owners have no 1:1 pairs, so DFS would be skipped entirely).
+            let mut out = plans;
+            if scope == CostSubstitutionScope::OccupationCost {
+                let food_cost = base_costs.get(&Good::Food).copied().unwrap_or(0);
+                if food_cost > 0 {
+                    for rule in self.e060_gloves_rules() {
+                        for &good in &rule.allowed_resources {
+                            if self.supply.get(good) == 0 {
+                                continue;
+                            }
+                            for covered in 1..=rule.food_covered_per_unit.min(food_cost) {
+                                let plan = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                                    material_from: Good::Food,
+                                    material_to: good,
+                                    amount: covered,
+                                }]);
+                                if self
+                                    .resolve_cost_with_substitution_plan(scope, base_costs, Some(&plan))
+                                    .is_ok()
+                                    && !out.contains(&plan)
+                                {
+                                    out.push(plan);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return out;
         }
+        // (E060 ratio plans are appended after the 1:1 DFS below.)
         struct EnumerateDfsCtx<'a> {
             player: &'a Player,
             scope: CostSubstitutionScope,

@@ -274,4 +274,53 @@ mod tests {
         assert_eq!(auto.get(&Good::Wood), Some(&1));
         assert_eq!(auto.get(&Good::Food), Some(&1));
     }
+
+    #[test]
+    fn e060_gloves_only_player_enumerates_ratio_plans() {
+        // Review fix (PR#3777): a gloves-only owner has no 1:1 pairs, so
+        // enumerate_cost_substitution_plans must still append ratio plans
+        // even though the 1:1 DFS is skipped.
+        let mut p = crate::model::Player::new(0, 0);
+        crate::alt_action_access::register_occupation_cost_substitution(&mut p, crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves());
+        p.supply.food = 0; p.supply.clay = 1; p.supply.wood = 1;
+        let base = BTreeMap::from([(Good::Food, 2)]);
+        let plans = p.enumerate_cost_substitution_plans(crate::model::CostSubstitutionScope::OccupationCost, &base);
+        let has_ratio = |to: Good, amount: u32| {
+            plans.iter().any(|plan| plan.substitutions.iter().any(|e| e.material_from == Good::Food && e.material_to == to && e.amount == amount))
+        };
+        assert!(has_ratio(Good::Clay, 2), "covered=2 clay ratio plan enumerated");
+        assert!(has_ratio(Good::Wood, 2), "covered=2 wood ratio plan enumerated");
+        assert!(has_ratio(Good::Clay, 1), "covered=1 clay ratio plan enumerated");
+        // Every enumerated plan must resolve.
+        for plan in &plans {
+            assert!(p.resolve_cost_with_substitution_plan(crate::model::CostSubstitutionScope::OccupationCost, &base, Some(plan)).is_ok(), "enumerated plan resolves");
+        }
+    }
+
+    #[test]
+    fn e060_gloves_do_not_reinterpret_one_to_one_plan() {
+        // Secondary review fix: with E060 plus a 1:1 Food->Wood rule (A028
+        // Forest School), a Food->Wood amount 3 plan stays 1:1 (3 wood),
+        // it is not rejected as an over-ratio amount or paid as 1 wood.
+        let mut p = crate::model::Player::new(0, 0);
+        crate::alt_action_access::register_occupation_cost_substitution(&mut p, crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves());
+        p.cost_substitutions.push(crate::model::CostSubstitutionRule {
+            scope: crate::model::CostSubstitutionScope::OccupationCost,
+            material_from: Good::Food,
+            material_to: Good::Wood,
+            max_per_action: None,
+        });
+        p.supply.food = 0; p.supply.wood = 5; p.supply.clay = 2;
+        let base3 = BTreeMap::from([(Good::Food, 3)]);
+        let one_to_one = CostSubstitutionPlan::new(vec![CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Wood, amount: 3 }]);
+        let resolved = p.resolve_cost_with_substitution_plan(crate::model::CostSubstitutionScope::OccupationCost, &base3, Some(&one_to_one)).expect("1:1 amount-3 plan stays valid with gloves");
+        assert_eq!(resolved.get(&Good::Wood), Some(&3));
+        assert_eq!(resolved.get(&Good::Food), None);
+        // A pure ratio plan for a good without a 1:1 rule (Clay) still uses
+        // the ratio meaning alongside the 1:1 rule for Wood.
+        let ratio = CostSubstitutionPlan::new(vec![CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Clay, amount: 2 }]);
+        let resolved = p.resolve_cost_with_substitution_plan(crate::model::CostSubstitutionScope::OccupationCost, &base3, Some(&ratio)).expect("ratio plan for clay still valid");
+        assert_eq!(resolved.get(&Good::Clay), Some(&1));
+        assert_eq!(resolved.get(&Good::Food), Some(&1));
+    }
 }
