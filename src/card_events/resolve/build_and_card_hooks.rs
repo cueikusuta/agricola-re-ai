@@ -223,7 +223,6 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
-        | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
