@@ -1832,6 +1832,11 @@
       "tag": "start_round_gain"
     },
     {
+      "variant": "StartRoundGainAnimalPerUnoccupiedRoomByHouse",
+      "phase": "after",
+      "tag": "start_round_gain_animal_per_unoccupied_room_by_house"
+    },
+    {
       "variant": "StartRoundGainFromCard",
       "phase": "after",
       "tag": "start_round_gain_from_card"
