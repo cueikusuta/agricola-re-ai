@@ -150,6 +150,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d053(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D053".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -747,6 +754,26 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                        let distinct = self
+                            .public
+                            .card_storage(player, card_id)
+                            .map(|s| {
+                                let mut seen = std::collections::BTreeSet::new();
+                                for it in &s.stack {
+                                    seen.insert(*it);
+                                }
+                                seen.len() as u32
+                            })
+                            .unwrap_or(0);
+                        if tiers.iter().any(|(n, _)| *n == distinct) {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
                         allowed_goods,
                         ..
@@ -1203,6 +1230,9 @@ impl Game {
         if card_id == "D024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d024(id);
         }
+        if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d053(id);
+        }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
@@ -1587,6 +1617,12 @@ impl Game {
                     id,
                     &mut self.public.players,
                     &imp.cost(),
+                )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    imp,
                 )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
@@ -2179,6 +2215,39 @@ impl Game {
                         return Err("a card-stack marker cannot be taken".into());
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for E134 exchange".into());
+                }
+                let storage = self
+                    .public
+                    .card_storage(id, card_id)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut distinct_items: Vec<crate::card_storage::CardStorageItem> = Vec::new();
+                for it in &storage.stack {
+                    if !distinct_items.contains(it) {
+                        distinct_items.push(*it);
+                    }
+                }
+                let count = distinct_items.len() as u32;
+                let Some(&(_, points)) = tiers.iter().find(|(n, _)| *n == count) else {
+                    return Err("e134 exchange requires 2..=5 distinct stored types".into());
+                };
+                let mut next_storage = storage.clone();
+                for it in &distinct_items {
+                    if let Some(pos) = next_storage.stack.iter().position(|x| x == it) {
+                        next_storage.stack.remove(pos);
+                    }
+                }
+                let next_points = self.public.players[id]
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("e134 bonus overflow")?;
+                self.public.players[id].bonus_points = next_points;
+                *self.public.card_storage_mut(id, card_id) = next_storage;
+                self.public.prune_empty_card_storage(id, card_id);
             }
             crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
                 allowed_goods,

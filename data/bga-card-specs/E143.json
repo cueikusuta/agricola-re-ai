@@ -99,6 +99,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
     "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. From round 3 on, at the end of each work phase in which all clay accumulation spaces are unoccupied, gain 1 stone and 1 food. Stays in played area."
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. From round 3 on, at the end of each work phase in which all clay accumulation spaces are unoccupied, gain 1 stone and 1 food. Stays in played area. Implemented Issue #3736 (2026-12-26): CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied (spaces ClayPit+Hollow, min_round 3, gains stone 1 + food 1) fired from the WorkPhaseEnd dispatcher; definition in src/cards/per_card/e143.rs, production-path scenarios in tests/e143_hewer.rs. Ledger card_text is the primary transcription; the BGA wiki page and Unofficial Compendium v4.1 are the secondary sources recorded above - official Lookout text was not independently re-verified this pass."
   }
 }

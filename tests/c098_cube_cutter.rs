@@ -251,6 +251,10 @@ fn real_field_feed_and_breeding_resume_exactly_once() {
         resumed
             .resolve_pending_and_resume(response(accept))
             .unwrap();
+        let mut live = staged.clone();
+        live.resolve_pending_and_resume(response(accept)).unwrap();
+        assert_eq!(live.state_hash(), resumed.state_hash());
+        assert_eq!(live.log.events, resumed.log.events);
         let p = &resumed.public.players[0];
         assert_eq!(resumed.public.round, 5);
         assert_eq!(p.bonus_points, bonus);

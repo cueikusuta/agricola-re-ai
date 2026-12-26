@@ -67,6 +67,7 @@ pub(crate) use animal_bonuses::{
     build_choose_animal_double_decision,
 };
 pub(crate) use dispatch::dispatch_clay_construction_phases;
+pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
@@ -1503,6 +1504,8 @@ mod b041_hauberg_scenario_tests;
 // round-start plan channel driving the optional grain payment (pay -> 1 food
 // on each of the next 4 round spaces, collected at those rounds' starts), the
 // no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
+#[cfg(test)]
+mod b097_scholar_scenario_tests;
 #[cfg(test)]
 mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and

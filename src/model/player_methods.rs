@@ -55,6 +55,7 @@ impl Player {
             timber_shingle_maker: false,
             has_discarded_from_hand: false,
             sheep_gained_excluding_breeding: 0,
+            boars_gained_pending_convert: 0,
             sheep_converted_to_food: false,
             e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,

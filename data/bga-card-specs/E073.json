@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "During each harvest's field phase, you may select exactly one of your fields and harvest all the crops planted in it."
   }
 }

@@ -813,7 +813,7 @@ pub struct Player {
     /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_outer_edge_fences: bool,
-    /// C016 畑の柵 (Field Fences): one-shot flag — the next fencing action
+    /// C016 畑の柵 (Field Fences): one-shot flag — the immediate fencing action
     /// builds fences adjacent to field tiles for free.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_field_fences_once: bool,
@@ -828,6 +828,16 @@ pub struct Player {
     /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub sheep_gained_excluding_breeding: u32,
+    /// E053 ボアスピア (Boar Spear): wild boars gained through the ordinary
+    /// acquisition funnel (`engine::place_animals` — markets, card effects,
+    /// worker triggers, ...) during the work action currently executing,
+    /// eligible for the optional 4-food-per-boar conversion. Cleared at the
+    /// start of every work action (`engine::apply_work_with_pause_options`);
+    /// breeding-phase births (`src/breeding.rs`) and breeding-phase-start
+    /// grants never reach `place_animals`, so they stay untracked (the D036
+    /// counter precedent).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub boars_gained_pending_convert: u32,
     /// D036: whether any sheep were converted to food during the game.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
@@ -3607,32 +3617,50 @@ impl Game {
         Ok(Transition::Completed)
     }
 
-    /// A granted minor is a hand play, not a worker placement. If the owner
-    /// has a paid plow, finish that decision before advancing the reservation
-    /// queue. Resolving the plow cannot itself be another hand play.
+    /// Finish a granted minor's immediate action before its after-play
+    /// observers, then resume the same reservation queue.
     pub(super) fn finish_reserved_action(
         &mut self,
         previous: &Self,
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<Transition, String> {
-        if let (
-            PendingKind::RoundSpace { .. },
-            PendingResolution::RoundSpace {
-                detail: Some(detail),
-                ..
-            },
-        ) = (&pending.kind, resolution)
-        {
-            let player = pending.player;
-            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
-                &self.card_set,
-                &previous.public.players[player],
-                &self.public.players[player],
-                Space::MajorImprovement,
-                detail,
-                None,
-            ) {
+        use crate::cards::per_card_generated::c016;
+        use crate::engine::Detail;
+        let player = pending.player;
+        let before = &previous.public.players[player];
+        let owner = &mut self.public.players[player];
+        let detail = match (&pending.kind, resolution) {
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(detail),
+                    ..
+                },
+            ) => Some(detail.clone()),
+            // The optional fencing choice is over. A paid plow may still
+            // follow the same hand play, whether or not fencing was accepted.
+            (PendingKind::GrantedAction { source_card, .. }, _) if source_card == "C016" => {
+                Some(Detail::PlayMinor {
+                    card_id: source_card.clone(),
+                })
+            }
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            let mut offer = c016::reserved_offer(&self.card_set, before, owner);
+            if offer.is_none() {
+                offer = crate::field_sow_special_ops::after_minor_plow_offer(
+                    &self.card_set,
+                    before,
+                    owner,
+                    Space::MajorImprovement,
+                    &detail,
+                    None,
+                )
+                .map(|(_, decision)| decision);
+            }
+            if let Some(mut dec) = offer {
                 if self.pending.is_some() {
                     return Err("another decision is pending".into());
                 }
@@ -3841,7 +3869,26 @@ impl Game {
                 )
             })
             .count();
-        let placed = placed + dual_secondaries;
+        // A worker placed on a card (D103) consumes quota without a board
+        // space, even after returning home. Temporary supply workers use a
+        // board space and remain part of the ordinary occupancy count.
+        let history = &p.round_placement_history;
+        let card_workers = history
+            .card_hosted_workers
+            .iter()
+            .chain(&history.returned_card_workers)
+            .filter(|w| w.card_id != "TEMPORARY_SUPPLY");
+        let mut off_board = [0usize; 4];
+        for worker in card_workers {
+            if worker.round != p.round || worker.player >= p.players.len() {
+                return Err("invalid card worker placement".into());
+            }
+            off_board[worker.player] += 1;
+            if off_board[worker.player] > usize::from(p.workers_placed[worker.player]) {
+                return Err("card workers exceed placed workers".into());
+            }
+        }
+        let placed = placed - off_board.iter().sum::<usize>() + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed

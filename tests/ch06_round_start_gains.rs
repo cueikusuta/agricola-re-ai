@@ -276,9 +276,13 @@ fn round_start_live_pool_keeps_b106_and_excludes_dormant_cards() {
     for players in 2..=4 {
         let pool = CardPool::new(&registry, players);
         let cards = card_set_from_pool(&registry, &pool);
+        assert!(
+            cards.definition("B097").is_some(),
+            "B097 offer wired in Issue #2742"
+        );
         assert!(cards.definition("B106").is_some());
         assert_eq!(cards.definition("A152").is_some(), players == 4);
-        for id in ["A090", "A151", "B097", "B135", "C064"] {
+        for id in ["A090", "A151", "B135", "C064"] {
             assert!(registry.get_by_external(id).is_some());
             assert!(cards.definition(id).is_none());
         }
@@ -366,7 +370,7 @@ fn b106_applies_food_gain_from_round_space_goods_only() {
     assert!(game.pending.is_none(), "B106 applies inline, no pause");
 }
 
-/// The remaining dormant optional round-start cards (A090/B097/B135) each need a
+/// The remaining dormant optional round-start cards (A090/B135; B097 was wired in Issue #2742) each need a
 /// player-decision channel (which field to plow, which hand card to play,
 /// which animal to give) that the round-start
 /// dispatcher cannot represent: `GameState::start_round` discards the
@@ -381,14 +385,10 @@ fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     // deal or a weakened eligibility rule.
     let defs = verified_round_start_cards();
     let mut set = game.card_set.card_set().clone();
-    set.definitions.extend(
-        defs.into_iter()
-            .filter(|card| matches!(card.id.as_str(), "A090" | "B097")),
-    );
+    set.definitions
+        .extend(defs.into_iter().filter(|card| card.id.as_str() == "A090"));
     game.replace_card_set(set);
-    for id in ["A090", "B097"] {
-        game.public.players[0].played_cards.push(id.to_string());
-    }
+    game.public.players[0].played_cards.push("A090".to_string());
     // Afford every condition so only the (missing) decision channel stands
     // between the effect and its application.
     game.public.players[0].house = House::Stone;

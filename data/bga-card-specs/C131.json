@@ -110,7 +110,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA forum & bug #136771)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2958), and BGA forum (p=119236): when any Lessons space is occupied (by any player), using Grain Seeds optionally allows playing 1 occupation for an occupation cost of 1 food (corrected from prior erroneous 'free' / optional:false draft), and if the played occupation has a Grain Seeds effect it triggers immediately. Kept needs_resolution due to missing Lessons-occupied predicate and fixed-cost occupation-play / trigger-ordering vocabulary."
   }
 }

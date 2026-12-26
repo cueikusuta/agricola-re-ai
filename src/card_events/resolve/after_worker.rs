@@ -315,6 +315,21 @@ pub(super) fn resolve_after_worker(
             *amount,
             trigger_data,
         )?,
+        // C168 動物捕り
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+            space,
+            replaced_food,
+            animals,
+            food_per_remaining_harvest,
+        } => handle_after_worker_day_laborer_replace_food_with_animals(
+            ctx,
+            card_id,
+            space,
+            *replaced_food,
+            animals,
+            *food_per_remaining_harvest,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalMultiExchange {
             space,
             give,
@@ -543,6 +558,7 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.

@@ -166,6 +166,19 @@ pub enum CardSpaceEffect {
     BonusPoints(i32),
     /// Grant fixed resources to the actor (`A162`, `E161`).
     FixedResources(Vec<(Good, u32)>),
+    /// Reward whose size depends on who uses the space, plus a share that the
+    /// owner collects from the general supply whenever a visitor uses it
+    /// (`C162` 森林所有者: owner use is `owner_use`, a visitor's use pays
+    /// `visitor_use` to the actor and `owner_share` to the owner).
+    OwnerUseOrVisitorShare {
+        /// Goods granted to the card owner when the owner uses the space.
+        owner_use: Vec<(Good, u32)>,
+        /// Goods granted to a non-owner actor.
+        visitor_use: Vec<(Good, u32)>,
+        /// Goods granted to the owner from the general supply when a
+        /// non-owner actor uses the space.
+        owner_share: Vec<(Good, u32)>,
+    },
     /// Personal accumulation space that refills `per_round` of `good` each round and
     /// optionally resets to 0 when a Quarry (stone accumulation space) is newly revealed (`D116`).
     PersonalAccumulation {
@@ -226,6 +239,9 @@ pub struct CardSpaceUseOutcome {
     pub owner_seat: usize,
     pub toll_paid: Option<(Good, u32)>,
     pub resources_gained: Vec<(Good, u32)>,
+    /// Goods the owner additionally received from the general supply because
+    /// another player used the space (`C162`). Empty in every other case.
+    pub owner_resources_gained: Vec<(Good, u32)>,
     pub bonus_points_gained: i32,
 }
 
@@ -696,6 +712,7 @@ impl CardActionSpaceRegistry {
         supplies[actor_seat] = paid;
 
         let mut resources_gained = Vec::new();
+        let mut owner_resources_gained = Vec::new();
         let mut bonus_points_gained = 0;
 
         match &space.effect {
@@ -717,6 +734,29 @@ impl CardActionSpaceRegistry {
                     add_good(&mut supplies[actor_seat], good, amount);
                 }
             }
+            CardSpaceEffect::OwnerUseOrVisitorShare {
+                owner_use,
+                visitor_use,
+                owner_share,
+            } => {
+                if actor_seat == owner_seat {
+                    for &(good, amount) in owner_use {
+                        add_good(&mut supplies[actor_seat], good, amount);
+                        resources_gained.push((good, amount));
+                    }
+                } else {
+                    for &(good, amount) in visitor_use {
+                        add_good(&mut supplies[actor_seat], good, amount);
+                        resources_gained.push((good, amount));
+                    }
+                    // The owner's share comes from the general supply, not
+                    // from the visitor's goods, so it never debits the actor.
+                    for &(good, amount) in owner_share {
+                        add_good(&mut supplies[owner_seat], good, amount);
+                        owner_resources_gained.push((good, amount));
+                    }
+                }
+            }
             CardSpaceEffect::PersonalAccumulation { good, .. } => {
                 let taken = space.accumulated_goods;
                 space.accumulated_goods = 0;
@@ -733,6 +773,7 @@ impl CardActionSpaceRegistry {
             owner_seat,
             toll_paid,
             resources_gained,
+            owner_resources_gained,
             bonus_points_gained,
         })
     }

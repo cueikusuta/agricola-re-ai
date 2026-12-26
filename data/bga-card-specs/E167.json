@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "On play: every player (including the owner) chooses 2 sheep or 2 food; the owner also gains 1 cattle. Resolved 2026-12-23 (Issue #2321): decision_owner affected_player with resolution_order turn_order_from_active is settled by the B6 V12 rule in docs/bga-card-effect-vocabulary.md (affected players decide sequentially in turn order starting from the acting player, each through their own decision); implementation_status stays not_started here to keep the base-ledger record consistent, reconciled by the batch step. Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }
