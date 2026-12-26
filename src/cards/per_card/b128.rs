@@ -504,6 +504,10 @@ mod tests {
         }
         game.cards.undealt.retain(|id| id != CARD);
         game.public.active_player = 0;
+        // Reveal the Major Improvement space (B120 live-test precedent) so the
+        // printed action is legal on the round track.
+        game.public.round = 2;
+        game.public.revealed = vec![crate::model::RoundCard::MajorImprovement];
         game.public.players[0].played_cards.push(CARD.to_owned());
         game.public.players[0].supply.clay = 2;
         game.public.players[0].supply.reed = 1;
