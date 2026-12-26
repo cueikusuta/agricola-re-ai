@@ -81,9 +81,11 @@ fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
 /// (the caller validated two adjacent empty cells), paying `wood` flat for the
 /// fences as the card text demands (not per fence segment).
 pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u32) -> Result<()> {
-    if region.len() != 2 || region.iter().any(|&i| {
-        i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable
-    }) {
+    if region.len() != 2
+        || region
+            .iter()
+            .any(|&i| i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable)
+    {
         return Err("specified pasture requires two empty unstabled cells".into());
     }
     let layout = validate_fence_layout(p, &[region.to_vec()])?;
@@ -139,7 +141,9 @@ pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// regions, totals over the 15-fence personal supply, and any construction
 /// that would demolish fencing.
 pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
-    validate_fence_layout(p, regions).ok().map(|layout| layout.edges)
+    validate_fence_layout(p, regions)
+        .ok()
+        .map(|layout| layout.edges)
 }
 
 /// One geometric certificate shared by previews, ordinary fencing and
@@ -279,9 +283,13 @@ fn validate_fence_layout(p: &Player, regions: &[Vec<usize>]) -> Result<FenceLayo
     if !p.fence_layout_fits(edges.len()) {
         return Err("fence limit 15".into());
     }
-    Ok(FenceLayout { visited, unchanged, edges, new_edges })
+    Ok(FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    })
 }
-
 
 /// A granted fencing action can stack discounts that cannot be expressed
 /// as a raw segment budget. Quote exactly what the actual action would pay.
@@ -457,7 +465,12 @@ fn build_pastures_inner(
         }
     }
     let previous_animals = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
-    let FenceLayout { visited, unchanged, edges, new_edges } = validate_fence_layout(p, regions)?;
+    let FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    } = validate_fence_layout(p, regions)?;
     // Fence cost depends on edge attributes:
     // - C016 畑の柵 (one-shot flag): an edge bordering a field tile costs nothing.
     // - E016 茨の垣根: an outer-perimeter edge costs nothing.
@@ -1163,25 +1176,31 @@ mod canonical_pasture_layout_tests {
     fn geometry_quote_commit_and_card_pasture_reject_the_same_disconnected_cells() {
         let mut player = Player::new(0, 0);
         player.supply.wood = 30;
-        build_pastures_with_plan(&mut player, &[vec![6,7]], None, None).unwrap();
+        build_pastures_with_plan(&mut player, &[vec![6, 7]], None, None).unwrap();
         let before = player.clone();
-        for illegal in [vec![vec![14]], vec![vec![13,14]], vec![vec![7]], vec![vec![0]], vec![vec![6,7,8]]] {
-            assert!(fence_edges(&player,&illegal).is_none(), "{illegal:?}");
-            let mut trial=player.clone();
-            assert!(build_pastures_with_plan(&mut trial,&illegal,None,None).is_err());
-            assert_eq!(trial,before);
+        for illegal in [
+            vec![vec![14]],
+            vec![vec![13, 14]],
+            vec![vec![7]],
+            vec![vec![0]],
+            vec![vec![6, 7, 8]],
+        ] {
+            assert!(fence_edges(&player, &illegal).is_none(), "{illegal:?}");
+            let mut trial = player.clone();
+            assert!(build_pastures_with_plan(&mut trial, &illegal, None, None).is_err());
+            assert_eq!(trial, before);
         }
-        assert!(build_specified_pasture(&mut player,&[13,14],2).is_err());
-        assert_eq!(player,before);
-        let split=vec![vec![6],vec![7]];
-        let expected=fence_edges(&player,&split).unwrap();
+        assert!(build_specified_pasture(&mut player, &[13, 14], 2).is_err());
+        assert_eq!(player, before);
+        let split = vec![vec![6], vec![7]];
+        let expected = fence_edges(&player, &split).unwrap();
         assert!(player.fences.is_subset(&expected));
-        build_pastures_with_plan(&mut player,&split,None,None).unwrap();
-        assert_eq!(player.fences,expected);
-        assert_eq!(player.pastures.len(),2);
-        let before_wood=player.supply.wood;
-        build_specified_pasture(&mut player,&[8,9],2).unwrap();
-        assert_eq!(player.supply.wood,before_wood-2);
-        assert_eq!(player.pastures.len(),3);
+        build_pastures_with_plan(&mut player, &split, None, None).unwrap();
+        assert_eq!(player.fences, expected);
+        assert_eq!(player.pastures.len(), 2);
+        let before_wood = player.supply.wood;
+        build_specified_pasture(&mut player, &[8, 9], 2).unwrap();
+        assert_eq!(player.supply.wood, before_wood - 2);
+        assert_eq!(player.pastures.len(), 3);
     }
 }
