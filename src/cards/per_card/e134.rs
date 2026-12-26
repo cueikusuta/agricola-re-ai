@@ -243,4 +243,80 @@ mod tests {
         assert_eq!(game.public.players[0].bonus_points, 3);
         assert_eq!(stored(&game, 0), vec![CardStorageItem::Good(Good::Grain)]);
     }
+    #[test]
+    fn e134_real_r4_storage_requires_a_crop_from_this_field_phase() {
+        use crate::engine::{Action, Detail, Plant};
+        use crate::harvest::SimpleHarvestDetails;
+        use crate::model::{Crop, Space};
+        let mut set = card_set_for_game(2, true);
+        set.definitions.sort_by_key(|card| !matches!(card.id.as_str(), "E134" | "E112"));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3735, additional_action_space_enabled: false },
+            set, hands, 0,
+        ).unwrap();
+        for (space, detail) in [
+            (Space::Lessons, Detail::PlayOccupation {card_id: "E134".into()}),
+            (Space::Forest, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Fishing, Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        let field = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        for (space, detail) in [
+            (Space::Farmland, Detail::Plow {cell:field}),
+            (Space::Forest, Detail::None),
+            (Space::Lessons, Detail::PlayOccupation {card_id:"E112".into()}),
+            (Space::Fishing, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+        ] {
+            game.apply(Action {space, detail}).unwrap();
+        }
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.public.players[0].supply.grain >= 2);
+        let mut unplanted = game.clone();
+        unplanted.apply(Action {space:Space::ReedBank,detail:Detail::None}).unwrap();
+        let final_action = Action {space:Space::DayLaborer,detail:Detail::None};
+        let plan = FeedingPlan {e134_store_crop:Some(Good::Grain), ..Default::default()};
+        let before = unplanted.public.clone();
+        assert!(unplanted.apply_with_plans(final_action.clone(),Some(vec![plan.clone(),FeedingPlan::default()]),None,&SimpleHarvestDetails).is_err());
+        assert_eq!(unplanted.public,before);
+        game.apply(Action {space:Space::GrainUtilization,detail:Detail::Sow {
+            plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}],bake:0
+        }}).unwrap();
+        let mut retained = game.clone();
+        let mut retained_plan = plan.clone();
+        retained_plan.e112_leave_crop_fields = vec![field];
+        let before = retained.public.clone();
+        assert!(retained.apply_with_plans(final_action.clone(),Some(vec![retained_plan,FeedingPlan::default()]),None,&SimpleHarvestDetails).is_err());
+        assert_eq!(retained.public,before);
+        let before = game.public.clone();
+        let mut skipped = game.clone();
+        skipped.public.players[0].c108_next_harvest_skip.armed = true;
+        let skipped_before = skipped.public.clone();
+        assert!(skipped.harvest_fields_with_plan(&[plan.clone(), FeedingPlan::default()]).is_err());
+        assert_eq!(skipped.public, skipped_before);
+        let mut preview = game.clone();
+        preview.harvest_fields_with_plan(&[plan.clone(),FeedingPlan::default()]).unwrap();
+        assert_eq!(stored(&preview,0),vec![CardStorageItem::Good(Good::Grain)]);
+        assert_ne!(preview.public,before);
+        assert!(matches!(game.apply_with_plans(final_action,Some(vec![plan,FeedingPlan::default()]),None,&SimpleHarvestDetails).unwrap(),Transition::Completed));
+        assert_eq!(game.public.round,5);
+        assert_eq!(stored(&game,0),vec![CardStorageItem::Good(Good::Grain)]);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
