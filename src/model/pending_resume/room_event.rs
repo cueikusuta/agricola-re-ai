@@ -538,7 +538,9 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
+                    let archway = crate::returning_home::is_archway_offer(&pending);
                     if (copy
+                        || archway
                         || night_school
                         || farmland
                         || apiary
@@ -558,7 +560,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || apiary || free_occ || copy)
+                            if !(night_school || farmland || apiary || free_occ || copy || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
