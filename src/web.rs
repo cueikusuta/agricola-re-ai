@@ -2080,9 +2080,9 @@ impl Session {
             if staged
                 .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
                 .is_ok()
-                && staged
-                    .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
+                && staged.pending().is_some_and(|p| {
+                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                })
             {
                 return Ok(Some(staged));
             }
@@ -2180,10 +2180,9 @@ impl Session {
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         if self.has_cube_cutter_rule() || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
-                if staged
-                    .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
-                {
+                if staged.pending().is_some_and(|p| {
+                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                }) {
                     self.game = *staged;
                     self.pending = None;
                     return Ok(());
@@ -2349,6 +2348,17 @@ impl Session {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"confirmed":false}),
+                        })?;
+                    continue;
+                }
+                if pending.player != 0 && pending.is_work_phase_rooms() {
+                    let PendingKind::BuildRooms { default_sites, .. } = &pending.kind else {
+                        return Err("expected room sites".into());
+                    };
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::WorkPhaseRoomsManual {
+                            sites: default_sites.clone(),
+                            wood_sites: vec![],
                         })?;
                     continue;
                 }
@@ -2714,6 +2724,18 @@ impl Session {
                 } if pending.player == 0 && source_card == "B063" => json!({
                     "type":"a168_b063_exchange", "player":0, "source_card":"B063",
                     "decision_id":pending.id, "grain":pay_amount, "food":gain_amount,
+                }),
+                PendingKind::BuildRooms {
+                    source_card,
+                    valid_sites,
+                    default_sites,
+                    reed_discount_per_room,
+                    trigger_space,
+                } if pending.is_work_phase_rooms() => json!({
+                    "type": "build_rooms", "player": pending.player, "decision_id": pending.id,
+                    "source_card": source_card, "valid_sites": valid_sites,
+                    "default_sites": default_sites, "trigger_space": trigger_space,
+                    "reed_discount_per_room": reed_discount_per_room,
                 }),
                 PendingKind::BuildRooms {
                     source_card,
@@ -5158,6 +5180,29 @@ impl Session {
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: json!({"confirmed":confirmed}),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if pending.is_work_phase_rooms() {
+            if pending.player != 0 {
+                return Err("not the human player's room offer".into());
+            }
+            check_construction_id(input, pending.id)?;
+            let sites = serde_json::from_value(input["sites"].clone()).map_err(|e| e.to_string())?;
+            let wood_sites = input
+                .get("wood_sites")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::WorkPhaseRoomsManual {
+                    sites,
+                    wood_sites,
                 })?;
             next.advance_cpu()?;
             *self = next;

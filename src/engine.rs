@@ -2032,12 +2032,15 @@ impl Game {
         Ok((feeding, breeding))
     }
 
-    /// Finish the end of the round after the returning-home answer.
-    pub(crate) fn resume_after_work_phase_rooms(&mut self) -> Result<()> {
+    pub(crate) fn resume_after_work_phase_rooms(&mut self, manual: bool) -> Result<()> {
         // Do not re-dispatch work-phase gains or reopen the room offer.
         self.run_returning_home_stages(true)?;
         if self.pending.is_none() {
-            self.finish_night_school_round()?;
+            if manual && HARVEST_ROUNDS.contains(&self.public.round) {
+                self.open_night_school_harvest()?;
+            } else {
+                self.finish_night_school_round()?;
+            }
         }
         Ok(())
     }
@@ -3520,11 +3523,6 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
-                    || (pending.player == 0
-                        && matches!(
-                            pending.continuation,
-                            crate::pending::Continuation::AfterWorkPhaseRooms
-                        ))
                     || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()

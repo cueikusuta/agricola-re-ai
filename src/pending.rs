@@ -1080,6 +1080,11 @@ pub enum PendingResolution {
     WorkPhaseEndOptionalAction {
         accepted: bool,
     },
+    /// Like BuildRooms, but return control for manual feeding on harvest rounds.
+    WorkPhaseRoomsManual {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1548,6 +1553,10 @@ impl PendingDecision {
                 && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
                 && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
                 && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
+    pub(crate) fn is_work_phase_rooms(&self) -> bool {
+        matches!(self.continuation, Continuation::AfterWorkPhaseRooms)
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
@@ -2332,8 +2341,14 @@ impl PendingDecision {
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
+                if matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. })
+                    && !self.is_work_phase_rooms()
+                {
+                    return Err("expected work-phase room offer".into());
+                }
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the
                 // resolver checks sequential adjacency and per-room payment.

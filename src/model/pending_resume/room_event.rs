@@ -386,7 +386,8 @@ impl Game {
                 }
             }
             crate::pending::Continuation::AfterWorkPhaseRooms => {
-                if let Err(err) = self.resume_after_work_phase_rooms() {
+                let manual = matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. });
+                if let Err(err) = self.resume_after_work_phase_rooms(manual) {
                     *self = state_snapshot;
                     return Err(err);
                 }
