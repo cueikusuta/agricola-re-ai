@@ -255,6 +255,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. }
         | CardEffect::AfterWorkerGainPerAnimal { .. }
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
@@ -329,6 +330,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }

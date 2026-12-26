@@ -3948,6 +3948,23 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C159 漁師の友人 (Fisherman's Friend): at the start of each round, if
+    /// the goods standing on the `higher` accumulation space exceed those on
+    /// `lower`, gain the positive difference in `good` from the general
+    /// supply (printed: 小劇場の食料が漁の食料を上回っていれば、その差分の
+    /// 食料を得る). Both counts are read read-only from the public
+    /// `accumulations` map threaded through `DispatchContext` by the
+    /// round-start dispatcher; the standing goods are never consumed and a
+    /// map-less dispatch grants nothing. The comparison and difference use
+    /// `crate::space_accum::compare_accumulation_spaces` /
+    /// `diff_accumulation_spaces` semantics. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainAccumulationDifference {
+        higher: Space,
+        lower: Space,
+        good: Good,
+    },
     /// C168 動物捕り (Animal Catcher): each time the owner uses `space`
     /// (Day Laborer), they may replace the space's printed `replaced_food`
     /// food (2) with one animal of each species in `animals` from the
@@ -3968,9 +3985,9 @@ pub enum CardEffect {
         animals: Vec<Animal>,
         food_per_remaining_harvest: u32,
     },
-    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// E168 見習い調教師 (Apprentice Animal Trainer): at the
     /// start of each round, gain 1 animal per unoccupied room of the
-    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// owner's house — sheep for wood rooms, boar for clay rooms, cattle
     /// for stone rooms. Unoccupied means rooms minus family members
     /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
     /// standard gained-animal placement (pasture, stable, pet, then
@@ -3996,6 +4013,22 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         good: Good,
         amount: u32,
+    },
+    /// C138 家畜餌やり (Animal Feeder): after the owner uses the Day Laborer
+    /// space, choose one of: gain `sheep_amount` sheep, gain `grain_amount`
+    /// grain, pay `boar_food` food for 1 boar, or pay `cattle_food` food for
+    /// 1 cattle. The two purchase options require the animal to fit on the
+    /// farm. The owner's choice pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `day_laborer_choice`); the chosen
+    /// gain or purchase happens at resolution (`model::pending_resume`).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for unaffected
+    /// cards.
+    AfterWorkerDayLaborerChoice {
+        sheep_amount: u32,
+        grain_amount: u32,
+        boar_food: u32,
+        cattle_food: u32,
     },
     /// E143 Hewer: from round 3 onward, at the end of the work phase,
     /// if every clay accumulation space on the board (ClayPit in 1-2
@@ -4290,8 +4323,10 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
+            | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
-            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
+            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)

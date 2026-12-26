@@ -342,6 +342,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -526,7 +527,8 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
@@ -1073,6 +1075,9 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
         }
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::DayLaborer)
+        }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1446,6 +1451,12 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        // C159 漁師の友人: the two-space accumulation comparison is judged in
+        // the handler against the live accumulations map, so the condition
+        // scan only gates the round-start event.
+        CardEffect::StartRoundGainAccumulationDifference { .. } => {
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {

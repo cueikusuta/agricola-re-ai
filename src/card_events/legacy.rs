@@ -478,6 +478,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or returns anyone. Listed explicitly so the
             // legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // C138 家畜餌やり: the Day Laborer choice belongs to the
+            // after-worker dispatch; playing the card never gains or buys
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterWorkerDayLaborerChoice { .. } => {}
             // A092 養父母: the optional 1-food same-round adoption belongs to
             // the owner's after-worker offer (`engine/card_hooks.rs`); playing
             // the card never pays or clears a newborn. Listed explicitly so
@@ -502,6 +507,11 @@ pub fn apply_on_play_effects_legacy(
             // on-play projection. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            // C159 漁師の友人: the round-start accumulation comparison belongs
+            // to the round-start dispatch; playing the card never grants
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             // E143 炭鉱夫: the work-phase-end gain belongs to the
             // EventKind::WorkPhaseEnd dispatcher, never to the on-play
             // projection. Listed explicitly so the legacy coverage guard
