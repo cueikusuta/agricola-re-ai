@@ -12273,7 +12273,7 @@ fn e134_actual_r7_a073_two_stables_c098_early_crop() {
         (0, Space::GrainSeeds, Detail::None),
         (1, Space::Grove, Detail::None),
         (2, Space::DayLaborer, Detail::None),
-        (0, Space::Forest, Detail::None),
+        (0, Space::DayLaborer, Detail::None),
         (1, Space::Fishing, Detail::None),
         (2, Space::ClayPit, Detail::None),
         (
@@ -12284,14 +12284,14 @@ fn e134_actual_r7_a073_two_stables_c098_early_crop() {
             },
         ),
         (1, Space::Grove, Detail::None),
-        (2, Space::DayLaborer, Detail::None),
+        (2, Space::Hollow, Detail::None),
         (0, Space::DayLaborer, Detail::None),
         (1, Space::Fishing, Detail::None),
         (2, Space::ClayPit, Detail::None),
         (0, Space::Forest, Detail::None),
         (1, Space::Grove, Detail::None),
         (2, Space::Hollow, Detail::None),
-        (0, Space::DayLaborer, Detail::None),
+        (0, Space::GrainSeeds, Detail::None),
         (1, Space::Fishing, Detail::None),
         (2, Space::ClayPit, Detail::None),
         (0, Space::Forest, Detail::None),
@@ -12312,6 +12312,7 @@ fn e134_actual_r7_a073_two_stables_c098_early_crop() {
     assert!(game.will_harvest_after_work());
     assert!(game.public.players[0].supply.wood >= 5);
     assert!(game.public.players[0].supply.food >= 1);
+    assert!(game.public.players[0].supply.grain >= 1);
     let wood = game.public.players[0].supply.wood;
     let bonus = game.public.players[0].bonus_points;
     let mut session = Session::new(game.config.clone()).unwrap();
