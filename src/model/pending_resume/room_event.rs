@@ -538,7 +538,13 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || apiary || free_occ || paper_maker || follow_up)
+                    if (copy
+                        || night_school
+                        || farmland
+                        || apiary
+                        || free_occ
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {

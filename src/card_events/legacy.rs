@@ -502,6 +502,7 @@ pub fn apply_on_play_effects_legacy(
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => {}
+            CardEffect::ReturningHomeApiarySowOneField => {}
             // D102 厩の見本作り: the optional return-stable choice belongs
             // to the RoundEnd returning-home machinery
             // (`returning_home::scheduled_round_end_effects`), never to the

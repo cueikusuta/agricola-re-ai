@@ -1358,7 +1358,6 @@ pub(crate) fn free_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
     effects
 }
 
- 
 /// Collect the paid Farmland uses offered immediately after returning home
 /// (D018). Affordability and a free site are checked at execution.
 pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
@@ -2377,13 +2376,9 @@ pub fn apply_returning_home_resolution(
         }
         (ReturningHomeOp::PaidFarmlandUse { .. }, ReturningHomeResolution::Decline) => Ok(()),
         (ReturningHomeOp::ApiarySowOneField { .. }, ReturningHomeResolution::Decline) => Ok(()),
-        (
-            ReturningHomeOp::ApiarySowOneField { options },
-            ReturningHomeResolution::Accept,
-        ) => {
-            let planting: crate::engine::Plant =
-                serde_json::from_value(payload["detail"].clone())
-                    .map_err(|e| format!("invalid Apiary planting: {e}"))?;
+        (ReturningHomeOp::ApiarySowOneField { options }, ReturningHomeResolution::Accept) => {
+            let planting: crate::engine::Plant = serde_json::from_value(payload["detail"].clone())
+                .map_err(|e| format!("invalid Apiary planting: {e}"))?;
             // The chosen planting must be one of the frozen candidates; the
             // canonical sow then re-validates it against the live farm, so a
             // stale or tampered answer is refused instead of planting
