@@ -247,6 +247,12 @@ class ReportHonestyTests(unittest.TestCase):
         # records a before_worker_placement effect. That gap is deliberate and
         # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
+        # wired through engine hooks (boar-gain counter + FinishPlacement offer),
+        # while the spec records its effect in the AfterGoodGain vocabulary, which
+        # the code does not model as a CardEffect. That gap is deliberate and
+        # fail-closed (V01/V02 in data/bga-card-specs/E053.json), so E053 joins
+        # the reviewed list instead of being quietly dropped.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -256,7 +262,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
-                "E021", "E031", "E038", "E052", "E056", "E062",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
@@ -286,6 +292,14 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(["effect-hook-unresolved-in-code"], hard["E062"])
         self.assertNotIn("cost-differs-from-spec", hard["E062"])
         self.assertNotIn("points-differ-from-spec", hard["E062"])
+        # E053's boar-conversion trigger is implemented through engine hooks
+        # (boar-gain counter + FinishPlacement offer), not a CardEffect, so the
+        # spec's after_good_gain is the reviewed V01/V02 gap; kind, cost and
+        # points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["E053"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["E053"])
+        self.assertNotIn("cost-differs-from-spec", hard["E053"])
+        self.assertNotIn("points-differ-from-spec", hard["E053"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}

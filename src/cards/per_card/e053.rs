@@ -94,7 +94,7 @@ pub(crate) fn convert_boars_to_food(player: &mut Player, count: u32) -> Result<(
         let Some(card_id) = player
             .card_animal_holdings
             .iter()
-            .find(|holding| holding.animals.iter().any(|a| *a == Animal::Boar))
+            .find(|holding| holding.animals.contains(&Animal::Boar))
             .map(|holding| holding.card_id.clone())
         else {
             break;
@@ -153,7 +153,7 @@ mod tests {
             set.definition(ID).is_some(),
             "E053 must be registered in the 2-player deal pool"
         );
-        let mut hands = vec![Vec::new(); 2];
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); 2];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut available = set
                 .definitions
@@ -315,7 +315,7 @@ mod tests {
             post_play: PostPlayDestination::PlayedArea,
         };
         set.definitions.push(synth);
-        let mut hands = vec![Vec::new(); 2];
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); 2];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut available = set
                 .definitions
