@@ -72,7 +72,7 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none",
+      "decision_owner": "owner",
       "notes": "On play, place a pair of 2 different building resources on each of your improvements, a different pair per improvement (source of the pairs flagged in unresolved)."
     },
     {
