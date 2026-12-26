@@ -85,6 +85,6 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3041. Free card (no cost)."
+    "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3041. Free card (no cost). Implemented Issue #3717 (2026-12-26): CardEffect::AfterTurnUnusedFarmSpaceGain { good: Food, amount: 1 } fired from the after-worker snapshot diff when the owner's turn reduces the unused-farmyard-space count (rooms/fields/stables/fences); definition and production-path scenarios in src/cards/per_card/c048.rs. Ledger card_text is the primary transcription; the BGA wiki page (agricola.cloudfree.jp/?p=3041, checked 2026-11-24) is the secondary source recorded above, corroborated by the unofficial kendred card database (github.com/kendred/agricola-card-lookup/issues/43, unofficial, accessed 2026-12-26) - no official ruling on the once-per-turn reading was found, so the spec turn trigger and the B027 snapshot-diff precedent fix it."
   }
 }
