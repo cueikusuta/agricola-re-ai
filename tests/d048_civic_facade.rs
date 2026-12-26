@@ -18,27 +18,45 @@ use agricola_re_ai::model::{Config, Game, Space};
 
 const CARD: &str = "D048";
 
-fn hands(occupations: usize, minors: usize) -> Vec<Vec<String>> {
+fn hands() -> Vec<Vec<String>> {
     let set = card_set_for_game(2, true);
     let mut seat0 = vec![CARD.to_owned()];
     let mut seat1: Vec<String> = Vec::new();
+    // Starting hands must be exactly 7 occupations + 7 minor improvements
+    // per seat (card_set validation). Seat 0's minors are D048 plus six
+    // fillers, so after playing D048 it holds 7 occupations vs 6 minors.
     let mut pool = set
         .definitions
         .iter()
         .filter(|card| card.id != CARD && card.kind == CardKind::Occupation)
         .map(|card| card.id.clone());
-    seat0.extend(pool.by_ref().take(occupations));
+    seat0.extend(pool.by_ref().take(7));
     seat1.extend(pool.by_ref().take(7));
     let mut pool = set
         .definitions
         .iter()
         .filter(|card| card.id != CARD && card.kind == CardKind::MinorImprovement)
         .map(|card| card.id.clone());
-    seat0.extend(pool.by_ref().take(minors));
+    seat0.extend(pool.by_ref().take(6));
     seat1.extend(pool.by_ref().take(7));
     vec![seat0, seat1]
 }
 
+fn first_playable_occupation(game: &Game, seat: usize) -> String {
+    let set = &game.card_set;
+    let player = &game.public.players[seat];
+    game.cards.hands[seat]
+        .iter()
+        .filter_map(|id| set.definition(id).map(|def| (id.clone(), def)))
+        .filter(|(_, def)| {
+            def.kind == CardKind::Occupation
+                && def.cost.is_empty()
+                && agricola_re_ai::cards::can_play_in_context(set, def, player, None, 0)
+        })
+        .map(|(id, _)| id)
+        .next()
+        .expect("seat 0 must hold a cost-free playable occupation for Lessons")
+}
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat);
     game.apply(Action { space, detail }).unwrap();
@@ -47,7 +65,7 @@ fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
 /// Plays rounds 1-4 legally, optionally playing D048 on round 4, then
 /// crosses the round-5 boundary and returns seat 0's food afterwards.
 /// Feeding at the round-5 boundary costs seat 0 four food (2 people x 2).
-fn food_after_round5_boundary(occupations: usize, minors: usize, play_card: bool) -> u32 {
+fn food_after_round5_boundary(mut play_occupations: usize, play_card: bool, expect_gain: bool) -> u32 {
     let set = card_set_for_game(2, true);
     let config = Config {
         players: 2,
@@ -55,7 +73,7 @@ fn food_after_round5_boundary(occupations: usize, minors: usize, play_card: bool
         additional_action_space_enabled: false,
     };
     let mut game =
-        Game::with_cards_and_hands_with_start_player(config, set, hands(occupations, minors), 0)
+        Game::with_cards_and_hands_with_start_player(config, set, hands(), 0)
             .unwrap();
     // Rounds 1-2: wood/reed, then clay, while D048 is still only in hand.
     for round in 1..=2 {
@@ -114,35 +132,71 @@ fn food_after_round5_boundary(occupations: usize, minors: usize, play_card: bool
             .iter()
             .any(|id| id == CARD));
     }
-    work(&mut game, 1, Space::DayLaborer, Detail::None);
-    work(&mut game, 0, Space::Fishing, Detail::None);
-    assert_eq!(game.public.players[0].supply.food, 4);
-    work(&mut game, 1, Space::Forest, Detail::None);
+    // Seat 0's remaining round-4 turns: optionally play occupations at
+    // Lessons to lower the occupation count, then Fishing placements
+    // (each legal once per round) to reach 4 food before the boundary.
+    // The 2nd-occupation Lessons fee costs 1 food (paid from the 2 held
+    // food plus Fishing gains made earlier in the round).
+    let mut seat0_plays_left = 2usize;
+    let mut seat1_moves = 0usize;
+    while seat0_plays_left > 0 {
+        if play_occupations > 0 && seat0_plays_left == 2 {
+            // Play one occupation per remaining seat-0 turn until done.
+        }
+        if play_occupations > 0 {
+            let occupation = first_playable_occupation(&game, 0);
+            work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: occupation,
+                },
+            );
+            play_occupations -= 1;
+            seat0_plays_left -= 1;
+            work(&mut game, 1, if seat1_moves % 2 == 0 { Space::Forest } else { Space::ReedBank }, Detail::None);
+            seat1_moves += 1;
+            continue;
+        }
+        // No (more) occupations to play: take Fishing food.
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        seat0_plays_left -= 1;
+        work(&mut game, 1, if seat1_moves % 2 == 0 { Space::Forest } else { Space::ReedBank }, Detail::None);
+        seat1_moves += 1;
+    }
     assert_eq!(game.public.round, 5);
-    game.public.players[0].supply.food
+    let food = game.public.players[0].supply.food;
+    assert_eq!(
+        food,
+        if expect_gain { 1 } else { 0 },
+        "boundary: pre-boundary food minus 4 feeding, plus D048 only when favourable"
+    );
+    return food;
 }
 
 #[test]
 fn d048_grants_one_food_at_round_start_when_occupations_exceed_minors() {
-    // 7 occupations vs 6 minors in hand after playing D048:
-    // 4 food - 4 feeding + 1 from D048 = 1.
-    assert_eq!(food_after_round5_boundary(7, 6, true), 1);
+    // After playing D048 seat 0 holds 7 occupations vs 6 minors:
+    // 4 food - 4 feeding + 1 D048 = 1.
+    assert_eq!(food_after_round5_boundary(0, true, true), 1);
 }
 
 #[test]
 fn d048_grants_nothing_when_minors_exceed_occupations() {
-    // 2 occupations vs 6 minors: 4 food - 4 feeding + 0 = 0.
-    assert_eq!(food_after_round5_boundary(2, 6, true), 0);
+    // Playing 2 occupations at Lessons leaves 5 occupations vs 6 minors.
+    assert_eq!(food_after_round5_boundary(2, true, false), 0);
 }
 
 #[test]
 fn d048_grants_nothing_on_equality() {
-    // 3 occupations vs 3 minors is not "more occupations": 4 - 4 + 0 = 0.
-    assert_eq!(food_after_round5_boundary(3, 3, true), 0);
+    // Playing 1 occupation leaves 6 occupations vs 6 minors: not "more".
+    assert_eq!(food_after_round5_boundary(1, true, false), 0);
 }
 
 #[test]
 fn d048_grants_nothing_until_actually_played() {
-    // Same favourable hand (7 vs 6) but D048 stays in hand: 4 - 4 + 0 = 0.
-    assert_eq!(food_after_round5_boundary(7, 6, false), 0);
+    // Same favourable hand, but D048 stays in hand (Forest taken instead
+    // of the MeetingPlace play) and no occupation is played: no grant.
+    assert_eq!(food_after_round5_boundary(0, false, false), 0);
 }
