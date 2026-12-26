@@ -494,6 +494,169 @@ impl Game {
     /// carries the same continuation as its parent, so
     /// `resolve_pending_and_resume` pauses again (`Transition::Paused`)
     /// instead of completing the owner's work action early.
+    /// D159 (Reed Seller): resolve one step of the buyout queue stamped by
+    /// `declare_d159`. Phases: `offer_reed` (owner; decline cancels with
+    /// no exchange), then `volunteer` for each remaining candidate in
+    /// clockwise order (volunteer records the seat; decline passes), then
+    /// `choose_buyer` (owner; exactly one volunteer, or one of several).
+    /// With no volunteer the fallback printed conversion (1 reed -> 3 food)
+    /// applies; with a buyer, that buyer pays 2 food to the owner and gains
+    /// the reed. Runs inside the caller's snapshot transaction, so an
+    /// unoffered answer is a hard error leaving the decision untouched.
+    fn apply_d159_reed_seller(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::model::Good;
+        let owner = pending
+            .context
+            .get("owner")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| usize::try_from(v).ok())
+            .filter(|&seat| seat < self.public.players.len())
+            .ok_or("D159 decision names an invalid owner")?;
+        let phase = pending
+            .context
+            .get("phase")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let action = payload
+            .get("action")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let read_seats = |key: &str| -> Vec<usize> {
+            pending
+                .context
+                .get(key)
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|v| v.as_u64().and_then(|n| usize::try_from(n).ok()))
+                        .filter(|&seat| seat < self.public.players.len())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let settle_buyout = |game: &mut Self, buyer: usize| -> Result<(), String> {
+            if buyer == owner || buyer >= game.public.players.len() {
+                return Err("D159 buyer must be another player".into());
+            }
+            if game.public.players[owner].supply.get(Good::Reed) < 1 {
+                return Err("D159 owner no longer holds the reed".into());
+            }
+            if game.public.players[buyer].supply.get(Good::Food) < 2 {
+                return Err("D159 buyer cannot pay the 2-food buyout".into());
+            }
+            game.public.players[owner].supply.pay(Good::Reed, 1)?;
+            game.public.players[buyer].supply.pay(Good::Food, 2)?;
+            game.public.players[owner].supply.gain(Good::Food, 2);
+            game.public.players[buyer].supply.gain(Good::Reed, 1);
+            Ok(())
+        };
+        let settle_conversion = |game: &mut Self| -> Result<(), String> {
+            if game.public.players[owner].supply.get(Good::Reed) < 1 {
+                return Err("D159 owner no longer holds the reed".into());
+            }
+            game.public.players[owner].supply.pay(Good::Reed, 1)?;
+            game.public.players[owner].supply.gain(Good::Food, 3);
+            Ok(())
+        };
+        let queue_child = |game: &mut Self, player: usize, phase: &str,
+                           volunteers: Vec<usize>, remaining: Vec<usize>|
+         -> Result<(), String> {
+            let mut context = pending.context.clone();
+            context["phase"] = serde_json::json!(phase);
+            context["volunteers"] = serde_json::json!(volunteers);
+            context["remaining_players"] = serde_json::json!(remaining);
+            let mut child = PendingDecision::new(
+                game.next_decision_id,
+                player,
+                pending.kind.clone(),
+                String::new(),
+                context,
+            );
+            game.next_decision_id = game
+                .next_decision_id
+                .checked_add(1)
+                .ok_or("decision ID overflow")?;
+            child.continuation = pending.continuation.clone();
+            child.state_hash_before = game.state_hash();
+            game.pending = Some(child);
+            Ok(())
+        };
+        match (phase.as_str(), action.as_str()) {
+            ("offer_reed", "offer_reed") => {
+                if pending.player != owner {
+                    return Err("D159 offer question belongs to the owner".into());
+                }
+                let first = pending
+                    .context
+                    .get("first_candidate")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok())
+                    .filter(|&seat| seat < self.public.players.len() && seat != owner)
+                    .ok_or("D159 decision lacks its first candidate")?;
+                let rest = read_seats("remaining_players");
+                queue_child(self, first, "volunteer", Vec::new(), rest)
+            }
+            ("offer_reed", "decline") if pending.player == owner => Ok(()),
+            ("volunteer", "volunteer") => {
+                if pending.player == owner {
+                    return Err("D159 volunteer question belongs to another player".into());
+                }
+                if self.public.players[pending.player].supply.get(Good::Food) < 2 {
+                    return Err("D159 volunteer cannot pay the buyout".into());
+                }
+                let mut volunteers = read_seats("volunteers");
+                volunteers.push(pending.player);
+                let rest = read_seats("remaining_players");
+                match rest.split_first() {
+                    Some((&next_player, tail)) => {
+                        queue_child(self, next_player, "volunteer", volunteers, tail.to_vec())
+                    }
+                    None if volunteers.len() == 1 => {
+                        let buyer = volunteers[0];
+                        settle_buyout(self, buyer)
+                    }
+                    None => queue_child(self, owner, "choose_buyer", volunteers, Vec::new()),
+                }
+            }
+            ("volunteer", "decline") => {
+                if pending.player == owner {
+                    return Err("D159 volunteer question belongs to another player".into());
+                }
+                let volunteers = read_seats("volunteers");
+                let rest = read_seats("remaining_players");
+                match rest.split_first() {
+                    Some((&next_player, tail)) => {
+                        queue_child(self, next_player, "volunteer", volunteers, tail.to_vec())
+                    }
+                    None if volunteers.is_empty() => settle_conversion(self),
+                    None if volunteers.len() == 1 => settle_buyout(self, volunteers[0]),
+                    None => queue_child(self, owner, "choose_buyer", volunteers, Vec::new()),
+                }
+            }
+            ("choose_buyer", "choose_buyer") => {
+                if pending.player != owner {
+                    return Err("D159 buyer choice belongs to the owner".into());
+                }
+                let buyer = payload
+                    .get("buyer")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok())
+                    .and_then(|v| usize::try_from(v).ok())
+                    .filter(|&seat| read_seats("volunteers").contains(&seat))
+                    .ok_or("D159 buyer was not among the volunteers")?;
+                settle_buyout(self, buyer)
+            }
+            _ => Err(format!("D159 action {action:?} was not offered in phase {phase:?}")),
+        }
+    }
+
     fn apply_e167_dairy_choice(
         &mut self,
         pending: &PendingDecision,
@@ -1870,6 +2033,9 @@ impl Game {
                 self.apply_a159_joiner_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_d159_reed_seller_offer() {
+                    return self.apply_d159_reed_seller(pending, payload);
+                }
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
                 }
