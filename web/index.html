@@ -1220,6 +1220,14 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
    $("actions").append(b);
   }
+ }else if(decision.type==="d159_sale"){
+  const phase=decision.phase;
+  $("notice").textContent=phase==="offer_reed"?"葦売り：葦1を売りに出しますか？":phase==="volunteer"?"葦売り：食料2で葦1を買いますか？":"葦売り：購入希望者を選んでください。";
+  const options=phase==="offer_reed"?[["売りに出す",{action:"offer_reed"}],["辞退",{action:"decline"}]]:phase==="volunteer"?[["食料2で購入",{action:"volunteer"}],["辞退",{action:"decline"}]]:(decision.volunteers??[]).map(buyer=>["プレイヤー"+(buyer+1),{action:"choose_buyer",buyer}]);
+  for(const [label,answer] of options){
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d159_sale:answer});$("actions").append(b);
+  }
  }else if(decision.type==="asset_value_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材"};
   $("notice").textContent="資産価値：収穫後、資材を1つ買うか辞退できます。";
@@ -2120,14 +2128,15 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
 const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
-const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013]);
+const d159=fh?.d159_sale?[["d159-sale","葦売り：葦1を売りに出す"]]:[];
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013,...d159]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value==="e013-renovation"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
+ const fixed=picker.value==="e013-renovation"||picker.value==="d159-sale"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -2136,6 +2145,7 @@ picker.onchange=()=>{
 function freeAction(){
 const kind=val("freeKind");
 if(kind==="e013-renovation")return state.free_action_hints.e013_renovation;
+if(kind==="d159-sale")return state.free_action_hints.d159_sale;
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
 if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
