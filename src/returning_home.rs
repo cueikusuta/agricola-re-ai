@@ -2577,7 +2577,9 @@ pub fn apply_returning_home_resolution(
                 }
             } else if target == Space::ResourceMarket && game.config.players == 3 {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
-                    Ok(detail @ crate::engine::Detail::MarketChoice(Good::Reed | Good::Stone)) => detail,
+                    Ok(detail @ crate::engine::Detail::MarketChoice(Good::Reed | Good::Stone)) => {
+                        detail
+                    }
                     _ => return Err("Archway resource market requires reed or stone".into()),
                 }
             } else if matches!(
@@ -2684,14 +2686,16 @@ pub fn apply_returning_home_resolution(
                 occupant,
                 &second,
                 &before,
-                crate::engine::PostWorkMode::Commit(matches!(
-                    target,
-                    Space::FarmExpansion
-                        | Space::SheepMarket
-                        | Space::PigMarket
-                        | Space::CattleMarket
-                        | Space::AnimalMarket
-                ) || (target == Space::ResourceMarket && game.config.players == 3)),
+                crate::engine::PostWorkMode::Commit(
+                    matches!(
+                        target,
+                        Space::FarmExpansion
+                            | Space::SheepMarket
+                            | Space::PigMarket
+                            | Space::CattleMarket
+                            | Space::AnimalMarket
+                    ) || (target == Space::ResourceMarket && game.config.players == 3),
+                ),
                 &goods,
                 &animals,
             )?;
