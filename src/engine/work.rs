@@ -992,7 +992,9 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141" | "E125") {
+            } else if chosen_option.is_some()
+                && !matches!(card_id, "B113" | "B141" | "E125" | "C085")
+            {
                 return Err("card does not offer an occupation choice".into());
             }
             // E125 遅れてきた旅人: the building-resource choice is mandatory
@@ -1085,6 +1087,17 @@ impl Game {
                 _ => return Err("occupation choice index out of range".into()),
             };
             apply_b113_seedbed_caretaker_on_play(choice, &mut self.public.players[id].supply)?;
+        }
+        // C085 ねぐら作り (Den Builder): option 0 pays 1 grain + 2 food in a
+        // Clay/Stone house to latch card housing (+1 person capacity); option 1,
+        // plain play (`None`), and a Wood house make no payment and add no
+        // housing. Resolved here as play action data (like B113) because a
+        // Before-phase on-play pause is not supported.
+        if card_id == "C085" {
+            crate::cards::per_card_generated::c085::apply_c085_den_builder_on_play(
+                &mut self.public.players[id],
+                chosen_option,
+            )?;
         }
         // Canonical zone move: hand -> played (2016 Lookout p.6)
         let mut ctx = CardMoveCtx {

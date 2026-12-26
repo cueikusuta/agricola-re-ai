@@ -3448,7 +3448,11 @@ pub enum CardEffect {
     /// `return_to: accumulation_space`, data/bga-card-specs/B028.json) and
     /// play 1 occupation from hand without paying its occupation cost
     /// (spec `grant_action play_occupation`, `free: true`, `optional: true`,
-    /// frequency `every_use`). Mirrors the E015 釘入れかご shape:
+    /// frequency `every_use`). C028 教師机 (Teacher's Desk) reuses the same
+    /// decision shape for its own printed trigger: after Major Improvement or
+    /// House Redevelopment, pay 1 food to play 1 occupation from hand
+    /// (`card_events::worker` and `model::pending_resume` dispatch on the
+    /// `source_card`). Mirrors the E015 釘入れかご shape:
     /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
     /// accept/decline decision after the worker placement, and the wood
     /// payment plus the free occupation play both happen when the owner
@@ -3917,6 +3921,20 @@ pub enum CardEffect {
         card_id: String,
         spaces: Vec<Space>,
         food_cost: u32,
+    },
+    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
     },
 }
 
@@ -4512,6 +4530,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C150 Parrot Breeder: shared-space gate read live by engine.
+                PassiveRule::ReuseRightNeighborLastSpace => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -4653,8 +4673,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Plain play declines the optional purchase or exchange.
-                if matches!(id, "B113" | "B141") {
+                // Plain play declines the optional purchase or exchange
+                // (B113/B141) or the optional housing payment (C085).
+                if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
                 if let Some(opt) = options.first() {
