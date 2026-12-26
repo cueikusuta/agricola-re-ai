@@ -4837,7 +4837,6 @@ pub(crate) fn apply_on_play_with_receipts(
             // scheduled and executed by the RoundEnd returning-home
             // machinery (`returning_home::scheduled_round_end_effects`),
             // so the on-play projection intentionally applies nothing here.
-            CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // C097 種子研究者: both halves (the mandatory seed-pair food gain
