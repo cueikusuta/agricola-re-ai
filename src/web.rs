@@ -2822,7 +2822,8 @@ impl Session {
                         && owner.played_cards.iter().any(|id| id == "E134")
                         && !owner.c108_next_harvest_skip.armed
                         && stage.staged.pending().is_some_and(|pending| {
-                            pending.player == 0 && matches!(&pending.continuation,
+                            pending.player == 0
+                                && matches!(&pending.continuation,
                                 crate::pending::Continuation::HarvestReplan(replan)
                                 if replan.allows_e134_newborn(0))
                         })
@@ -4596,7 +4597,9 @@ impl Session {
                             .flatten();
                         let answer = if let Some(species) = selected {
                             if !stage.work.is_ordinary() {
-                                return Err("E134 requires an ordinary replan breeding stage".into());
+                                return Err(
+                                    "E134 requires an ordinary replan breeding stage".into()
+                                );
                             }
                             PendingResolution::Custom {
                                 payload: json!({"plans":plans, "e134_store_newborn":species}),

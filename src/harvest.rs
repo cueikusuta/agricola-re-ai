@@ -454,9 +454,9 @@ pub(crate) struct E134HarvestBreedingSelection {
 
 impl HarvestReplanContinuation {
     pub(crate) fn allows_e134_newborn(&self, player: usize) -> bool {
-        self.feeding.get(player).is_some_and(|plan| {
-            plan.e134_store_crop.is_none() && plan.e134_store_newborn.is_none()
-        })
+        self.feeding
+            .get(player)
+            .is_some_and(|plan| plan.e134_store_crop.is_none() && plan.e134_store_newborn.is_none())
     }
 
     pub(crate) fn e134_stored_crop(&self, player: usize) -> Option<Good> {
