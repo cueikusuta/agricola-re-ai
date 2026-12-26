@@ -1701,6 +1701,17 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 // field. The same canonical probe validates each real plan.
                 let owner = &game.public.players[0];
                 let mut choices = Vec::new();
+                // The printed "and/or" also permits sowing an existing
+                // empty field without placing a new field tile.
+                for (cell, site) in owner.farm.iter().enumerate() {
+                    if matches!(site.tile, crate::model::Tile::Field {crop:None,remaining:0}) {
+                        for (good,crop) in [(Good::Grain,crate::model::Crop::Grain),(Good::Vegetable,crate::model::Crop::Vegetable)] {
+                            if owner.supply.get(good)>0 {
+                                choices.push(Detail::Cultivate {plow:None,plantings:vec![Plant {cell,crop,extra:false}]});
+                            }
+                        }
+                    }
+                }
                 for cell in crate::sow_hooks::valid_plow_sites_for_player(owner) {
                     choices.push(Detail::Cultivate {
                         plow: Some(cell),
