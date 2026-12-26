@@ -3076,10 +3076,16 @@ impl Game {
             return Err("saved field tile food cost differs from logged action replay".into());
         }
         let animal_placement = |pending: &Option<crate::pending::PendingDecision>| {
-            pending.as_ref().is_some_and(|p| matches!(&p.kind,crate::pending::PendingKind::ChooseAnimalPlacement{..}))
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+                )
+            })
         };
         if (animal_placement(&result.pending) || animal_placement(&replayed.pending))
-            && result.pending != replayed.pending {
+            && result.pending != replayed.pending
+        {
             return Err("saved animal placement offer differs from logged action replay".into());
         }
         let field_bonus_enabled =
