@@ -7875,3 +7875,77 @@ fn e134_returning_home_c098_replan_retains_late_birth_choice() {
         );
     }
 }
+
+#[test]
+fn e134_actual_r9_farmland_sequence_preserves_crop_storage_choice() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::Crop;
+    let set = card_set_for_game(2, true);
+    let featured = ["E134","B019","C020"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new()];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+        }
+    }
+    let mut game=Game::with_cards_and_hands_with_start_player(
+        Config {players:2,seed:19,additional_action_space_enabled:false},set,hands,0
+    ).unwrap();
+    let work=|game:&mut Game,seat,space,detail| {
+        assert_eq!(game.public.active_player,seat);
+        game.apply(Action {space,detail}).unwrap();
+    };
+    let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for round in 1..=8 {
+        let (first,detail)=match round {
+            1=>(Space::Forest,Detail::None),
+            2=>(Space::MeetingPlace,Detail::PlayMinor {card_id:"B019".into()}),
+            3=>(Space::GrainSeeds,Detail::None),
+            4=>(Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}],bake:0}),
+            _=>(Space::Forest,Detail::None),
+        };
+        work(&mut game,0,first,detail);
+        work(&mut game,1,Space::ClayPit,Detail::None);
+        let (second,detail)=match round {
+            1=>(Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+            2=>(Space::Farmland,Detail::Plow {cell:field}),
+            _=>(Space::DayLaborer,Detail::None),
+        };
+        work(&mut game,0,second,detail);
+        work(&mut game,1,if round==8 {Space::MeetingPlace}else{Space::ReedBank},Detail::None);
+    }
+    assert_eq!(game.public.round,9);
+    assert!(matches!(game.public.players[0].farm[field].tile,crate::model::Tile::Field {crop:Some(Crop::Grain),remaining:1}));
+    work(&mut game,1,Space::ClayPit,Detail::None);
+    work(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:"C020".into()});
+    work(&mut game,1,Space::Fishing,Detail::None);
+    let base_cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    assert!(game.will_harvest_after_work());
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    session.play(&json!({"space":Space::Farmland,"detail":Detail::Plow {cell:base_cell}})).unwrap();
+    let order=session.view()["decision"].clone();
+    assert_eq!(order["type"],"farmland_trigger_order");
+    assert_eq!(order["cards"].as_array().unwrap().len(),2);
+    session.resolve_decision(&json!({"decision_id":order["decision_id"],"order":[0,1]})).unwrap();
+    for _ in 0..2 {
+        let offer=session.view()["decision"].clone();
+        assert_eq!(offer["type"],"farmland_plow");
+        session.resolve_decision(&json!({"decision_id":offer["decision_id"],"cell":null})).unwrap();
+    }
+    assert!(matches!(&session.pending,Some(PendingHarvest::Feeding(HarvestWork::PostWorkSequence { .. }))));
+    assert_eq!(session.view()["harvest"]["e134_crop_options"],json!([Good::Grain]));
+    for accepted in [false,true] {
+        let mut branch=session.clone();
+        branch.harvest(&json!({"feeding":FeedingPlan {e134_store_crop:accepted.then_some(Good::Grain),..FeedingPlan::default()}})).unwrap();
+        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else { panic!("manual breeding"); };
+        let projected=work.preview(&branch.game,Some(feeding)).unwrap();
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round,10);
+        assert_eq!(branch.game.public.card_storage(0,"E134").map_or(0,|s|s.stack.len()),usize::from(accepted));
+        assert!(matches!(branch.game.public.players[0].farm[base_cell].tile,crate::model::Tile::Field {..}));
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}

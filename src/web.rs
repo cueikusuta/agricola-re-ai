@@ -629,6 +629,7 @@ impl HarvestWork {
     /// canonical plans as ordinary harvests.
     fn permits_e134_manual_storage(&self, game: &Game) -> bool {
         self.is_ordinary()
+            || matches!(self, Self::PostWorkSequence { action, .. } if action.space == Space::Farmland)
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
