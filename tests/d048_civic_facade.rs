@@ -17,8 +17,9 @@
 //! Setup constraint: starting hands must be exactly 7 occupations + 7
 //! minor improvements per seat (card_set validation), so seat 0 starts
 //! with D048 plus six other minors. After playing D048 the hand is
-//! 7 occupations vs 6 minors. Playing cost-free, effect-free occupations
-//! at Lessons in round 4 lowers the occupation count to reach equality
+//! 7 occupations vs 6 minors. Playing cost-free occupations
+//! at Lessons (round 4, and round 5 for a second one: Lessons cannot be
+//! reused within one round) lowers the occupation count to reach equality
 //! (6 vs 6) or minority (5 vs 6) by the round-6 boundary.
 
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
@@ -86,7 +87,7 @@ fn play_occupation(game: &mut Game) {
 
 /// Plays rounds 1-5 legally following the explicit turn order of the
 /// unit test in src/cards/per_card/d048.rs, optionally playing that many
-/// occupations at Lessons in round 4 and optionally playing D048 in
+/// occupations at Lessons (round 4, second in round 5) and optionally playing D048 in
 /// round 5, then returns seat 0's food delta across the round-6 boundary
 /// (no harvest feeding at that boundary, so the delta is exactly the
 /// D048 round-start grant, if any).
@@ -147,11 +148,13 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
         _ => {
-            // First occupation: Lessons is free. Second: Lessons charges
-            // 1 food, which seat 0's held 2 food covers.
+            // First occupation at Lessons (free: no occupation owned yet).
+            // Lessons cannot be reused in the same round, so the second
+            // occupation is played in round 5 below; here the remaining
+            // turn takes Fishing food to cover its 1-food Lessons fee.
             play_occupation(&mut game);
             work(&mut game, 1, Space::Forest, Detail::None);
-            play_occupation(&mut game);
+            work(&mut game, 0, Space::Fishing, Detail::None);
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
     }
@@ -177,8 +180,15 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             .iter()
             .any(|id| id == CARD));
         work(&mut game, 1, Space::DayLaborer, Detail::None);
-        work(&mut game, 0, Space::Fishing, Detail::None);
-        assert!(game.public.players[0].supply.food > food_after_play);
+        if play_occupations >= 2 {
+            // Second occupation at Lessons in a fresh round (the first was
+            // in round 4); Lessons charges 1 food, already covered by the
+            // Fishing gain in round 4 plus the 2 food held on entry.
+            play_occupation(&mut game);
+        } else {
+            work(&mut game, 0, Space::Fishing, Detail::None);
+            assert!(game.public.players[0].supply.food > food_after_play);
+        }
     } else {
         work(&mut game, 0, Space::DayLaborer, Detail::None);
         assert!(game.cards.hands[0].iter().any(|id| id == CARD));
