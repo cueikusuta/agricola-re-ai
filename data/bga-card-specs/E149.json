@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki (implemented 2026/01). At the start of round 14 harvest, owner may take up to 2 unbuilt fences from each opponent and build them for free, allowing over 15 fences on owner's farm. Cross-player effect is permitted for AI execution. Stays in played area."
   }
 }

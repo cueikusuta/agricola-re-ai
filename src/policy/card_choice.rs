@@ -423,8 +423,10 @@ fn card_priority(
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -559,6 +561,7 @@ fn card_priority(
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
+                CardEffect::AfterRenovationOptionalExchange { .. } => horizon,
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 // E136 all-player "most pastures" comparison — the
@@ -1248,6 +1251,12 @@ fn card_priority(
                                 // stock would overstate it, so like D018 it
                                 // adds no value here.
                                 CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
+                                // D102 厩の見本作り: returning a stable is a
+                                // state-dependent optional exchange (a built
+                                // stable for 1 wood/1 grain/1 food plus a minor
+                                // action) that the automatic paths decline; like
+                                // D107 it adds no simulated value here.
+                                CardEffect::ReturningHomeReturnStableForMinorAction { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

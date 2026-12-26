@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、PlayAgricola (id=8237 / Grzegorz Kobiela BGG #1993849) によりルール意味論を確定。Artifex デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど/調理場を供給ボードへ返却してプレイ（1VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時は不可）。残課題は multi_type・V08返却・V04/V10変換施設のエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

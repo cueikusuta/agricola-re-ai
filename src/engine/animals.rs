@@ -100,6 +100,15 @@ pub fn place_animals(
             p.sheep_converted_to_food = true;
         }
     }
+    // E053 ボアスピア (Boar Spear): record the boars that stay boars after this
+    // placement (housed, not cooked into food and not discarded for lack of
+    // room) as eligible for the owner's optional 4-food-per-boar conversion.
+    // The counter is cleared at the start of every work action, and
+    // breeding-phase births never reach this funnel, so it only ever holds
+    // boars gained by the action currently executing.
+    if plan.animal == Animal::Boar {
+        p.boars_gained_pending_convert += n.saturating_sub(plan.cook).saturating_sub(plan.discard);
+    }
     let mut seen = BTreeSet::new();
     for (id, n) in &plan.to_pastures {
         if *n == 0 || !seen.insert(*id) {

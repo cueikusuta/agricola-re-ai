@@ -255,6 +255,10 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -305,6 +309,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -375,6 +380,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
+        | CardEffect::AfterRenovationOptionalExchange { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
@@ -641,6 +647,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home machinery owns the offer;
         // the generic phase scan never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -950,6 +957,8 @@ fn worker_condition_holds(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
+        | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -1465,6 +1474,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home phase machinery owns the
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -1629,6 +1639,9 @@ fn farm_and_other_condition_holds(
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
         }
+        CardEffect::AfterRenovationOptionalExchange {
+            give, give_amount, ..
+        } => renovation_qualifies(player, trigger) && player.supply.get(*give) >= *give_amount,
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationBuildStable { .. } => renovation_qualifies(player, trigger),

@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2623 / BGA開発者裁定 #188362）: 「基本の子供がほしい（Basic Wish for Children）」「急ぎの子供がほしい（Urgent Wish for Children）」使用時、人物配置直後・家族増員およびスペース自身の小進歩アクションより前に発動し、追加で大小進歩1つを任意の資源1軽減で建設/プレイできる。日本語スペース名と after_event 誤記を正規ID・before_worker_space へ修正。 2026-12-25 実装（Issue #3593）: 語彙・基盤不足は解消。エンジンは `ActionTimingEffect::GrantDiscountedImprovement { discount }` を持ち、`card_events::dispatch_before_work_step` が `PendingKind::DiscountedImprovementAction`（候補＝市場の大進歩＋手札の小進歩、いずれも軽減後コストで支払い可能なもの）を開く（spec の spaces は `Space::FamilyGrowthWithRoom` / `Space::FamilyGrowthNoRoom` に対応。2人用の別スペース `Space::ModestFamilyGrowth`「ささやかな子供がほしい」は印刷スペースが異なるため対象外、A026 と同じ読み）。軽減は「コストに含まれる資材1つを1減らす（0未満にならない）」として `src/improvement_discount_ops.rs` に純粋関数で実装し、支払いは通常の購入・プレイ経路（正規コスト）に軽減分を供給へ一時的に戻して行う。残課題は軽減対象資源の範囲の BGA 実機確認のみ。Web UI には本決定専用の提示が無く、Web/ヘッドレス既定は印刷の「〜できる」を辞退する（A095 の「大小進歩アクション」付与と C112 の before-work 提示と同じ既知の制約）。"
   }
 }

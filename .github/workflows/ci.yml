@@ -143,10 +143,15 @@ jobs:
           fi
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
+  # Heavy jobs (test, test-unit, test-integration, benchmark) wait for `lint`
+  # (rustfmt & clippy) to succeed. A formatting or clippy failure then ends the
+  # run in ~40-90s instead of ~200-500s and skips ~7 job-min of test/benchmark
+  # work that would be thrown away with the next push. lint is skipped when no
+  # Rust path changed, so the data-specs-only test path still runs.
   test:
     name: cargo test
-    needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
+    needs: [changes, lint]
+    if: ${{ (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -209,8 +214,8 @@ jobs:
 
   test-unit:
     name: cargo test (unit)
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    needs: [changes, lint]
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -255,8 +260,8 @@ jobs:
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    needs: [changes, lint]
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -320,8 +325,8 @@ jobs:
 
   benchmark:
     name: M1/M2/M7 seeded performance
-    needs: changes
-    if: ${{ needs.changes.outputs.runtime == 'true' }}
+    needs: [changes, lint]
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -418,7 +423,10 @@ jobs:
           echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
-            [[ "$LINT" == success ]] || exit 1
+            if [[ "$LINT" != success ]]; then
+              echo "rustfmt & clippy did not pass ($LINT); test and benchmark jobs were skipped"
+              exit 1
+            fi
             if [[ "$BUILD_MODE" == split || "$BUILD_MODE" == split3 ]]; then
               [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success ]] || exit 1
             elif [[ "$BUILD_MODE" == single ]]; then
