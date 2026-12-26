@@ -188,7 +188,10 @@ mod tests {
         .expect("game builds");
         let owner = 0;
         game.public.players[owner].played_cards.push(CARD.to_owned());
-        game.public.card_accumulations[&owner]
+        game.public
+            .card_accumulations
+            .entry(owner)
+            .or_default()
             .entry(CARD.to_owned())
             .or_default()
             .insert(Good::Food, 2);
