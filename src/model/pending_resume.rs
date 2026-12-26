@@ -4100,8 +4100,13 @@ impl Game {
                 | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
                 let wood_sites = match choice {
-                    PendingResolution::WorkPhaseRoomsManual { wood_sites, .. }
-                    | PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
+                    PendingResolution::WorkPhaseRoomsManual { wood_sites, .. } => {
+                        if !wood_sites.is_empty() {
+                            crate::engine::check_wood_sites(sites, wood_sites)?;
+                        }
+                        wood_sites.as_slice()
+                    }
+                    PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
                         crate::engine::check_wood_sites(sites, wood_sites)?;
                         wood_sites.as_slice()
                     }
