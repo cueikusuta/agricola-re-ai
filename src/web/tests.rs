@@ -9150,8 +9150,8 @@ fn d051_actual_archway_day_laborer_preserves_b091_optional_child() {
         .unwrap();
     assert_eq!(web.game.public.round, 4);
     assert_eq!(
-        web.game.public.players[0].field_count(),
-        before.players[0].field_count() + 1
+        web.game.public.players[0].farm_fields(),
+        before.players[0].farm_fields() + 1
     );
     assert_eq!(
         Game::load_json(&web.game.save_json().unwrap())
@@ -9205,8 +9205,8 @@ fn d051_actual_archway_day_laborer_preserves_b091_optional_child() {
             before.players[0].supply.food + 2
         );
         assert_eq!(
-            branch.public.players[0].field_count(),
-            before.players[0].field_count() + usize::from(accepted)
+            branch.public.players[0].farm_fields(),
+            before.players[0].farm_fields() + usize::from(accepted)
         );
         assert_eq!(
             Game::load_json(&branch.save_json().unwrap())
@@ -9330,8 +9330,8 @@ fn d051_actual_archway_b091_child_retains_manual_r4_harvest() {
             .unwrap();
         assert_eq!(branch.game.public.round, 5);
         assert_eq!(
-            branch.game.public.players[0].field_count(),
-            before.players[0].field_count() + usize::from(accepted)
+            branch.game.public.players[0].farm_fields(),
+            before.players[0].farm_fields() + usize::from(accepted)
         );
         assert_eq!(
             Game::load_json(&branch.game.save_json().unwrap())
@@ -9570,7 +9570,7 @@ fn d051_archway_b091_child_charges_c037_only_when_plowing() {
             before + 2 - u32::from(accepted)
         );
         assert_eq!(
-            branch.public.players[0].field_count(),
+            branch.public.players[0].farm_fields(),
             usize::from(accepted)
         );
         assert_eq!(
