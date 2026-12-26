@@ -229,6 +229,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_fence_build_stable",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => row(
+            TriggerPhase::After,
+            "after_fence_build_place_food_on_round_spaces",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterFenceNewPastureGain { .. } => row(
             TriggerPhase::After,
             "after_fence_new_pasture_gain",
