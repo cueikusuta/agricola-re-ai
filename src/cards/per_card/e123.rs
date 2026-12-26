@@ -183,7 +183,7 @@ mod tests {
         CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, Space, Supply};
+    use crate::model::{Config, Game, Good, Player, RoundCard, Space, Supply};
     use std::collections::BTreeMap;
 
     const CARD: &str = "E123";
@@ -588,6 +588,11 @@ mod tests {
         seat0_turn(&mut game);
         // Fireplace2 costs 2 clay. The pile top is clay, so supply clay 1
         // plus the card top clay buys it on the Major Improvement space.
+        // The Major Improvement space is a round card that must be revealed
+        // before it is legal (stage 1); seed now plays in round 1.
+        game.public.round = 2;
+        game.public.revealed = vec![RoundCard::MajorImprovement, RoundCard::VegetableSeeds];
+        assert!(game.legal_spaces().contains(&Space::MajorImprovement));
         let p = &mut game.public.players[0];
         p.supply.gain(Good::Clay, 1);
         game.apply(Action {
@@ -614,6 +619,8 @@ mod tests {
         let mut game = e123_game();
         play_e123(&mut game).expect("E123 playable");
         seat0_turn(&mut game);
+        game.public.round = 2;
+        game.public.revealed = vec![RoundCard::MajorImprovement, RoundCard::VegetableSeeds];
         let before = game.clone();
         let result = game.apply(Action {
             space: Space::MajorImprovement,
