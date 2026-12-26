@@ -132,6 +132,30 @@ pub(crate) fn plow_purchase_offer(player: &Player, previous: &Player) -> Option<
     ))
 }
 
+/// The scoped C080 Web chain: an actual purchase or the preceding B091
+/// Day Laborer plow that can create it. No unrelated plow choices are routed.
+pub(crate) fn web_sequence_pending(game: &crate::model::Game, pending: &PendingDecision) -> bool {
+    use crate::pending::Continuation;
+    let Continuation::PostWork { completion, .. } = &pending.continuation else {
+        return false;
+    };
+    if game.public.players.get(pending.player).is_none()
+        || !completion.previous_player.played_cards.iter().any(|id| id == CARD_ID)
+    {
+        return false;
+    }
+    match &pending.kind {
+        PendingKind::SpendResource { source_card, .. } => {
+            source_card == CARD_ID && pending.context["card"] == CARD_ID
+        }
+        PendingKind::PlowFields { source_card, trigger_space, .. } => {
+            source_card == "B091" && *trigger_space == crate::model::Space::DayLaborer
+                && completion.action.space == *trigger_space
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{card_definition, plowed_fields, purchase_options, CARD_ID};
