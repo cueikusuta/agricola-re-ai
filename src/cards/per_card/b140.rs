@@ -511,4 +511,68 @@ mod tests {
         }
         panic!("Major Improvement must be revealed by round 4");
     }
+
+    #[test]
+    fn b140_counts_c069_new_vegetable_even_as_total_crop_count_falls() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail, FreeAction, AnytimePayload};
+        let set=card_set_for_game(2,true);
+        let featured=["B140","C069"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config { players:2, seed:19, additional_action_space_enabled:false },
+            set,hands,0,
+        ).unwrap();
+        let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        for (seat,space,detail) in [
+            (0,Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()}),
+            (1,Space::Forest,Detail::None),
+            (0,Space::MeetingPlace,Detail::PlayMinor {card_id:"C069".into()}),
+            (1,Space::DayLaborer,Detail::None),
+            (0,Space::Farmland,Detail::Plow {cell:field}),
+            (1,Space::Forest,Detail::None),
+            (0,Space::GrainSeeds,Detail::None),
+            (1,Space::DayLaborer,Detail::None),
+            (0,Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}],bake:0}),
+            (1,Space::Fishing,Detail::None),
+            (0,Space::DayLaborer,Detail::None),
+            (1,Space::ClayPit,Detail::None),
+        ] {
+            assert_eq!(game.public.active_player,seat);
+            let round=game.public.round;
+            game.apply(Action {space,detail}).unwrap_or_else(|err|panic!("round {round}, seat {seat}, {space:?}: {err}"));
+        }
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        assert_eq!(game.public.players[0].farm[field].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3});
+        let action=FreeAction::CardAnytime {card_id:"C069".into(),effect_index:0,
+            payload:AnytimePayload::FieldGrainToVegetable {field}};
+        let workers=game.public.workers_placed;
+        let mut accepted=game.clone();
+        assert!(accepted.legal_anytime_actions(0).contains(&action));
+        accepted.apply_free(0,action.clone()).unwrap();
+        assert_eq!(accepted.public.workers_placed,workers);
+        assert_eq!(accepted.public.players[0].farm[field].tile,Tile::Field {crop:Some(Crop::Vegetable),remaining:1});
+        assert_eq!(accepted.public.players[0].work_phase_farmyard_goods_placed,1);
+        assert!(accepted.apply_free(0,action).is_err());
+        assert_eq!(accepted.public.players[0].work_phase_farmyard_goods_placed,1);
+        for branch in [&mut game,&mut accepted] {
+            for (seat,space) in [(0,Space::DayLaborer),(1,Space::Forest),(0,Space::Fishing),(1,Space::ClayPit)] {
+                assert_eq!(branch.public.active_player,seat);
+                branch.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            assert_eq!(branch.public.round,5);
+            assert_eq!(branch.public.players[0].work_phase_farmyard_goods_placed,0);
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
+        }
+        assert_eq!(accepted.public.players[0].supply.food,game.public.players[0].supply.food+2);
+    }
+
 }

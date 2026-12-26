@@ -1986,6 +1986,13 @@ impl Game {
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
+                // C069 replaces grain with a new vegetable from outside the
+                // farm, rather than moving an existing farm good. Net field
+                // occupancy and total crop count cannot represent this receipt.
+                if matches!(window, ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork) {
+                    p.work_phase_farmyard_goods_placed =
+                        p.work_phase_farmyard_goods_placed.saturating_add(1);
+                }
             }
             crate::cards::AnytimeActionKind::DiscardTopFieldVegetable {
                 min_stack,
