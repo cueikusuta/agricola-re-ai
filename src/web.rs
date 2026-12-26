@@ -630,6 +630,8 @@ impl HarvestWork {
     fn permits_e134_manual_storage(&self, game: &Game) -> bool {
         self.is_ordinary()
             || matches!(self, Self::PostWorkSequence { action, .. } if action.space == Space::Farmland)
+            || matches!(self, Self::PaidPlow { prior, source: OwnerPlowSource::MoldboardPlow, .. }
+                if matches!(prior.as_ref(), Self::Ordinary(action) if action.space == Space::Farmland))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
