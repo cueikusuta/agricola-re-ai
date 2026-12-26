@@ -58,18 +58,77 @@
   },
   "effects": [
     {
-      "kind": "public_action_space",
-      "space": "Archway",
-      "access": "all_players",
-      "on_use": { "gain": [{ "good": "food", "amount": 1 }] },
-      "note": "Implemented as CardEffect::CardActionSpace (Space::Archway, AllPlayers, FixedResources food x1) in src/cards/per_card/d051.rs (Issue #3724). Non-owner toll: none (no printed toll)."
+      "trigger": "passive",
+      "conditions": [
+        {
+          "predicate": "space_is",
+          "params": { "space": "archway" }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": { "kind": "grant_public_action_space", "space": "archway", "access": "all_players" }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "This card becomes an action space usable by all players (Issue #3724: CardEffect::CardActionSpace with Space::Archway)."
     },
     {
-      "kind": "relocate_worker_before_return_home",
-      "timing": "immediately before the returning-home phase (ReturningHomeStart)",
-      "person": "the person standing on Archway (any player who used the space)",
-      "target_rule": "an unoccupied action space (virtual/card spaces excluded)",
-      "note": "Implemented as CardEffect::ReturningHomeRelocateArchwayWorker + ReturningHomeOp::RelocateArchwayWorker (Issue #3724): accept moves the same person with relocate_worker(MoveAndVacate, ignore_occupancy=false) and executes the target once without consuming a second worker; decline leaves the worker on Archway. Headless path declines."
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": { "space": "archway" }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "selected_player",
+          "params": { "good": "food", "amount": 1 }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "A player who uses Archway immediately gains 1 food; no non-owner toll is printed."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "worker_on_space",
+          "params": { "space": "archway" }
+        },
+        {
+          "predicate": "exists_unoccupied_action_space",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "selected_player",
+          "params": { "kind": "relocate_worker_before_return_home", "from": "archway", "target_rule": "unoccupied_action_space" }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "affected_player",
+      "notes": "Immediately before the returning-home phase (ReturningHomeStart) the person on Archway may use an unoccupied action space (Issue #3724: ReturningHomeOp::RelocateArchwayWorker; decline leaves the worker on Archway; headless path declines)."
     }
   ],
   "post_play": {
@@ -79,21 +138,10 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 全員使用可能なカード上アクションスペース生成（public_action_space）および帰宅フェイズ直前の未使用スペースへの再配置アクション（relocate_worker_before_return_home）が語彙・エンジンに未定義"
+      "effects D130 timing: end-of-work-phase effects (e.g. D130) vs the Archway relocation — unofficial BGA wiki/Compendium note they do not fire for a moved worker because the move happens after the work phase ends; no official Lookout ruling text was found (checked 2026-12-26). Implementation runs the moved action at ReturningHomeStart after the work-phase-end dispatch, so the ordering follows naturally; left unresolved rather than asserted beyond secondary sources (see docs/rule-decisions.md D130 entry, BGA bug #196177)."
     ],
     "test_case_ids": [
-      "D051-cost-prereq",
-      "d051_definition_matches_the_printed_card",
-      "d051_archway_use_grants_food_and_occupies_until_round_reset",
-      "d051_owner_archway_use_also_grants_food_without_toll",
-      "d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker",
-      "d051_relocation_declined_leaves_the_worker_on_archway",
-      "d051_no_relocation_offer_when_no_worker_stands_on_archway",
-      "d051_no_relocation_offer_when_every_space_is_occupied",
-      "d051_relocation_rejects_an_occupied_target_atomically"
-    ],
-    "remaining_unresolved_after_issue_3724": [
-      "D130 end-of-work-phase timing: unofficial BGA wiki / Compendium note that end-of-work-phase timed effects (e.g. D130) do not fire for a worker moved by Archway because the move happens after the work phase ends. The implementation runs the moved action at ReturningHomeStart, after the ordinary work-phase-end dispatch, so this ordering falls out naturally; no official Lookout ruling text was found (checked 2026-12-26) and the interaction is also tracked in docs/rule-decisions.md (D130 entry) and BGA bug #196177 via the D130 spec. Left unresolved here rather than asserted beyond secondary sources."
+      "D051-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",

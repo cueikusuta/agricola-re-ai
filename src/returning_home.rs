@@ -2334,7 +2334,8 @@ fn execute_sorted_queue(
                 // payload so the deciding player (and tests) can read them.
                 let mut decision = decision;
                 if let PendingKind::Custom { payload, .. } = &mut decision.kind {
-                    if let ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } = &effect.op {
+                    if let ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } = &effect.op
+                    {
                         payload["candidate_spaces"] = serde_json::to_value(candidate_spaces)
                             .unwrap_or(serde_json::Value::Null);
                     }
