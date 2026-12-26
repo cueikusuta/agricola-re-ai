@@ -2451,6 +2451,24 @@ impl Session {
                         _ => json!({"type":"unsupported"}),
                     }
                 },
+                // E097 受益者 (Beneficiary): the engine accepts the full
+                // two-independent-halves choice payload (occupation and/or
+                // minor, each optional), but the web layer does not yet render
+                // a dedicated two-half picker for this decision. The projection
+                // below exposes the frozen candidate lists so a custom client
+                // can build one; the stock web UI falls back to "unsupported"
+                // for the actual answer (recorded in the spec's unresolved
+                // fields, the C042 web-presentation precedent).
+                PendingKind::Custom { source_card, .. }
+                    if source_card == "E097" && pending.player == 0 =>
+                {
+                    json!({
+                        "type": "e097_beneficiary_play",
+                        "decision_id": pending.id,
+                        "occupation_candidates": pending.context.get("occupation_candidates").cloned().unwrap_or(json!([])),
+                        "minor_candidates": pending.context.get("minor_candidates").cloned().unwrap_or(json!([])),
+                    })
+                },
                 PendingKind::BeforeWorkerExchange {
                     source_card,
                     pay_good: Good::Grain,

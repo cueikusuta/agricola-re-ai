@@ -167,6 +167,14 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { card_id, spaces } => {
+            handle_after_worker_space_extra_accumulation_placement(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences {
             card_id,
             spaces,
@@ -626,6 +634,11 @@ pub(super) fn resolve_on_play(
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
+        // E097: the follow-up offer is created by `dispatch_play`'s dedicated
+        // E097 branch after the Before phase (the play executor cannot pause
+        // inside Before, Issue #268 R2-P0-2). The generic Before scan must
+        // never queue a second decision.
+        CardEffect::OnPlayBeneficiaryPlay => EffectResult::Resolved,
         _ => {
             return Err(format!(
                 "internal error: unexpected effect routed to resolve_on_play: {effect:?}"
