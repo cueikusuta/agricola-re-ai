@@ -987,7 +987,6 @@ pub(super) fn build_room_for_batch_with_e123_stack(
     )
 }
 
-
 fn build_room_paid_at_round_preference(
     p: &mut Player,
     i: usize,
