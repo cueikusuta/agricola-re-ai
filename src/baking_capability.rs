@@ -161,31 +161,27 @@ pub struct BakingSourceAllocation {
 pub(crate) fn oven_purchase_card(action: &crate::engine::Action) -> Option<&str> {
     use crate::engine::Detail;
     use crate::model::Space;
-    if !matches!(
-        action.space,
-        Space::MeetingPlace
-            | Space::MajorImprovement
-            | Space::FamilyGrowthWithRoom
-            | Space::ModestFamilyGrowth
-    ) {
-        return None;
-    }
     let detail = match &action.detail {
         Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
         other => other,
     };
-    match detail {
-        Detail::PlayMinor { card_id }
-        | Detail::GrowWithMinor { card_id }
-        | Detail::PlayMinorCostOption { card_id, .. }
-            if MinorBakingSlot::ALL
-                .iter()
-                .any(|slot| slot.external_id() == card_id.as_str()) =>
-        {
-            Some(card_id.as_str())
-        }
-        _ => None,
-    }
+    let card_id = match (action.space, detail) {
+        (
+            Space::MeetingPlace
+            | Space::MajorImprovement
+            | Space::FamilyGrowthWithRoom
+            | Space::ModestFamilyGrowth,
+            Detail::PlayMinor { card_id }
+            | Detail::GrowWithMinor { card_id }
+            | Detail::PlayMinorCostOption { card_id, .. },
+        ) => card_id,
+        (Space::HouseRedevelopment, Detail::RenovateAndPlayMinor { card_id, .. }) => card_id,
+        _ => return None,
+    };
+    MinorBakingSlot::ALL
+        .iter()
+        .any(|slot| slot.external_id() == card_id.as_str())
+        .then_some(card_id.as_str())
 }
 
 /// Only an actually purchased clay/stone oven with no legacy
