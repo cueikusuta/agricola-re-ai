@@ -1918,12 +1918,16 @@ impl Game {
             // E134 Omnifarmer: store 1 harvested crop from this field phase.
             if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
                 for (seat_i, plan) in feeding.iter().enumerate() {
-                    let Some(good) = plan.e134_store_crop else { continue };
+                    let Some(good) = plan.e134_store_crop else {
+                        continue;
+                    };
                     let player = &mut self.public.players[seat_i];
                     if !player.played_cards.iter().any(|c| c == "E134") {
                         return Err("e134 crop storage requires a played E134".into());
                     }
-                    if player.supply.get(good) < 1 { continue; }
+                    if player.supply.get(good) < 1 {
+                        continue;
+                    }
                     player.supply.pay(good, 1)?;
                     let st = self.public.card_storage_mut(seat_i, "E134");
                     st.push_stack(crate::card_storage::CardStorageItem::Good(good));
@@ -2015,17 +2019,40 @@ impl Game {
             // E134: stored newborn must be a kept birth of this plan.
             if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
                 for (seat_i, plan_p) in feeding.iter().enumerate() {
-                    let Some(animal) = plan_p.e134_store_newborn else { continue };
-                    if !self.public.players[seat_i].played_cards.iter().any(|c| c == "E134") {
+                    let Some(animal) = plan_p.e134_store_newborn else {
+                        continue;
+                    };
+                    if !self.public.players[seat_i]
+                        .played_cards
+                        .iter()
+                        .any(|c| c == "E134")
+                    {
                         return Err("e134 newborn storage requires a played E134".into());
                     }
-                    let kept = breeding.get(seat_i).map(|bp| bp.births.iter().any(|b| b.species == animal && !matches!(b.destination, crate::breeding::BirthDestination::Discard))).unwrap_or(false);
-                    if !kept { return Err("e134 stored newborn must be a newborn kept this breeding phase".into()); }
+                    let kept = breeding
+                        .get(seat_i)
+                        .map(|bp| {
+                            bp.births.iter().any(|b| {
+                                b.species == animal
+                                    && !matches!(
+                                        b.destination,
+                                        crate::breeding::BirthDestination::Discard
+                                    )
+                            })
+                        })
+                        .unwrap_or(false);
+                    if !kept {
+                        return Err(
+                            "e134 stored newborn must be a newborn kept this breeding phase".into(),
+                        );
+                    }
                 }
             }
-            let e134_plans: Vec<Option<crate::model::Animal>> = feeding.iter().map(|pp| pp.e134_store_newborn).collect();
+            let e134_plans: Vec<Option<crate::model::Animal>> =
+                feeding.iter().map(|pp| pp.e134_store_newborn).collect();
             let e133_in_play = self.card_set.definition("E133").is_some();
-            for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate() {
+            for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate()
+            {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }

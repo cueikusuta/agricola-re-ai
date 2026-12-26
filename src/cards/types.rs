@@ -520,9 +520,7 @@ pub enum AnytimeActionKind {
     /// The payload is AnytimePayload::Simple. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and CardSet::content_hash
     /// stay identical.
-    ExchangeStoredDistinctForPoints {
-        tiers: Vec<(u32, i32)>,
-    },
+    ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
