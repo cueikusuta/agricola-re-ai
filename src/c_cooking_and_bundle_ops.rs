@@ -71,7 +71,6 @@ pub fn c062_doubled_food(
     if conversions == 0 || base_food == 0 || !owner.played_cards.iter().any(|id| id == "C062") {
         return 0;
     }
-    let mut slots = 0u32;
     let mut hearth_slots = 0u32;
     let mut fireplace_slots = 0u32;
     for improvement in &owner.improvements {
@@ -81,7 +80,7 @@ pub fn c062_doubled_food(
             _ => {}
         }
     }
-    slots = if hearth_slots > 0 {
+    let slots = if hearth_slots > 0 {
         hearth_slots
     } else {
         fireplace_slots
