@@ -359,15 +359,18 @@ fn available_room(p: &Player) -> bool {
 }
 
 pub(crate) fn available_field(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && !crate::cards::future_site_locked(p, i)
-            && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
-                || neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
-    })
+    // C037 Dwelling Mound: a field tile the owner cannot pay the mandatory
+    // food cost for cannot be placed, so no cell counts as available.
+    p.supply.food >= p.field_tile_food_cost_per_tile
+        && p.farm.iter().enumerate().any(|(i, c)| {
+            matches!(c.tile, Tile::Empty)
+                && !c.stable
+                && !crate::cards::future_site_locked(p, i)
+                && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        })
 }
 
 pub(super) fn room_build_cost(p: &Player) -> u32 {

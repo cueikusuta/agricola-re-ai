@@ -4469,6 +4469,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SowFieldGoodsReduction { per_field } => {
                     player.sow_yield_delta -= *per_field as i32
                 }
+                PassiveRule::FieldTileFoodCost(n) => {
+                    player.field_tile_food_cost_per_tile =
+                        player.field_tile_food_cost_per_tile.saturating_add(*n)
+                }
                 PassiveRule::BuildStableAlternateCost { .. } | PassiveRule::OrderedPlowPair => {}
                 PassiveRule::SheepBreedingRequirement(n) => {
                     player.sheep_breeding_requirement = Some(*n)
