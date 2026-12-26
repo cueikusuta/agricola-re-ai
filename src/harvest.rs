@@ -2408,10 +2408,8 @@ fn feed_animals(
     // C062 doubling below cannot re-read played_cards/improvements.
     let c062_slots = crate::c_cooking_and_bundle_ops::c062_doubling_slots(p);
     let c062_base_food = food;
-    // Borrow-safe per-conversion record: each conversion's owed-before
-    // value, so the post-loop grant adds the slot extra only for animals
-    // converted while a slot was still unused and food was still owed.
-    let mut converted_during: Vec<u32> = Vec::new();
+    // Slots are consumed immediately per conversion below (no
+    // post-loop batch), so the extra yield can stop later conversions.
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
             break;
@@ -2428,9 +2426,17 @@ fn feed_animals(
             p.e085_food_on_card += e085_placed;
             let yield_food = food - e085_placed;
             let spent = (*owed).min(yield_food);
-            converted_during.push(*owed);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
     }
     for pasture in &mut p.pastures {
@@ -2447,9 +2453,18 @@ fn feed_animals(
                 p.e085_food_on_card += e085_placed;
                 let yield_food = food - e085_placed;
                 let spent = (*owed).min(yield_food);
-                converted_during.push(*owed);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
+                // C062: consume an unused slot immediately for this
+                // conversion, so the extra base yield joins this yield
+                // before the next conversion is considered.
+                if *c062_used < c062_slots {
+                    *c062_used += 1;
+                    let spent_extra = (*owed).min(c062_base_food);
+                    *owed -= spent_extra;
+                    p.supply.food += c062_base_food - spent_extra;
+                }
+
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -2463,8 +2478,13 @@ fn feed_animals(
         let e085_placed = u32::from(e085_allowance > 0);
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
-        converted_during.push(*owed);
         use_food(p, owed, food - e085_placed);
+        if *c062_used < c062_slots {
+            *c062_used += 1;
+            let spent_extra = (*owed).min(c062_base_food);
+            *owed -= spent_extra;
+            p.supply.food += c062_base_food - spent_extra;
+        }
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2479,28 +2499,18 @@ fn feed_animals(
             p.e085_food_on_card += e085_placed;
             let yield_food = food - e085_placed;
             let spent = (*owed).min(yield_food);
-            converted_during.push(*owed);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
-    }
-    // C062 post-loop grant: one extra base yield per unused slot, but
-    // only for conversions made while food was still owed and a slot
-    // was still free, so it cannot fund conversions that never happen.
-    let c062_free_at_entry = c062_slots.saturating_sub(*c062_used);
-    let owed_eligible = converted_during.iter().filter(|owed| **owed > 0).count() as u32;
-    // Cap by the still-owed amount divided by the base yield (ceil):
-    // a conversion that finished the meal cannot also be doubled, and
-    // the doubling can only cover food still owed after the loops.
-    let grantable_by_owed = if c062_base_food == 0 {
-        0
-    } else {
-        owed.div_ceil(c062_base_food)
-    };
-    let c062_grants = c062_free_at_entry.min(owed_eligible).min(grantable_by_owed);
-    if c062_grants > 0 {
-        *c062_used += c062_grants;
-        use_food(p, owed, c062_grants * c062_base_food);
     }
     // D036 counts an actual feeding conversion, not a skipped priority or discard.
     if species == Animal::Sheep && removable < initially_removable {
