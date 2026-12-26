@@ -1254,11 +1254,12 @@ if(decision.type==="b097_play"){
   for(const [index,plant] of decision.options.entries()){
    if(!choices.has(plant.cell)){
     const label=document.createElement("label"),select=document.createElement("select");
-    label.textContent="畑 "+plant.cell+" ";
+    const cardField=(decision.card_field_sites??[]).find(entry=>entry.cell===plant.cell);
+    label.textContent=cardField?cardLabel(cardField.card_id)+"（"+(cardField.slot+1)+"） ":"畑 "+plant.cell+" ";
     const empty=document.createElement("option");empty.value="";empty.textContent="植えない";select.append(empty);
     label.append(select);$("actions").append(label);choices.set(plant.cell,select);
    }
-   const option=document.createElement("option");option.value=String(index);option.textContent=goods[plant.crop];
+   const option=document.createElement("option");option.value=String(index);option.textContent=goods[plant.crop]+(plant.extra?"（追加の種も使用）":"");
    choices.get(plant.cell).append(option);
   }
   for(const accepted of [true,false]){

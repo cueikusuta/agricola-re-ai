@@ -2730,8 +2730,13 @@ impl Session {
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.c071_sow_options().is_some() =>
                 {
+                    let fields: Vec<_> = self.game.public.players[0].card_fields.iter().enumerate()
+                        .flat_map(|(index,field)| field.slots.iter().enumerate().map(move |(slot,_)| {
+                            json!({"cell":crate::engine::card_field_sow_cell(index,slot),
+                                "card_id":field.spec.card_id,"slot":slot})
+                        })).collect();
                     json!({"type":"c071_breeding_sow","player":0,"source_card":"C071",
-                        "decision_id":pending.id,"options":pending.c071_sow_options()})
+                        "decision_id":pending.id,"options":pending.c071_sow_options(),"card_field_sites":fields})
                 }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>

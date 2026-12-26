@@ -3519,12 +3519,12 @@ fn e112_before_r4_web_harvest(second_occupation: Option<&str>, human_last: bool)
     session
 }
 
-fn c071_real_r11_before_last_worker(owner: usize) -> Game {
+fn c071_real_r11_before_last_worker(owner: usize, orchard: bool) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::AnimalPlan;
     let opponent = 1 - owner;
     let mut set = card_set_for_game(2, true);
-    set.definitions.sort_by_key(|card| card.id != "C071");
+    set.definitions.sort_by_key(|card| card.id != "C071" && !(orchard && card.id=="E068"));
     let mut hands = vec![Vec::new(); 2];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
@@ -3593,15 +3593,15 @@ fn c071_real_r11_before_last_worker(owner: usize) -> Game {
         (Space::ClayPit, Detail::None),
         (Space::GrainSeeds, Detail::None),
         (Space::Forest, Detail::None),
-        (Space::DayLaborer, Detail::None),
+        (if orchard {Space::MeetingPlace} else {Space::DayLaborer}, if orchard {Detail::PlayMinor {card_id:"E068".into()}} else {Detail::None}),
         (Space::ClayPit, Detail::None),
         (Space::Fishing, Detail::None),
         (Space::Forest, Detail::None),
         (Space::DayLaborer, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::DayLaborer, Detail::None),
-        (Space::Forest, Detail::None),
-        (Space::Fishing, Detail::None),
+        (if orchard {Space::Fishing} else {Space::Forest}, Detail::None),
+        (if orchard {Space::Forest} else {Space::Fishing}, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::VegetableSeeds, Detail::None),
         (Space::Forest, Detail::None),
@@ -3636,9 +3636,35 @@ fn c071_real_r11_before_last_worker(owner: usize) -> Game {
 }
 
 #[test]
+fn c071_real_web_standard_sow_can_plant_actual_cherry_orchard() {
+    let game=c071_real_r11_before_last_worker(0,true);
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    assert!(session.try_cpu_candidate(&Action {space:Space::ClayPit,detail:Detail::None}));
+    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else {panic!("manual breeding")};
+    let fed=work.preview(&session.game,Some(feeding)).unwrap();
+    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"c071_breeding_sow");
+    let wood=offer["options"].as_array().unwrap().iter().find(|plant|plant["crop"]=="wood").unwrap().clone();
+    assert!(offer["card_field_sites"].as_array().unwrap().iter().any(|site|site["cell"]==wood["cell"]&&site["card_id"]=="E068"));
+    let before=session.game.public.players[0].supply.clone();
+    session.resolve_decision(&json!({"decision_id":offer["decision_id"],"plantings":[wood]})).unwrap();
+    let owner=&session.game.public.players[0];
+    assert_eq!(session.game.public.round,12);
+    assert_eq!(owner.supply.wood,before.wood-1);
+    assert_eq!(owner.supply.grain,before.grain);
+    let orchard=owner.card_fields.iter().find(|field|field.spec.card_id=="E068").unwrap();
+    assert_eq!(orchard.slots[0].as_ref().unwrap().crop,crate::card_field::CardFieldCrop::Wood);
+    assert_eq!(orchard.slots[0].as_ref().unwrap().remaining,3);
+    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+}
+
+#[test]
 fn c071_real_web_r11_breeding_sow_allows_vegetable_and_cpu_decline() {
     use crate::model::{Crop, Tile};
-    let game = c071_real_r11_before_last_worker(0);
+    let game = c071_real_r11_before_last_worker(0,false);
     let mut forged = game.clone();
     forged.enqueue_harvest_offer(crate::harvest_window_and_adjacency::QueuedHarvestOffer {
         offer: crate::harvest_window_and_adjacency::HarvestDecisionOffer {
@@ -3749,7 +3775,7 @@ fn c071_real_web_r11_breeding_sow_allows_vegetable_and_cpu_decline() {
             branch.game.public
         );
     }
-    let mut cpu = c071_real_r11_before_last_worker(1);
+    let mut cpu = c071_real_r11_before_last_worker(1,false);
     let transition = cpu
         .apply_with_plans(
             Action {

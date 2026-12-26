@@ -1510,7 +1510,7 @@ impl Game {
                     };
                     let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
                     if types < 2
-                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                        || crate::cards::per_card_generated::c071::sow_options(player).is_empty()
                     {
                         continue;
                     }
