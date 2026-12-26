@@ -1684,23 +1684,40 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
     let Some(spaces) = pending.context["effect"]["op"]["candidate_spaces"].as_array() else {
         return Vec::new();
     };
-    let mut options=Vec::new();
+    let mut options = Vec::new();
     for raw in spaces {
-        let Ok(space)=serde_json::from_value::<Space>(raw.clone()) else {continue;};
-        let details=match space {
-            Space::Farmland => crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])
-                .into_iter().map(|cell|Detail::Plow {cell}).collect(),
-            Space::Forest|Space::ClayPit|Space::ReedBank|Space::Fishing|Space::DayLaborer|
-            Space::GrainSeeds|Space::VegetableSeeds|Space::Copse|Space::Grove|Space::Hollow =>
-                vec![Detail::None],
-            Space::ResourceMarket if game.config.players!=3 => vec![Detail::None],
+        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {
+            continue;
+        };
+        let details = match space {
+            Space::Farmland => {
+                crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])
+                    .into_iter()
+                    .map(|cell| Detail::Plow { cell })
+                    .collect()
+            }
+            Space::Forest
+            | Space::ClayPit
+            | Space::ReedBank
+            | Space::Fishing
+            | Space::DayLaborer
+            | Space::GrainSeeds
+            | Space::VegetableSeeds
+            | Space::Copse
+            | Space::Grove
+            | Space::Hollow => vec![Detail::None],
+            Space::ResourceMarket if game.config.players != 3 => vec![Detail::None],
             // Unsupported compound actions are not shown as executable options.
-            _=>Vec::new(),
+            _ => Vec::new(),
         };
         for detail in details {
-            let payload=json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true});
-            let mut probe=game.clone();
-            if probe.resolve_pending_and_resume(PendingResolution::Custom {payload}).is_ok() {
+            let payload =
+                json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true});
+            let mut probe = game.clone();
+            if probe
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })
+                .is_ok()
+            {
                 options.push(json!({"space":space,"detail":detail}));
             }
         }
@@ -2091,10 +2108,10 @@ impl Session {
             if staged
                 .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
                 .is_ok()
-                && staged
-                    .pending()
-                    .is_some_and(|pending|crate::returning_home::is_pre_harvest_offer(pending)
-                        || crate::returning_home::is_archway_offer(pending))
+                && staged.pending().is_some_and(|pending| {
+                    crate::returning_home::is_pre_harvest_offer(pending)
+                        || crate::returning_home::is_archway_offer(pending)
+                })
             {
                 return Ok(Some(staged));
             }
@@ -2193,11 +2210,10 @@ impl Session {
             || self.game.public.card_action_spaces.get("D051").is_some();
         if self.has_cube_cutter_rule() || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
-                if staged
-                    .pending()
-                    .is_some_and(|pending|crate::returning_home::is_pre_harvest_offer(pending)
-                        || crate::returning_home::is_archway_offer(pending))
-                {
+                if staged.pending().is_some_and(|pending| {
+                    crate::returning_home::is_pre_harvest_offer(pending)
+                        || crate::returning_home::is_archway_offer(pending)
+                }) {
                     self.game = *staged;
                     self.pending = None;
                     return Ok(());
@@ -2366,8 +2382,10 @@ impl Session {
                         })?;
                     continue;
                 }
-                if pending.player != 0 && (crate::returning_home::is_pre_harvest_offer(pending)
-                    || crate::returning_home::is_archway_offer(pending)) {
+                if pending.player != 0
+                    && (crate::returning_home::is_pre_harvest_offer(pending)
+                        || crate::returning_home::is_archway_offer(pending))
+                {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"action":"decline", "manual_harvest":true}),
@@ -5209,23 +5227,28 @@ impl Session {
             return Ok(());
         }
         if crate::returning_home::is_archway_offer(pending) {
-            if pending.player != 0 || input["decision_id"].as_u64()!=Some(pending.id) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の門の移動選択ではありません。".into());
             }
-            let option=input.get("d051_archway").ok_or("移動先を選ぶか、辞退してください。")?;
-            let payload=if option.is_null() {
+            let option = input
+                .get("d051_archway")
+                .ok_or("移動先を選ぶか、辞退してください。")?;
+            let payload = if option.is_null() {
                 json!({"action":"decline","manual_harvest":true})
             } else {
-                let index=option.as_u64().and_then(|value|usize::try_from(value).ok())
+                let index = option
+                    .as_u64()
+                    .and_then(|value| usize::try_from(value).ok())
                     .ok_or("この移動先は選択できません。")?;
-                let options=d051_archway_web_options(&self.game,pending);
-                let selected=options.get(index).ok_or("この移動先は選択できません。")?;
+                let options = d051_archway_web_options(&self.game, pending);
+                let selected = options.get(index).ok_or("この移動先は選択できません。")?;
                 json!({"action":"accept","space":selected["space"],"detail":selected["detail"],"manual_harvest":true})
             };
-            let mut next=self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom {payload})?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if crate::returning_home::is_paid_farmland_offer(pending) {
