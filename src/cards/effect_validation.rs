@@ -53,6 +53,21 @@ pub(crate) fn has_invalid_card_structure(
                         // sanity check has nothing to measure and reports
                         // the neutral unit (same as A095/A115 above).
                         CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
+                        // C168 動物捕り: the replacement set must name at
+                        // least one species and both food figures must be
+                        // positive; the measured amount is the species
+                        // count (the gained animals themselves).
+                        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+                            animals,
+                            replaced_food,
+                            food_per_remaining_harvest,
+                            ..
+                        } => {
+                            if *replaced_food == 0 || *food_per_remaining_harvest == 0 {
+                                return true;
+                            }
+                            animals.len() as u32
+                        }
                         CardEffect::OnPlayGain { amount, .. }
                         // D097 無心する学生: begging markers taken on play.
                         | CardEffect::OnPlayGainBegging { amount }
@@ -343,6 +358,7 @@ pub(crate) fn has_invalid_card_structure(
                         // B054/B117/B160: fixed printed amounts (1) on the
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }

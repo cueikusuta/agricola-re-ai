@@ -788,6 +788,29 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+                                    replaced_food,
+                                    animals,
+                                    food_per_remaining_harvest,
+                                    ..
+                                } => {
+                                    // C168 動物捕り: net value per Day Laborer
+                                    // use — the three species gained minus the
+                                    // food paid (the returned printed food
+                                    // plus the per-remaining-harvest payment,
+                                    // valued at the current round's remaining
+                                    // harvests).
+                                    let gained: i64 = animals
+                                        .iter()
+                                        .map(|animal| card_animal_value(*animal))
+                                        .sum();
+                                    let remaining =
+                                        crate::on_play_immediate_batch_ops::remaining_harvests(round);
+                                    let paid = i64::from(*replaced_food)
+                                        + i64::from(*food_per_remaining_harvest)
+                                            * i64::from(remaining);
+                                    (gained - card_good_value(Good::Food) * paid) * horizon / 4
+                                }
                                 // A164 柴刈り: net value per use; the paid wood
                                 // returns to the accumulation space, so the
                                 // exchange only defers spending it.
@@ -1200,7 +1223,12 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 }
-                                                                                                                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
+                                                                                                                                | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+                                                                                              good: gain,
+                                                                                              amount,
+                                                                                              ..
+                                                                                          }
+                                | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
                                                                                                                                     ..

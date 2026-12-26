@@ -549,6 +549,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_work_phase_gain_if_resource_greater_than",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_per_accumulation_space_with_good",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_at_most_grant_improvement_action",
@@ -733,6 +738,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_pay_good_gain_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_replace_food_with_animals",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => row(

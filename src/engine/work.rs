@@ -2229,6 +2229,12 @@ impl Game {
                             &mut self.public.players,
                             &improvement.cost(),
                         )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
+                        )?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -2273,6 +2279,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     Detail::BuyWithMode {
@@ -2319,6 +2331,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
@@ -2461,6 +2479,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &imp.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *imp,
                         )?;
                     }
                 }
@@ -3127,6 +3151,12 @@ impl Game {
                         &mut self.public.players,
                         &improvement.cost(),
                     )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -3166,6 +3196,12 @@ impl Game {
                         id,
                         &mut self.public.players,
                         &improvement.cost(),
+                    )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
                     )?;
                 }
                 Detail::BuyWithMode {
@@ -3207,6 +3243,12 @@ impl Game {
                         id,
                         &mut self.public.players,
                         &improvement.cost(),
+                    )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
                     )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
@@ -3264,6 +3306,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &i.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *i,
                         )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
@@ -3330,6 +3378,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(

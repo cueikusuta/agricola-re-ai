@@ -538,6 +538,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
@@ -631,7 +632,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
         | CardEffect::AfterSowGainWithRoundAlternative { .. }
-        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => {
+        | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::SpecialBreed { .. }
@@ -1085,6 +1087,12 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C168 動物捕り: the generic scan reports the Day Laborer use; the
+        // handler performs the affordability check (replaced food plus the
+        // per-remaining-harvest payment) because it needs the round number.
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerSpaceBuildStable {
@@ -1808,6 +1816,19 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { good, than, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
+        }
+        // E158 Stone Custodian: at least one listed accumulation space holds
+        // a unit at work-phase end. The snapshot map lists every revealed
+        // accumulation space (used spaces keep a 0 entry), so a positive
+        // count on a listed space is the whole condition; zero spaces with
+        // goods grant nothing and the scan skips the effect.
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { spaces, .. } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && ctx.accumulations.as_deref().is_some_and(|board| {
+                    spaces
+                        .iter()
+                        .any(|space| board.get(space).copied().unwrap_or(0) > 0)
+                })
         }
         // E026 日時計 (end-of-work-phase offer; PR #919 chapter t_7b45f356
         // split port): the round gate is enforced here so the effect is not

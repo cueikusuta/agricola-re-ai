@@ -783,6 +783,63 @@ pub(super) fn handle_after_worker_optional_pay_good_gain_animal(
     Ok(EffectResult::Resolved)
 }
 
+/// C168 動物捕り (Animal Catcher): after the owner uses the Day Laborer
+/// space, the owner MAY replace the printed 2 food with 1 sheep + 1 wild
+/// boar + 1 cattle from the general supply, paying 1 food per remaining
+/// harvest (current round included) on top of returning the replaced
+/// food. The space reward has already landed when this after-worker scan
+/// runs (the B147 shape), so the decision payload records the total to
+/// pay (`replaced_food + per-remaining-harvest * remaining_harvests`) and
+/// the offer is made only when the owner can pay it; accepting therefore
+/// nets the same food as paying `remaining_harvests` food instead of
+/// taking the printed 2 food, and declining keeps the printed food. The
+/// general animal supply stock is not modelled by the engine (the same
+/// reading as C165's on-play animal gain), so no stock gate applies; the
+/// animals are placed at resolution with the deterministic
+/// `auto_animal_plan` vocabulary ([`apply_after_worker_optional_decision`]).
+/// A decline changes nothing, and an owner who cannot pay is never
+/// offered the choice (same as a decline).
+#[allow(clippy::too_many_arguments)] // mirrors the typed exchange parameters
+pub(super) fn handle_after_worker_day_laborer_replace_food_with_animals(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    replaced_food: u32,
+    animals: &[Animal],
+    food_per_remaining_harvest: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let remaining_harvests = crate::on_play_immediate_batch_ops::remaining_harvests(ctx.round);
+    let cost_amount = replaced_food
+        .checked_add(food_per_remaining_harvest.saturating_mul(remaining_harvests))
+        .ok_or("C168 food cost overflow")?;
+    if trigger.space == Some(*space) && ctx.player.supply.get(Good::Food) >= cost_amount {
+        let decision = PendingDecision::new(
+            0, // stamped by the engine
+            ctx.card_owner,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id.to_owned(),
+                payload: serde_json::json!({
+                    "type": "after_worker_optional",
+                    "card": card_id,
+                    "space": space,
+                    "action": "c168_day_laborer_animals",
+                    "cost_good": Good::Food,
+                    "cost_amount": cost_amount,
+                    "replaced_food": replaced_food,
+                    "animals": animals,
+                    "food_per_remaining_harvest": food_per_remaining_harvest,
+                    "remaining_harvests": remaining_harvests,
+                }),
+            },
+            String::new(),
+            serde_json::json!({}),
+        );
+        return Ok(EffectResult::Pending(Box::new(decision)));
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// Legal ways to use the acquired animal, in farm/card order, followed by
 /// immediate cooking. Never display a payment that can only discard it.
 pub(crate) fn fixed_animal_purchase_options(
