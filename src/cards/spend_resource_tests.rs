@@ -91,6 +91,7 @@ fn day_laborer_spend_effects() -> Vec<CardEffect> {
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                    fence_cost: 0,
             },
             SpendResourceOption {
                 costs: vec![(Good::Food, ResourceAmount::Fixed(3))],
@@ -98,6 +99,7 @@ fn day_laborer_spend_effects() -> Vec<CardEffect> {
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 1,
+                    fence_cost: 0,
             },
         ],
         optional: true,
@@ -227,6 +229,7 @@ fn work_phase_spend_unaffordable_completes_without_pause() {
             gain_animal: None,
             gain_animals: Vec::new(),
             gain_points: 0,
+                    fence_cost: 0,
         }],
         optional: true,
     }];
@@ -353,6 +356,7 @@ fn after_bake_bread_spend_pauses_and_resolves() {
             gain_animal: None,
             gain_animals: Vec::new(),
             gain_points: 1,
+                    fence_cost: 0,
         }],
         optional: true,
     }];
@@ -424,6 +428,7 @@ fn match_market_animal_overrides_the_gain_species() {
                 gain_animal: Some((Animal::Sheep, 1)),
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                    fence_cost: 0,
             }],
             optional: true,
         }];
@@ -495,6 +500,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                    fence_cost: 0,
             }],
             optional: true,
         },
@@ -506,6 +512,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                    fence_cost: 0,
             }],
             optional: true,
         },
@@ -517,6 +524,7 @@ fn harvest_spend_choices_chain_across_all_three_triggers() {
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                    fence_cost: 0,
             }],
             optional: true,
         },

@@ -91,6 +91,9 @@ pub struct SpendResourceOption {
     pub gain_animals: Vec<(Animal, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
+    /// Unbuilt fence pieces paid from the owner supply through the shared fences_paid ledger (C054). 0 for every other card; skipped while 0 so existing serialized bytes are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub fence_cost: u32,
 }
 
 /// Concrete evaluated spend-resource option carried inside
@@ -110,6 +113,9 @@ pub struct ResolvedSpendOption {
     pub gain_animals: Vec<(Animal, u32)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
+    /// Concrete unbuilt fence pieces paid from the owner supply (C054).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub fence_cost: u32,
 }
 
 impl SpendResourceOption {
@@ -141,6 +147,7 @@ impl SpendResourceOption {
             gain_animal,
             gain_animals,
             gain_points: self.gain_points,
+            fence_cost: self.fence_cost,
         }
     }
 }
@@ -151,9 +158,10 @@ impl ResolvedSpendOption {
         for &(good, amount) in &self.costs {
             *needed.entry(good).or_insert(0) += amount;
         }
-        needed
-            .into_iter()
-            .all(|(good, amount)| player.supply.get(good) >= amount)
+        self.fence_cost <= player.fence_materials_remaining()
+            && needed
+                .into_iter()
+                .all(|(good, amount)| player.supply.get(good) >= amount)
     }
 }
 
@@ -164,6 +172,8 @@ pub enum PlayCostAtom {
     Good { good: Good, amount: u32 },
     Animal { animal: Animal, amount: u32 },
     ReturnStable { amount: u32 },
+    /// Return unbuilt stables from the owner personal supply (C054 printed cost). Distinct from ReturnStable, which returns a built farm stable.
+    ReturnSupplyStable { amount: u32 },
 }
 
 /// Inclusive round band for [`PlayCostExpr::ByRound`].
@@ -190,6 +200,8 @@ pub struct ResolvedPlayCostOption {
     pub goods: std::collections::BTreeMap<Good, u32>,
     pub animals: std::collections::BTreeMap<Animal, u32>,
     pub return_stables: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub return_supply_stables: u32,
 }
 
 /// End-game scoring rules evaluated for ALL players (owner and opponents)
