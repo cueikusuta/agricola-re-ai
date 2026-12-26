@@ -3467,6 +3467,46 @@ pub(super) fn handle_after_turn_build_workshop_grant(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// C048 農園 (Farmstead): mandatory `amount` of `good` (printed: 1 food)
+/// after the owner's own work turn in which at least one previously unused
+/// farmyard space became used. The unused count is compared against the
+/// pre-action snapshot (`trigger.previous_player`, the B027 trigger
+/// family): placing a room or field tile, building a stable, or fencing a
+/// cell into a pasture all decrement
+/// `crate::cards::unused_farm_spaces`, and several spaces used inside one
+/// action still grant once for the turn. The condition gate in
+/// `conditions` applies the same check, so this handler only re-verifies
+/// defensively.
+pub(super) fn handle_after_turn_unused_farm_space_gain(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let used_new_space = trigger.previous_player.as_ref().is_some_and(|prev| {
+        prev.played_cards.iter().any(|id| id == card_id)
+            && crate::cards::unused_farm_spaces(ctx.player) < crate::cards::unused_farm_spaces(prev)
+    });
+    if !used_new_space || amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, total);
+    Ok(EffectResult::Resolved)
+}
+
 /// Whether Grain Utilization still has one printed action to replace.
 /// Running this in the trigger predicate prevents offering an order choice
 /// for a replacement already performed as part of the worker placement.

@@ -152,6 +152,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -393,6 +394,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainPerVegetableField { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
         | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
@@ -532,6 +534,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the per-harvest free occupation play is
@@ -543,6 +546,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
@@ -568,6 +572,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnUnusedFarmSpaceGain { .. }
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
         | CardEffect::CardActionSpace { .. }

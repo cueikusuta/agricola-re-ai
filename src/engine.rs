@@ -1872,7 +1872,10 @@ impl Game {
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
+        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
         if !four_player_offer
+            && !archway_offer
+            && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
@@ -1982,7 +1985,8 @@ impl Game {
             // Another owner decision follows; the last one carries the plans.
             return Ok(crate::returning_home::night_school_decline());
         }
-        if crate::returning_home::is_copy_offer(pending)
+        if (crate::returning_home::is_copy_offer(pending)
+            || crate::returning_home::is_archway_offer(pending))
             && projected.pause_at_night_school()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
@@ -2069,10 +2073,17 @@ impl Game {
             if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
             }
+            // D051 Archway (Issue #3724): just before the returning-home
+            // phase the person on Archway may move onto an unoccupied
+            // action space. Offered at every player count.
+            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+                effects.extend(crate::returning_home::archway_relocation_offers(self));
+            }
             if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
@@ -2083,7 +2094,8 @@ impl Game {
             if let Transition::Paused(pending) = transition {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
-                        || crate::returning_home::is_copy_offer(&pending))
+                        || crate::returning_home::is_copy_offer(&pending)
+                        || crate::returning_home::is_archway_offer(&pending))
                 {
                     return Ok(());
                 }
@@ -3500,7 +3512,8 @@ impl Game {
                 return Ok(step);
             }
             let default = if (crate::returning_home::is_pre_harvest_offer(pending)
-                || crate::returning_home::is_copy_offer(pending))
+                || crate::returning_home::is_copy_offer(pending)
+                || crate::returning_home::is_archway_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
@@ -4532,6 +4545,9 @@ pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
+    // C037 Dwelling Mound: the owner must be able to pay the per-tile food
+    // cost before the tile is placed; an unaffordable placement is refused.
+    p.pay_field_tile_food_cost()?;
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,
