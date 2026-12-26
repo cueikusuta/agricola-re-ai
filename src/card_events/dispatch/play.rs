@@ -714,26 +714,38 @@ pub fn dispatch_play_with_board_spaces<'a>(
                         .collect()
                 })
                 .unwrap_or_default();
-            // Minor candidates: playable at the normal printed cost.
-            let minor_candidates: Vec<String> = hand
-                .map(|hand| {
-                    hand.iter()
-                        .filter(|held| {
-                            card_set.definition(held).is_some_and(|card| {
-                                card.kind == crate::cards::CardKind::MinorImprovement
-                                    && crate::cards::can_play_in_context(
-                                        card_set,
-                                        card,
-                                        player_ref,
-                                        play_context,
-                                        0,
-                                    )
-                            })
-                        })
-                        .cloned()
-                        .collect()
+            // Quote immediate minors for a decline of the occupation. Keep
+            // the actual hand's other minor channels for re-quotation after
+            // an accepted occupation; the second play validates live costs.
+            let minor_hand_candidates: Vec<String> = hand
+                .into_iter()
+                .flatten()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        matches!(
+                            card.kind,
+                            crate::cards::CardKind::MinorImprovement
+                                | crate::cards::CardKind::MultiType
+                        )
+                    })
                 })
-                .unwrap_or_default();
+                .cloned()
+                .collect();
+            let minor_candidates: Vec<String> = minor_hand_candidates
+                .iter()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        crate::cards::can_play_in_context(
+                            card_set,
+                            card,
+                            player_ref,
+                            play_context,
+                            0,
+                        )
+                    })
+                })
+                .cloned()
+                .collect();
             if !occupation_candidates.is_empty() || !minor_candidates.is_empty() {
                 *ctx.pending = Some(PendingDecision::new(
                     0,
@@ -747,6 +759,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                         "type": "e097_beneficiary_play",
                         "occupation_candidates": occupation_candidates,
                         "minor_candidates": minor_candidates,
+                        "minor_hand_candidates": minor_hand_candidates,
                     }),
                 ));
             }

@@ -480,4 +480,71 @@ mod tests {
         });
         assert!(result.is_err(), "a non-candidate must be rejected");
     }
+
+    #[test]
+    fn e097_granted_chapel_registers_and_can_be_used_by_other_player() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut set=card_set_for_game(2,true);
+        // Chapel is an explicitly selected held card in this fixture; do
+        // not infer its presence from the normal random-deal registry.
+        if set.definition("A039").is_none() {
+            set.definitions.push(crate::cards::per_card_generated::a039::card_definition());
+        }
+        let named=["A104","A105","E097","A039"];
+        set.definitions.sort_by_key(|card| !named.contains(&card.id.as_str()));
+        let mut hands=vec![Vec::new();2];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed:3600,additional_action_space_enabled:true},
+            set,hands,0).unwrap();
+        for (space,detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"A104".into()}),
+            (Space::GrainSeeds,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::Lessons,Detail::PlayOccupation {card_id:"A105".into()}),
+            (Space::Fishing,Detail::None),
+            (Space::ClayPit,Detail::None),
+            (Space::ReedBank,Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        assert_eq!(game.public.round,3);
+        let step=game.apply_with_decisions(Action {space:Space::Lessons,
+            detail:Detail::PlayOccupation {card_id:"E097".into()}}).unwrap();
+        assert!(matches!(&step,Transition::Paused(p)
+            if matches!(&p.kind,PendingKind::Custom {source_card,..} if source_card=="E097")));
+        let before=game.public.players[0].supply.clone();
+        assert!(game.cards.hands[0].contains(&"A039".to_owned()));
+        assert!(before.wood>=3 && before.clay>=2);
+        assert!(game.pending().unwrap().context["minor_candidates"]
+            .as_array().unwrap().contains(&serde_json::json!("A039")));
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "type":"e097_beneficiary_play","occupation":null,"minor":{"card_id":"A039"}
+        })}).unwrap();
+        assert!(game.public.players[0].played_cards.contains(&"A039".to_owned()));
+        assert_eq!(game.public.players[0].supply.wood,before.wood-3);
+        assert_eq!(game.public.players[0].supply.clay,before.clay-2);
+        assert_eq!(game.public.card_action_spaces.get("A039").unwrap().owner_seat,0);
+        assert_eq!(game.public.active_player,1);
+        assert!(game.legal_spaces().contains(&Space::Chapel));
+        let grain=game.public.players[0].supply.grain;
+        let other_grain=game.public.players[1].supply.grain;
+        let points=game.public.players[1].bonus_points;
+        game.apply(Action {space:Space::Chapel,detail:Detail::None}).unwrap();
+        assert_eq!(game.public.players[0].supply.grain,grain+1);
+        assert_eq!(game.public.players[1].supply.grain,other_grain-1);
+        assert_eq!(game.public.players[1].bonus_points,points+3);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
