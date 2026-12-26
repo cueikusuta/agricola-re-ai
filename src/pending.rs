@@ -1249,6 +1249,14 @@ impl PendingDecision {
     /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
     /// The decision belongs to the affected player (`pending.player`),
     /// never to the card owner acting for the table.
+    /// D159 葦売り (Reed Seller): one step of the printed buyout queue stamped
+    /// by the anytime declaration (offer -> volunteer(s) -> choose).
+    pub(crate) fn is_d159_reed_seller_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "D159")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("d159_reed_seller")
+    }
+
     pub(crate) fn is_e167_dairy_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
             && self.context.get("type").and_then(serde_json::Value::as_str)
