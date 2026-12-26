@@ -320,6 +320,11 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
+                let queued_on_play_choice = pending
+                    .context
+                    .get("queued_on_play_choice")
+                    .cloned()
+                    .filter(|_| self.pending.is_none());
                 if let Some(child) = self.pending.as_ref().filter(|decision| {
                     decision.context.get("ordered_effects").is_some()
                         || crate::paper_knife::is_child(decision)
@@ -333,6 +338,51 @@ impl Game {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
+                } else if let Some(queued) = queued_on_play_choice {
+                    // E105 開拓者 (Pioneer) played while another on-play
+                    // decision (such as B109 Paper Maker) was already pending:
+                    // open the queued `ChooseGain` now and suspend the same
+                    // work step.
+                    let source_card = queued
+                        .get("source_card")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("E105")
+                        .to_owned();
+                    let options: Vec<crate::pending::GainOption> = queued
+                        .get("options")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .unwrap_or_default();
+                    let mut dec = PendingDecision::new(
+                        self.next_decision_id,
+                        player,
+                        PendingKind::ChooseGain {
+                            source_card: source_card.clone(),
+                            options,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": source_card,
+                            "phase": "OnPlay",
+                            "card_index": queued
+                                .get("card_index")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::from(0)),
+                            "effect_index": queued
+                                .get("effect_index")
+                                .cloned()
+                                .unwrap_or(serde_json::Value::from(0)),
+                        }),
+                    );
+                    self.next_decision_id += 1;
+                    dec.state_hash_before = self.state_hash();
+                    dec.continuation = crate::pending::Continuation::PostWork {
+                        player,
+                        resume,
+                        completion,
+                    };
+                    self.pending = Some(dec.clone());
+                    Transition::Paused(Box::new(dec))
                 } else {
                     let mut completion = *completion;
                     if matches!(&resolution,

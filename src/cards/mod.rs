@@ -3846,6 +3846,19 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and `CardSet::content_hash` stay byte-identical.
     OnPlayBeneficiaryPlay,
+    /// E105 開拓者 (Pioneer): when played, the owner chooses one good from
+    /// `options` (wood / clay / reed / stone, amount 1) and additionally
+    /// gains `bonus_amount` of `bonus_good` (1 food) from the general supply.
+    /// The fixed bonus lands immediately on play and the owner's choice
+    /// pauses as `PendingKind::ChooseGain` (resolving to the first offered
+    /// option in the one-shot headless `apply` path). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayChoiceAndBonusGain {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
     /// D151 Spin Doctor (Issue #3456): each time the owner uses one of spaces
     /// (printed: Traveling Players / Small Theater accumulation space, 4-player
     /// board only), they MAY immediately place another unplaced person on ANY
@@ -4671,6 +4684,20 @@ pub(crate) fn apply_on_play_with_receipts(
                 if matches!(id, "B113" | "B141") {
                     continue;
                 }
+                if let Some(opt) = options.first() {
+                    let amount = match opt.per_animal {
+                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
+                        None => opt.amount,
+                    };
+                    safe_gain(player, opt.good, amount)?;
+                }
+            }
+            CardEffect::OnPlayChoiceAndBonusGain {
+                options,
+                bonus_good,
+                bonus_amount,
+            } => {
+                safe_gain(player, *bonus_good, *bonus_amount)?;
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {
                         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),

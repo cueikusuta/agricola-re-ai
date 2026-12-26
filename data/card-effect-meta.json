@@ -1282,6 +1282,11 @@
       "tag": "on_play_carriage_trip"
     },
     {
+      "variant": "OnPlayChoiceAndBonusGain",
+      "phase": "before",
+      "tag": "on_play_choice_and_bonus_gain"
+    },
+    {
       "variant": "OnPlayChoiceGain",
       "phase": "before",
       "tag": "on_play_choice_gain"

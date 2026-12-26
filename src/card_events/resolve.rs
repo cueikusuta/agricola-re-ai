@@ -200,6 +200,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayChoiceAndBonusGain { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }

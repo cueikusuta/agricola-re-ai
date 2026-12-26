@@ -440,7 +440,7 @@ pub(crate) fn e095_miller_offer(
 }
 
 // Consume one unit of event budget. Returns Err if exhausted.
-pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
+pub(crate) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
         return Err("event chain budget exhausted".into());
     }
@@ -449,7 +449,7 @@ pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
 }
 
 // Check and increment per-(card, event_kind) use count. Returns Err if limit exceeded.
-pub(super) fn check_card_use(
+pub(crate) fn check_card_use(
     card_uses: &mut BTreeMap<String, u32>,
     card_id: &str,
     event_kind: EventKind,

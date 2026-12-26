@@ -1342,6 +1342,9 @@ impl Game {
                         matches!(
                         e,
                         crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                            | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                ..
+                            }
                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
                             | crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
                             | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
@@ -1940,6 +1943,9 @@ impl Game {
                                     matches!(
                                         e,
                                         crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                            | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                                ..
+                                            }
                                             | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                                 ..
                                             }
@@ -2848,6 +2854,9 @@ impl Game {
                                     matches!(
                                     e,
                                     crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                        | crate::cards::CardEffect::OnPlayChoiceAndBonusGain {
+                                            ..
+                                        }
                                         | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                             ..
                                         }

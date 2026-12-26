@@ -489,12 +489,30 @@ fn project_action_with_card_set(
 ) -> Option<ActionProjection> {
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
-    let mut p = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(action.space),
-    )
+        action.space,
+    );
+    let mut p = match action.space {
+        Space::Fencing => candidates
+            .iter()
+            .max_by_key(|candidate| candidate.fence_material_budget())
+            .cloned()?,
+        Space::HouseRedevelopment | Space::FarmRedevelopment => candidates
+            .iter()
+            .find(|candidate| {
+                crate::engine::can_renovate_with_cost(
+                    candidate.as_ref(),
+                    crate::cards::RenovateCost::Normal,
+                    None,
+                )
+            })
+            .or_else(|| candidates.first())
+            .cloned()?,
+        _ => candidates.into_iter().next()?,
+    }
     .into_owned();
     match (&action.space, &action.detail) {
         (
