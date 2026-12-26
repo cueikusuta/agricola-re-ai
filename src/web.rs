@@ -282,6 +282,7 @@ enum HarvestWork {
         decision_id: u64,
         offer_id: u64,
         choice: Box<PendingResolution>,
+        frozen_fields: Option<Box<FeedingPlan>>,
     },
 }
 
@@ -671,6 +672,7 @@ impl HarvestWork {
         match self {
             Self::OrdinaryFrozenFields { early, .. } => Some(early.as_ref()),
             Self::Mushroom(work) => work.frozen_fields.as_deref(),
+            Self::Construction { frozen_fields, .. } => frozen_fields.as_deref(),
             _ => None,
         }
     }
@@ -682,6 +684,10 @@ impl HarvestWork {
                     && work.action.space == Space::Forest
                     && work.is_single_exchange()
                     && !game.public.players[0].played_cards.iter().any(|id| id=="A164"))
+            || matches!(self, Self::Construction {action,choice,frozen_fields:None,..}
+                if action.space == Space::GrainSeeds && matches!(&action.detail,Detail::None)
+                    && game.public.players[0].played_cards.iter().any(|id| id=="B166")
+                    && matches!(choice.as_ref(), PendingResolution::Custom {payload} if payload.get("option").is_some()))
     }
 
     fn frozen_field_plans(
@@ -5015,6 +5021,11 @@ impl Session {
                                 work.frozen_fields = Some(early);
                                 HarvestWork::Mushroom(work)
                             }
+                            HarvestWork::Construction {action,decision_id,offer_id,choice,..} =>
+                                HarvestWork::Construction {
+                                    action:action.clone(),decision_id:*decision_id,offer_id:*offer_id,
+                                    choice:choice.clone(),frozen_fields:Some(early),
+                                },
                             _ => return Err("この労働の畑の選択は保持できません。".into()),
                         };
                         work.preview(&next.game, None)?;
@@ -5379,6 +5390,7 @@ impl Session {
                 decision_id: *decision_id,
                 offer_id: *offer_id,
                 choice: Box::new(choice),
+                frozen_fields: None,
             });
         }
         if self.pending.is_some() || self.game.public.finished {
