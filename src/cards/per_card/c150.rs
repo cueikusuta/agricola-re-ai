@@ -88,7 +88,7 @@ mod tests {
         for index in 0..27 {
             definitions.push(plain_card(format!("C150_SCEN_OCC_{index}"), CardKind::Occupation));
         }
-        for index in 0..27 {
+        for index in 0..28 {
             definitions.push(plain_card(format!("C150_SCEN_MINOR_{index}"), CardKind::MinorImprovement));
         }
         let set = CardSet { definitions };
