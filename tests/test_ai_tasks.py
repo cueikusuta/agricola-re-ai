@@ -10,6 +10,21 @@ from scripts import ai_tasks as tasks
 
 
 class TaskTests(unittest.TestCase):
+    def test_queue_ignores_commented_links(self):
+        rows = [
+            dict(number=1, state="open", title="original", body="Closes #42"),
+            dict(number=2, state="open", title="other", body=(
+                "<!-- Fixes #42 --> Resolves #43\r\n"
+                "<!--\r\nSupersedes #1\r\nCloses #44\r\n-->\r\n"
+                "Supersedes #3"
+            )),
+            dict(number=3, state="open", title="old", body=None),
+        ]
+        original, other, old = tasks.queue(rows)
+        self.assertEqual(original["next"], "inspect")
+        self.assertEqual(other["issues"], [43])
+        self.assertEqual(old["replaced_by"], [2])
+
     def draft(self, *extra):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
