@@ -4067,6 +4067,16 @@ pub enum CardEffect {
         min_round: u8,
         gains: Vec<(Good, u32)>,
     },
+    /// E023 Apiary: at the end of each round the owner MAY sow exactly one
+    /// crop on one empty plowed field. Scheduled and resolved by the
+    /// returning-home machinery (ReturningHomeOp::ApiarySowOneField) at the
+    /// AfterReturningHome stage (strictly before any harvest), one offer
+    /// per round and only when a legal planting exists; the headless path
+    /// declines. Accepting runs the canonical sow, so field and seed rules
+    /// apply. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical for
+    /// unaffected cards.
+    ReturningHomeApiarySowOneField,
 }
 
 impl CardEffect {
@@ -4731,6 +4741,12 @@ pub(crate) fn apply_on_play_with_receipts(
                     crate::field_sow_occ_ops::register_flexible_cost_substitution(
                         player,
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+                    );
+                }
+                PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
                 PassiveRule::Millwright => {
