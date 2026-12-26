@@ -7080,7 +7080,7 @@ fn a_save_name_is_a_safe_file_name() {
 }
 
 fn c071_real_r11_d058_before_last_worker() -> Game {
-    let owner=0;
+    let owner = 0;
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::AnimalPlan;
     let opponent = 1 - owner;
@@ -7157,7 +7157,9 @@ fn c071_real_r11_d058_before_last_worker() -> Game {
         (Space::ReedBank, Detail::None),
         (
             Space::MeetingPlace,
-            Detail::PlayMinor {card_id:"D058".into()},
+            Detail::PlayMinor {
+                card_id: "D058".into(),
+            },
         ),
         (Space::ClayPit, Detail::None),
         (Space::Fishing, Detail::None),
@@ -7165,14 +7167,8 @@ fn c071_real_r11_d058_before_last_worker() -> Game {
         (Space::DayLaborer, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::DayLaborer, Detail::None),
-        (
-            Space::Fishing,
-            Detail::None,
-        ),
-        (
-            Space::Forest,
-            Detail::None,
-        ),
+        (Space::Fishing, Detail::None),
+        (Space::Forest, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::VegetableSeeds, Detail::None),
         (Space::Forest, Detail::None),
@@ -7206,37 +7202,70 @@ fn c071_real_r11_d058_before_last_worker() -> Game {
     game
 }
 
-
 #[test]
 fn c071_real_breeding_vegetable_sow_dispatches_d058_once() {
-    use crate::model::{Crop,Tile};
-    let game=c071_real_r11_d058_before_last_worker();
-    assert!(game.public.players[0].played_cards.iter().any(|id|id=="D058"));
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
-    assert!(session.try_cpu_candidate(&Action {space:Space::ClayPit,detail:Detail::None}));
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else {panic!("manual breeding")};
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    let plan=BreedingPlan::simple(&fed.players[0]);
-    assert_eq!(crate::cards::per_card_generated::c071::kept_newborn_types(&plan),2);
+    use crate::model::{Crop, Tile};
+    let game = c071_real_r11_d058_before_last_worker();
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "D058"));
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::ClayPit,
+        detail: Detail::None
+    }));
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding")
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    let plan = BreedingPlan::simple(&fed.players[0]);
+    assert_eq!(
+        crate::cards::per_card_generated::c071::kept_newborn_types(&plan),
+        2
+    );
     session.harvest(&json!({"breeding":plan})).unwrap();
-    let offer=session.view()["decision"].clone();
-    assert_eq!(offer["type"],"c071_breeding_sow");
-    let id=offer["decision_id"].as_u64().unwrap();
-    let options:Vec<Plant>=serde_json::from_value(offer["options"].clone()).unwrap();
-    let vegetable=options.iter().find(|p|p.crop==Crop::Vegetable).unwrap().clone();
-    let grain=options.iter().find(|p|p.crop==Crop::Grain&&p.cell==vegetable.cell).unwrap().clone();
-    let before=session.game.public.players[0].supply.clone();
-    for (plant,expected) in [(None,0),(Some(grain),0),(Some(vegetable.clone()),1)] {
-        let mut branch=session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"plantings":plant.map(|p|vec![p])})).unwrap();
-        let owner=&branch.game.public.players[0];
-        assert_eq!(branch.game.public.round,12);
-        assert_eq!(owner.supply.food,before.food+expected);
-        if expected==1 {
-            assert_eq!(owner.farm[vegetable.cell].tile,Tile::Field {crop:Some(Crop::Vegetable),remaining:2});
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c071_breeding_sow");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let options: Vec<Plant> = serde_json::from_value(offer["options"].clone()).unwrap();
+    let vegetable = options
+        .iter()
+        .find(|p| p.crop == Crop::Vegetable)
+        .unwrap()
+        .clone();
+    let grain = options
+        .iter()
+        .find(|p| p.crop == Crop::Grain && p.cell == vegetable.cell)
+        .unwrap()
+        .clone();
+    let before = session.game.public.players[0].supply.clone();
+    for (plant, expected) in [(None, 0), (Some(grain), 0), (Some(vegetable.clone()), 1)] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"plantings":plant.map(|p|vec![p])}))
+            .unwrap();
+        let owner = &branch.game.public.players[0];
+        assert_eq!(branch.game.public.round, 12);
+        assert_eq!(owner.supply.food, before.food + expected);
+        if expected == 1 {
+            assert_eq!(
+                owner.farm[vegetable.cell].tile,
+                Tile::Field {
+                    crop: Some(Crop::Vegetable),
+                    remaining: 2
+                }
+            );
         }
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }
