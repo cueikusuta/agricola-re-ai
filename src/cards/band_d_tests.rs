@@ -5136,7 +5136,7 @@ mod verified_band_d_tests {
                     to_stables: vec![],
                     pet: true,
                     cook: 0,
-                    discard: 2,
+                    discard: 1,
                     to_cards: vec![],
                 }),
             })
