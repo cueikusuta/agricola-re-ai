@@ -1800,14 +1800,33 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 if space == Space::MajorImprovement {
                     for &improvement in &game.public.improvement_market {
                         if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
-                            choices.push(Detail::BuyWithMode { improvement, instant_baking: vec![], mode: crate::engine::PurchaseMode::Pay });
-                            choices.extend(game.public.players[0].improvements.iter().copied().filter(|owned|
-                                matches!(owned, Improvement::Fireplace2 | Improvement::Fireplace3)
-                            ).map(|owned|Detail::BuyWithMode {
-                                improvement, instant_baking: vec![], mode: crate::engine::PurchaseMode::Exchange(owned),
-                            }));
+                            choices.push(Detail::BuyWithMode {
+                                improvement,
+                                instant_baking: vec![],
+                                mode: crate::engine::PurchaseMode::Pay,
+                            });
+                            choices.extend(
+                                game.public.players[0]
+                                    .improvements
+                                    .iter()
+                                    .copied()
+                                    .filter(|owned| {
+                                        matches!(
+                                            owned,
+                                            Improvement::Fireplace2 | Improvement::Fireplace3
+                                        )
+                                    })
+                                    .map(|owned| Detail::BuyWithMode {
+                                        improvement,
+                                        instant_baking: vec![],
+                                        mode: crate::engine::PurchaseMode::Exchange(owned),
+                                    }),
+                            );
                         } else {
-                            choices.push(Detail::Buy {improvement, instant_bake:0});
+                            choices.push(Detail::Buy {
+                                improvement,
+                                instant_bake: 0,
+                            });
                         }
                     }
                 } else {
