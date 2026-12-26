@@ -1802,6 +1802,11 @@
       "tag": "start_round_choose_exchange"
     },
     {
+      "variant": "StartRoundChooseGainIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_choose_gain_if_stone_house"
+    },
+    {
       "variant": "StartRoundCollectOwnRoundSpace",
       "phase": "after",
       "tag": "start_round_collect_own_round_space"

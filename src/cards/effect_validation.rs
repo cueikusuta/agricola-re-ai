@@ -742,6 +742,12 @@ pub(crate) fn has_invalid_card_structure(
                             .map(|(_, amount)| *amount)
                             .max()
                             .unwrap_or(1),
+                        // E126 収税官: the largest printed choice gain.
+                        CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount

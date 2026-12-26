@@ -515,6 +515,30 @@ pub(super) fn handle_start_round_choose_exchange(
     Ok(EffectResult::Resolved)
 }
 
+/// E126 収税官 (Tax Collector): once the owner lives in a stone house, at
+/// the start of each round they choose exactly one of the printed options
+/// (2 wood, 2 clay, 1 reed, 1 stone) and gain it. The stone-house gate is
+/// judged here, at the moment the new round opens, so renovating to stone
+/// during a round pays from the next round start onward. The round-start
+/// dispatch has no player-decision channel (`pause_permitted: false`), so
+/// — like C103's `handle_start_round_choose_exchange` and the
+/// `OnPlayGainChoice` deterministic default — the engine grants the first
+/// printed option (2 wood); the remaining printed options are carried in
+/// the definition and covered by
+/// `stone_house_and_alt_ops::apply_e126_tax_collector_round_start`.
+pub(super) fn handle_start_round_choose_gain_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    if ctx.player.house != House::Stone {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some((good, amount)) = options.first() else {
+        return Ok(EffectResult::Resolved);
+    };
+    gain_good(ctx, *good, *amount)
+}
+
 /// E102 獲得者 (Acquirer): at the start of each round the owner may pay food
 /// equal to their family size to buy 1 good of their choice from the general
 /// supply. PR #490's E102 fix is honored: an unaffordable payment spends
