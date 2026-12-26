@@ -795,110 +795,59 @@ fn e085_without_the_card_no_food_is_tracked() {
     assert_eq!(player.begging, 0);
 }
 
-// ---------------- E142 密輸業者 (Smuggler) gameplay ----------------
-
-/// Spec reading of the printed rates: with 2 planned exchanges both run
-/// in printed order — 1 wood -> 1 grain, then the chained grain goes to
-/// 1 stone.
-#[test]
-fn e142_two_exchanges_chain_wood_to_grain_to_stone() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0, "the wood paid the first rate");
-    assert_eq!(p.supply.grain, 1, "1 held + 1 gained - 1 chained away");
-    assert_eq!(p.supply.stone, 1, "the chained grain became stone");
+fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
+    let mut game =
+        Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+    game.public.round = 4;
+    let player = &mut game.public.players[0];
+    if owner {
+        player.played_cards.push("E142".into());
+    }
+    player.supply.wood = wood;
+    player.supply.grain = grain;
+    game
 }
 
-/// One planned exchange runs only the first printed rate.
 #[test]
-fn e142_single_exchange_runs_the_first_printed_rate() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 1,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0);
-    assert_eq!(p.supply.grain, 2);
-    assert_eq!(p.supply.stone, 0);
-}
+fn e142_harvest_exchange_types_caps_and_ownership() {
+    use crate::harvest_conversion_ops::SmugglerExchange::{GrainForStone, WoodForGrain};
+    for (choices, expect) in [
+        (vec![WoodForGrain, GrainForStone], (1, 1, 1)),
+        (vec![WoodForGrain, WoodForGrain], (0, 3, 0)),
+        (vec![GrainForStone], (2, 0, 1)),
+    ] {
+        let mut game = e142_game(true, 2, 1);
+        game.apply_e142_feeding_choices(&[
+            FeedingPlan {
+                e142_exchanges: choices,
+                ..Default::default()
+            },
+            FeedingPlan::default(),
+        ])
+        .unwrap();
+        let stock = &game.public.players[0].supply;
+        assert_eq!((stock.wood, stock.grain, stock.stone), expect);
+    }
 
-/// A rate whose resource is missing is skipped (best-effort): without
-/// wood the grain -> stone rate still runs, and with only wood the
-/// wood -> grain rate runs and its produced grain chains into the stone
-/// rate (both planned exchanges resolve).
-#[test]
-fn e142_skips_unaffordable_rates_best_effort() {
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.grain, 0);
-    assert_eq!(p.supply.stone, 1, "grain -> stone ran without wood");
-
-    let mut player = make_player_with_cards(&["E142"]);
-    player.supply.wood = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 0);
-    assert_eq!(p.supply.grain, 0, "the produced grain chained away");
-    assert_eq!(p.supply.stone, 1, "wood -> grain -> stone counts as 2");
-}
-
-/// Without E142 in play the plan exchanges nothing.
-#[test]
-fn e142_requires_the_card_in_play() {
-    let mut player = make_player_with_cards(&[]);
-    player.supply.wood = 1;
-    player.supply.grain = 1;
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    let mut players = [player];
-    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-    let p = &players[0];
-    assert_eq!(p.supply.wood, 1);
-    assert_eq!(p.supply.grain, 1);
-    assert_eq!(p.supply.stone, 0);
-}
-
-/// The printed cap of 2 is validated on the plan; a third exchange is
-/// rejected before execution.
-#[test]
-fn e142_plan_above_the_cap_is_rejected() {
-    let plan = FeedingPlan {
-        e142_exchanges: 3,
-        ..Default::default()
-    };
-    assert!(plan.validate().is_err(), "three exchanges exceed the cap");
-    let plan = FeedingPlan {
-        e142_exchanges: 2,
-        ..Default::default()
-    };
-    assert!(plan.validate().is_ok());
+    for (owner, choices) in [
+        (false, vec![WoodForGrain]),
+        (true, vec![GrainForStone, WoodForGrain]),
+        (true, vec![WoodForGrain; 3]),
+    ] {
+        let mut game = e142_game(owner, 1, 0);
+        let stock = game.public.players[0].supply.clone();
+        let plan = FeedingPlan {
+            e142_exchanges: choices,
+            ..Default::default()
+        };
+        if plan.e142_exchanges.len() == 3 {
+            assert!(plan.validate().is_err());
+        }
+        assert!(game
+            .apply_e142_feeding_choices(&[plan, FeedingPlan::default()])
+            .is_err());
+        assert_eq!(game.public.players[0].supply, stock);
+    }
 }
 
 /// E153 without the stone (spec case E153-no-stone): the request resolves
