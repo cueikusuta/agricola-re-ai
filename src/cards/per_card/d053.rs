@@ -297,7 +297,8 @@ mod tests {
         assert!(!game.legal_anytime_actions(1).contains(&declare));
 
         let food_before = game.public.players[0].supply.get(Good::Food);
-        game.apply_free(0, declare).expect("declare D053 skip");
+        game.apply_free(0, declare.clone())
+            .expect("declare D053 skip");
         assert_eq!(
             game.public.players[0].supply.get(Good::Food),
             food_before + 1,
@@ -343,7 +344,7 @@ mod tests {
         );
         let food_before = game.public.players[0].supply.get(Good::Food);
         assert!(
-            game.apply_free(0, declare).is_err(),
+            game.apply_free(0, declare.clone()).is_err(),
             "declaring the skip is refused"
         );
         assert_eq!(
@@ -355,7 +356,8 @@ mod tests {
 
         work(&mut game, Space::Forest);
         work(&mut game, Space::ClayPit);
-        game.apply_free(0, declare).expect("declare D053 skip");
+        game.apply_free(0, declare.clone())
+            .expect("declare D053 skip");
         work(&mut game, Space::DayLaborer);
         assert_eq!(game.public.active_player, 0);
         assert!(
@@ -363,7 +365,7 @@ mod tests {
             "the once-per-round cap blocks a repeat offer even though the deferred person is still unplaced"
         );
         let food_after_skip = game.public.players[0].supply.get(Good::Food);
-        assert!(game.apply_free(0, declare).is_err());
+        assert!(game.apply_free(0, declare.clone()).is_err());
         assert_eq!(
             game.public.players[0].supply.get(Good::Food),
             food_after_skip,
