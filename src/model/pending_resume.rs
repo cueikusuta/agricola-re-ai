@@ -95,6 +95,22 @@ impl Game {
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
+        let sibling = self.pending().is_some_and(|pending| {
+            crate::baking_capability::registered_b130_sibling_pending(self, pending)
+        });
+        if sibling {
+            let stop_space = if matches!(&resolution, PendingResolution::Custom { payload }
+                if payload["confirmed"] == true)
+            {
+                Space::GrainUtilization
+            } else {
+                space
+            };
+            return self.resume_pending_with_room_event(
+                resolution,
+                RoomEventSource::PostWorkBeforeHarvest(stop_space),
+            );
+        }
         if !self.pending().is_some_and(|pending| {
             crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
                 || crate::baking_capability::registered_legacy_bake_pending(self, pending)

@@ -261,6 +261,27 @@ pub(crate) fn has_owned_minor_baking_slot(
         .any(|slot| owns_baking_source(set, owner, BakingSource::Minor(slot)))
 }
 
+/// A real B130 Fencing-to-Grain-Utilization choice with a registered
+/// minor oven. It relocates the same worker, not a workerless bake grant.
+pub(crate) fn registered_b130_sibling_pending(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    use crate::model::Space;
+    use crate::pending::{Continuation, PendingKind};
+    let Some(owner) = game.public.players.get(pending.player) else {
+        return false;
+    };
+    pending.is_full_peasant_offer()
+        && matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B130" && payload["other_space"] == serde_json::json!(Space::GrainUtilization))
+        && matches!(&pending.continuation, Continuation::PostWork { completion, .. }
+            if completion.action.space == Space::Fencing)
+        && has_owned_minor_baking_slot(game.card_set.card_set(), owner)
+        && can_open_typed_bake_grant(game.card_set.card_set(), owner)
+        && owner.supply.grain > 0
+}
+
 /// Existing A024/B025 boolean bake offers can use held registered ovens.
 /// Bind this Web route to the same actual owner, source and work placement;
 /// it does not enable unrelated legacy grants or nested workerless parents.

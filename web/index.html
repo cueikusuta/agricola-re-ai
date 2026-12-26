@@ -1359,11 +1359,11 @@ if(decision.type==="b097_play"){
   });
   answer("手札に残す",{play:false});
  }else if(decision.type==="registered_bake_grant"){
-  $("notice").textContent=cardLabel(decision.source_card)+"：追加でパンを焼くか、辞退できます。";
+  $("notice").textContent=cardLabel(decision.source_card)+(decision.sibling?"：食料1を払って同じ人物を穀物活用に移し、小さい進歩の窯でパンを焼くか、辞退できます。":"：追加でパンを焼くか、辞退できます。");
   if(decision.can_accept){
    const bake=document.createElement("button");bake.type="button";bake.textContent="使う窯を選ぶ";
    bake.onclick=()=>{
-    openEditor(cardLabel(decision.source_card)+"：パン焼き","人物を追加せず、窯ごとに小麦の数を指定します。","registered_bake_grant",null);
+    openEditor(cardLabel(decision.source_card)+"：パン焼き",decision.sibling?"小さい進歩の窯を1つ以上選び、同じ人物を移動します。":"人物を追加せず、窯ごとに小麦の数を指定します。","registered_bake_grant",null);
     sourceAllocationFields(decision.sources||[]);
    };
    $("actions").append(bake);

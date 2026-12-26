@@ -702,6 +702,7 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || crate::baking_capability::oven_cottar_pending(p)
+                            || crate::baking_capability::registered_b130_sibling_pending(&projected, p)
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -1132,6 +1133,7 @@ fn preview_resume_post_work_sequence(
         crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
             || crate::baking_capability::registered_legacy_bake_pending(game, pending)
             || crate::baking_capability::oven_cottar_pending(pending)
+            || crate::baking_capability::registered_b130_sibling_pending(game, pending)
     }) {
         return game.preview_resume_typed_bake_grant(choice, space);
     }
@@ -1162,7 +1164,8 @@ fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<Pend
     (pending.player != 0
         && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
             || crate::baking_capability::registered_legacy_bake_pending(game, pending)
-            || crate::baking_capability::oven_cottar_pending(pending)))
+            || crate::baking_capability::oven_cottar_pending(pending)
+            || crate::baking_capability::registered_b130_sibling_pending(game, pending)))
     .then(|| pending.headless_default_resolution())
     .flatten()
 }
@@ -1264,15 +1267,19 @@ fn registered_bake_sequence_offer(
                 "source_card":source_card}));
         }
     }
-    if crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
-        let PendingKind::GrantedAction { source_card, .. } = &decision.kind else {
-            return None;
+    let sibling = crate::baking_capability::registered_b130_sibling_pending(game, decision);
+    if sibling || crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
+        let source_card = match &decision.kind {
+            PendingKind::GrantedAction { source_card, .. } => source_card,
+            PendingKind::Custom { source_card, .. } if sibling => source_card,
+            _ => return None,
         };
         let owner = &game.public.players[0];
         let sources =
             crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
         return Some(json!({
             "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
+            "sibling":sibling,
             "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
             "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
                 "source":source,"max_grain":profile.max_grain,"food_per_grain":profile.food_per_grain,
@@ -1498,7 +1505,16 @@ impl Session {
                     }
                     Some(Detail::BakeWithSources { baking })
                 };
-                PendingResolution::GrantedAction { detail }
+                if offer["sibling"] == true {
+                    PendingResolution::Custom {
+                        payload: match detail {
+                            Some(detail) => json!({"confirmed":true,"detail":detail}),
+                            None => json!({"confirmed":false}),
+                        },
+                    }
+                } else {
+                    PendingResolution::GrantedAction { detail }
+                }
             }
             Some("a003_gain" | "oven_cottar") => {
                 let PendingKind::ChooseGain { options, .. } =
@@ -2079,6 +2095,11 @@ impl Session {
             let worker = self.game.public.active_player;
             if worker != 0
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
+                    || (action.space == Space::Fencing
+                        && self.game.public.players[worker].played_cards.iter().any(|id| id == "B130")
+                        && crate::baking_capability::has_owned_minor_baking_slot(
+                            self.game.card_set.card_set(), &self.game.public.players[worker],
+                        ))
                     || (action.space == Space::GrainSeeds
                         && self.game.public.players[worker]
                             .played_cards
