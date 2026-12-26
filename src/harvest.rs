@@ -1585,8 +1585,7 @@ impl Game {
                 );
                 let mut follow_up_choices = Vec::new();
                 if projected.supply.get(Good::Wood) >= 2
-                    && (0..FARM_CELLS)
-                        .any(|i| crate::engine::stable_site_available(&projected, i))
+                    && (0..FARM_CELLS).any(|i| crate::engine::stable_site_available(&projected, i))
                 {
                     follow_up_choices.push(HarvestFollowUpAction::BuildStables);
                 }
