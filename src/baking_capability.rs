@@ -191,7 +191,9 @@ pub(crate) fn oven_purchase_card(action: &crate::engine::Action) -> Option<&str>
 /// Only a direct, actually purchased clay/stone oven with no legacy
 /// instant allocation can open the registered-source choice. A nonempty
 /// physical allocation is already the one on-build bake.
-pub(crate) fn major_oven_without_immediate_bake(action: &crate::engine::Action) -> Option<Improvement> {
+pub(crate) fn major_oven_without_immediate_bake(
+    action: &crate::engine::Action,
+) -> Option<Improvement> {
     use crate::engine::Detail;
     use crate::model::Space;
     if action.space != Space::MajorImprovement {
@@ -202,13 +204,22 @@ pub(crate) fn major_oven_without_immediate_bake(action: &crate::engine::Action) 
         other => other,
     };
     let item = match detail {
-        Detail::Buy { improvement, instant_bake } if *instant_bake == 0 => *improvement,
-        Detail::BuyDetailed { improvement, instant_baking }
-        | Detail::BuyWithMode { improvement, instant_baking, .. }
-            if instant_baking.is_empty() => *improvement,
+        Detail::Buy {
+            improvement,
+            instant_bake,
+        } if *instant_bake == 0 => *improvement,
+        Detail::BuyDetailed {
+            improvement,
+            instant_baking,
+        }
+        | Detail::BuyWithMode {
+            improvement,
+            instant_baking,
+            ..
+        } if instant_baking.is_empty() => *improvement,
         _ => return None,
     };
-    matches!(item,Improvement::ClayOven | Improvement::StoneOven).then_some(item)
+    matches!(item, Improvement::ClayOven | Improvement::StoneOven).then_some(item)
 }
 
 pub(crate) fn major_oven_purchase_offer(
@@ -227,11 +238,13 @@ pub(crate) fn major_oven_purchase_offer(
         return None;
     }
     Some(crate::pending::PendingDecision::new(
-        0, owner.id,
+        0,
+        owner.id,
         crate::pending::PendingKind::GrantedAction {
-            source_card:item.id().into(),
-            action:crate::turn_flow_ops::GrantedActionKind::BakeBread,
-            trigger_space:action.space, optional:true,
+            source_card: item.id().into(),
+            action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+            trigger_space: action.space,
+            optional: true,
         },
         String::new(),
         serde_json::json!({"card_index":0,"effect_index":0,"phase":"After",
@@ -466,11 +479,17 @@ pub(crate) fn typed_bake_grant_is_genuine(
         return false;
     }
     if pending.context.get("major_oven_on_purchase").is_some() {
-        return *optional && resume.step == ChainStep::AfterCardPlay
-            && major_oven_purchase_offer(game.card_set.card_set(), owner,
-                &completion.previous_player, &completion.action)
-                .is_some_and(|expected|expected.kind == pending.kind
-                    && expected.context == pending.context);
+        return *optional
+            && resume.step == ChainStep::AfterCardPlay
+            && major_oven_purchase_offer(
+                game.card_set.card_set(),
+                owner,
+                &completion.previous_player,
+                &completion.action,
+            )
+            .is_some_and(|expected| {
+                expected.kind == pending.kind && expected.context == pending.context
+            });
     }
     if !owner.played_cards.contains(source_card) {
         return false;

@@ -574,10 +574,15 @@ impl Game {
         }
         if first.is_none() {
             if let Some(offer) = crate::baking_capability::major_oven_purchase_offer(
-                self.card_set.card_set(), &self.public.players[player], previous, action,
+                self.card_set.card_set(),
+                &self.public.players[player],
+                previous,
+                action,
             ) {
-                return Ok((Transition::Paused(Box::new(offer)),
-                    Some(crate::pending::ChainStep::AfterCardPlay)));
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
             }
         }
         // Immediate purchases and optional renovations from newly played cards

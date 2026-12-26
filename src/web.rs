@@ -2124,9 +2124,11 @@ impl Session {
             let worker = self.game.public.active_player;
             if worker != 0
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
-                    || (crate::baking_capability::major_oven_without_immediate_bake(&action).is_some()
+                    || (crate::baking_capability::major_oven_without_immediate_bake(&action)
+                        .is_some()
                         && crate::baking_capability::has_owned_minor_baking_slot(
-                            self.game.card_set.card_set(), &self.game.public.players[worker],
+                            self.game.card_set.card_set(),
+                            &self.game.public.players[worker],
                         ))
                     || ((action.space == Space::Fencing
                         || (action.space == Space::GrainUtilization
