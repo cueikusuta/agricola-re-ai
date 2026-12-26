@@ -1817,7 +1817,10 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
             | Space::VegetableSeeds
             | Space::Copse
             | Space::Grove
-            | Space::Hollow => vec![Detail::None],
+            | Space::Hollow
+            | Space::WesternQuarry
+            | Space::EasternQuarry
+            | Space::TravelingPlayers => vec![Detail::None],
             Space::DayLaborer
                 if game.public.players[0]
                     .played_cards
