@@ -8348,6 +8348,7 @@ fn e134_actual_r9_single_c020_plow_preserves_harvest_crop_choice() {
 #[test]
 fn e134_actual_r4_reclamation_plow_preserves_harvest_crop_choice() {
     use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
     use crate::model::{Crop, RoundCard};
     let set = card_set_for_game(2, true);
     let featured = ["E134", "A017"];
