@@ -493,28 +493,68 @@ fn buy_improvement_impl(
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
         let costs = if exchange.is_none() {
-            let costs = payable_major_cost_with_plan_on_space(
+            let resolved = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
                 item,
                 via_minor,
                 substitution_plan,
                 active_space,
-            )?;
+            );
+            let mut stack_paid = false;
+            let costs = match resolved {
+                Ok(costs) => costs,
+                Err(err) => {
+                    // E123 Resource Hoarder: the stack may cover the shortfall
+                    // the personal supply cannot. Recompute the discounted
+                    // base costs and let the stack test try them atomically;
+                    // only when it cannot pay in full does the original
+                    // substitution error stand.
+                    let base = major_improvement_cost_on_space(
+                        card_defs,
+                        &credit,
+                        item,
+                        via_minor,
+                        active_space,
+                    )?;
+                    let paid = base
+                        .iter()
+                        .filter(|(_, n)| **n > 0)
+                        .map(|(g, n)| (*g, *n))
+                        .collect::<std::collections::BTreeMap<_, _>>();
+                    let mut trial_supply = supply.clone();
+                    if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        e123_stacks,
+                        p,
+                        &mut trial_supply,
+                        &paid,
+                    )
+                    .map_err(|e: String| e)?
+                    {
+                        supply = trial_supply;
+                        stack_paid = true;
+                    } else {
+                        return Err(err);
+                    }
+                    paid
+                }
+            };
             // E123 Resource Hoarder: popped top goods pay into the
             // already-discounted cost first; the remainder comes from the
             // personal supply. `try_pay_with_e123` is a no-op (returns
             // false) for owners without the card or a live stack.
-            let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
-                e123_stacks,
-                p,
-                &mut supply,
-                &costs,
-            )
-            .map_err(|e: String| e)?;
-            if !paid_from_card {
-                for (good, n) in &costs {
-                    supply.pay(*good, *n)?;
+            if !stack_paid {
+                let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                    e123_stacks,
+                    p,
+                    &mut supply,
+                    &costs,
+                )
+                .map_err(|e: String| e)?;
+                if !paid_from_card {
+                    for (good, n) in &costs {
+                        supply.pay(*good, *n)?;
+                    }
                 }
             }
             costs
