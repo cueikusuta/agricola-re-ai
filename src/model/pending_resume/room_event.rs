@@ -194,10 +194,11 @@ impl Game {
             // harvest plans; D159's volunteer queue). With no work
             // continuation to finish, a queued child still suspends the
             // caller, so report Paused rather than Completed.
-            crate::pending::Continuation::None => self.pending().map_or(
-                Transition::Completed,
-                |next| Transition::Paused(Box::new(next.clone())),
-            ),
+            crate::pending::Continuation::None => {
+                self.pending().map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })
+            }
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
