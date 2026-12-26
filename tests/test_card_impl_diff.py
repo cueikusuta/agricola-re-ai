@@ -191,11 +191,12 @@ class RealTreeTests(unittest.TestCase):
                 self.assertEqual(card["registered_pools"], ["verified_band_a_cards"] if returned else [])
 
     def test_high_risk_cards_are_located_not_merely_missing(self):
-        # D159 has no definition in the code, so it has no row. The report still
-        # has to say where it lives, or an absent card looks "clean".
+        # D159 (Issue #3729) now has a per-card definition, so it is located
+        # in-code instead of ledger-only. The report still has to say where
+        # each high-risk card lives, or an absent card looks "clean".
         high_risk = self.report["consistency"]["high_risk_cards"]
         self.assertEqual(high_risk["A005"], "in-code")
-        self.assertEqual(high_risk["D159"], "in-ledger-only")
+        self.assertEqual(high_risk["D159"], "in-code")
 
 
 class ReportHonestyTests(unittest.TestCase):
@@ -247,6 +248,13 @@ class ReportHonestyTests(unittest.TestCase):
         # records a before_worker_placement effect. That gap is deliberate and
         # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
         # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3739): E164 山の耕作者 now has a per-card
+        # definition wired through the field-gain settlement (plow-only sheep
+        # grant in field_sow_occ_ops.rs), while the spec records its effect in
+        # the after_field_gained vocabulary plus the unresolved V01
+        # after_field_plowed trigger, which the code does not model as a
+        # CardEffect. That gap is deliberate and fail-closed
+        # (data/bga-card-specs/E164.json), so E164 joins the reviewed list.
         # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
         # wired through engine hooks (boar-gain counter + FinishPlacement offer),
         # while the spec records its effect in the AfterGoodGain vocabulary, which
@@ -274,7 +282,7 @@ class ReportHonestyTests(unittest.TestCase):
                 # vocabulary; it is wired card-specifically in
                 # src/card_events (charcoal-burner hooks).
                 "C137",
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.

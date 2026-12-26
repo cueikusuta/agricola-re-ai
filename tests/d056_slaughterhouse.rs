@@ -678,3 +678,84 @@ fn d056_discarding_an_animal_without_a_cooking_improvement_grants_nothing() {
         .is_err());
     game.validate().unwrap();
 }
+
+/* ------------------------------------- ordinary game route (Issue #3667) */
+
+/// Issue #3667 completion route: D056 is played through the ordinary work
+/// action (`Game::apply` with `Space::MeetingPlace` / `Detail::PlayMinor`),
+/// pays its printed 1 wood, stays in the played area, and the subsequent
+/// anytime fireplace cook of a sheep yields the fireplace's 2 food plus the
+/// card's 1 additional food. The control game never plays D056 and keeps the
+/// plain fireplace rate, proving the bonus is gated on the played card in
+/// ordinary play rather than on a direct helper call.
+#[test]
+fn d056_played_through_game_apply_then_cooking_grants_extra_food() {
+    fn setup(play_d056: bool) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        give_improvement(&mut game, owner, Improvement::Fireplace2);
+        {
+            let p = &mut game.public.players[owner];
+            p.supply.food = 0;
+            p.supply.wood = 1;
+        }
+        add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Sheep), 1);
+        if play_d056 {
+            for hand in &mut game.cards.hands {
+                hand.retain(|id| id != "D056");
+            }
+            if let Some(pos) = game.cards.undealt.iter().position(|id| id == "D056") {
+                game.cards.undealt.remove(pos);
+            }
+            game.cards.hands[owner].push("D056".to_owned());
+            assert!(
+                game.legal_spaces().contains(&Space::MeetingPlace),
+                "Meeting Place must be offered in this round"
+            );
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "D056".to_owned(),
+                },
+            })
+            .expect("D056 plays at Meeting Place for 1 wood");
+            let p = &game.public.players[owner];
+            assert!(p.played_cards.iter().any(|id| id == "D056"));
+            assert_eq!(p.supply.wood, 0, "the printed 1 wood cost is paid");
+        }
+        (game, owner)
+    }
+
+    let (mut game, owner) = setup(true);
+    game.apply_free(
+        owner,
+        FreeAction::CookAnimal {
+            animal: Animal::Sheep,
+            source: AnimalLocation::Pasture(0),
+            quantity: 1,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 3,
+        "fireplace cooks a sheep into 2 food, played D056 adds 1"
+    );
+    game.validate().unwrap();
+
+    let (mut control, owner) = setup(false);
+    control
+        .apply_free(
+            owner,
+            FreeAction::CookAnimal {
+                animal: Animal::Sheep,
+                source: AnimalLocation::Pasture(0),
+                quantity: 1,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        control.public.players[owner].supply.food, 2,
+        "without playing D056 only the fireplace yield"
+    );
+    control.validate().unwrap();
+}

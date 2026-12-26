@@ -190,14 +190,15 @@ impl Game {
             }
         };
         let transition = match continuation {
-            crate::pending::Continuation::None
-                if crate::returning_home::is_night_school_harvest(&pending) =>
-            {
+            // A resolution may queue a follow-up decision (Night-School
+            // harvest plans; D159's volunteer queue). With no work
+            // continuation to finish, a queued child still suspends the
+            // caller, so report Paused rather than Completed.
+            crate::pending::Continuation::None => {
                 self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
                 })
             }
-            crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
@@ -387,6 +388,7 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
+                let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
                 // D097 無心する学生 and C097 種子研究者 answer the same fee-0
                 // free-occupation op, so one predicate covers both.
                 let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
@@ -537,7 +539,15 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || free_occ || paper_maker || follow_up)
+                    let archway = crate::returning_home::is_archway_offer(&pending);
+                    if (copy
+                        || archway
+                        || night_school
+                        || farmland
+                        || apiary
+                        || free_occ
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -551,7 +561,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || free_occ || copy)
+                            if !(night_school || farmland || apiary || free_occ || copy || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

@@ -737,7 +737,8 @@ fn card_priority(
                                     horizon * 2
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -1286,6 +1287,13 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // E023 Apiary: the headless path declines the
+                                // optional sow, so it adds no value here.
+                                CardEffect::ReturningHomeApiarySowOneField => 0,
+                                // D051 Archway: the relocation offer is
+                                // declined on automatic/headless paths, so
+                                // this static projection adds no value.
+                                CardEffect::ReturningHomeRelocateArchwayWorker => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action
@@ -1298,6 +1306,11 @@ fn card_priority(
                                 CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
                                     ..
                                 } => 2 * horizon / 4,
+                                // E020: free plow when owner holds both seed spaces;
+                                // declined on automatic paths, so no simulated value.
+                                CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                                    ..
+                                } => 0,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per

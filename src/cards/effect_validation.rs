@@ -135,6 +135,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                        | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -209,6 +210,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkerDayLaborerChoice { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -383,6 +385,8 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
+                        // E023 Apiary: exactly one planting per offer.
+                        CardEffect::ReturningHomeApiarySowOneField => 1,
                         // D010 コウノトリの巣: the printed food payment bounds
                         // the sanity check (twin of the registry builder's
                         // amount arm).
@@ -573,6 +577,7 @@ pub(crate) fn has_invalid_card_structure(
                         // occupation play per round; the returning-home
                         // resolver validates the hand choice.
                         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+                        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
