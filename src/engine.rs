@@ -1353,14 +1353,11 @@ impl Game {
     /// their family yet (family > 2). From round 11 onward the owner may
     /// always grow; before that, the escape is all others having grown.
     pub(crate) fn e155_family_growth_blocked(&self, player: usize) -> bool {
-        if crate::cards::per_card_generated::e155::family_growth_blocked(
+        crate::cards::per_card_generated::e155::family_growth_blocked(
             &self.card_set,
             &self.public,
             player,
-        ) {
-            return true;
-        }
-        false
+        )
     }
 
     fn round_action_space_forbidden(&self, player: usize, space: Space) -> bool {
