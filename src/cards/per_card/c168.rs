@@ -119,7 +119,7 @@ mod tests {
         (0..3)
             .map(|id| Pasture {
                 id,
-                cells: vec![id],
+                cells: vec![usize::from(id)],
                 animal: None,
                 quantity: 0,
             })

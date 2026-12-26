@@ -4849,6 +4849,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B015 工作台: the pasture build is an after-worker decision
             // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
             // the on-play projection intentionally does nothing here.

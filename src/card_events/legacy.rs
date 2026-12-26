@@ -358,6 +358,13 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the legacy
+            // play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B027 工具箱: the post-turn workshop build offer is an
             // after-worker decision
             // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
