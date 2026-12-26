@@ -99,7 +99,7 @@ mod tests {
         CardRequirement, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Animal, Config, Game, Good, Pasture, Player, Space};
+    use crate::model::{Animal, Config, Game, Good, Pasture, Player, Space, Tile};
     use crate::pending::{PendingKind, PendingResolution, Transition};
     use serde_json::json;
     use std::collections::BTreeMap;
@@ -440,6 +440,23 @@ mod tests {
         assert!(!game.has_pending());
     }
 
+    /// Fixture surgery (the B015 shape): three fenced single-cell
+    /// pastures on cells 3, 9 and 13, so the full-game apply path's farm
+    /// invariants hold and each gained animal has a legal home.
+    fn seed_three_real_pastures(game: &mut Game) {
+        let owner = &mut game.public.players[0];
+        for (id, cell) in [(0u8, 3usize), (1, 9), (2, 13)] {
+            owner.farm[cell].tile = Tile::Pasture { id };
+            owner.pastures.push(Pasture {
+                id,
+                cells: vec![cell],
+                animal: None,
+                quantity: 0,
+            });
+            owner.fences.extend(crate::model::cell_edges(cell));
+        }
+    }
+
     /// Round 1 with C168 played by seat 0, ending in round 2 with seat 0
     /// active (start player 0, nobody took Meeting Place).
     fn game_with_c168_in_play() -> Game {
@@ -479,7 +496,7 @@ mod tests {
     fn c168_full_game_accept_replaces_food_with_three_animals() {
         let mut game = game_with_c168_in_play();
         game.public.players[0].supply.set(Good::Food, 10);
-        game.public.players[0].pastures = three_pastures();
+        seed_three_real_pastures(&mut game);
 
         let transition = game.apply_with_decisions(work(Space::DayLaborer)).unwrap();
         let Transition::Paused(offer) = &transition else {
@@ -522,7 +539,7 @@ mod tests {
     fn c168_full_game_decline_keeps_the_printed_food() {
         let mut game = game_with_c168_in_play();
         game.public.players[0].supply.set(Good::Food, 10);
-        game.public.players[0].pastures = three_pastures();
+        seed_three_real_pastures(&mut game);
 
         let transition = game.apply_with_decisions(work(Space::DayLaborer)).unwrap();
         assert!(
@@ -551,7 +568,7 @@ mod tests {
     fn c168_full_game_without_the_total_completes_as_plain_day_laborer() {
         let mut game = game_with_c168_in_play();
         game.public.players[0].supply.set(Good::Food, 5);
-        game.public.players[0].pastures = three_pastures();
+        seed_three_real_pastures(&mut game);
 
         let transition = game.apply_with_decisions(work(Space::DayLaborer)).unwrap();
         assert!(
