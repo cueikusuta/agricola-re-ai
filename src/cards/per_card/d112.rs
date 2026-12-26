@@ -56,6 +56,7 @@ mod tests {
     };
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::model::{Config, Game, Good, Space};
+    use crate::pending::Transition;
 
     const CARD: &str = "D112";
     const SPEC: &str = include_str!(concat!(
