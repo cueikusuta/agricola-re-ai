@@ -188,7 +188,7 @@ pub(crate) fn oven_purchase_card(action: &crate::engine::Action) -> Option<&str>
     }
 }
 
-/// Only a direct, actually purchased clay/stone oven with no legacy
+/// Only an actually purchased clay/stone oven with no legacy
 /// instant allocation can open the registered-source choice. A nonempty
 /// physical allocation is already the one on-build bake.
 pub(crate) fn major_oven_without_immediate_bake(
@@ -196,27 +196,28 @@ pub(crate) fn major_oven_without_immediate_bake(
 ) -> Option<Improvement> {
     use crate::engine::Detail;
     use crate::model::Space;
-    if action.space != Space::MajorImprovement {
-        return None;
-    }
     let detail = match &action.detail {
         Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
         other => other,
     };
-    let item = match detail {
-        Detail::Buy {
-            improvement,
-            instant_bake,
-        } if *instant_bake == 0 => *improvement,
-        Detail::BuyDetailed {
-            improvement,
-            instant_baking,
-        }
-        | Detail::BuyWithMode {
-            improvement,
-            instant_baking,
-            ..
-        } if instant_baking.is_empty() => *improvement,
+    let item = match (action.space, detail) {
+        (
+            Space::MajorImprovement,
+            Detail::Buy { improvement, instant_bake },
+        ) if *instant_bake == 0 => *improvement,
+        (
+            Space::MajorImprovement,
+            Detail::BuyDetailed { improvement, instant_baking }
+            | Detail::BuyWithMode { improvement, instant_baking, .. },
+        ) if instant_baking.is_empty() => *improvement,
+        (
+            Space::HouseRedevelopment,
+            Detail::Renovate { bonus_improvement: Some(improvement), instant_bake, .. },
+        ) if *instant_bake == 0 => *improvement,
+        (
+            Space::HouseRedevelopment,
+            Detail::RenovateDetailed { bonus_improvement: Some(improvement), instant_baking, .. },
+        ) if instant_baking.is_empty() => *improvement,
         _ => return None,
     };
     matches!(item, Improvement::ClayOven | Improvement::StoneOven).then_some(item)
