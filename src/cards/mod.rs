@@ -3932,6 +3932,20 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
+    },
 }
 
 impl CardEffect {
@@ -4932,6 +4946,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // the on-play projection. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
+
 
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.

@@ -1466,6 +1466,43 @@ impl Game {
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
+            // C071 Slurry: after the breeding phase, if the owner kept
+            // newborns of at least two distinct animal types this phase and
+            // a standard Sow is performable, offer the immediate Sow. Sites
+            // name chosen cells (one planting per cell, grain first in offer
+            // order). C108-skipped owners never breed.
+            {
+                let round = self.public.round;
+                for (idx, player) in self.public.players.iter().enumerate() {
+                    if player.c108_next_harvest_skip.armed
+                        || !player.played_cards.iter().any(|id| id == "C071")
+                        || self.card_set.definition("C071").is_none()
+                    {
+                        continue;
+                    }
+                    let Some(plan) = breeding.get(idx) else {
+                        continue;
+                    };
+                    let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
+                    if types < 2
+                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("C071:{round}:{}", player.id),
+                            card_id: "C071".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Sow),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
@@ -1517,6 +1554,7 @@ impl Game {
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
+                || queued.offer.card_id == "C071"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -2234,6 +2272,7 @@ impl Game {
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
                 || next_offer.offer.card_id == "D132"
+                || next_offer.offer.card_id == "C071"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
