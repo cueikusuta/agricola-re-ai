@@ -236,10 +236,16 @@ mod tests {
             card_set_for_game(2, true),
         )
         .expect("valid card-enabled game");
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != CARD);
+        // With the card: take A092 out of the deal and put it on the
+        // owner's played area. Without it: leave the deal untouched, so the
+        // card partition stays exact (validate rejects a card that is in no
+        // zone with "card partition is missing an implemented card").
+        if with_card {
+            for hand in game.cards.hands.iter_mut() {
+                hand.retain(|id| id != CARD);
+            }
+            game.cards.undealt.retain(|id| id != CARD);
         }
-        game.cards.undealt.retain(|id| id != CARD);
         game.public.start_player = 0;
         game.public.active_player = 0;
         // The growth spaces only join the board once their round card is
@@ -347,7 +353,7 @@ mod tests {
             "the newcomer is on the board as a newborn while the offer is open"
         );
         assert_eq!(
-            feeding_hints(&game.public.players[0]).owed_food, 4,
+            feeding_hints(&game.public.players[0]).owed_food, 5,
             "2 adults * 2 + 1 newborn * 1 - the newborn rate applies before adoption"
         );
     }
