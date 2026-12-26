@@ -168,6 +168,11 @@ mod tests {
                 ordinary,
                 ..
             } => (source_card.clone(), *cost, *ordinary),
+            // `engine::renovation_offer` hands out the plain offer when the
+            // payment needs no interactive step; only payable offers reach it.
+            PendingKind::Renovate {
+                source_card, cost, ..
+            } => (source_card.clone(), *cost, true),
             other => panic!("expected the shared renovation decision, got {other:?}"),
         }
     }
