@@ -2602,6 +2602,11 @@ pub fn apply_returning_home_resolution(
                     }
                     _ => return Err("Archway sowing requires explicit sow only".into()),
                 }
+            } else if target == Space::Cultivation {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Cultivate { .. }) => detail,
+                    _ => return Err("Archway cultivation requires explicit ordinary cultivation".into()),
+                }
             } else if target == Space::Fencing {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(detail @ crate::engine::Detail::Fence { .. })
@@ -2676,7 +2681,7 @@ pub fn apply_returning_home_resolution(
                     },
                 )?;
             }
-            if target == Space::GrainUtilization
+            if matches!(target, Space::GrainUtilization | Space::Cultivation)
                 && crate::card_events::dispatch_before_work_step(
                     &game.card_set,
                     occupant,
@@ -2729,6 +2734,7 @@ pub fn apply_returning_home_resolution(
                         Space::FarmExpansion
                             | Space::Fencing
                             | Space::GrainUtilization
+                            | Space::Cultivation
                             | Space::SheepMarket
                             | Space::PigMarket
                             | Space::CattleMarket

@@ -1696,6 +1696,27 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     .map(|cell| Detail::Plow { cell })
                     .collect()
             }
+            Space::Cultivation => {
+                // Ordinary plow-only and plow-and-sow on the new physical
+                // field. The same canonical probe validates each real plan.
+                let owner = &game.public.players[0];
+                let mut choices = Vec::new();
+                for cell in crate::sow_hooks::valid_plow_sites_for_player(owner) {
+                    choices.push(Detail::Cultivate { plow: Some(cell), plantings: vec![] });
+                    for (good, crop) in [
+                        (Good::Grain, crate::model::Crop::Grain),
+                        (Good::Vegetable, crate::model::Crop::Vegetable),
+                    ] {
+                        if owner.supply.get(good) > 0 {
+                            choices.push(Detail::Cultivate {
+                                plow: Some(cell),
+                                plantings: vec![Plant { cell, crop, extra: false }],
+                            });
+                        }
+                    }
+                }
+                choices
+            }
             Space::Lessons | Space::ExtraLessons => game.cards.hands[0]
                 .iter()
                 .filter(|id| {
