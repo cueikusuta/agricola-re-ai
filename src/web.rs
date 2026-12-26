@@ -323,6 +323,10 @@ impl CubeCutterHarvest {
             && (self.work.is_ordinary()
                 || matches!(self.work, HarvestWork::NightSchool(_))
                 || matches!(&self.work, HarvestWork::Construction {action,choice,..}
+                    if action.space == Space::GrainSeeds && matches!(&action.detail,Detail::None)
+                        && self.staged.public.players[0].played_cards.iter().any(|id| id=="B166")
+                        && matches!(choice.as_ref(),PendingResolution::Custom {payload} if payload.get("option").is_some()))
+                || matches!(&self.work, HarvestWork::Construction {action,choice,..}
                     if matches!(action.space, Space::Lessons | Space::ExtraLessons)
                         && matches!(&action.detail, Detail::PlayOccupation {card_id} if card_id=="A139")
                         && matches!(choice.as_ref(), PendingResolution::ImprovementAction {..}))
