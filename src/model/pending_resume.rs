@@ -1078,6 +1078,11 @@ impl Game {
         e097_live_followup_tests::before_third_occupation(harvesting)
     }
 
+    #[cfg(test)]
+    pub(crate) fn e097_paper_knife_fixture(harvesting: bool) -> Game {
+        e097_live_followup_tests::paper_knife_third_occupation(harvesting)
+    }
+
     /// Only the directly supported ordinary Lessons continuation has this
     /// Web route. Other granted/workerless chains still require integration.
     pub(crate) fn e097_work_offer(pending: &PendingDecision) -> bool {
@@ -1203,8 +1208,9 @@ impl Game {
     /// the card's printed cost is the separate individual cost and a food
     /// individual cost cannot be removed). The minor play runs through the
     /// ordinary hand→played minor chain at normal cost. Both execute inside
-    /// one snapshot transaction: any error or nested decision from either
-    /// play restores the paused state unchanged (the B028/D028/E131 shape).
+    /// one snapshot transaction: errors and unsupported nested decisions
+    /// restore the paused state unchanged. A granted Paper Knife uses its
+    /// existing canonical child continuation.
     fn apply_e097_beneficiary_play(
         &mut self,
         pending: &PendingDecision,
@@ -1311,6 +1317,10 @@ impl Game {
             // (b) the minor at its normal cost. (a) may have changed the
             // supply, so the minor is validated and paid after (a) resolves.
             if let Some(card_id) = &minor_choice {
+                // A003 is already supported as a granted minor by the
+                // canonical Paper Knife parent/child protocol. It is the
+                // last of E097's two plays, so no deferred minor remains.
+                let paper_knife = card_id == "A003" && Self::e097_work_offer(pending);
                 let context = crate::cards::CardPlayContext::with_worker_spaces(
                     self.public.round,
                     Some(crate::model::owned_used_spaces(
@@ -1344,6 +1354,18 @@ impl Game {
                 )
                 .map_err(|e| e.to_string())?;
                 self.load_played_card_stacks(owner, card_id);
+                let placements = crate::model::owned_card_play_spaces(
+                    &self.public.used_by_player,
+                    &self.public.space_occupancy_ledger,
+                    owner,
+                    card_id,
+                    None,
+                );
+                let placements = if paper_knife {
+                    placements.with_granted_paper_knife()
+                } else {
+                    placements
+                };
                 crate::card_events::dispatch_play_with_board_spaces(
                     &self.card_set,
                     owner,
@@ -1355,13 +1377,7 @@ impl Game {
                     &mut self.public.improvement_market,
                     &mut self.delayed_well,
                     self.public.round,
-                    crate::model::owned_card_play_spaces(
-                        &self.public.used_by_player,
-                        &self.public.space_occupancy_ledger,
-                        owner,
-                        card_id,
-                        None,
-                    ),
+                    placements,
                     &mut self.event_budget,
                     &mut self.public.card_uses,
                     &self.card_use_limits,
@@ -1381,6 +1397,12 @@ impl Game {
                 // normally purchased minor (card spaces and worker retrieval).
                 // This is not a second worker placement.
                 self.apply_post_play_engine_effects(owner, card_id)?;
+                if paper_knife {
+                    // The existing child stamps the original E097 work
+                    // continuation, does its own genuine draw and passes
+                    // A003 left only after the child finishes.
+                    return crate::paper_knife::enable_granted(self, pending);
+                }
                 let num_players = self.public.players.len();
                 let card_set = self.card_set.clone();
                 let mut ctx = crate::card_zones::CardMoveCtx {
@@ -5489,6 +5511,10 @@ mod e097_live_followup_tests {
     // No preplayed cards or injected goods. E097 is included explicitly in
     // this fixed fixture because its normal deal eligibility is unresolved.
     pub(super) fn before_third_occupation(harvesting: bool) -> Game {
+        before_third_with_minor(harvesting, false)
+    }
+
+    fn before_third_with_minor(harvesting: bool, paper_knife: bool) -> Game {
         let mut set = card_set_for_game(2, true);
         if set.definition("E097").is_none() {
             set.definitions.push(
@@ -5505,6 +5531,12 @@ mod e097_live_followup_tests {
                 .collect::<Vec<_>>(),
             Vec::new(),
         ];
+        if paper_knife {
+            if set.definition("A003").is_none() {
+                set.definitions.push(crate::cards::per_card_generated::a003::card_definition());
+            }
+            hands[0].push("A003".to_owned());
+        }
         for seat in 0..2 {
             for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
                 let current = hands[seat]
@@ -5566,8 +5598,8 @@ mod e097_live_followup_tests {
         assert_eq!(game.public.round, 3);
         if harvesting {
             for space in [
-                Space::Forest,
-                Space::DayLaborer,
+                if paper_knife { Space::Fishing } else { Space::Forest },
+                if paper_knife { Space::Forest } else { Space::DayLaborer },
                 Space::ClayPit,
                 Space::ReedBank,
             ] {
@@ -5596,18 +5628,22 @@ mod e097_live_followup_tests {
             assert!(game.will_harvest_after_work());
         } else {
             game.apply(Action {
-                space: Space::Fishing,
+                space: if paper_knife { Space::Forest } else { Space::Fishing },
                 detail: Detail::None,
             })
             .unwrap();
             game.apply(Action {
-                space: Space::Forest,
+                space: if paper_knife { Space::Fishing } else { Space::Forest },
                 detail: Detail::None,
             })
             .unwrap();
         }
         assert_eq!(game.public.active_player, 0);
         game
+    }
+
+    pub(super) fn paper_knife_third_occupation(harvesting: bool) -> Game {
+        before_third_with_minor(harvesting, true)
     }
 
     fn real_third_occupation() -> Game {
@@ -5709,4 +5745,44 @@ mod e097_live_followup_tests {
         forged.pending.as_mut().unwrap().context["minor_candidates"] = serde_json::json!(["E018"]);
         assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
     }
+    #[test]
+    fn e097_granted_paper_knife_preserves_actual_child_and_original_worker() {
+        let mut game = paper_knife_third_occupation(false);
+        let step = game.apply_with_decisions(Action {
+            space: Space::Lessons, detail: Detail::PlayOccupation { card_id:"E097".into() },
+        }).unwrap();
+        assert!(matches!(step, Transition::Paused(_)));
+        let before = game.public.players[0].supply.wood;
+        let workers = game.public.workers_placed.clone();
+        let old_id = game.pending().unwrap().id;
+        let quote = game.e097_work_quotes(game.pending().unwrap());
+        assert!(quote.iter().any(|entry| entry["occupation"].is_null()
+            && entry["minors"].as_array().unwrap().contains(&serde_json::json!("A003"))));
+        let step = game.resolve_pending_and_resume(answer(
+            serde_json::Value::Null, serde_json::json!({"card_id":"A003"})
+        )).unwrap();
+        assert!(matches!(step, Transition::Paused(ref child) if crate::paper_knife::is_child(child)));
+        assert_ne!(game.pending().unwrap().id, old_id);
+        assert_eq!(game.public.players[0].supply.wood, before-1);
+        assert_eq!(game.public.workers_placed, workers);
+        assert!(game.public.players[0].played_cards.contains(&"A003".to_owned()));
+        assert!(!game.cards.hands[1].contains(&"A003".to_owned()));
+        let saved = game.save_json().unwrap();
+        let mut game = Game::load_json(&saved).unwrap();
+        let offer = crate::paper_knife::PaperKnifeOffer::from_hand(&game.cards.hands[0], &game.card_set);
+        let cards = offer.eligible().iter().take(offer.required()).cloned().collect::<Vec<_>>();
+        assert!(matches!(game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"answer":"select","cards":cards})
+        }).unwrap(), Transition::Paused(_)));
+        let mut game = Game::load_json(&game.save_json().unwrap()).unwrap();
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"answer":"play","play":false})
+        }).unwrap();
+        assert!(!game.public.players[0].played_cards.contains(&"A003".to_owned()));
+        assert!(game.cards.hands[1].contains(&"A003".to_owned()));
+        assert_eq!(game.public.players[0].supply.wood, before-1);
+        assert_eq!(game.public.workers_placed[0],2);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
