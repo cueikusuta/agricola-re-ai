@@ -432,6 +432,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                 | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -479,6 +480,12 @@ fn card_priority(
                         * i64::from((*amount).max(*round14_amount))
                         * horizon
                         / 2
+                }
+                // E168: animals per unoccupied room \u2014 a rough animal value
+                // once per round, same horizon shape as the other
+                // round-start gains.
+                CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => {
+                    card_good_value(Good::Food) * 2 * horizon / 2
                 }
                 CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {

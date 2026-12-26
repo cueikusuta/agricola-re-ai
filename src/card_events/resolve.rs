@@ -149,6 +149,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -339,6 +340,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }

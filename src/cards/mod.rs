@@ -3919,6 +3919,32 @@ pub enum CardEffect {
         /// Food paid from supply (printed: 1).
         food_cost: u32,
     },
+    /// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`,
+    /// offer the optional payment of `food_cost` food to place another
+    /// unplaced person from home on this card, and grant the reward the
+    /// owner chooses (3 stone, or 1 grain + 1 vegetable). The after-worker
+    /// handler offers it as an `after_worker_optional` pending decision;
+    /// confirmation runs `model::pending_resume` (the C042 shape). The
+    /// headless one-shot path declines. Appended at the enum tail.
+    AfterWorkerSpacePlacePersonOnCardForResources {
+        card_id: String,
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
+    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
+    },
 }
 
 impl CardEffect {
@@ -4186,6 +4212,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+            | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

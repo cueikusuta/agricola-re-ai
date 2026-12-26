@@ -7,6 +7,11 @@
       "tag": "additional_play_cost_in_rounds"
     },
     {
+      "variant": "AdoptNewbornPayToActSameRound",
+      "phase": "after",
+      "tag": "adopt_newborn_pay_to_act_same_round"
+    },
+    {
       "variant": "AfterAnimalAcquisitionBonusPoints",
       "phase": "after",
       "tag": "after_animal_acquisition_bonus_points"
@@ -332,6 +337,11 @@
       "tag": "after_renovation_in_rounds"
     },
     {
+      "variant": "AfterRenovationOptionalExchange",
+      "phase": "after",
+      "tag": "after_renovation_optional_exchange"
+    },
+    {
       "variant": "AfterRenovationPlaceOnRoundSpaces",
       "phase": "after",
       "tag": "after_renovation_place_on_round_spaces"
@@ -612,6 +622,11 @@
       "tag": "after_worker_grant_sow_if_farmyard_spaces_converted"
     },
     {
+      "variant": "AfterWorkerMoveSamePersonToChoiceSpace",
+      "phase": "after",
+      "tag": "after_worker_move_same_person_to_choice_space"
+    },
+    {
       "variant": "AfterWorkerMoveSamePersonToOtherSpace",
       "phase": "after",
       "tag": "after_worker_move_same_person_to_other_space"
@@ -762,6 +777,11 @@
       "tag": "after_worker_space_extra_accumulation_placement"
     },
     {
+      "variant": "AfterWorkerSpaceExtraPlacementAnySpace",
+      "phase": "after",
+      "tag": "after_worker_space_extra_placement_any_space"
+    },
+    {
       "variant": "AfterWorkerSpaceFamilyGrowth",
       "phase": "after",
       "tag": "after_worker_space_family_growth"
@@ -782,6 +802,11 @@
       "tag": "after_worker_space_improvement_action"
     },
     {
+      "variant": "AfterWorkerSpaceOptionalImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_optional_improvement_action"
+    },
+    {
       "variant": "AfterWorkerSpaceOptionalPlow",
       "phase": "after",
       "tag": "after_worker_space_optional_plow"
@@ -800,6 +825,11 @@
       "variant": "AfterWorkerSpacePlaceOnRoundSpaces",
       "phase": "after",
       "tag": "after_worker_space_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterWorkerSpacePlacePersonOnCardForResources",
+      "phase": "after",
+      "tag": "after_worker_space_place_person_on_card_for_resources"
     },
     {
       "variant": "AfterWorkerSpacePlaceStoneBuildFences",
@@ -1677,6 +1707,11 @@
       "tag": "returning_home_discard_all_clay_choice"
     },
     {
+      "variant": "ReturningHomeFreeOccupationIfBothSpacesOccupied",
+      "phase": "after",
+      "tag": "returning_home_free_occupation_if_both_spaces_occupied"
+    },
+    {
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
@@ -1705,6 +1740,11 @@
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
+    },
+    {
+      "variant": "ReturningHomeReturnStableForMinorAction",
+      "phase": "after",
+      "tag": "returning_home_return_stable_for_minor_action"
     },
     {
       "variant": "RoundEndGainFromVegetables",
@@ -1780,6 +1820,11 @@
       "variant": "StartRoundExchangeForFoodAndPoints",
       "phase": "after",
       "tag": "start_round_exchange_for_food_and_points"
+    },
+    {
+      "variant": "StartRoundFamilyGrowthIfStoneSpaceRevealed",
+      "phase": "after",
+      "tag": "start_round_family_growth_if_stone_space_revealed"
     },
     {
       "variant": "StartRoundGain",

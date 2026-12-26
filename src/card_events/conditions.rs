@@ -255,6 +255,11 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && !trigger.worker_is_last
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -336,6 +341,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1501,6 +1507,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
         }

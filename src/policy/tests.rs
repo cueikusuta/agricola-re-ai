@@ -326,6 +326,38 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn e125_lessons_policies_supply_the_mandatory_building_resource() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        // Leave only the real E125 in the acting seat's hand. Keep every
+        // other card in the partition so the engine can validate the play.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "E125");
+        }
+        game.cards.undealt.retain(|id| id != "E125");
+        game.cards.undealt.append(&mut game.cards.hands[seat]);
+        game.cards.hands[seat].push("E125".into());
+        let obs = game.observation(seat).unwrap();
+        let action = SimpleDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(
+            action.detail,
+            Detail::PlayOccupationChoice {
+                card_id: "E125".into(),
+                option: 0,
+            }
+        );
+        let ranked = CardChoiceDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(ranked, action);
+        let wood = game.public.players[seat].supply.wood;
+        let quota = game.public.work_quota[seat];
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, wood + 1);
+        assert_eq!(game.public.work_quota[seat], quota + 1);
+        game.validate().unwrap();
+    }
+
+    #[test]
     fn card_choice_uses_best_affordable_known_card_not_first() {
         let game = crate::model::Game::new(crate::model::Config::default());
         let mut obs = game.observation(game.public.active_player).unwrap();

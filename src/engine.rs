@@ -2827,7 +2827,7 @@ impl Game {
     }
 
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
-        use crate::hints::{FenceHints, FenceProposal};
+        use crate::hints::FenceHints;
         let owner = &self.public.players[self.public.active_player];
         let payer = if pre_worker_most_recent_round_choice(
             &self.card_set.definitions,
@@ -2853,7 +2853,11 @@ impl Game {
                 proposals: Vec::new(),
             };
         };
-        let p = payer.as_ref();
+        Self::fence_hints_for_payer(&payer)
+    }
+
+    pub(crate) fn fence_hints_for_payer(p: &Player) -> crate::hints::FenceHints {
+        use crate::hints::{FenceHints, FenceProposal};
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());
