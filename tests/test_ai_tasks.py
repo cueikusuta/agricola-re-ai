@@ -71,6 +71,16 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(self.listing(*source), tasks.queue(rows))
             gh.assert_not_called()
 
+    def test_check_count_must_match_on_every_page(self):
+        pages = [dict(total_count=2, check_runs=[
+            dict(id=i, name=str(i), conclusion="success", head_sha="x", html_url="url")
+        ]) for i in range(2)]
+        self.assertEqual(len(tasks.checks(pages, "x")), 2)
+        for count in (1, 3):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "incomplete"):
+                pages[1]["total_count"] = count
+                tasks.checks(pages, "x")
+
     def test_check_results_remain_distinct(self):
         runs = [dict(id=i, name=str(i), conclusion=result, status="queued", head_sha="x", html_url="url")
                 for i, result in enumerate(["success", "skipped", "neutral", "failure", None])]

@@ -115,7 +115,9 @@ def inspect(base, head, cwd=None):
 
 def checks(pages, head):
     runs = [run for page in pages for run in page["check_runs"]]
-    if not pages or len(runs) != pages[0]["total_count"] or len({r["id"] for r in runs}) != len(runs):
+    if not pages or any(page["total_count"] != len(runs) for page in pages):
+        raise ValueError("incomplete check results")
+    if len({r["id"] for r in runs}) != len(runs):
         raise ValueError("incomplete check results")
     if any(run["head_sha"] != head for run in runs):
         raise ValueError("stale checks")
