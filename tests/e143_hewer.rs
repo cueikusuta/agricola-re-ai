@@ -76,10 +76,11 @@ fn fill_quota(game: &mut Game, mut spaces: Vec<Space>) {
     assert_eq!(game.public.round, round + 1, "the round must advance");
 }
 
-/// Neutral rotation that never touches ClayPit, so round 1-2 ends below
-/// the printed round-3 gate with every clay space unoccupied.
+/// Neutral rotation that never touches ClayPit and never grants stone
+/// or food, so round 1-2 ends below the printed round-3 gate with
+/// every clay space unoccupied and stone/food deltas isolate E143.
 fn neutral_rotation() -> Vec<Space> {
-    vec![Space::Fishing, Space::DayLaborer, Space::Farmland, Space::GrainSeeds]
+    vec![Space::Forest, Space::ReedBank, Space::Farmland, Space::GrainSeeds]
 }
 
 /// Advance to the start of round 3, asserting E143 never pays in rounds
@@ -127,7 +128,7 @@ fn e143_does_not_pay_when_a_clay_space_is_occupied() {
     advance_to_round_3(&mut game);
     let stone_before = game.public.players[0].supply.stone;
     let food_before = game.public.players[0].supply.food;
-    fill_quota(&mut game, vec![Space::ClayPit, Space::DayLaborer, Space::Farmland, Space::GrainSeeds]);
+    fill_quota(&mut game, vec![Space::ClayPit, Space::Forest, Space::Farmland, Space::GrainSeeds]);
     assert_eq!(game.public.players[0].supply.stone, stone_before,
         "ClayPit occupied must not pay the stone");
     assert_eq!(game.public.players[0].supply.food, food_before,
