@@ -565,8 +565,11 @@ impl Game {
             game.public.players[owner].supply.gain(Good::Food, 3);
             Ok(())
         };
-        let queue_child = |game: &mut Self, player: usize, phase: &str,
-                           volunteers: Vec<usize>, remaining: Vec<usize>|
+        let queue_child = |game: &mut Self,
+                           player: usize,
+                           phase: &str,
+                           volunteers: Vec<usize>,
+                           remaining: Vec<usize>|
          -> Result<(), String> {
             let mut context = pending.context.clone();
             context["phase"] = serde_json::json!(phase);
@@ -653,7 +656,9 @@ impl Game {
                     .ok_or("D159 buyer was not among the volunteers")?;
                 settle_buyout(self, buyer)
             }
-            _ => Err(format!("D159 action {action:?} was not offered in phase {phase:?}")),
+            _ => Err(format!(
+                "D159 action {action:?} was not offered in phase {phase:?}"
+            )),
         }
     }
 

@@ -1217,22 +1217,27 @@ impl Game {
         {
             return Err(format!("player {player} does not own played card D159"));
         }
-        if self.public.players[player].supply.get(crate::model::Good::Reed) < 1 {
+        if self.public.players[player]
+            .supply
+            .get(crate::model::Good::Reed)
+            < 1
+        {
             return Err("D159 requires 1 reed".into());
         }
         let n = self.public.players.len();
         let candidates: Vec<usize> = (1..n)
             .map(|step| (player + step) % n)
             .filter(|&seat| {
-                self.public.players[seat].supply.get(crate::model::Good::Food) >= 2
+                self.public.players[seat]
+                    .supply
+                    .get(crate::model::Good::Food)
+                    >= 2
             })
             .collect();
         if candidates.is_empty() {
             let owner = &mut self.public.players[player];
             owner.supply.pay(crate::model::Good::Reed, 1)?;
-            owner
-                .supply
-                .gain(crate::model::Good::Food, 3);
+            owner.supply.gain(crate::model::Good::Food, 3);
             return Ok(());
         }
         let (next_player, rest) = candidates

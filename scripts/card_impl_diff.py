@@ -372,6 +372,11 @@ SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
         "play.printed_points null pending the official printed card "
         "(BGG #2592254 errata confirms 0 VP; ledger row carries unknown)"
     ),
+    "D159": (
+        "data/bga-card-specs/D159.json review.unresolved_fields keeps "
+        "play.printed_points null pending the official printed card "
+        "(secondary sources confirm 0 VP; ledger row carries unknown)"
+    ),
 }
 # Calls that only forward an expression; expanding them as card builders would
 # duplicate variants or loop back into the caller.
