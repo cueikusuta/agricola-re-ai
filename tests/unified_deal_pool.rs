@@ -82,7 +82,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
         for id in [
-            "A090", "A151", "B097", "B135", "C064", "C003", "D160", "E160",
+            "A090", "A151", "B135", "C064", "C003", "D160", "E160",
         ] {
             assert!(
                 registry.get_by_external(id).is_some(),
@@ -93,6 +93,10 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
                 "do not deal {id} at {players}p"
             );
         }
+        assert!(
+            set.definition("B097").is_some(),
+            "B097 joins the deal pool once its round-start offer is wired (Issue #2742)"
+        );
         assert!(
             set.definition("B106").is_some(),
             "keep the live round-start card"
@@ -158,7 +162,8 @@ fn d027_is_catalogued_with_its_prerequisite_and_dealt_once_the_exchange_is_wired
 }
 
 #[test]
-fn a037_empty_definition_is_catalogued_without_entering_new_deals() {
+fn a037_wired_definition_enters_every_new_deal() {
+    use agricola_re_ai::cards::CardEffect;
     use agricola_re_ai::card_pool::Eligibility;
     use agricola_re_ai::model::Good;
     use agricola_re_ai::registry::build_default_registry;
@@ -169,43 +174,34 @@ fn a037_empty_definition_is_catalogued_without_entering_new_deals() {
         .expect("retain the existing Bucksaw definition");
     assert_eq!(card.cost, vec![(Good::Wood, 1)]);
     assert_eq!(card.points, 0);
-    assert!(card.effects.is_empty());
+    assert!(card.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterRenovationOptionalExchange {
+            give: Good::Wood,
+            give_amount: 1,
+            receive: Good::Grain,
+            receive_amount: 1,
+            bonus_points: 1,
+        }
+    )));
 
     for players in 2..=4 {
         assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
-        let new_set = card_set_for_game(players, true);
-        assert!(new_set.definition("A037").is_none());
+        // The renovation exchange is wired through live dispatch
+        // (Issue #2732), so A037 is admitted to the standard deal pools
+        // (src/registry.rs `has_unwired_gameplay_effect`).
+        let set = card_set_for_game(players, true);
+        assert!(set.definition("A037").is_some(), "A037 must be dealt at {players}p once wired");
+        set.validate(players).unwrap();
         let config = Config {
             players,
             seed: 23,
             ..Config::default()
         };
-        let fresh = Game::with_cards(config.clone(), new_set.clone()).unwrap();
-        assert!(!fresh.cards.hands.iter().flatten().any(|id| id == "A037"));
-
-        // Restore the one removed definition in original registry order to
-        // reproduce the old deal independently of the new pool filter.
-        let mut old_set = new_set;
-        old_set.definitions.push(card.to_card_definition());
-        old_set
-            .definitions
-            .sort_by_key(|def| registry.card_id(&def.id).unwrap());
-        let old_game = (0..128)
-            .map(|seed| {
-                Game::with_cards(
-                    Config {
-                        seed,
-                        ..config.clone()
-                    },
-                    old_set.clone(),
-                )
-                .unwrap()
-            })
-            .find(|game| game.cards.hands.iter().flatten().any(|id| id == "A037"))
-            .expect("the old deal can contain Bucksaw");
-        let saved = old_game.save_json().unwrap();
+        let game = Game::with_cards(config.clone(), set).unwrap();
+        let saved = game.save_json().unwrap();
         let loaded = Game::load_json(&saved).unwrap();
-        assert_eq!(loaded.cards.hands, old_game.cards.hands);
+        assert_eq!(loaded.cards.hands, game.cards.hands);
         assert_eq!(loaded.save_json().unwrap(), saved);
     }
 }

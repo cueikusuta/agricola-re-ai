@@ -410,6 +410,17 @@ pub enum ConstructionPayment {
     B150MoveToOther {
         second: Box<Action>,
     },
+    /// C023 雇用契約 (Job Contract): use Day Laborer, then use the adjacent
+    /// Lessons space with the same person (only while Lessons is still
+    /// unoccupied); both spaces then count as occupied while the person
+    /// itself stays on Day Laborer (`DualSpaceKeepOccupied`). The wrapper
+    /// rides the same two-space commit path as `B150MoveToOther` (A129);
+    /// `second` is a plain action whose space must be Lessons and whose
+    /// detail must not itself carry a C023 wrapper. Appended at the enum
+    /// tail so existing serialized payments stay unchanged.
+    JobContractUseLessons {
+        second: Box<Action>,
+    },
 }
 
 /// Materials that may result from renovating: a wooden destination is invalid.
@@ -668,6 +679,15 @@ pub enum AnytimePayload {
     /// `CardSet::content_hash` stay identical.
     PlaceGoodOnCard {
         good: Good,
+    },
+    /// Multi-species farm-animal exchange: one payment location per payment
+    /// unit, aligned with `payments` in configuration order (a payment of
+    /// 2 sheep contributes two entries), plus the destination for the
+    /// received animals. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payment_locations: Vec<AnimalLocation>,
+        receive_destination: AnimalLocation,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

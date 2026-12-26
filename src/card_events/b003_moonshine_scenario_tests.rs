@@ -331,6 +331,12 @@ fn b003_drawn_occupation_applies_its_own_gain_and_points_immediately() {
 
 #[test]
 fn b003_paid_c140_matches_direct_play_but_passing_registers_nothing() {
+    use crate::alt_action_access::{
+        execute_alternative_action, legal_alternative_actions, matching_alternative_actions,
+        ActionSourceKind,
+    };
+    use crate::model::Improvement;
+    let trigger = ActionSourceKind::MinorImprovement;
     let set = card_set_for_game(3, true);
     let mut direct = Player::new(0, 0);
     crate::cards::play(
@@ -356,6 +362,23 @@ fn b003_paid_c140_matches_direct_play_but_passing_registers_nothing() {
         owner.alternative_action_rules,
         direct.alternative_action_rules
     );
+    // Reproduce the pre-#3628 representation.
+    owner.alternative_action_rules.clear();
+    let saved = serde_json::to_string(&owner).unwrap();
+    assert!(!saved.contains("alternative_action_rules"));
+    let mut restored: Player = serde_json::from_str(&saved).unwrap();
+    assert_eq!(restored, owner);
+    assert_eq!(
+        matching_alternative_actions(&restored, trigger),
+        matching_alternative_actions(&direct, trigger)
+    );
+    restored.improvements.push(Improvement::ClayOven);
+    let options = legal_alternative_actions(&restored, trigger);
+    assert_eq!(options.len(), 1);
+    let choice = Some(options[0].rule_index);
+    execute_alternative_action(&mut restored, trigger, choice).unwrap();
+    assert_eq!((restored.supply.grain, restored.supply.food), (0, 5));
+    assert!(restored.alternative_action_rules.is_empty());
     assert_hand_is(&cards, 0, &[]);
 
     let mut cards = state(&["C140"], 3, 0);
@@ -365,7 +388,86 @@ fn b003_paid_c140_matches_direct_play_but_passing_registers_nothing() {
     assert_hand_is(&cards, 1, &["C140"]);
     assert_food(&owner, FOOD_COST);
     assert_eq!(owner.supply.grain, 0);
+    assert!(matching_alternative_actions(&owner, trigger).is_empty());
     assert!(owner.alternative_action_rules.is_empty());
+}
+
+#[test]
+fn b003_c140_old_and_new_saves_replay_a_later_e122_pause() {
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let set = card_set_for_game(4, true);
+    let featured = ["C140", "E122", CARD, "A016"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.kind == kind
+                && !featured.contains(&card.id.as_str())
+                && (kind != CardKind::Occupation || card.id.as_str() > "C140")
+        });
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 { 5 } else { 7 };
+            hand.extend(pool.by_ref().take(count).map(|c| c.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 4,
+        seed: 42,
+        additional_action_space_enabled: false,
+    };
+    let mut start = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    play_b003(&mut start);
+    assert_eq!(start.public.players[0].alternative_action_rules.len(), 1);
+    for legacy in [true, false] {
+        let mut game = start.clone();
+        if legacy {
+            game.public.players[0].alternative_action_rules.clear();
+        }
+        let opponents = |game: &mut Game| {
+            take(game, 1, Space::Forest);
+            take(game, 2, Space::ReedBank);
+            take(game, 3, Space::ClayPit);
+        };
+        opponents(&mut game);
+        take(&mut game, 0, Space::DayLaborer);
+        take(&mut game, 1, Space::Fishing);
+        take(&mut game, 2, Space::GrainSeeds);
+        take(&mut game, 3, Space::Copse);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E122".into(),
+            },
+        })
+        .unwrap();
+        opponents(&mut game);
+        let action = Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A016".into(),
+            },
+        };
+        let Transition::Paused(pause) = game.apply_with_decisions(action).unwrap() else {
+            panic!("expected E122 choice");
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &pause.kind
+        else {
+            panic!("expected resource choice");
+        };
+        assert_eq!(source_card, "E122");
+        let mut loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.pending, game.pending);
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+        let answer = PendingResolution::ChooseGain {
+            chosen: options[0].clone(),
+        };
+        game.resolve_pending_and_resume(answer.clone()).unwrap();
+        loaded.resolve_pending_and_resume(answer).unwrap();
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+    }
 }
 
 #[test]

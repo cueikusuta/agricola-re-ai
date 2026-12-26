@@ -1,7 +1,7 @@
 # Agent instructions
 
 1. ルールの正本は2016年改訂版Lookout公式ルール。基本設計・既存仕様の正本は `docs/design.md`、**M7-C以降の工程・AI評価・受け入れ基準の正本は `docs/roadmap-m7-onward.md`**。相違があれば報告する。
-2. 1 Issue = 1 ブランチ = 1 PR。全PRに実装内容・テスト結果・曖昧なルール・公式典拠を記す。
+2. 1 Issue = 1 ブランチ = 1 PR。全PRに実装内容・テスト結果・曖昧なルール・公式典拠を記す。PR 本文は `.github/pull_request_template.md` の定型行 `Card:`・`Closes #N`・（置換時のみ）`Supersedes #N` を埋める。
 3. **仕様詳細の確定（Issue #647）**：人間の判断を求めず、実行側が2016年改訂版Lookout公式ルール、印刷カード、公式正誤表等の一次出典を確認し、アグリコラDB等の調査資料も照合して、出典で確定できる項目から実装する。出典の種類・参照先（ページ等）と根拠を自分の言葉で記録し、二次資料を一次出典と偽らない。出典間の不一致は既存のプロジェクト決定（`docs/rule-decisions.md`）も確認する。
    - 確定できない項目は推測せず、対象の `data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に論点・確認済み出典・影響を記録する。未解決のまま `bga_checked` にしない。仕様JSONがない対象は対応する仕様記録に同等の情報を残す。
    - 未解決を人間への判断依頼や作業全体の停止理由にせず、確定済みで既存語彙で正確に表せる範囲の仕様・実装・テストを進める。未完成部分を完成済みと扱わず、語彙・基盤不足は分離して追跡する。レーンBでのカード採用条件は [`docs/agents/card-worker.md`](docs/agents/card-worker.md) に従う。
@@ -14,7 +14,7 @@
 9. ライセンスファイルは作成しない。
 
 10. **M7以降の開発・AI評価・自己レビュー・GitHub Actions大量試合運用（旧第10〜13項）**：詳細は [`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md) を参照。
-14. **独立レビュー・指摘修正・レビュー終了条件（旧第14〜16項）**：詳細は [`docs/agents/reviewer.md`](docs/agents/reviewer.md) を参照。
+14. **独立レビュー・指摘修正・レビュー終了条件（旧第14〜16項）**：詳細は [`docs/agents/reviewer.md`](docs/agents/reviewer.md) を参照。判定は GitHub の PR レビュー（review object、作れない場合は PR コメント）へ同書の定型で残す。
 17. **自動実行時の確認省略範囲**：ユーザーが当該タスクで `auto` 等の自動実行を指示した場合、次の操作は対象タスク（1 Issue=1目的=1ブランチ=1PR）の範囲内で**チャットでの都度確認を省いて進めてよい**。ただし、この文書だけでアプリ・サンドボックス・GitHubの権限や承認が付与されるわけではない。
     - **シェルの初期カレントディレクトリはこのリポジトリ直下**（`PWD` = リポジトリ）。コマンドの頭に `cd <絶対パス> &&` を付けない（不要な上、コマンドごとの承認要求につながる）。そのまま実行し、別ディレクトリは `--manifest-path` など引数で指定する。
     - ローカル検証: Python スクリプト検査、`node --check`、feature ブランチでの `git add` / `git commit`。

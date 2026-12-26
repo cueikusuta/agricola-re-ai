@@ -168,6 +168,35 @@ pub(super) fn resolve_build_and_card_hooks(
         CardEffect::AfterRenovationBuildStable { free_stables } => {
             handle_after_renovation_build_stable(ctx, *free_stables, trigger_data, card_id)?
         }
+        CardEffect::AfterRenovationOptionalExchange {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+            bonus_points,
+        } => {
+            if !ctx.pause_permitted
+                || !renovation_qualifies(ctx.player, trigger_data)
+                || ctx.player.supply.get(*give) < *give_amount
+            {
+                EffectResult::Resolved
+            } else {
+                EffectResult::Pending(Box::new(crate::pending::PendingDecision::new(
+                    0,
+                    ctx.card_owner,
+                    crate::pending::PendingKind::RenovationExchange {
+                        source_card: card_id.to_owned(),
+                        give: *give,
+                        give_amount: *give_amount,
+                        receive: *receive,
+                        receive_amount: *receive_amount,
+                        bonus_points: *bonus_points,
+                    },
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            }
+        }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
             max_round,
@@ -193,6 +222,7 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
@@ -333,6 +363,35 @@ pub(super) fn resolve_build_and_card_hooks(
         }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
+        }
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
+            if *amount > 0 && trigger_data.site == EventKind::WorkerPlaced {
+                if let Some(previous) = trigger_data.previous_player.as_ref() {
+                    if previous.played_cards.iter().any(|id| id == card_id) {
+                        let built = ctx
+                            .player
+                            .fences
+                            .len()
+                            .saturating_sub(previous.fences.len())
+                            .min(14);
+                        let payload = crate::model::RoundSpacePayload::Good {
+                            good: crate::model::Good::Food,
+                            amount: *amount,
+                        };
+                        for offset in 1..=built {
+                            let Some(target) = ctx.round.checked_add(offset as u8) else {
+                                break;
+                            };
+                            if target <= ctx.round || target > 14 {
+                                break;
+                            }
+                            ctx.player
+                                .schedule_round_space_delivery(target, card_id, payload);
+                        }
+                    }
+                }
+            }
+            EffectResult::Resolved
         }
         CardEffect::AfterFenceBuildExchange {
             wood_amount,

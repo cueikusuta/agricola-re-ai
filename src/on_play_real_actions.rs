@@ -132,12 +132,13 @@ pub(crate) fn finish_dwelling_plan(
     player: usize,
     choice: &PendingResolution,
 ) -> Result<(), String> {
-    crate::engine::settle_renovation_decision(
+    crate::engine::settle_renovation_decision_with_e123_stack(
         &mut game.public.players[player],
         &game.card_set,
         RenovateCost::Normal,
         None,
         choice,
+        &mut game.public.card_stacks,
     )?;
     let mut ctx = CardMoveCtx {
         cards: &mut game.cards,
@@ -302,11 +303,20 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
 
 pub(crate) fn post_play_offer(
     card: &CardDefinition,
-    owner: &Player,
+    owner: &mut Player,
     space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
+    if card.id == "C016" {
+        return crate::cards::per_card_generated::c016::post_play_offer(
+            card,
+            owner,
+            space,
+            card_index,
+            effect_index,
+        );
+    }
     // C057 Crudite: the printed on-play purchase (3 food -> 1 vegetable) is
     // optional, so the play dispatcher leaves it unresolved and this scan
     // offers it exactly once as a spend-resource decision the owner may
@@ -331,6 +341,7 @@ pub(crate) fn post_play_offer(
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                fence_cost: 0,
             };
             return Some(crate::pending::PendingDecision::new(
                 0,

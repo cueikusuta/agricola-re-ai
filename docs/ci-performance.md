@@ -2,6 +2,7 @@
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
+- 60秒は達成目標であり、現状値ではない。2026-12-26 の計測では `split` 約240秒・`split3` 約208秒・`single` 432〜508秒で、通常のRust変更PRは目標を定常的に超えている（下記「テストトポロジの自動選択」）。
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
@@ -16,7 +17,7 @@
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
 | --- | --- | --- | --- | --- |
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
-| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストのみ | スキップ |
+| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 | `tests/**`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
 | `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
@@ -27,21 +28,58 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+## fmt/clippy 先行ゲート（早期失敗）
+
+`lint`（チェック名 `rustfmt & clippy`）は変更判定の直後に走り、重いジョブ（`test`、`test-unit`、`test-integration`、`benchmark`）は `needs: [changes, lint]` でその成功を待つ。整形・clippy の失敗はテストやベンチマークを起動せず、その場で実行を終わらせる。
+
+- 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
+- 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
+- 成功した実行では `cargo test`（unit/integration）の開始が `lint` の完了（60〜85秒）だけ後ろにずれ、実行全体の壁時計は約60〜75秒伸びる（例: 214秒→283秒）。ジョブの総実行時間は変わらない。
+- `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
+- `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
+
+## 重いカードなし評価ワークフローの起動条件
+
+`g0-gate.yml`（G0ゲート）と`mode-verification.yml`（モード検証）は1回で12〜13ジョブ／8ジョブを消費するため、`push(main)`ではカードなし評価の判定が変わりうる変更に限定する。両ワークフローは`src/cards/**`、`src/card_events/**`、`src/card_events.rs`だけの変更をpathsの否定パターンで除外する（2026-12-26、CI負荷削減）。
+
+- 除外されるのはカード定義とカード効果ハンドラだけの変更。カード実装PRでもエンジン・AI・評価・Cargo定義に触れる変更が含まれれば`src/**`等の肯定パターンに一致し、従来どおり起動する。
+- カード定義のコンパイル・ルールテスト・台帳整合はPRの`ci.yml`とカード系ワークフローで検証し、`workflow_dispatch`による手動実行は引き続き可能。
+- `concurrency`の`cancel-in-progress: false`は維持する（実行中のG0証拠をキャンセルしないため）。
+
 ## テストトポロジの自動選択（single / split / split3）
 
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
 
 | 条件 | `build_mode` | 使うランナー |
 | --- | --- | --- |
-| `CI_ALLOW_SPLIT_BUILD=false`、API エラー、`queued > 0`、空きスロットが5未満 | `single` | 1本（`cargo test` で全テスト） |
-| `CI_ALLOW_SPLIT3_BUILD=false`、または空きスロットが5以上9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
-| 空きスロットが9以上 | `split3` | 3本（`--lib` と 統合テスト2本） |
+| `CI_ALLOW_SPLIT_BUILD=false`、API エラー、空きスロットが2未満 | `single` | 1本（`cargo test` で全テスト） |
+| `CI_ALLOW_SPLIT3_BUILD=false`、`queued > 0`、空きスロットが2以上9未満 | `split` | 2本（`--lib` と 統合テスト1本） |
+| `queued == 0` かつ空きスロットが9以上 | `split3` | 3本（`--lib` と 統合テスト2本） |
+
+- 空きスロットは `CI_MAX_CONCURRENT_JOBS` から実行中ジョブ数（自ジョブ分を除く）を引いた値。`queued > 0` は「2本目のランナーまでは出すが3本目は出さない」という意味だけに使う。
 
 - `plan-build` は `build_mode`、`integration_shards`、`integration_shard_total` を `changes` の出力に書く。`test`（`cargo test`）ジョブは `single` のときだけ実行し、`split`／`split3` では `test-unit` と `test-integration` が実行される。集約ジョブ `CI required` はこの排他（`cargo test` が `skipped`、分割側が成功）を検査するため、トポロジを増やす場合は集約条件も同時に確認する。
 - 統合テストの割り当ては `cargo metadata` から `[[test]]` と `#[test]` を持つ `[[bin]]` を動的に列挙し、`--test`／`--bin` のフラグに変換する。固定のテスト名一覧は持たず、新しい `[[test]]` を追加しても取りこぼさない。`split3` では2シャードが互いに素で全対象の和になる（`--shard K/N`）ことを Python テストで検査する。`Cargo.toml` に `autotests = false` を設定しているため、`tests/*.rs` は [build.rs](../build.rs) の `STANDALONE_TESTS` か `[[test]]` 登録のどちらかで必ず実行対象になる。単独 target にする場合は `STANDALONE_TESTS` と `[[test]]` の両方を同時に更新する。
 - キャッシュは依存クレートだけを保存する（`cache-workspace-crates: false`）。単一実行と統合シャードは `ci-test-deps-v1`、`--lib` は `ci-test-fast-deps-v1` を使う。ワークスペース成果物を保存しないため、PR ごとのキャッシュ容量は依存分だけになる。
 - プロファイルは用途で分ける。`--lib`（テスト本体が小さく、ビルド時間が支配的）だけ `ci-test-unit`（`opt-level=0` / `codegen-units=64`）を使い、統合テストは `ci-test`（`opt-level=1`）のままにする。統合テストを `opt-level=0` にすると PUCT・リプレイ系の実行が5〜9倍遅くなった計測があり（ci.yml の該当コメント）、ビルド短縮を打ち消すため。
 - 実行時間の実測値とジョブ別の所要時間は PR と Actions のログで確認する。この表は判定条件の説明であり、目標時間の達成を意味しない。
+
+### split3 の2シャード割り当て（2026-12-26 再計測）
+
+`_SHARD2_PINNED_SHARD` は `tests_bundle` を shard 1 に 0+2、shard 2 に 1+3 と置いていたが、実測では shard 2 が一貫して遅かった。rust-ci run 51883046151 / 51883060087 の nextest ログでテスト別の所要を合計すると、shard 1 が約104秒（`tests_bundle_0` 43〜47秒 + `tests_bundle_2` 31〜34秒 + `m1_final_acceptance` 15秒 + `integration_acceptance` 6〜7秒）、shard 2 が約153秒（`tests_bundle_1` 54〜62秒 + `tests_bundle_3` 59〜69秒 + `eval_harness_smoke` 25〜30秒 + `card_scenarios` 11〜13秒）で、テスト実行は 24〜26秒 対 38〜45秒。バンドルのコンパイルも 1+3 が重い（`sum=47.5秒` 対 `38.0秒`）。同じ2シャードのまま `tests_bundle_3` を shard 1、`tests_bundle_2` を shard 2 に移すと、テスト合計は約128秒 対 約128秒、バンドルコンパイル合計も約69秒 対 約67秒で両方向が揃う。2シャードの構成数・対象の網羅性・`--shard K/N` の排他はいずれも変えない。期待短縮は split3 実行の最長シャードで十数秒（実測の shard 2−shard 1 差 約27秒の中央値のうち、テスト実行差 12秒程度 + コンパイル差数秒）。
+
+ジョブ全体の所要はビルドが支配的で（例: split の統合テスト1本はビルド147秒 + テスト実行66秒）、テスト実行の短縮だけでは大きくは変わらない。`split`（統合テスト1本）の中央値 234秒が `split3`（最長シャード 204秒）より長いため、混雑時の `split3` 抑制条件（`queued == 0` かつ空き9枠以上）を緩める案は同時実行枠と他PRの待ち時間を押し上げるため今回も採用しない。
+
+### fmt/clippy を分割する折衷案の評価（2026-12-26）
+
+成功時の壁時計から lint の直列化（約66〜73秒、うち rustfmt 約5〜8秒・clippy 約56秒）を除くため「rustfmt だけ先行ゲート、clippy は重いジョブと並走」にする案は、直近54実行（2026-12-26 01:23Z 以降の `ci.yml`）の実測では見送る。
+
+- 成功18実行：各60秒前後の短縮見込み（18 × 約60秒 = 約1,080秒）。
+- clippy 失敗7実行：変更前は 37〜167秒で打ち切っていたのが、重い4ジョブの完了まで待つ形になり約300秒/実行。増分 約220秒 × 7 = 約1,540秒、さらに重い4ジョブ × 約200秒 ≒ 約93 job-min を浪費する。
+- rustfmt 失敗4実行は先行ゲートのままなので変化なし。
+- 差し引きで平均壁時計は悪化し、ランナー消費も増える。よって採用しない。rustfmt と clippy を同一ジョブ内で並行実行する案は rustfmt が 5〜8秒のため短縮幅も同程度で、ジョブ構造を変える利得が小さい。
+
+2026-12-26 の計測（rust-ci 実行 51856234476 / 51856047014 / 51855809491 / 51857602011 / 51857568161）で、`single` は `lib (test)` を opt-level=1 でコンパイルするためビルドだけで約293秒、実行全体で432〜508秒かかっていた。`split` は約240秒、`split3` は約208秒で、ランナー消費の合計も `split`（約370秒・2本）が `single`（約432秒・1本）より少ない。以前は `queued > 0` の時点で `single` に落ちていた（例: `queued=5>0 (active=11)` で空き10枠、`queued=3>0 (active=17)` で空き4枠）。混雑時の方が遅くなる逆転を避けるため、`single` は空きスロットが2未満（2本目のランナーを確保できない）ときだけ選び、`queued > 0` では `split3` を禁止して `split` を保つ。
 
 `scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
 

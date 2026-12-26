@@ -121,15 +121,30 @@ class CargoTimingsSummaryTests(unittest.TestCase):
 
 
 class ChooseBuildModeTests(unittest.TestCase):
-    def test_degrades_to_single_when_queued(self) -> None:
+    def test_keeps_split_when_queued_but_free_slots_exist(self) -> None:
+        # A queued backlog alone no longer forces single.
         mode, reason = mod.choose_build_mode(active_in_progress=2, queued=1, max_concurrent=20)
-        self.assertEqual(mode, "single")
-        self.assertIn("queued=1>0", reason)
+        self.assertEqual(mode, "split")
+        self.assertIn("queued=1 free=19/20 -> split", reason)
 
-    def test_degrades_to_single_when_free_slots_below_five(self) -> None:
-        # active=17 -> other=16 -> free=4 < 5 -> single
-        mode, _ = mod.choose_build_mode(active_in_progress=17, queued=0, max_concurrent=20)
+    def test_queued_backlog_blocks_split3_but_allows_split(self) -> None:
+        # Measured run 51855809491: active=11 queued=5 -> free=10.
+        mode, reason = mod.choose_build_mode(active_in_progress=11, queued=5, max_concurrent=20)
+        self.assertEqual(mode, "split")
+        self.assertIn("free=10/20 -> split", reason)
+
+    def test_congested_runners_still_split(self) -> None:
+        # Measured single-fallback runs 51856234476 (active=17 queued=3) and
+        # 51856047014 (active=18 queued=12): single took 432-508s vs split ~240s.
+        for active, queued in ((17, 3), (18, 12), (19, 0)):
+            mode, _ = mod.choose_build_mode(active_in_progress=active, queued=queued, max_concurrent=20)
+            self.assertEqual(mode, "split", f"active={active} queued={queued}")
+
+    def test_degrades_to_single_only_when_no_room_for_second_runner(self) -> None:
+        # active=20 -> other=19 -> free=1 < 2 -> single
+        mode, reason = mod.choose_build_mode(active_in_progress=20, queued=0, max_concurrent=20)
         self.assertEqual(mode, "single")
+        self.assertIn("free=1/20 -> single", reason)
 
     def test_selects_split_when_free_slots_between_five_and_eight(self) -> None:
         # active=16 -> other=15 -> free=5 -> split; active=13 -> free=8 -> split
@@ -191,6 +206,26 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("build_mode=split3\n", text)
             self.assertIn("integration_shards=[1, 2]\n", text)
             self.assertIn("integration_shard_total=2\n", text)
+
+    def test_cmd_plan_build_keeps_split_when_congested_with_queued_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "gh_out.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": "20",
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                mod, "query_live_job_counts", return_value=(17, 3)
+            ):
+                rc = mod.cmd_plan_build()
+            self.assertEqual(rc, 0)
+            text = out_file.read_text(encoding="utf-8")
+            self.assertIn("build_mode=split\n", text)
+            self.assertIn("integration_shards=[1]\n", text)
+            self.assertIn("integration_shard_total=1\n", text)
+            self.assertIn("queued=3 free=4/20 -> split", text)
 
 
 
@@ -264,6 +299,12 @@ class IntegrationTargetsTests(unittest.TestCase):
             self.assertIn(("--bin", "paired_eval"), p_full)
             self.assertIn(("--test", "m1_final_acceptance"), p1)
             self.assertIn(("--test", "eval_harness_smoke"), p2)
+            # Rebalanced bundle pairing (2026-12-26): shard 1 takes bundle 0+3,
+            # shard 2 takes bundle 1+2 so test CPU and compile time match.
+            self.assertIn(("--test", "tests_bundle_0"), p1)
+            self.assertIn(("--test", "tests_bundle_3"), p1)
+            self.assertIn(("--test", "tests_bundle_1"), p2)
+            self.assertIn(("--test", "tests_bundle_2"), p2)
 
 
 if __name__ == "__main__":

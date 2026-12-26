@@ -151,7 +151,11 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
-        Space::Chapel | Space::ForestInn | Space::Archway => 24,
+        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
+        // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
+        // 1 wood for the owner, so it ranks with the other card-hosted
+        // wood sites.
+        Space::ForestOwner => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -376,7 +380,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -510,6 +514,16 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "E125" => {
+            // E125 requires an explicit resource even when all options tie.
+            let option = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } if !options.is_empty() => {
+                    Some(choice_index(player, options))
+                }
+                _ => None,
+            })?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) if card_id == "B141" => {
             let option = crate::cards::B141_TIERS
                 .iter()
@@ -524,7 +538,28 @@ pub(super) fn card_play_detail(
             };
             Detail::PlayOccupationChoice { card_id, option }
         }
+        (true, None) if card_id == "C085" => {
+            use crate::cards::per_card_generated::c085::{C085_DECLINE_OPTION, C085_PAY_OPTION};
+            let can_pay = matches!(
+                player.house,
+                crate::model::House::Clay | crate::model::House::Stone
+            ) && supply.get(Good::Grain) >= 1
+                && supply.get(Good::Food) >= 2;
+            let option = if can_pay {
+                C085_PAY_OPTION
+            } else {
+                C085_DECLINE_OPTION
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                let option = choice_index(player, options);
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))
@@ -609,7 +644,11 @@ impl SimpleDetails {
             crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
         };
         let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &obs.card_definitions,
+            &obs.public,
+            obs.player_id,
+        );
         let mut owned_card_set: Option<crate::cards::CardSet> = None;
         fn resolve_card_set<'a>(
             shared_card_set: Option<&'a crate::cards::CardSet>,
@@ -686,7 +725,9 @@ impl SimpleDetails {
             | Space::ForestClayGap
             | Space::Chapel
             | Space::ForestInn
-            | Space::Archway => Detail::None,
+            | Space::Archway
+            | Space::AlchemistsLab
+            | Space::ForestOwner => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {

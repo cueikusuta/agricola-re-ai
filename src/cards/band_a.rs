@@ -643,27 +643,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A115 森林官 (Chief Forester): cost none, no prerequisites, 0 points.
-        // After using EACH wood accumulation space (Forest / Copse / Grove,
-        // the same set A015/A052 enumerate), the owner gets ONE additional
-        // "Sow" action for exactly 1 field (printed: 木材の累積スペースを使う
-        // たびに、その後に追加で、畑1つにだけ「種をまく」アクションを得る).
-        // Spec `optional: false` makes the granted action mandatory, but it
-        // is still a normal sow: the handler offers only payable (field,
-        // crop) plantings and resolves without pausing when none exist. The
-        // spec's `every_use` frequency means no once-per-game/per-round
-        // counter: every wood-space placement offers the sow again.
-        CardDefinition {
-            use_limit: None,
-            id: "A115".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceSowOneField {
-                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A066 餌皿 (Feeding Dish): cost 1 wood, no prerequisites, 0 points.
         // After using a sheep/pig/cattle market while already keeping that
         // animal type, gain 1 grain. Snapshot is after_event: animals taken
@@ -1897,7 +1876,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // 屋根点検者) the chain also drops D145 for the same reason: band D
     // chains that per-card file itself. Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
+    // A122 (Issue #3223) joins through this chain like every other
+    // per-card file; verified_worker_bonus_cards reuses the same
+    // definition for the basic preset, and the registry merge folds the
+    // identical variants by player count.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
+    // Since Issue #3460 (D053) the chain also drops D053 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1911,12 +1895,15 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"
+                    && card.id != "D053"
                     && card.id != "D056"
                     && card.id != "A039"
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
+                    && card.id != "D125"
                     && card.id != "D022"
+                    && card.id != "D112"
             }),
     )
     .collect()

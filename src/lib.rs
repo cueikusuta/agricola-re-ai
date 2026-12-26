@@ -74,6 +74,7 @@ pub mod harvest_window_and_adjacency;
 pub mod hints;
 pub mod housing_family_exceptions_ops;
 pub mod improvement_acquisition_rules;
+pub mod improvement_discount_ops;
 pub mod infoset_card_tracker;
 pub mod interrupt_decision_queue;
 pub mod interrupt_queue;

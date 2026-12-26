@@ -16,6 +16,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 - queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
 - `--summary` は入力中の全 open 件数、絞り込み後の件数と内訳を返す。全件の関係を調べてから表示を絞るため、表示外のPR番号も関連候補に残る。`--pr` と `--issue` はそれぞれ複数番号のどれかに一致すればよい。異なる条件はすべて満たす必要がある。`--next` は重複確認（check_overlap）、ドラフト待ち（wait_draft）、個別調査（inspect）のいずれか。ドラフトでも重複確認が優先される。番号は使用例。
 - 同じ目的のPRがあれば担当者、コメント、作業中のブランチ、置換理由、統合済みの差分を調べる。番号の新しさだけで採用・closeしない。担当を確認し、同じ変更箇所を並行編集しない。PRがある作業はそのPRで続ける。
+- PR を起票する前に `python scripts/ai_tasks.py queue --summary` と `queue --issue <Issue番号>` で同一 Issue・同一カードIDの open PR を確認する。重複を確認したら新規起票せず既存 PR へ追記し、作り直す場合は本文の定型行 `Supersedes #旧PR番号` と置換理由を書き、元 PR に `atelier:superseded` ラベルを付けて後続 PR をリンクする。PR 本文は `.github/pull_request_template.md` の `Card:`・`Closes #N` を必ず埋める。
 - GitHub連携などで取得した配列は `python scripts/ai_tasks.py queue --input prs.json` で読める。各要素は `number`（または `issue_number`）、`state`、`title`、`body`、`draft`、`assignees`（loginを持つ配列）。取得範囲と時刻を記録する。検索の先頭ページは全件ではない。
 
 ## 2. 新しいIssueを作る
@@ -48,14 +49,14 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[独立レビュー](reviewer.md)を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
 
 - **verify_already_integrated** は仮マージのtreeがベースと一致した場合。元Issueの完了条件、既存コミット、テストを照合し、残る作業を記録する。ツールからはcloseしない。
-- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。
+- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。判定は [reviewer.md](reviewer.md) の「GitHub 上の記録」に従い、PR の review object（作れない場合は PR コメント）へ定型で残す。PR 本文の自己申告だけを証跡にしない。
 - **resolve_and_retest** は競合パスを担当者に渡す。権限を持つ担当だけが、対象HEADから専用のクリーンな作業ツリーを用意し、`git merge --no-commit --no-ff BASE_SHA` を実行する。`git diff --name-only --diff-filter=U` で列挙し、`git show :1:path`（共通祖先）、`:2:path`（PR）、`:3:path`（ベース）で双方の意図を比較する。削除・改名では一部が存在しない。旧 `src/card_events.rs` と `src/engine.rs` の変更は [設計](../design.md) と分割先を照合し、旧ファイルを丸ごと復元しない。判断不能なら作業を止め、開始時にクリーンだった自分のマージだけ `git merge --abort` で戻す。
 - 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
 - リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
 ## 4. 別のAIへ渡す記録
 
-次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。
+次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
 
 ```json
 {

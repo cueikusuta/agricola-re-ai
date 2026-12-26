@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki (Issue #3324)",
     "checked_on": "2026-12-24",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: the card is 1 field that only takes wood, sown and harvested with the grain amounts, and harvesting the last wood from it grants 1 vegetable. Resolved 2026-12-24 (Issue #3324): the earlier unresolved questions are settled by the engine decision shared with D075 — the card is registered as a virtual card field on play (counts/plants as 1, wood only, LikeGrain stack sizes) and harvested wood is credited as wood (Good::Wood), so it never counts as grain for grain-field effects or scoring; the BGA wiki commentary likewise notes this is not a wheat field. The vegetable grant fires only when the last wood is harvested in a field phase (printed text says harvest, unlike E070's removal wording), once per such harvest. Third-party BGA wiki cross-check only (https://agricola.cloudfree.jp/?p=2685, rechecked 2026-12-24); not official Lookout verification. implementation_status stays not_started here to keep the base-ledger record consistent (the ledger CSV is out of scope for this Issue), reconciled by the batch ledger sync."
   }
 }

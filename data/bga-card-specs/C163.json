@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed per Compendium v4.1: 'goods' includes resources, animals, and food; slash table 5/6/7/8+ maps to single tier 1 wood/clay/reed/stone from general supply; evaluated on goods taken from accumulation space (snapshot=before_event)."
   }
 }

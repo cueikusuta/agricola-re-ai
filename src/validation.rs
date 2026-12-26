@@ -482,6 +482,38 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         false
     };
     if !used_added_ok {
+        // C023 雇用契約 (Job Contract): the owner's one placed worker uses
+        // Day Laborer and then Lessons, adding exactly those two used
+        // spaces while `workers_placed` grows by one. The cheap delta
+        // expectations cannot prove that shape, so defer to the full
+        // validator (which accounts for `DualOccupied` secondaries)
+        // instead of failing a legal move.
+        let c023_dual_move = added.len() == 2
+            && added.contains(&&Space::DayLaborer)
+            && added.contains(&&Space::Lessons)
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == "C023")
+            && post
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .rev()
+                .find(|record| record.player == actor)
+                .is_some_and(|record| {
+                    record.space == Space::DayLaborer
+                        && matches!(
+                            record.status,
+                            crate::worker_relocation::PlacementStatus::DualOccupied {
+                                secondary: Space::Lessons
+                            }
+                        )
+                });
+        if c023_dual_move {
+            return Verdict::Unsure;
+        }
         return Verdict::Fail(if expect.used_added == 1 {
             "a work move must add exactly one used space".into()
         } else {
@@ -1191,7 +1223,28 @@ pub fn check_free_action_or_full(post: &Game, pre: &Game, actor: usize) -> Resul
 /// ound_space_deliveries\, \improvement_market\, or house material while
 /// keeping \ctive_player\, hands, and \played_cards\ intact.
 pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Result<(), String> {
-    if post.public.active_player != pre.public.active_player {
+    // D053 Tea House (Issue #3460) is the one declarable anytime action
+    // whose printed effect IS passing the turn: declaring it advances
+    // active_player to the next seat with a person left while
+    // workers_placed stays untouched. That transition is legal only for
+    // the exact D053 skip shape, so it is carved out narrowly here:
+    // actor owns D053, the card_uses cap was recorded by this action,
+    // the actor still has exactly one worker placed (the skipped
+    // second person), and the new active player still has a person to
+    // place. Every other CardAnytime keep-the-turn invariant below
+    // (hands, played_cards, full state) still applies.
+    let is_d053_skip = post.public.active_player != pre.public.active_player
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "D053")
+        && pre.public.card_uses.get("D053").copied().unwrap_or(0) == 0
+        && post.public.card_uses.get("D053").copied().unwrap_or(0) == 1
+        && post.public.workers_placed[actor] == 1
+        && pre.public.workers_placed[actor] == 1
+        && post.public.workers_placed[post.public.active_player]
+            < post.public.work_quota[post.public.active_player];
+    if post.public.active_player != pre.public.active_player && !is_d053_skip {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {

@@ -109,6 +109,7 @@ VARIANT_FAMILIES = (
     ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
     ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
+    ("AfterWorkerOptionalBuyBuildingResource", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
     ("StartRound", "round_start"),
@@ -243,6 +244,13 @@ ENGINE_WIRED_EFFECTS = {
         "feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
     ),
+    "C051": (
+        "c051::collect_toll_before_using runs at the Fishing worker placement "
+        "(src/engine/work.rs) and the night placement (src/engine.rs), "
+        "c051::can_use_space gates availability and sharing (src/engine.rs), and "
+        "c051::return_home_refill places the 2 food at the start of the returning "
+        "home stages (src/engine.rs; src/cards/per_card/c051.rs tests)"
+    ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
@@ -301,6 +309,12 @@ ENGINE_WIRED_EFFECTS = {
         "field_doctor_allows, and execute_growth_checked_worker spends the "
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
+    ),
+    "E090": (
+        "the harvest breeding plan's BreedingPlan::e090_plows is validated "
+        "(played card, at least 2 newborns, food, at most one per harvest) and "
+        "paid in BreedingPlan::apply, which plows through plow_at "
+        "(src/breeding.rs; src/engine.rs; e090 tests in src/cards/per_card/e090.rs)"
     ),
     "E151": (
         "Game::delivery_nurse_growth_available admits the once-per-game "
