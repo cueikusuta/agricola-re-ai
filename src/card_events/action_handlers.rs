@@ -94,18 +94,22 @@ pub(super) fn handle_open_air_farmer(
             removed += 1;
         }
     }
-    let completed = (0..crate::model::FARM_CELLS).find_map(|i| {
-        if !matches!(prepared.farm[i].tile, Tile::Empty) || prepared.farm[i].stable
-            || future_site_locked(&prepared, i)
-        {
-            return None;
-        }
-        crate::model::neighbors(i).into_iter().find_map(|j| {
-            let mut trial = prepared.clone();
-            crate::engine::build_specified_pasture(&mut trial, &[i, j], 2)
-                .ok().map(|()| trial)
+    let completed = (0..crate::model::FARM_CELLS)
+        .find_map(|i| {
+            if !matches!(prepared.farm[i].tile, Tile::Empty)
+                || prepared.farm[i].stable
+                || future_site_locked(&prepared, i)
+            {
+                return None;
+            }
+            crate::model::neighbors(i).into_iter().find_map(|j| {
+                let mut trial = prepared.clone();
+                crate::engine::build_specified_pasture(&mut trial, &[i, j], 2)
+                    .ok()
+                    .map(|()| trial)
+            })
         })
-    }).ok_or("no legal adjacent two-cell pasture for open air farmer")?;
+        .ok_or("no legal adjacent two-cell pasture for open air farmer")?;
     *ctx.player = completed;
     Ok(EffectResult::Resolved)
 }
