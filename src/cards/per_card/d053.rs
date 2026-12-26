@@ -321,8 +321,8 @@ mod tests {
         work(&mut game, Space::ReedBank);
         assert_eq!(
             game.public.workers_placed,
-            vec![2, 1],
-            "the deferred second person is placed on the later turn"
+            vec![2, 2],
+            "the deferred second person is placed on the later turn (seat 1 placed its second person meanwhile)"
         );
 
         work(&mut game, Space::MeetingPlace);
