@@ -800,6 +800,7 @@ pub fn dispatch_work_phase_end(
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
     let mut card_accumulations = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
     dispatch_work_phase_end_with_accumulations(
         card_set,
         cards,
@@ -809,6 +810,7 @@ pub fn dispatch_work_phase_end(
         delayed_well,
         round,
         used_spaces,
+        &mut accumulations,
         event_budget,
         card_uses,
         card_uses_game,
@@ -827,6 +829,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -846,7 +849,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             delayed_well,
             round,
             used_spaces,
-            accumulations: None,
+            accumulations: Some(accumulations),
             well_food_schedule: None,
             start_player: player,
             animal_accumulations: None,

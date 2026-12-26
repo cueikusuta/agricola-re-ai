@@ -3982,6 +3982,21 @@ pub enum CardEffect {
         clay_animal: Animal,
         stone_animal: Animal,
     },
+    /// E158 Stone Custodian: at the end of each work phase, gain `amount`
+    /// `good` (printed: 1 food) per listed accumulation space that is
+    /// revealed and currently holds at least 1 unit of the accumulating
+    /// good (printed: the Western/Eastern Quarry stone spaces). Multiple
+    /// stones on one space count once. Fired from the end-of-work-phase
+    /// dispatcher (`EventKind::WorkPhaseEnd`), which threads the live
+    /// accumulation snapshot through `DispatchContext::accumulations`.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
     /// E143 Hewer: from round 3 onward, at the end of the work phase,
     /// if every clay accumulation space on the board (ClayPit in 1-2
     /// player games; ClayPit + Hollow in 3+ player games) is

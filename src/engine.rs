@@ -2551,6 +2551,7 @@ impl Game {
             &mut self.delayed_well,
             self.public.round,
             &self.public.used,
+            &mut self.public.accumulations,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &mut self.public.card_uses_game,
