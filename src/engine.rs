@@ -955,8 +955,11 @@ impl Game {
                     .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
             })
             .count();
-        let play_context =
-            crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &self.card_set.definitions,
+            &self.public,
+            self.public.active_player,
+        );
         let minor_affordable = |payer: &Player| {
             own_cards.iter().any(|c| {
                 // MultiType (D025) rides the minor-improvement channel only.
@@ -1174,15 +1177,14 @@ impl Game {
                     })
                 }
                 Space::FamilyGrowthWithRoom => {
-                    self.can_grow_on_room_space(me)
-                        || (!self.public.card_uses_game.contains_key("E092")
-                            && any_placement_payer(
-                                &self.card_set.definitions,
-                                me,
-                                &self.public,
-                                s,
-                                field_doctor_allows,
-                            ))
+                    self.can_grow_on_room_space(me, Space::FamilyGrowthWithRoom)
+                        || any_placement_payer(
+                            &self.card_set.definitions,
+                            me,
+                            &self.public,
+                            s,
+                            field_doctor_allows,
+                        )
                 }
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
@@ -1192,7 +1194,8 @@ impl Game {
                         )
                 }
                 Space::ModestFamilyGrowth => {
-                    self.public.round >= 5 && self.can_grow_on_room_space(me)
+                    self.public.round >= 5
+                        && self.can_grow_on_room_space(me, Space::ModestFamilyGrowth)
                 }
                 Space::Cultivation => {
                     available_field(me) || round_space_payers(s).iter().any(|payer| can_sow(payer))
@@ -1473,9 +1476,58 @@ impl Game {
         self.public.players[player].bassinet_first_occupied_used = true;
     }
 
-    fn can_grow_on_room_space(&self, p: &Player) -> bool {
+    fn field_doctor_growth_available(&self, p: &Player) -> bool {
+        !self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p)
+    }
+
+    /// E151 (Delivery Nurse) is a live exception on a Wish for Children
+    /// placement, rather than an on-play effect.  The ruling deliberately
+    /// limits it to the no-room case: taking an ordinary room-requiring Wish
+    /// space does not spend the once-per-game opportunity.  Urgent Wish
+    /// already permits growth without a room, so its ordinary growth likewise
+    /// does not spend E151.
+    fn delivery_nurse_growth_available(&self, p: &Player, space: Space) -> bool {
+        if self.public.card_uses_game.contains_key("E151")
+            || !matches!(
+                space,
+                Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth | Space::FamilyGrowthNoRoom
+            )
+            || (space == Space::ModestFamilyGrowth && self.public.round < 5)
+            || !delivery_nurse_allows(p)
+        {
+            return false;
+        }
+
+        let ordinary_growth_available = match space {
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
+                crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+            }
+            Space::FamilyGrowthNoRoom => {
+                p.family < 5
+                    && !crate::persistent_effects::is_action_prohibited(
+                        p,
+                        crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                    )
+            }
+            _ => return false,
+        };
+        if ordinary_growth_available {
+            return false;
+        }
+
+        // Use the same effective capacity as the ordinary growth gate.  A
+        // card-granted extra bed must prevent E151 from being spent.
+        crate::persistent_effects::effective_housing_capacity(p, self.public.round)
+            <= usize::from(p.family)
+    }
+
+    fn can_grow_on_room_space(&self, p: &Player, space: Space) -> bool {
+        if space == Space::ModestFamilyGrowth && self.public.round < 5 {
+            return false;
+        }
         crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
-            || (!self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p))
+            || self.field_doctor_growth_available(p)
+            || self.delivery_nurse_growth_available(p, space)
     }
 
     // Regular, resumed and preview placements all operate on a speculative copy.
@@ -1486,10 +1538,17 @@ impl Game {
         ) {
             let p = &self.public.players[before.id];
             if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
-                if !self.can_grow_on_room_space(p) {
+                if self.field_doctor_growth_available(p) {
+                    // Preserve E092's existing priority and consumption
+                    // behavior when both once-per-game cards are present.
+                    self.public.card_uses_game.insert("E092".into(), 1);
+                } else if self.delivery_nurse_growth_available(p, action.space) {
+                    self.public.card_uses_game.insert("E151".into(), 1);
+                    return self
+                        .execute_worker_with_field_gains_with_delivery_nurse(before, action);
+                } else {
                     return Err("family growth not permitted".into());
                 }
-                self.public.card_uses_game.insert("E092".into(), 1);
             }
         }
         self.execute_worker_with_field_gains(before, action)
@@ -1779,6 +1838,9 @@ impl Game {
         if !four_player_offer
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+            // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
+            // every player count, so it must reach the offer window too.
+            && crate::returning_home::seed_pair_free_occupation_effects(self).is_empty()
         {
             return Ok(None);
         }
@@ -1969,6 +2031,8 @@ impl Game {
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
+                let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
+                effects.extend(seed_offers);
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
@@ -2613,14 +2677,28 @@ impl Game {
             })
             .count();
         let hand = &self.cards.hands[active];
-        let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &self.card_set.definitions,
+            &self.public,
+            active,
+        );
         let grown = matches!(
             space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         )
         .then(|| me.clone())
-        .filter(|p| self.can_grow_on_room_space(p))
-        .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
+        .filter(|p| self.can_grow_on_room_space(p, space))
+        .and_then(|mut p| {
+            // Match the checked worker's E092-first/E151-second choice when
+            // projecting a family-size-dependent card play.  This is a
+            // read-only player copy, so projecting the exception never spends
+            // either card's public once-per-game ledger entry.
+            let delivery_nurse = !self.field_doctor_growth_available(&p)
+                && self.delivery_nurse_growth_available(&p, space);
+            grow(&mut p, !delivery_nurse, self.public.round)
+                .ok()
+                .map(|()| p)
+        });
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
@@ -2986,6 +3064,9 @@ impl Game {
                     player,
                     &action,
                     &next.public.players,
+                    &next.cards.hands,
+                    &next.public.improvement_market,
+                    next.public.round,
                     &mut next.event_budget,
                     &mut next.public.card_uses,
                     &mut next.public.card_uses_game,
@@ -3837,6 +3918,9 @@ impl Game {
                     player,
                     &completion.action,
                     &next.public.players,
+                    &next.cards.hands,
+                    &next.public.improvement_market,
+                    next.public.round,
                     &mut next.event_budget,
                     &mut next.public.card_uses,
                     &mut next.public.card_uses_game,
@@ -4654,6 +4738,25 @@ fn field_doctor_allows(p: &Player) -> bool {
     crate::housing_family_exceptions_ops::E092FieldDoctorState::new()
         .try_use_family_growth_without_room(p.rooms() as u32, surrounded)
         .is_ok()
+}
+
+/// The printed animal prerequisite for E151.  Animal holdings on cards and
+/// pets count as animals owned by the player, just as they do for the other
+/// animal-count rules in the model.
+fn delivery_nurse_allows(p: &Player) -> bool {
+    p.played_cards.iter().any(|id| id == "E151")
+        && p.family < 5
+        && !crate::persistent_effects::is_action_prohibited(
+            p,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        )
+        && [
+            crate::model::Animal::Sheep,
+            crate::model::Animal::Boar,
+            crate::model::Animal::Cattle,
+        ]
+        .into_iter()
+        .all(|kind| p.animal_count(kind) > 0)
 }
 
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {

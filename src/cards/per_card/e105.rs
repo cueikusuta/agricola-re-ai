@@ -455,7 +455,7 @@ mod tests {
         // R1: P0 plays another legal free occupation on Lessons, then fills food via
         // TravelingPlayers & Forest -> R2 with 2 food; pays 1 food fee, gains +1 wood & +1 food.
         let (mut game2, hands2) = game_with_seed(2, 13);
-        let play_ctx = CardPlayContext::for_seat(&game2.public, 0);
+        let play_ctx = CardPlayContext::for_seat(&game2.card_set.definitions, &game2.public, 0);
         let other_occ = hands2[0]
             .iter()
             .find(|id| {
@@ -1018,7 +1018,7 @@ mod tests {
         // opens a B109 food offer. Playing E105 as that 2nd occupation must grant
         // E105's +1 food once and queue E105's ChooseGain so neither decision is lost.
         let (mut game, hands) = game_with_seed(2, 21);
-        let play_ctx = CardPlayContext::for_seat(&game.public, 0);
+        let play_ctx = CardPlayContext::for_seat(&game.card_set.definitions, &game.public, 0);
         let other_occ = hands[0]
             .iter()
             .find(|id| {

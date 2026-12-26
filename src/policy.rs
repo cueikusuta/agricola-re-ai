@@ -376,7 +376,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -640,7 +640,11 @@ impl SimpleDetails {
         p: &Player,
         shared_card_set: Option<&crate::cards::CardSet>,
     ) -> Option<Action> {
-        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &obs.card_definitions,
+            &obs.public,
+            obs.player_id,
+        );
         let mut owned_card_set: Option<crate::cards::CardSet> = None;
         fn resolve_card_set<'a>(
             shared_card_set: Option<&'a crate::cards::CardSet>,
