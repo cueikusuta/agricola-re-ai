@@ -357,6 +357,53 @@ pub fn dispatch_play_with_board_spaces<'a>(
             }
         }
     }
+    // C146 工房の助手 (Workshop Assistant): on play, place one distinct
+    // pair of two different building resources from the general supply
+    // onto this card for each improvement in front of the owner (minor
+    // improvements in play included, at most the six possible pairs).
+    // Like E167 above, the play executor cannot pause its Before phase
+    // (Issue #268 R2-P0-2), so this dedicated scan stamps the owner's
+    // placement decision into `pending` directly; the resolver
+    // (`model::pending_resume`) validates the chosen pairs against the
+    // offers and records them in `PublicState::card_storage`. The card
+    // is played once per game, so the stored pairs are still empty here
+    // and every candidate pair is offerable; the resolver re-checks
+    // against the live storage regardless.
+    if pending.is_none() {
+        if let Some(new_card) = card_set.definition(new_card_id) {
+            for (effect_index, effect) in new_card.effects.iter().enumerate() {
+                if !matches!(effect, CardEffect::OnPlayPlaceResourcePairsOnImprovements) {
+                    continue;
+                }
+                let count = crate::cards::improvement_count_in_front(card_set, &players[player])
+                    .min(6) as usize;
+                if count > 0 {
+                    let card_index = players[player]
+                        .played_cards
+                        .iter()
+                        .rposition(|id| id.as_str() == new_card_id)
+                        .unwrap_or(0);
+                    *pending = Some(PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::PlaceResourcePairsOnCard {
+                            source_card: new_card_id.to_owned(),
+                            candidate_pairs: crate::cards::C146_RESOURCE_PAIRS.to_vec(),
+                            count,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": new_card_id,
+                            "card_index": card_index,
+                            "effect_index": effect_index,
+                            "phase": "Interrupt",
+                        }),
+                    ));
+                }
+                break;
+            }
+        }
+    }
     // B163 Pastor: on play, if the owner is the ONLY player with exactly
     // `rooms` rooms, immediately grant all listed goods.
     if let Some(new_card) = card_set.definition(new_card_id) {

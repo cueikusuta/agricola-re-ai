@@ -430,6 +430,81 @@ pub(crate) fn dispatch_other_player_renovation(
     Ok(())
 }
 
+/// C146 工房の助手 (Workshop Assistant): when the acting player actually
+/// renovated (house material changed against the pre-action snapshot),
+/// offer each other seat holding the card with at least one pair still
+/// placed on it the printed optional retrieval of one pair into their
+/// own supply. Owners are scanned clockwise from the acting seat (the
+/// A159 joiner-offer convention); the deck holds a single C146, so the
+/// first eligible owner wins. The retrieval is an owner decision, not a
+/// counted card use (mirroring the printed retrieval's free timing), so
+/// only the event budget is spent when the offer opens.
+///
+/// The decision stamps the A159 past-the-end resume position
+/// (`card_index` = the actor's played-card count, Interrupt phase): by
+/// the time this scan runs, the actor's own After/Interrupt scans have
+/// already completed, so the post-work resume must not re-run them. When
+/// this dispatch cannot pause, the claim is silently declined (the
+/// `AfterRenovationOptionalExchange` headless precedent).
+pub(crate) fn dispatch_other_player_renovation_claim_pair(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    players: &mut [Player],
+    card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
+    event_budget: &mut u32,
+    pause_permitted: bool,
+) -> Result<Transition, String> {
+    if !pause_permitted || previous.house == players[actor].house {
+        return Ok(Transition::Completed);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        for card_id in &players[owner].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let has_claim_effect = card.effects.iter().any(|effect| {
+                matches!(effect, CardEffect::AfterOtherPlayerRenovationClaimPlacedPair)
+            });
+            if !has_claim_effect {
+                continue;
+            }
+            let Some(storage) = card_storage
+                .get(&owner)
+                .and_then(|cards| cards.get(card_id))
+            else {
+                continue;
+            };
+            if storage.pairs.is_empty() {
+                continue;
+            }
+            let available_pairs = storage.pairs.clone();
+            consume_budget(event_budget)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                crate::pending::PendingKind::ClaimPlacedResourcePair {
+                    source_card: card_id.clone(),
+                    available_pairs,
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    // The actor's own After/Interrupt phases already ran,
+                    // so the resume position sits past every actor card
+                    // (the E148/A159 sentinel).
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    Ok(Transition::Completed)
+}
+
 /// Award other seats' per-room gains for rooms the actor built through a
 /// pending granted Build Rooms action (the A149 extra Build Rooms path),
 /// which never reaches `dispatch_after_clay_construction`. Mirrors the
@@ -564,6 +639,56 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
+    // Legacy entry without live card storage: the C146 pair claim reads
+    // an empty storage here and therefore never offers (production
+    // callers use the `_and_storage` entry below).
+    let mut card_storage = BTreeMap::new();
+    dispatch_after_clay_construction_with_accumulations_and_storage(
+        card_set,
+        player,
+        previous,
+        improvement,
+        cards,
+        players,
+        card_accumulations,
+        &mut card_storage,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+    )
+}
+
+/// [`dispatch_after_clay_construction_with_accumulations`] plus the live
+/// `PublicState::card_storage`, threaded so the C146 pair claim can read
+/// the pairs standing on the card.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_clay_construction_with_accumulations_and_storage(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    improvement: Option<crate::model::Improvement>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+) -> Result<Transition, String> {
     dispatch_clay_construction_phases(
         card_set,
         player,
@@ -572,6 +697,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         cards,
         players,
         card_accumulations,
+        card_storage,
         improvement_market,
         delayed_well,
         round,
@@ -583,6 +709,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         pending,
         allow_choose_trigger_order_pause,
         None,
+        false,
     )
 }
 
@@ -595,6 +722,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     cards: &mut crate::cards::CardState,
     players: &mut [Player],
     card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_storage: &mut BTreeMap<usize, BTreeMap<String, crate::card_storage::CardStorageState>>,
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
@@ -606,6 +734,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     free_phase: Option<TriggerPhase>,
+    pair_claim_suppressed: bool,
 ) -> Result<Transition, String> {
     if free_phase != Some(TriggerPhase::Interrupt) {
         dispatch_other_player_renovation(
@@ -722,6 +851,36 @@ pub(crate) fn dispatch_clay_construction_phases(
     )?;
     if let Some(p) = paused {
         return Ok(Transition::Paused(p));
+    }
+    // C146 工房の助手: after the acting player's own clay-construction
+    // scans complete, another player's renovation may let a C146 owner
+    // reclaim one placed pair. The offer runs here (after the actor's
+    // chain, the A159 joiner-offer position) so the resume position can
+    // stamp past every actor card; the paused post-work resume re-offers
+    // from its own step end when a scan pause pre-empted this call (see
+    // `resume_post_work`). In a free renovation the claim is offered in
+    // whichever pass first completes the actor's scans, and
+    // `pair_claim_suppressed` (set by the resume when the resolved
+    // decision was the claim itself) keeps it to exactly one offer.
+    if !pair_claim_suppressed {
+        let claim = dispatch_other_player_renovation_claim_pair(
+            card_set,
+            player,
+            previous,
+            players,
+            card_storage,
+            event_budget,
+            allow_choose_trigger_order_pause,
+        )?;
+        if let Transition::Paused(mut child) = claim {
+            // An Interrupt-pass claim must not schedule a second Interrupt
+            // pass on resolution (its scans already ran); an After-pass
+            // claim schedules the Interrupt pass as usual.
+            if free_phase.is_some() && free_phase != Some(TriggerPhase::Interrupt) {
+                child.context["free_renovation_next_phase"] = serde_json::json!(true);
+            }
+            return Ok(Transition::Paused(child));
+        }
     }
     Ok(Transition::Completed)
 }

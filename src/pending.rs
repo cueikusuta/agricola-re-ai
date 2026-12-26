@@ -742,6 +742,29 @@ pub enum PendingKind {
         /// mandatory sibling can reuse the kind without guessing.
         declinable: bool,
     },
+    /// C146 工房の助手 (Workshop Assistant): on play, the owner chooses
+    /// exactly `count` distinct pairs from `candidate_pairs` to place on
+    /// the card from the general supply (one pair per improvement in
+    /// front, capped at the six possible pairs). Appended at the enum
+    /// tail so pre-C146 saves keep loading.
+    PlaceResourcePairsOnCard {
+        /// Source card ID (always `"C146"`).
+        source_card: String,
+        /// The six candidate building-resource pairs.
+        candidate_pairs: Vec<(Good, Good)>,
+        /// How many distinct pairs the placement must choose.
+        count: usize,
+    },
+    /// C146 工房の助手: another player renovated; the owner may move one
+    /// of the pairs currently placed on the card into their own supply.
+    /// `available_pairs` snapshots the stored pairs when the decision was
+    /// created. Appended at the enum tail so pre-C146 saves keep loading.
+    ClaimPlacedResourcePair {
+        /// Source card ID (always `"C146"`).
+        source_card: String,
+        /// Pairs standing on the card when the decision was created.
+        available_pairs: Vec<(Good, Good)>,
+    },
 }
 
 /// A single gain option.
@@ -1077,6 +1100,19 @@ pub enum PendingResolution {
     /// means the player accepted the optional action; `false` declines.
     WorkPhaseEndOptionalAction {
         accepted: bool,
+    },
+    /// Resolution for [`PendingKind::PlaceResourcePairsOnCard`] (C146):
+    /// the distinct pairs the owner chose to place, exactly `count` of
+    /// them. Appended at the enum tail so pre-C146 saves keep loading.
+    PlaceResourcePairsOnCard {
+        pairs: Vec<(Good, Good)>,
+    },
+    /// Resolution for [`PendingKind::ClaimPlacedResourcePair`] (C146):
+    /// `Some(pair)` moves that placed pair into the owner's supply;
+    /// `None` declines the printed optional retrieval. Appended at the
+    /// enum tail.
+    ClaimPlacedResourcePair {
+        pair: Option<(Good, Good)>,
     },
 }
 
@@ -1735,6 +1771,23 @@ impl PendingKind {
             Self::RenovationExchange { .. } => {
                 Some(PendingResolution::RenovationExchange { confirmed: false })
             }
+            // C146 工房の助手: the mandatory placement takes the first
+            // `count` candidate pairs in canonical order on the one-shot
+            // headless path (the A115/A023 first-candidate precedent), so
+            // simulations never stall on the owner choice; interactive
+            // callers still receive the decision. The choice travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::PlaceResourcePairsOnCard { candidate_pairs, count, .. } => {
+                Some(PendingResolution::PlaceResourcePairsOnCard {
+                    pairs: candidate_pairs.iter().take(*count).copied().collect(),
+                })
+            }
+            // C146 工房の助手: the optional retrieval is DECLINED on the
+            // one-shot headless path (the B016/A037 precedent), so
+            // simulations never move placed pairs without a decision.
+            Self::ClaimPlacedResourcePair { .. } => {
+                Some(PendingResolution::ClaimPlacedResourcePair { pair: None })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -2261,6 +2314,39 @@ impl PendingDecision {
                 PendingKind::RenovationExchange { .. },
                 PendingResolution::RenovationExchange { .. },
             ) => Ok(()),
+            (
+                PendingKind::PlaceResourcePairsOnCard { candidate_pairs, count, .. },
+                PendingResolution::PlaceResourcePairsOnCard { pairs },
+            ) => {
+                // C146: exactly `count` pairs, every one an offered
+                // candidate, all distinct (the resolver additionally
+                // re-checks against the pairs already stored).
+                if pairs.len() != *count {
+                    return Err(format!(
+                        "C146 placement must choose exactly {count} pairs, got {}",
+                        pairs.len()
+                    ));
+                }
+                let mut seen: Vec<(Good, Good)> = Vec::with_capacity(pairs.len());
+                for pair in pairs {
+                    if !candidate_pairs.contains(pair) {
+                        return Err("C146 pair was not offered for placement".into());
+                    }
+                    if seen.contains(pair) {
+                        return Err("C146 placed pairs must all be different".into());
+                    }
+                    seen.push(*pair);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ClaimPlacedResourcePair { available_pairs, .. },
+                PendingResolution::ClaimPlacedResourcePair { pair },
+            ) => match pair {
+                None => Ok(()),
+                Some(pair) if available_pairs.contains(pair) => Ok(()),
+                Some(_) => Err("C146 claimed pair is not placed on the card".into()),
+            },
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

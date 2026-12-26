@@ -2562,6 +2562,8 @@ impl Session {
                            "cards":triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>()})
                 }
                 PendingKind::RenovationExchange { source_card, give, give_amount, receive, receive_amount, bonus_points } if pending.player == 0 && matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) => json!({"type":"a037_renovation_exchange","player":0,"decision_id":pending.id,"source_card":source_card,"give":give,"give_amount":give_amount,"receive":receive,"receive_amount":receive_amount,"bonus_points":bonus_points}),
+                PendingKind::PlaceResourcePairsOnCard { source_card, candidate_pairs, count } if pending.player == 0 => json!({"type":"c146_place_pairs","player":0,"decision_id":pending.id,"source_card":source_card,"candidate_pairs":candidate_pairs,"count":count}),
+                PendingKind::ClaimPlacedResourcePair { source_card, available_pairs } if pending.player == 0 => json!({"type":"c146_claim_pair","player":0,"decision_id":pending.id,"source_card":source_card,"available_pairs":available_pairs}),
                 PendingKind::AfterRenovationBuildStable { source_card, cells, .. }
                     if matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) =>
                 {
@@ -5338,6 +5340,28 @@ impl Session {
                         .as_bool()
                         .ok_or("confirmed is required")?,
                 }
+            }
+            PendingKind::PlaceResourcePairsOnCard { .. } => {
+                check_construction_id(input, pending.id)?;
+                let pairs = serde_json::from_value(
+                    input
+                        .get("pairs")
+                        .cloned()
+                        .ok_or("C146 pairs is required")?,
+                )
+                .map_err(|_| "C146 pairs is invalid")?;
+                PendingResolution::PlaceResourcePairsOnCard { pairs }
+            }
+            PendingKind::ClaimPlacedResourcePair { .. } => {
+                check_construction_id(input, pending.id)?;
+                let pair = match input.get("pair") {
+                    None | Some(Value::Null) => None,
+                    Some(value) => Some(
+                        serde_json::from_value(value.clone())
+                            .map_err(|_| "C146 pair is invalid")?,
+                    ),
+                };
+                PendingResolution::ClaimPlacedResourcePair { pair }
             }
             PendingKind::AfterRenovationBuildStable { .. }
                 if matches!(

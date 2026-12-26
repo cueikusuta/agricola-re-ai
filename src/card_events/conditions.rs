@@ -317,6 +317,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
@@ -579,6 +580,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayChoiceGain { .. }
         | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
+        | CardEffect::OnPlayPlaceResourcePairsOnImprovements
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
@@ -969,6 +971,7 @@ fn worker_condition_holds(
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
@@ -1356,6 +1359,10 @@ fn on_play_condition_holds(
         // scan (each affected player decides in turn order, which the
         // generic Before-phase scan cannot represent), so it never fires here.
         CardEffect::OnPlayEachPlayerChooseGain { .. } => false,
+        // C146: owned by `dispatch_play`'s dedicated placement scan (the
+        // owner choice pauses through the post-work chain, which the
+        // generic Before-phase scan cannot represent), so it never fires here.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => false,
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,

@@ -753,6 +753,46 @@ impl Game {
                             &completion,
                         );
                     }
+                    // C146 工房の助手: the fresh pass offers the pair claim
+                    // at the end of `dispatch_clay_construction_phases`,
+                    // after the actor's scans. When this step resumed from
+                    // a scan pause, that end-of-phases call never ran, so
+                    // offer it now that the scans have completed — unless
+                    // the pause being resumed IS the claim itself (the
+                    // past-the-end sentinel position), which must not be
+                    // offered a second time.
+                    let claim_already_offered = is_paused_step
+                        && resume.phase == crate::card_events::TriggerPhase::Interrupt
+                        && after.is_some_and(|a| a.card_index >= played_cards.len());
+                    if !claim_already_offered {
+                        let claim =
+                            crate::card_events::dispatch_other_player_renovation_claim_pair(
+                                &card_set,
+                                player,
+                                &completion.previous_player,
+                                &mut players,
+                                &mut next.public.card_storage,
+                                &mut event_budget,
+                                true,
+                            )?;
+                        if let Transition::Paused(p) = claim {
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(
+                                next,
+                                p.as_ref(),
+                                player,
+                                step,
+                                &completion,
+                            );
+                        }
+                    }
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();

@@ -1710,6 +1710,16 @@ fn card_priority(
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
+                                }
                             };
     }
     Some(value)

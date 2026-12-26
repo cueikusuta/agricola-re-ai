@@ -15,11 +15,13 @@ pub use after_worker::{
 };
 pub use construction::{
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
+    dispatch_after_clay_construction_with_accumulations_and_storage,
 };
 pub(crate) use construction::{
     dispatch_clay_construction_phases, dispatch_other_player_renovation,
-    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
-    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_stable_build_rewards,
 };
 pub use harvest_and_bake::{
     dispatch_after_bake_bread, dispatch_after_harvest_bake,

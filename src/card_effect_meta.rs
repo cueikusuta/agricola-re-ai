@@ -1922,6 +1922,20 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_wood_deposit_threshold_exchange",
             &[WorkerPlaced],
         ),
+        // C146 工房の助手 (Workshop Assistant): on play, place one distinct
+        // building-resource pair from the general supply per improvement.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => row(
+            TriggerPhase::Before,
+            "on_play_place_resource_pairs_on_improvements",
+            &[CardPlayed],
+        ),
+        // C146: after another player's renovation, optionally reclaim one
+        // placed pair into the owner's supply.
+        CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => row(
+            TriggerPhase::After,
+            "after_other_player_renovation_claim_placed_pair",
+            &[ClayConstruction],
+        ),
     }
 }
 

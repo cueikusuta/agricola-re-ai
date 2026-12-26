@@ -913,6 +913,7 @@ impl Game {
                 player,
                 &self.public.players[player],
                 crate::card_effect_meta::TriggerPhase::After,
+                false,
             )?;
         }
         if is_card_anytime {
@@ -947,6 +948,7 @@ impl Game {
         player: usize,
         previous: &Player,
         phase: crate::card_effect_meta::TriggerPhase,
+        pair_claim_suppressed: bool,
     ) -> Result<crate::pending::Transition> {
         use crate::pending::{Continuation, PendingKind, Transition};
         let transition = crate::card_events::dispatch_clay_construction_phases(
@@ -957,6 +959,7 @@ impl Game {
             &mut self.cards,
             &mut self.public.players,
             &mut self.public.card_accumulations,
+            &mut self.public.card_storage,
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
@@ -968,13 +971,18 @@ impl Game {
             &mut self.pending,
             true,
             Some(phase),
+            pair_claim_suppressed,
         )?;
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);
         };
         let can_resume = match &child.kind {
             PendingKind::RenovationExchange { .. }
-            | PendingKind::AfterRenovationBuildStable { .. } => true,
+            | PendingKind::AfterRenovationBuildStable { .. }
+            // C146 工房の助手: another seat's pair claim is decided by that
+            // seat (its owner), then the free renovation resumes with its
+            // Interrupt phase under the acting player's continuation.
+            | PendingKind::ClaimPlacedResourcePair { .. } => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list
@@ -987,7 +995,12 @@ impl Game {
             } => !triggers.is_empty(),
             _ => false,
         };
-        if child.player != player || self.pending.is_some() || !can_resume {
+        // The C146 claim is the one resumable renovation decision whose
+        // decider is not the renovating player (it belongs to the card's
+        // owner, another seat); every other resumable kind is the actor's.
+        let wrong_player = child.player != player
+            && !matches!(&child.kind, PendingKind::ClaimPlacedResourcePair { .. });
+        if wrong_player || self.pending.is_some() || !can_resume {
             return Err("unsupported non-worker renovation decision".into());
         }
         let resume_interrupt = child.context["free_renovation_next_phase"] == true;

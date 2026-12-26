@@ -3910,6 +3910,100 @@ impl Game {
                 Ok(())
             }
             (
+                PendingKind::PlaceResourcePairsOnCard { source_card, candidate_pairs, count },
+                PendingResolution::PlaceResourcePairsOnCard { pairs },
+            ) => {
+                // C146 工房の助手: place the chosen distinct pairs from
+                // the general supply onto the card. Every pair is
+                // normalized to its canonical candidate form and checked
+                // against the pairs already stored before anything is
+                // recorded, so a rejected placement leaves storage intact.
+                let owner = pending.player;
+                if !self.public.players[owner]
+                    .played_cards
+                    .contains(source_card)
+                {
+                    return Err("C146 placement requires its played card".into());
+                }
+                if pairs.len() != *count {
+                    return Err(format!(
+                        "C146 placement must choose exactly {count} pairs, got {}",
+                        pairs.len()
+                    ));
+                }
+                let mut normalized: Vec<(Good, Good)> = Vec::with_capacity(pairs.len());
+                for pair in pairs {
+                    let canonical = candidate_pairs
+                        .iter()
+                        .copied()
+                        .find(|&(a, b)| {
+                            (a == pair.0 && b == pair.1) || (a == pair.1 && b == pair.0)
+                        })
+                        .ok_or("C146 pair was not offered for placement")?;
+                    if normalized.contains(&canonical) {
+                        return Err("C146 placed pairs must all be different".into());
+                    }
+                    normalized.push(canonical);
+                }
+                if let Some(storage) = self.public.card_storage(owner, source_card) {
+                    if normalized.iter().any(|pair| storage.pairs.contains(pair)) {
+                        return Err("C146 pair is already placed on the card".into());
+                    }
+                }
+                let storage = self.public.card_storage_mut(owner, source_card);
+                for (a, b) in normalized {
+                    storage.push_pair(a, b);
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ClaimPlacedResourcePair {
+                    source_card,
+                    available_pairs,
+                },
+                PendingResolution::ClaimPlacedResourcePair { pair },
+            ) => {
+                // C146 工房の助手: move one placed pair into the owner's
+                // own supply. Declining changes nothing. The supply
+                // credit is checked before the pair leaves the card, and
+                // the storage entry is pruned when it empties.
+                let Some(pair) = *pair else {
+                    return Ok(());
+                };
+                if !available_pairs.contains(&pair) {
+                    return Err("C146 claimed pair is not placed on the card".into());
+                }
+                let owner = pending.player;
+                if !self.public.players[owner]
+                    .played_cards
+                    .contains(source_card)
+                {
+                    return Err("C146 claim requires its played card".into());
+                }
+                for good in [pair.0, pair.1] {
+                    self.public.players[owner]
+                        .supply
+                        .get(good)
+                        .checked_add(1)
+                        .ok_or("resource overflow")?;
+                }
+                let removed = {
+                    let storage = self.public.card_storage_mut(owner, source_card);
+                    let index = storage.pairs.iter().position(|stored| *stored == pair);
+                    index.map(|index| storage.pairs.remove(index))
+                };
+                if removed.is_none() {
+                    return Err("C146 claimed pair is no longer on the card".into());
+                }
+                self.public.prune_empty_card_storage(owner, source_card);
+                let player = &mut self.public.players[owner];
+                for good in [pair.0, pair.1] {
+                    let next = player.supply.get(good) + 1;
+                    player.supply.set(good, next);
+                }
+                Ok(())
+            }
+            (
                 PendingKind::AfterRenovationBuildStable { .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
             ) => {

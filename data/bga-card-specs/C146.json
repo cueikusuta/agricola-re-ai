@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-04",
         "note": "Unofficial Compendium v4.1 C146 entry; effect semantics confirmed"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/titanxxh/open-agricola/main/shared/cards/C/C146_WorkshopAssistant.ts",
+        "language": "en",
+        "checked_on": "2026-12-26",
+        "note": "non-official open-agricola implementation (checked 2026-12-26): the six fixed distinct building-resource pairs, owner-chosen placement capped at min(6, owned improvements incl. played minors), and optional one-pair retrieval on another player's renovation with no card-use count"
       }
     ]
   },

@@ -884,6 +884,12 @@ pub(crate) fn has_invalid_card_structure(
                             })
                             .max()
                             .unwrap_or(1),
+                        // C146 工房の助手: placement banks pairs from the
+                        // general supply and the claim moves one pair into
+                        // the owner's supply; neither grants beyond the
+                        // stored resources, so report the neutral unit.
+                        CardEffect::OnPlayPlaceResourcePairsOnImprovements
+                        | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => 1,
                     };
                     amount == 0 || amount > 30
                 })

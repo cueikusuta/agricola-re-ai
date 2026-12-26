@@ -257,10 +257,18 @@ impl Game {
                 let next = if let Some(child) = self.pending() {
                     Ok(Transition::Paused(Box::new(child.clone())))
                 } else if resume_interrupt {
+                    // C146: when the just-resolved decision was the pair
+                    // claim itself, the Interrupt pass must not offer it a
+                    // second time for the same renovation.
+                    let pair_claim_suppressed = matches!(
+                        &pending.kind,
+                        crate::pending::PendingKind::ClaimPlacedResourcePair { .. }
+                    );
                     self.advance_free_renovation(
                         player,
                         &previous,
                         crate::card_effect_meta::TriggerPhase::Interrupt,
+                        pair_claim_suppressed,
                     )
                 } else {
                     Ok(Transition::Completed)

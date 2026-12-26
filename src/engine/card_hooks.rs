@@ -973,25 +973,27 @@ impl Game {
             .iter()
             .copied()
             .find(|&i| !previous.improvements.contains(&i));
-        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
-            &self.card_set,
-            player,
-            previous,
-            bought,
-            &mut self.cards,
-            &mut self.public.players,
-            &mut self.public.card_accumulations,
-            &mut self.public.improvement_market,
-            &mut self.delayed_well,
-            self.public.round,
-            &self.public.used,
-            &mut self.event_budget,
-            &mut self.public.card_uses,
-            &mut self.public.card_uses_game,
-            &self.card_use_limits,
-            &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-        )?;
+        let result =
+            crate::card_events::dispatch_after_clay_construction_with_accumulations_and_storage(
+                &self.card_set,
+                player,
+                previous,
+                bought,
+                &mut self.cards,
+                &mut self.public.players,
+                &mut self.public.card_accumulations,
+                &mut self.public.card_storage,
+                &mut self.public.improvement_market,
+                &mut self.delayed_well,
+                self.public.round,
+                &self.public.used,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                &mut self.pending,
+                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            )?;
         if let Transition::Paused(_) = result {
             return Ok((
                 result,

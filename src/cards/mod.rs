@@ -3918,6 +3918,28 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C146 工房の助手 (Workshop Assistant): on play, the owner places one
+    /// pair of two different building resources from the general supply on
+    /// this card for each improvement in front of them (minor improvements
+    /// in play included), every pair different from the others. There are
+    /// only six such pairs (`C146_RESOURCE_PAIRS`), so the placement count
+    /// is capped at six. The play dispatcher stamps a
+    /// `PendingKind::PlaceResourcePairsOnCard` decision (the E167
+    /// dedicated-scan precedent); on resolution the pairs are recorded in
+    /// `PublicState::card_storage`. The generic phase scan never fires it.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    OnPlayPlaceResourcePairsOnImprovements,
+    /// C146 工房の助手 (Workshop Assistant): each time another player
+    /// renovates their house, the owner MAY move one pair placed by the
+    /// on-play effect from this card back into their own supply. The
+    /// clay-construction dispatch offers the retrieval as a
+    /// `PendingKind::ClaimPlacedResourcePair` decision after the acting
+    /// player's own renovation effects; declining changes nothing and the
+    /// retrieval does not consume a card use. The headless one-shot path
+    /// declines. Appended at the enum tail (see above).
+    AfterOtherPlayerRenovationClaimPlacedPair,
 }
 
 impl CardEffect {
@@ -4172,6 +4194,13 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
             | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
+            // C146 工房の助手: the on-play pair placement and the
+            // other-player-renovation pair claim resolve through pending
+            // decisions in the dedicated dispatch scans, never as direct
+            // on-play grants; listed explicitly so this legacy
+            // projection drops them deliberately rather than by catch-all.
+            CardEffect::OnPlayPlaceResourcePairsOnImprovements
+            | CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {}
             CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
                 crate::field_sow_occ_ops::register_board_space_occupation_payment(
                     player,
@@ -5767,6 +5796,20 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     let _ = VERIFIED_BASIC_2P.set(set.clone());
     Ok(set)
 }
+
+/// C146 工房の助手 (Workshop Assistant): the six distinct pairs of two
+/// different building resources, in canonical `Good` order. These are all
+/// the combinations the printed placement rule (one pair of two different
+/// building resources per improvement, a different pair per improvement)
+/// can ever form, so the placement count is capped at six.
+pub(crate) const C146_RESOURCE_PAIRS: [(Good, Good); 6] = [
+    (Good::Wood, Good::Clay),
+    (Good::Wood, Good::Reed),
+    (Good::Wood, Good::Stone),
+    (Good::Clay, Good::Reed),
+    (Good::Clay, Good::Stone),
+    (Good::Reed, Good::Stone),
+];
 
 /// Improvements in front of a player: base improvements plus played
 /// minor-improvement cards (A117 木材調達人 condition).

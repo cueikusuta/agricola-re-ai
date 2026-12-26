@@ -559,6 +559,9 @@ pub(super) fn resolve_on_play(
         // E167: owned by `dispatch_play`'s dedicated affected-player queue
         // scan; the generic Before scan must never resolve it a second time.
         CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
+        // C146: owned by `dispatch_play`'s dedicated placement scan; the
+        // generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayPlaceResourcePairsOnImprovements => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));
