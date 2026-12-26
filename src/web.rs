@@ -1811,7 +1811,8 @@ fn d051_archway_build_hints(
 fn d051_archway_sow_available(game: &Game, pending: &PendingDecision) -> bool {
     if pending.player != 0
         || !crate::returning_home::is_archway_offer(pending)
-        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
             .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
     {
         return false;
@@ -5420,7 +5421,8 @@ impl Session {
                 if !d051_archway_sow_available(&self.game, pending) {
                     return Err("現在の門の種まき選択ではありません。".into());
                 }
-                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
                 if !matches!(&detail, Detail::Sow { plantings, bake: 0 } if !plantings.is_empty()) {
                     return Err("種をまく畑を指定してください。".into());
                 }
