@@ -193,8 +193,9 @@ mod tests {
         // are absent, so exactly wood +1 and reed +1 are gained and no
         // food toll is charged to the owner themself.
         let mut g = played_game_with_occupations(3);
+        // After playing E081 it is player 1's turn; one filler action
+        // returns the turn to the owner without touching their supply.
         g.apply(plain(Space::DayLaborer)).unwrap();
-        g.apply(plain(Space::Fishing)).unwrap();
         assert_eq!(g.public.active_player, 0);
         g.public.players[0].supply.wood = 2;
         g.public.players[0].supply.reed = 1;
