@@ -438,6 +438,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationInRounds { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
+        | CardEffect::AfterRenovationOptionalExchange { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
         | CardEffect::AfterAnyWorkerGain { .. }

@@ -625,16 +625,151 @@ fn d081_and_b016_together_choose_order_then_no_second_pause() {
 }
 
 #[test]
-fn a037_remains_unimplemented_and_does_not_alter_anything() {
+fn a037_definition_is_the_optional_renovation_exchange() {
     let set = verified_basic_card_set(2).expect("verified 2-player set");
     let card = set.definition("A037").expect("A037 is registered");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Wood, 1)]);
     assert_eq!(card.points, 0);
-    // The exchange effect (pay wood -> gain grain + point) is deliberately not
-    // implemented yet: recorded as needs_resolution in the PR body.
-    assert!(card.effects.is_empty(), "A037's effects stay empty until resolved");
+    assert_eq!(
+        card.effects,
+        vec![crate::cards::CardEffect::AfterRenovationOptionalExchange {
+            give: Good::Wood,
+            give_amount: 1,
+            receive: Good::Grain,
+            receive_amount: 1,
+            bonus_points: 1,
+        }]
+    );
 }
+
+#[test]
+fn a037_accept_and_decline_on_normal_renovation() {
+    for confirmed in [true, false] {
+        let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["A037"]);
+        play_minor(&mut game, "A037"); // wood 1 paid
+        game.public.players[0].supply.wood = 3;
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.reed = 1;
+        let before = game.public.players[0].clone();
+        game.public.active_player = 0;
+        let transition = game.apply_with_plans(Action { space: Space::HouseRedevelopment, detail: Detail::Renovate { bonus_improvement: None, instant_bake: 0, pastures: vec![] } }, None, None, &SimpleHarvestDetails).expect("renovation legal");
+        let Transition::Paused(pending) = transition else { panic!("A037 must pause for the optional exchange, got {transition:?}") };
+        assert!(matches!(pending.kind, PendingKind::RenovationExchange { .. }), "got {:?}", pending.kind);
+        assert_eq!(pending.player, 0);
+        let outcome = game.resolve_pending_and_resume(PendingResolution::RenovationExchange { confirmed }).expect("exchange resolves");
+        assert_eq!(outcome, Transition::Completed);
+        let p = &game.public.players[0];
+        assert_eq!(p.house, House::Clay);
+        assert_eq!(p.supply.wood, before.supply.wood - u32::from(confirmed));
+        assert_eq!(p.supply.grain, before.supply.grain + u32::from(confirmed));
+        assert_eq!(p.bonus_points, before.bonus_points + i32::from(confirmed));
+        assert!(game.pending().is_none());
+        game.validate().expect("state stays valid");
+    }
+}
+
+#[test]
+fn a037_does_not_fire_without_wood_owner_or_renovation() {
+    // Wood shortage at renovation time: no exchange is offered, nothing is paid.
+    {
+        let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["A037"]);
+        play_minor(&mut game, "A037");
+        game.public.players[0].supply.wood = 0;
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.reed = 1;
+        let before = game.public.players[0].clone();
+        game.public.active_player = 0;
+        let transition = game.apply_with_plans(Action { space: Space::HouseRedevelopment, detail: Detail::Renovate { bonus_improvement: None, instant_bake: 0, pastures: vec![] } }, None, None, &SimpleHarvestDetails).expect("renovation legal");
+        assert_eq!(transition, Transition::Completed);
+        assert!(game.pending().is_none());
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before.supply.grain);
+        assert_eq!(p.bonus_points, before.bonus_points);
+        game.validate().expect("state stays valid");
+    }
+    // Non-owner renovates: owner's card does not fire for the other player.
+    {
+        let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["A037"]);
+        play_minor(&mut game, "A037");
+        game.public.players[1].supply.clay = 2;
+        game.public.players[1].supply.reed = 1;
+        game.public.players[1].supply.wood = 3;
+        let before0 = game.public.players[0].clone();
+        game.public.active_player = 1;
+        let transition = game.apply_with_plans(Action { space: Space::HouseRedevelopment, detail: Detail::Renovate { bonus_improvement: None, instant_bake: 0, pastures: vec![] } }, None, None, &SimpleHarvestDetails).expect("other renovation legal");
+        assert_eq!(transition, Transition::Completed);
+        assert!(game.pending().is_none());
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.wood, before0.supply.wood);
+        assert_eq!(p0.supply.grain, before0.supply.grain);
+        assert_eq!(p0.bonus_points, before0.bonus_points);
+        game.validate().expect("state stays valid");
+    }
+    // Room addition is not a renovation: no offer.
+    {
+        let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["A037"]);
+        play_minor(&mut game, "A037");
+        game.public.players[0].supply.wood = 5;
+        game.public.players[0].supply.reed = 2;
+        game.public.players[0].supply.clay = 1;
+        let before = game.public.players[0].clone();
+        game.public.active_player = 0;
+        let transition = game.apply_with_plans(Action { space: Space::FarmExpansion, detail: Detail::Build { rooms: vec![1], stables: vec![] } }, None, None, &SimpleHarvestDetails).expect("room build legal");
+        assert_eq!(transition, Transition::Completed);
+        assert!(game.pending().is_none());
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before.supply.grain);
+        assert_eq!(p.bonus_points, before.bonus_points);
+        game.validate().expect("state stays valid");
+    }
+}
+
+#[test]
+fn a037_simultaneous_order_resumes_b016_and_d081_without_repeat_or_loss() {
+    let mut game = build_game(verified_basic_card_set(2).expect("verified 2-player set"), RoundCard::HouseRedevelopment, &["A037", "D081", "B016"]);
+    let work = |game: &mut Game, seat: usize, space: Space, detail: Detail| { assert_eq!(game.public.active_player, seat); game.apply(Action { space, detail }).unwrap(); };
+    for (n, card) in ["A037", "D081", "B016"].into_iter().enumerate() {
+        assert_eq!(game.public.round, (n + 1) as u8);
+        work(&mut game, 0, if n == 1 { Space::ClayPit } else { Space::Forest }, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor { card_id: card.into() });
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+    }
+    assert_eq!(game.public.round, 4);
+    let p0 = &mut game.public.players[0]; p0.supply.wood = 3; p0.supply.clay = 2; p0.supply.reed = 1;
+    assert_eq!(p0.renovation_reed_discount, 1);
+    let before = game.public.players[0].clone();
+    let transition = game.apply_with_plans(Action { space: Space::HouseRedevelopment, detail: Detail::Renovate { bonus_improvement: None, instant_bake: 0, pastures: vec![] } }, None, None, &SimpleHarvestDetails).expect("renovation legal");
+    let Transition::Paused(pending) = transition else { panic!("must pause on order, got {transition:?}") };
+    let PendingKind::ChooseTriggerOrder { triggers, .. } = &pending.kind else { panic!("expected order, got {:?}", pending.kind) };
+    assert_eq!(triggers.len(), 3, "A037, D081 and B016 all trigger: {triggers:?}");
+    let index = |id: &str| triggers.iter().position(|(s, _, _)| s == id).unwrap();
+    for (order, buy) in [(vec![index("A037"), index("B016"), index("D081")], true), (vec![index("B016"), index("D081"), index("A037")], false)] {
+        let mut branch = game.clone();
+        branch.resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder { chosen_order: order }).expect("order resolves");
+        let (mut seen_exchange, mut seen_stable) = (false, false);
+        while let Some(p) = branch.pending().cloned() {
+            match p.kind {
+                PendingKind::RenovationExchange { .. } => { assert!(!seen_exchange); seen_exchange = true; branch.resolve_pending_and_resume(PendingResolution::RenovationExchange { confirmed: buy }).expect("exchange resolves"); }
+                PendingKind::AfterRenovationBuildStable { .. } => { assert!(!seen_stable); seen_stable = true; branch.resolve_pending_and_resume(PendingResolution::AfterRenovationBuildStable { cell: Some(2) }).expect("stable resolves"); }
+                ref other => panic!("unexpected pending {other:?}"),
+            }
+        }
+        assert!(seen_exchange && seen_stable);
+        let p = &branch.public.players[0];
+        assert_eq!(p.house, House::Clay);
+        assert_eq!(p.supply.wood, before.supply.wood - u32::from(buy));
+        assert_eq!(p.supply.grain, before.supply.grain + u32::from(buy));
+        assert_eq!(p.supply.stone, before.supply.stone + 1);
+        assert_eq!(p.bonus_points, before.bonus_points + i32::from(buy));
+        assert!(p.farm[2].stable);
+        assert!(branch.pending().is_none());
+        branch.validate().expect("state stays valid");
+        // Note: resources were set directly on the fixture, so event replay is not asserted here.
+    }
+}
+
 
 // A041 キッチンスライサー (Vegetable Slicer): fireplace -> cooking-hearth
 // upgrade gain. The gain fires on the ClayConstruction After scan when a

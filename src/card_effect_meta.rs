@@ -400,6 +400,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_reed_bank_exchange_reed_for_vegetable",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterRenovationOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_optional_exchange",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRenovationBuildStable { .. } => row(
             TriggerPhase::After,
             "after_renovation_build_stable",
