@@ -218,6 +218,9 @@ mod tests {
             _ => unreachable!(),
         };
         let tiles_before = game.public.card_accumulations[&owner][CARD][&Good::Food];
+        // The dispatcher leaves state_hash_before empty; the engine stamps it
+        // when the pause is committed (same pattern as b091's per-card tests).
+        game.pending.as_mut().expect("B019 decision").state_hash_before = game.state_hash();
         game.resolve_pending_and_resume(PendingResolution::PlowFields {
             site_indices: vec![0],
         })
