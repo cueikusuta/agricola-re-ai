@@ -176,24 +176,6 @@ impl Game {
         )
     }
 
-    /// Stop a disposable E144 projection before manual feeding.
-    pub(crate) fn preview_resume_wares_salesman(
-        &mut self,
-        resolution: PendingResolution,
-        space: Space,
-    ) -> Result<Transition, String> {
-        if !self
-            .pending()
-            .is_some_and(|pending| pending.wares_salesman_options().is_some())
-        {
-            return Err("expected a Wares Salesman choice".into());
-        }
-        self.resume_pending_with_room_event(
-            resolution,
-            RoomEventSource::PostWorkBeforeHarvest(space),
-        )
-    }
-
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
