@@ -1555,6 +1555,69 @@ impl Game {
                 }
             }
         }
+        if stage == HarvestSubStage::FieldPhase {
+            // D129 Lumber Virtuoso: at harvest entry (the FieldPhase window
+            // opens before the field phase proper), an owner whose stock
+            // holds >= 5 wood may discard wood down to exactly 5 - 0 wood
+            // when the stock holds exactly 5 - and then take the Build
+            // Stables action or, in a wooden house, the Build Wood Rooms
+            // action at normal cost (exclusive OR, once per harvest; the
+            // house-material reading is fail-closed while the spec keeps
+            // it unresolved). Only follow-ups that stay affordable after
+            // the discard open the offer; the shared harvest-window
+            // resolver re-checks payment atomically at resolution time.
+            // C108-skipped owners skip the whole harvest, D129 included.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || !player.played_cards.iter().any(|id| id == "D129")
+                    || self.card_set.definition("D129").is_none()
+                    || player.supply.get(Good::Wood) < 5
+                {
+                    continue;
+                }
+                let mut projected = player.clone();
+                crate::harvest_window_and_adjacency::apply_discard_down_to(
+                    &mut projected.supply,
+                    &[crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                        good: Good::Wood,
+                        keep_max: 5,
+                    }],
+                );
+                let mut follow_up_choices = Vec::new();
+                if projected.supply.get(Good::Wood) >= 2
+                    && (0..FARM_CELLS)
+                        .any(|i| crate::engine::stable_site_available(&projected, i))
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildStables);
+                }
+                if projected.house == House::Wood
+                    && crate::engine::can_build_room_with_reed_discount(&projected, 0)
+                    && !crate::engine::room_build_candidates(&projected).is_empty()
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildRoom);
+                }
+                if follow_up_choices.is_empty() {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("D129:{round}:{}", player.id),
+                        card_id: "D129".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![
+                            crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                                good: Good::Wood,
+                                keep_max: 5,
+                            },
+                        ],
+                        follow_up: None,
+                        optional: true,
+                    },
+                    follow_up_choices,
+                });
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
