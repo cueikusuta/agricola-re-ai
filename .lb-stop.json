@@ -1,6 +1,1 @@
-{
-  "stop_reason": "state_mismatch",
-  "mismatch_kind": "other",
-  "target_card": "3668",
-  "summary": "Issue #3668 (D087 建築士) is already implemented on current origin/main and merged: src/cards/per_card/d087.rs (Issue #3124, PR #3192 merged; regression test PR #3357 merged). The per-card file is auto-collected by build.rs into all_per_card_definitions; D087 uses the existing V10 Anytime -> BuildRoomWithoutPerson{minimum_rooms:5, stone_only:false} vocabulary, not a Build Rooms action. No remaining code work; issue appears to be a stale/duplicate card. validate_card_catalog.py and validate_bga_card_specs.py both pass with zero errors; cargo check blocked by broken cargo_ci_shim on this host (AGENTS.md: workers do not run cargo locally; CI is authoritative)."
-}
+{"stop_reason": "state_mismatch", "mismatch_kind": "stale_question", "target_card": "#3666", "summary": "A091 焼畑農家は origin/main 上で既に実装済み。per_card/a091.rs 単一登録・band_a_tests.rs の a091_* 行動テスト・data/bga-card-tests/A091.json 契約5件・data/bga-card-specs/A091.json (bga_checked, tested) が台帳 card_text と一致。worktree HEAD 42312742b で validate_card_catalog.py / validate_bga_card_specs.py / cargo check --quiet が全て通過。未コミット・PR不要。"}

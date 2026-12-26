@@ -664,6 +664,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         // D097 無心する学生: the returning-home machinery owns the offer;
         // the generic phase scan never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -773,7 +774,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
-        | CardEffect::AfterTurnBuildWorkshopGrant => {
+        | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         | CardEffect::AfterTurnRetrainingSwapOffer
@@ -1514,6 +1516,7 @@ fn round_phase_condition_holds(
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         // A035 水泳教室: the returning-home phase machinery owns the trigger
         // check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
@@ -2096,6 +2099,23 @@ fn farm_and_other_condition_holds(
                             || player.stables_committed() > prev.stables_committed()
                             || prev.special_ops.free_action_stables_this_turn > 0
                             || player.fences.len() > prev.fences.len())
+                })
+        }
+        // C048 農園: the mandatory grant fires only on the owner's OWN work
+        // turn whose after-worker snapshot shows the unused-farmyard-space
+        // count dropped (the printed 「未使用の農場スペースを使った各手番の
+        // 後」 — a room, a field, a stable or a fence uses the space, and
+        // several spaces used inside one action are still a single
+        // per-turn grant; playing C048 itself never qualifies because the
+        // pre-action snapshot does not yet carry the card).
+        CardEffect::AfterTurnUnusedFarmSpaceGain { amount, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && *amount > 0
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && crate::cards::unused_farm_spaces(player)
+                            < crate::cards::unused_farm_spaces(prev)
                 })
         }
         // D027 再教育: the offer opens only on the owner's OWN work turn

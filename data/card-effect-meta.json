@@ -467,6 +467,11 @@
       "tag": "after_turn_retraining_swap_offer"
     },
     {
+      "variant": "AfterTurnUnusedFarmSpaceGain",
+      "phase": "after",
+      "tag": "after_turn_unused_farm_space_gain"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -1050,11 +1055,6 @@
       "variant": "EndOfWorkPhaseGainPerAccumulationSpaceWithGood",
       "phase": "after",
       "tag": "end_of_work_phase_gain_per_accumulation_space_with_good"
-    },
-    {
-      "variant": "EndOfWorkPhaseGainIfSpacesUnoccupied",
-      "phase": "after",
-      "tag": "end_of_work_phase_gain_if_spaces_unoccupied"
     },
     {
       "variant": "EndScoringGainVegetablesByCardSets",
@@ -1727,6 +1727,11 @@
       "tag": "return_first_person_on_second_family_growth"
     },
     {
+      "variant": "ReturningHomeApiarySowOneField",
+      "phase": "after",
+      "tag": "returning_home_apiary_sow_one_field"
+    },
+    {
       "variant": "ReturningHomeCopyEffect",
       "phase": "after",
       "tag": "returning_home_copy_effect"
@@ -1735,6 +1740,11 @@
       "variant": "ReturningHomeDiscardAllClayChoice",
       "phase": "after",
       "tag": "returning_home_discard_all_clay_choice"
+    },
+    {
+      "variant": "ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied",
+      "phase": "after",
+      "tag": "returning_home_free_farmland_use_if_owner_both_spaces_occupied"
     },
     {
       "variant": "ReturningHomeFreeOccupationIfBothSpacesOccupied",
@@ -1770,6 +1780,11 @@
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
+    },
+    {
+      "variant": "ReturningHomeRelocateArchwayWorker",
+      "phase": "after",
+      "tag": "returning_home_relocate_archway_worker"
     },
     {
       "variant": "ReturningHomeReturnStableForMinorAction",

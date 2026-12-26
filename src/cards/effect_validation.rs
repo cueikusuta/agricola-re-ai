@@ -135,6 +135,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                        | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -831,7 +832,8 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
-                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. }
+                        | CardEffect::AfterTurnUnusedFarmSpaceGain { amount, .. } => *amount,
                         CardEffect::AfterFenceBuildExchange {
                             food_amount,
                             points,
