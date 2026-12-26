@@ -1157,10 +1157,7 @@ fn cpu_paper_knife_work_default(
 }
 
 // A CPU C147 answer is exactly the native mandatory market-placement default.
-fn cpu_c147_work_default(
-    game: &Game,
-    pending: &PendingDecision,
-) -> Option<PendingResolution> {
+fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player == 0 {
         return None;
     }
@@ -1175,15 +1172,10 @@ fn cpu_c147_work_default(
     let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation else {
         return None;
     };
-    let expected = match completion.action.space {
-        Space::SheepMarket => Animal::Sheep,
-        Space::PigMarket => Animal::Boar,
-        Space::CattleMarket => Animal::Cattle,
-        _ => return None,
-    };
     let owner = game.public.players.get(pending.player)?;
     if source_card != "C147"
-        || *animal != expected
+        || *animal != Animal::Cattle
+        || completion.action.space != Space::CattleMarket
         || !owner.played_cards.iter().any(|id| id == source_card)
     {
         return None;
@@ -2150,10 +2142,7 @@ impl Session {
             }
             let worker = self.game.public.active_player;
             if worker != 0
-                && matches!(
-                    action.space,
-                    Space::SheepMarket | Space::PigMarket | Space::CattleMarket
-                )
+                && action.space == Space::CattleMarket
                 && self.game.public.players[worker]
                     .played_cards
                     .iter()
@@ -2169,7 +2158,7 @@ impl Session {
                         )?;
                         if !matches!(step, Transition::Completed) {
                             return Err(
-                                "CPU C147 continuation needs another choice before harvest".into()
+                                "CPU C147 continuation needs another choice before harvest".into(),
                             );
                         }
                         return self.queue_harvest(HarvestWork::PostWorkSequence {

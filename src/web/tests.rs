@@ -7099,6 +7099,33 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
         for (seat, space) in [(0, Space::Forest), (1, Space::Grove), (2, Space::Copse)] {
             work(&mut game, seat, space, Detail::None);
         }
+        if round == 11 {
+            // Same real dealt CPU owner, but first worker rather than final.
+            // An unhandled native placement cannot remain as an unsupported
+            // Web decision once the human's next turn arrives.
+            let total = game.public.animal_accumulations[&Space::CattleMarket];
+            let market = Action {
+                space: Space::CattleMarket,
+                detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+            };
+            let mut native = game.clone();
+            native.apply(market.clone()).unwrap();
+            let mut session = Session::new(game.config.clone()).unwrap();
+            session.game = game.clone();
+            assert!(!session.game.will_harvest_after_work());
+            assert!(session.try_cpu_candidate(&market));
+            session.advance_cpu().unwrap();
+            assert!(!session.decision_pending());
+            assert_eq!(session.game.public.active_player, 0);
+            assert_eq!(session.game.public, native.public);
+            assert_eq!(session.game.public.players[3].pet, Some(Animal::Cattle));
+            assert_eq!(
+                Game::load_json(&session.game.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                session.game.public
+            );
+        }
         if round == 1 {
             work(
                 &mut game,
