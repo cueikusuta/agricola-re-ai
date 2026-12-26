@@ -3842,6 +3842,17 @@ impl Game {
             })
             .count();
         let placed = placed + dual_secondaries;
+        // D103 運河の船頭 supplies: a person hosted on a played card occupies no
+        // action space, so it must not count toward the space-placement total.
+        // Temporary supply workers are deliberately NOT subtracted: they do
+        // occupy a real space and are already reflected in `space_occupants`.
+        let card_hosted = p
+            .round_placement_history
+            .card_hosted_workers
+            .iter()
+            .filter(|w| w.card_id != "TEMPORARY_SUPPLY")
+            .count();
+        let placed = placed.saturating_sub(card_hosted);
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed
