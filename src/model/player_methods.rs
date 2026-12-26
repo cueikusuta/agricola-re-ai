@@ -1147,7 +1147,15 @@ impl Player {
         let farm = self
             .farm
             .iter()
-            .filter(|c| matches!(c.tile, Tile::Field { crop: Some(Crop::Vegetable), remaining: 1.. }))
+            .filter(|c| {
+                matches!(
+                    c.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining: 1..
+                    }
+                )
+            })
             .count();
         let card = self
             .card_fields
@@ -1158,7 +1166,8 @@ impl Player {
                     .iter()
                     .filter(|slot| {
                         slot.is_some_and(|p| {
-                            p.crop == crate::card_field::CardFieldCrop::Vegetable && p.remaining >= 1
+                            p.crop == crate::card_field::CardFieldCrop::Vegetable
+                                && p.remaining >= 1
                         })
                     })
                     .count()
