@@ -17,7 +17,7 @@ M14 の G0 判定を **関連コードのmain統合後に自動実行**し、必
 
 ## 1.1 mainへの関連変更で自動起動する
 
-- `push`イベントの対象ブランチは`main`のみ。`src/**`のうちWeb表示・ドラフト専用・無関係なbinを除いたゲーム・AI・データ生成コード、G0関連スクリプトと証拠定義、G0/M8-evidenceワークフロー、Cargo定義の変更で起動する。PR更新、ドキュメントのみ、UIのみでは重いG0を起動しない。
+- `push`イベントの対象ブランチは`main`のみ。`src/**`のうちWeb表示・ドラフト専用・無関係なbinを除いたゲーム・AI・データ生成コード、G0関連スクリプトと証拠定義、G0/M8-evidenceワークフロー、Cargo定義の変更で起動する。PR更新、ドキュメントのみ、UIのみでは重いG0を起動しない。カード定義（`src/cards/**`）とカード効果ハンドラ（`src/card_events/**`・`src/card_events.rs`）だけの変更でも起動しない。自動実行は`cards=none`のカードなし評価であり、カード定義の増減では判定が変わらないため。カード実装PRでもエンジン・評価・テストに触れる変更が含まれれば`src/**`に一致し従来どおり起動する。カード定義のコンパイルとルールテストはPR CI（`ci.yml`）とカード系ワークフローが担う。
 - 自動実行はイベントの`GITHUB_SHA`をそのまま使う。値は**手動入力の既定値と同じ**：1,000エピソード、4シャード、学習seed 920000・train 920000:920249・validation 920250:920399・test 920400:920999、2人×500ブロック、評価seed 920500、candidate=eval / baseline=random / opponent=greedy、カードなし・追加タイルOFF、`simulation-capped`・`decision_budget_ms=0`。
 - 手動実行では`inputs.*`の指定値をそのまま使用し、ゼロなどの不正値を`|| default`で無言補正しない。自動実行時のみ明示的な固定値を採用し、双方とも後続の既存fail-closedチェックに通す。
 - `concurrency: group: g0-gate-${{ github.ref }}`、`cancel-in-progress: false`で実行中の結果はキャンセルしない。連続push時、GitHubが同じgroupの保留実行を新しい保留実行に置き換える場合があるため、**全mainコミットで1回ずつの実走を保証するものではない**。報告には実際のrun URLとSHAを記載。

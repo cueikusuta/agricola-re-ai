@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI primary-source verification (C4-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Resolved play.cost to fixed AND cost (1 wood + 1 clay) via Compendium v4.1 (Cost 1W+1C) and BGA wiki (?p=2678 '1 木, 1_レンガ', matching E053/E002 AND formatting). Normalized effect to confirmed core vocabulary (after_worker_space + worker_space_used [forest, copse, grove] + optional exchange 1 stone -> 3 wood, matching A015/A164). E-deck eligibility remains unknown per docs/bga-card-eligibility.md; base ledger cost column remains untouched in this PR."
   }
 }

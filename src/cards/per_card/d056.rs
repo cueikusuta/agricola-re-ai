@@ -9,6 +9,40 @@
 // the owner gains 1 additional food per converted animal. Cattle and
 // discards without a cooking improvement never trigger.
 //
+// Rulings checked 2026-12-25 (sources and official/unofficial status recorded
+// per AGENTS.md item 3; no D056-specific official Lookout FAQ entry exists, so
+// the printed text stays the primary source):
+// - Primary (official printed text, the ledger `card_text` above): only a
+//   *cooking (pot-icon) improvement* conversion counts, only sheep/wild boar
+//   count, and the 1 food is gained 「たび」 — i.e. per conversion of an
+//   animal, not per action.
+// - Unofficial, corroborating (mirror of the printed English card): the
+//   Unofficial Agricola Revised Edition Compendium v4.1
+//   (https://techhenzy.com/agricola-revised-edition-unofficial-compendium/,
+//   mirrored at https://www.scribd.com/document/749914746, page dated
+//   2024-01-10) prints "Each time you turn a sheep or wild boar into food
+//   using a cooking improvement, you get 1 additional food." — the same
+//   scope as the ledger text.
+// - Unofficial, corroborating the per-animal reading: that compendium's
+//   Fireplace ruling ("you can convert any quantity of animals and
+//   vegetables to food at the same time") plus the Japanese Unofficial
+//   Agricola Compendium summary based on v8.0
+//   (https://shiwehi.com/boardgame/agricola/agricola_rule.pdf, dated
+//   2019-11-30), which records for the analogous pot-icon cards
+//   三つ足やかん 「4つの品物を食料に換えると追加で食料2を」 and スパイス
+//   「複数個の野菜を同時に食料に換えた場合、野菜1つごとに食料1を得る」:
+//   every converted item counts, so D056 pays 1 food per converted animal.
+// - Unofficial (scope exclusion): the Unofficial Agricola Compendium
+//   (https://reedstonefood.com/agricola/compendium.html, Meat Seller note 4)
+//   states "Ovens are not a cooking improvement". Clay/Stone Oven
+//   conversions therefore never trigger D056, and without a fireplace or
+//   cooking hearth no animal can be cooked at all — which the engine's rate
+//   tables (Fireplace2/3 and Hearth4/5 only) already enforce.
+// None of the sources contradicts the printed text, so the spec keeps no
+// `review.unresolved_fields`. tests/d056_slaughterhouse.rs pins the oven
+// exclusion, the per-animal scaling on one action, the cooking-hearth rate
+// and the non-owner boundary on top of the per-route coverage below.
+//
 // Cost: 1 wood, 0 printed points, no prerequisite, stays in the played area
 // (Issue #715: only minor improvements 001-009 are traveling cards). Spec
 // data/bga-card-specs/D056.json records the same shape and the effect
@@ -73,6 +107,12 @@ mod tests {
     use crate::model::{Animal, Good, Player};
 
     const CARD: &str = "D056";
+    /// The ledger `card_text` the Issue names as the source of truth.
+    const PRINTED: &str = ":鍋:進歩で羊か猪を食料に換えるたび、追加で食料1を得る。";
+    const LEDGER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-base-ledger.csv"
+    ));
     const SPEC: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/bga-card-specs/D056.json"
@@ -141,6 +181,57 @@ mod tests {
         for required in ["D056-cost-prereq", "D056-sheep-conversion-food"] {
             assert!(contract.contains(&required), "{required} must stay");
         }
+
+        // Contract D056-cost-prereq expects the 1-wood play to be legal, and
+        // D056-sheep-conversion-food expects exactly +1 food when a cooking
+        // improvement converts one sheep: that is the printed scope the engine
+        // hooks implement, so pin the contract expectations here as well.
+        for case in tests["cases"].as_array().expect("contract cases") {
+            match case["id"].as_str().expect("case id") {
+                "D056-cost-prereq" => {
+                    assert_eq!(case["setup"]["wood"], 1);
+                    assert!(case["expected"]["can_play"].as_bool().unwrap_or(false));
+                }
+                "D056-sheep-conversion-food" => {
+                    let action = &case["action"]["convert_animal_to_food"];
+                    assert_eq!(action["animal"], "sheep");
+                    assert_eq!(action["via"], "cooking_improvement");
+                    assert_eq!(case["expected"]["extra_food_delta"], 1);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // The Issue names the ledger `card_text` as the source of truth, so the
+    // definition is cross-checked against the D056 ledger row itself (column
+    // indices follow the ledger header) and against the printed scope.
+    #[test]
+    fn d056_definition_matches_the_ledger_card_text() {
+        let row = LEDGER.lines().find(|line| line.starts_with("D056,"));
+        let row = row.expect("D056 ledger row");
+        let columns: Vec<&str> = row.split(',').collect();
+        assert_eq!(columns[0], CARD);
+        assert_eq!(columns[2], "minor_improvement");
+        assert_eq!(columns[6], "wood:1");
+        assert_eq!(columns[8], "none");
+        assert_eq!(columns[9], "0");
+        assert_eq!(columns[27], "tested");
+        assert_eq!(columns[32], PRINTED);
+
+        let definition = card_definition();
+        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(definition.points, 0);
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        // The grant sits at the engine's cooking-conversion sites, so the
+        // effect vector is empty by design (see the file header); the scope
+        // those sites implement is exactly the printed sentence.
+        assert!(definition.effects.is_empty());
+        assert!(PRINTED.starts_with(":鍋:"));
+        assert!(PRINTED.contains("羊か猪"));
+        assert!(PRINTED.contains("追加で食料1"));
+        assert!(PRINTED.contains("たび"));
     }
 
     // Issue #3113 completion condition: the definition is auto-collected by
