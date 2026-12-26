@@ -4667,8 +4667,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Plain play declines the optional purchase or exchange.
-                if matches!(id, "B113" | "B141") {
+                // Plain play declines the optional purchase or exchange
+                // (B113/B141) or the optional housing payment (C085).
+                if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
                 if let Some(opt) = options.first() {
