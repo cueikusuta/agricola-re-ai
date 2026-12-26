@@ -2464,7 +2464,6 @@ fn feed_animals(
                     *owed -= spent_extra;
                     p.supply.food += c062_base_food - spent_extra;
                 }
-
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
