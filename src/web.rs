@@ -1289,6 +1289,7 @@ fn registered_bake_sequence_offer(
         return Some(json!({
             "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
             "sibling":sibling,
+            "major_oven":decision.context.get("major_oven_on_purchase").is_some(),
             "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
             "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
                 "source":source,"max_grain":profile.max_grain,"food_per_grain":profile.food_per_grain,
@@ -2123,6 +2124,10 @@ impl Session {
             let worker = self.game.public.active_player;
             if worker != 0
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
+                    || (crate::baking_capability::major_oven_without_immediate_bake(&action).is_some()
+                        && crate::baking_capability::has_owned_minor_baking_slot(
+                            self.game.card_set.card_set(), &self.game.public.players[worker],
+                        ))
                     || ((action.space == Space::Fencing
                         || (action.space == Space::GrainUtilization
                             && matches!(&action.detail, Detail::BakeWithSources { .. })))

@@ -3957,7 +3957,8 @@ impl Game {
                 }
                 // The oven's printed grant has only this explicit route;
                 // legacy physical-only formats cannot bypass ownership.
-                if pending.context["minor_oven_on_play"] == true
+                if (pending.context["minor_oven_on_play"] == true
+                    || pending.context.get("major_oven_on_purchase").is_some())
                     && detail.is_some()
                     && !matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
                 {
