@@ -722,8 +722,11 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 .flatten()
                 .filter(|held| {
                     card_set.definition(held).is_some_and(|card| {
-                        matches!(card.kind, crate::cards::CardKind::MinorImprovement
-                            | crate::cards::CardKind::MultiType)
+                        matches!(
+                            card.kind,
+                            crate::cards::CardKind::MinorImprovement
+                                | crate::cards::CardKind::MultiType
+                        )
                     })
                 })
                 .cloned()
@@ -733,7 +736,11 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 .filter(|held| {
                     card_set.definition(held).is_some_and(|card| {
                         crate::cards::can_play_in_context(
-                            card_set, card, player_ref, play_context, 0,
+                            card_set,
+                            card,
+                            player_ref,
+                            play_context,
+                            0,
                         )
                     })
                 })

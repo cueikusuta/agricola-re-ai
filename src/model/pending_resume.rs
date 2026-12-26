@@ -1093,61 +1093,85 @@ impl Game {
         if !Self::e097_work_offer(pending) || self.pending() != Some(pending) {
             return Vec::new();
         }
-        let occupations: Vec<String> = serde_json::from_value(
-            pending.context["occupation_candidates"].clone(),
-        ).unwrap_or_default();
-        let minor_cards: Vec<String> = serde_json::from_value(
-            pending.context["minor_hand_candidates"].clone(),
-        ).unwrap_or_default();
+        let occupations: Vec<String> =
+            serde_json::from_value(pending.context["occupation_candidates"].clone())
+                .unwrap_or_default();
+        let minor_cards: Vec<String> =
+            serde_json::from_value(pending.context["minor_hand_candidates"].clone())
+                .unwrap_or_default();
         let quote = |occupation: &serde_json::Value, minor: serde_json::Value| {
             let mut trial = self.clone();
             trial.pending = None;
-            trial.apply_e097_beneficiary_play(pending, &serde_json::json!({
-                "type":"e097_beneficiary_play", "occupation":occupation, "minor":minor,
-            })).is_ok()
+            trial
+                .apply_e097_beneficiary_play(
+                    pending,
+                    &serde_json::json!({
+                        "type":"e097_beneficiary_play", "occupation":occupation, "minor":minor,
+                    }),
+                )
+                .is_ok()
         };
         let mut selections = vec![(serde_json::Value::Null, "職業を出さない".to_owned())];
         for card_id in occupations {
-            let Some(card) = self.card_set.definition(&card_id) else { continue; };
+            let Some(card) = self.card_set.definition(&card_id) else {
+                continue;
+            };
             selections.push((serde_json::json!({"card_id":card_id}), String::new()));
             for effect in &card.effects {
                 match effect {
-                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods }
-                        if self.public.round <= *max_round => {
+                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                        max_round,
+                        goods,
+                    } if self.public.round <= *max_round => {
                         for (option, good) in goods.iter().enumerate() {
-                            selections.push((serde_json::json!({"card_id":card_id,"option":option}),
-                                format!("{good:?} ×2")));
+                            selections.push((
+                                serde_json::json!({"card_id":card_id,"option":option}),
+                                format!("{good:?} ×2"),
+                            ));
                         }
                     }
                     crate::cards::CardEffect::OnPlayChoiceGain { options } if card_id == "E125" => {
                         for (option, gain) in options.iter().enumerate() {
-                            selections.push((serde_json::json!({"card_id":card_id,"option":option}),
-                                format!("{gain:?}")));
+                            selections.push((
+                                serde_json::json!({"card_id":card_id,"option":option}),
+                                format!("{gain:?}"),
+                            ));
                         }
                     }
                     _ => {}
                 }
             }
             if card_id == "B113" {
-                for (option, label) in ["食料1で麦1", "食料3で野菜1"].into_iter().enumerate() {
-                    selections.push((serde_json::json!({"card_id":card_id,"option":option}), label.to_owned()));
+                for (option, label) in ["食料1で麦1", "食料3で野菜1"].into_iter().enumerate()
+                {
+                    selections.push((
+                        serde_json::json!({"card_id":card_id,"option":option}),
+                        label.to_owned(),
+                    ));
                 }
             }
             if card_id == "B141" {
                 for option in 0..crate::cards::B141_TIERS.len() {
-                    selections.push((serde_json::json!({"card_id":card_id,"option":option}),
-                        format!("選択肢 {}", option+1)));
+                    selections.push((
+                        serde_json::json!({"card_id":card_id,"option":option}),
+                        format!("選択肢 {}", option + 1),
+                    ));
                 }
             }
         }
-        selections.into_iter().filter_map(|(occupation, label)| {
-            if !quote(&occupation, serde_json::Value::Null) {
-                return None;
-            }
-            let minors: Vec<_> = minor_cards.iter().filter(|card_id|
-                quote(&occupation, serde_json::json!({"card_id":card_id}))).collect();
-            Some(serde_json::json!({"occupation":occupation, "label":label, "minors":minors}))
-        }).collect()
+        selections
+            .into_iter()
+            .filter_map(|(occupation, label)| {
+                if !quote(&occupation, serde_json::Value::Null) {
+                    return None;
+                }
+                let minors: Vec<_> = minor_cards
+                    .iter()
+                    .filter(|card_id| quote(&occupation, serde_json::json!({"card_id":card_id})))
+                    .collect();
+                Some(serde_json::json!({"occupation":occupation, "label":label, "minors":minors}))
+            })
+            .collect()
     }
 
     pub(crate) fn preview_resume_e097_work(
@@ -1162,7 +1186,8 @@ impl Game {
             return Err("expected an ordinary Beneficiary work offer".into());
         }
         self.resume_pending_with_room_event(
-            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
@@ -1209,21 +1234,29 @@ impl Game {
             serde_json::from_value(pending.context["minor_hand_candidates"].clone())
                 .map_err(|_| "invalid E097 minor hand candidates")?;
         let fields = payload.as_object().ok_or("E097 answer must be an object")?;
-        if fields.len() != 3 || fields.get("type").and_then(serde_json::Value::as_str)
-            != Some("e097_beneficiary_play")
+        if fields.len() != 3
+            || fields.get("type").and_then(serde_json::Value::as_str)
+                != Some("e097_beneficiary_play")
         {
             return Err("invalid E097 answer fields".into());
         }
-        let occupation_value = fields.get("occupation").ok_or("missing E097 occupation answer")?;
+        let occupation_value = fields
+            .get("occupation")
+            .ok_or("missing E097 occupation answer")?;
         let occupation_choice = if occupation_value.is_null() {
             None
         } else {
-            let choice = occupation_value.as_object().ok_or("invalid E097 occupation answer")?;
+            let choice = occupation_value
+                .as_object()
+                .ok_or("invalid E097 occupation answer")?;
             if choice.keys().any(|key| key != "card_id" && key != "option") {
                 return Err("invalid E097 occupation answer fields".into());
             }
-            let card_id = choice.get("card_id").and_then(serde_json::Value::as_str)
-                .ok_or("missing E097 occupation card")?.to_owned();
+            let card_id = choice
+                .get("card_id")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("missing E097 occupation card")?
+                .to_owned();
             let option = match choice.get("option") {
                 None | Some(serde_json::Value::Null) => None,
                 Some(value) => Some(value.as_u64().ok_or("invalid E097 occupation option")?),
@@ -1238,8 +1271,13 @@ impl Game {
             if choice.len() != 1 {
                 return Err("invalid E097 minor answer fields".into());
             }
-            Some(choice.get("card_id").and_then(serde_json::Value::as_str)
-                .ok_or("missing E097 minor card")?.to_owned())
+            Some(
+                choice
+                    .get("card_id")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("missing E097 minor card")?
+                    .to_owned(),
+            )
         };
         if let Some((card_id, _)) = &occupation_choice {
             if !occupation_candidates.contains(card_id) {
@@ -1275,7 +1313,10 @@ impl Game {
             if let Some(card_id) = &minor_choice {
                 let context = crate::cards::CardPlayContext::with_worker_spaces(
                     self.public.round,
-                    Some(crate::model::owned_used_spaces(&self.public.used_by_player, owner)),
+                    Some(crate::model::owned_used_spaces(
+                        &self.public.used_by_player,
+                        owner,
+                    )),
                 )
                 .with_card_counters(self.public.card_accumulations.get(&owner));
                 crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
@@ -1288,6 +1329,7 @@ impl Game {
                     extra_food: 0,
                     substitution_plan: None,
                     cost_option: None,
+                    e123_stacks: Some(&mut self.public.card_stacks),
                 })?;
                 let mut ctx = crate::card_zones::CardMoveCtx {
                     cards: &mut self.cards,
@@ -5448,54 +5490,120 @@ mod e097_live_followup_tests {
     pub(super) fn before_third_occupation(harvesting: bool) -> Game {
         let mut set = card_set_for_game(2, true);
         if set.definition("E097").is_none() {
-            set.definitions.push(all_per_card_definitions().into_iter()
-                .find(|card| card.id == "E097").unwrap());
+            set.definitions.push(
+                all_per_card_definitions()
+                    .into_iter()
+                    .find(|card| card.id == "E097")
+                    .unwrap(),
+            );
         }
         let mut hands = vec![
             ["A104", "A105", "E097", "A112", "B056", "E018"]
-                .into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
             Vec::new(),
         ];
         for seat in 0..2 {
             for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-                let current = hands[seat].iter().filter(|id|
-                    set.definition(id).is_some_and(|card| card.kind == kind)).count();
-                let fill: Vec<String> = set.definitions.iter()
-                    .filter(|card| card.kind == kind && !hands.iter().any(|hand| hand.contains(&card.id)))
-                    .take(7 - current).map(|card| card.id.clone()).collect();
+                let current = hands[seat]
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                let fill: Vec<String> = set
+                    .definitions
+                    .iter()
+                    .filter(|card| {
+                        card.kind == kind && !hands.iter().any(|hand| hand.contains(&card.id))
+                    })
+                    .take(7 - current)
+                    .map(|card| card.id.clone())
+                    .collect();
                 hands[seat].extend(fill);
             }
         }
         let mut game = Game::with_cards_and_hands_with_start_player(
-            Config { players: 2, seed: 512, additional_action_space_enabled: false },
-            set, hands, 0,
-        ).unwrap();
+            Config {
+                players: 2,
+                seed: 512,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
         for (occupation, second) in [("A104", Space::DayLaborer), ("A105", Space::ReedBank)] {
-            game.apply(Action { space: Space::Lessons, detail: Detail::PlayOccupation {
-                card_id: occupation.to_owned(),
-            }}).unwrap();
-            game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
-            game.apply(Action { space: second, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: occupation.to_owned(),
+                },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: second,
+                detail: Detail::None,
+            })
+            .unwrap();
             let rival_second = if harvesting && occupation == "A105" {
                 Space::MeetingPlace
             } else {
                 Space::ClayPit
             };
-            game.apply(Action { space: rival_second, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space: rival_second,
+                detail: Detail::None,
+            })
+            .unwrap();
         }
         assert_eq!(game.public.round, 3);
         if harvesting {
-            for space in [Space::Forest, Space::DayLaborer, Space::ClayPit, Space::ReedBank] {
-                game.apply(Action { space, detail: Detail::None }).unwrap();
+            for space in [
+                Space::Forest,
+                Space::DayLaborer,
+                Space::ClayPit,
+                Space::ReedBank,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
             assert_eq!(game.public.round, 4);
-            game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
-            game.apply(Action { space: Space::Fishing, detail: Detail::None }).unwrap();
-            game.apply(Action { space: Space::ClayPit, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            })
+            .unwrap();
             assert!(game.will_harvest_after_work());
         } else {
-            game.apply(Action { space: Space::Fishing, detail: Detail::None }).unwrap();
-            game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
         }
         assert_eq!(game.public.active_player, 0);
         game
@@ -5503,19 +5611,28 @@ mod e097_live_followup_tests {
 
     fn real_third_occupation() -> Game {
         let mut game = before_third_occupation(false);
-        let transition = game.apply_with_decisions(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation { card_id: "E097".to_owned() },
-        }).unwrap();
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "E097".to_owned(),
+                },
+            })
+            .unwrap();
         assert!(matches!(transition, Transition::Paused(_)));
-        assert_eq!(game.pending().unwrap().context["type"], "e097_beneficiary_play");
+        assert_eq!(
+            game.pending().unwrap().context["type"],
+            "e097_beneficiary_play"
+        );
         game
     }
 
     fn answer(occupation: serde_json::Value, minor: serde_json::Value) -> PendingResolution {
-        PendingResolution::Custom { payload: serde_json::json!({
-            "type": "e097_beneficiary_play", "occupation": occupation, "minor": minor,
-        }) }
+        PendingResolution::Custom {
+            payload: serde_json::json!({
+                "type": "e097_beneficiary_play", "occupation": occupation, "minor": minor,
+            }),
+        }
     }
 
     #[test]
@@ -5525,37 +5642,67 @@ mod e097_live_followup_tests {
         let immediate = pending.context["minor_candidates"].as_array().unwrap();
         assert!(immediate.contains(&serde_json::json!("B056")));
         assert!(!immediate.contains(&serde_json::json!("E018")));
-        assert!(pending.context["minor_hand_candidates"].as_array().unwrap()
+        assert!(pending.context["minor_hand_candidates"]
+            .as_array()
+            .unwrap()
             .contains(&serde_json::json!("E018")));
 
         let mut fishing = game.clone();
-        fishing.resolve_pending_and_resume(answer(
-            serde_json::Value::Null, serde_json::json!({"card_id":"B056"}),
-        )).unwrap();
-        assert!(fishing.public.players[0].played_cards.contains(&"B056".to_owned()));
-        assert_eq!(Game::load_json(&fishing.save_json().unwrap()).unwrap().state_hash(), fishing.state_hash());
+        fishing
+            .resolve_pending_and_resume(answer(
+                serde_json::Value::Null,
+                serde_json::json!({"card_id":"B056"}),
+            ))
+            .unwrap();
+        assert!(fishing.public.players[0]
+            .played_cards
+            .contains(&"B056".to_owned()));
+        assert_eq!(
+            Game::load_json(&fishing.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            fishing.state_hash()
+        );
 
         let mut fourth = game.clone();
         let before_food = fourth.public.players[0].supply.food;
         let before_reed = fourth.public.players[0].supply.reed;
-        fourth.resolve_pending_and_resume(answer(
-            serde_json::json!({"card_id":"A112"}), serde_json::json!({"card_id":"E018"}),
-        )).unwrap();
-        assert!(fourth.public.players[0].played_cards.contains(&"A112".to_owned()));
-        assert!(fourth.public.players[0].played_cards.contains(&"E018".to_owned()));
+        fourth
+            .resolve_pending_and_resume(answer(
+                serde_json::json!({"card_id":"A112"}),
+                serde_json::json!({"card_id":"E018"}),
+            ))
+            .unwrap();
+        assert!(fourth.public.players[0]
+            .played_cards
+            .contains(&"A112".to_owned()));
+        assert!(fourth.public.players[0]
+            .played_cards
+            .contains(&"E018".to_owned()));
         assert_eq!(fourth.public.players[0].supply.food, before_food - 1);
         assert_eq!(fourth.public.players[0].supply.reed, before_reed - 1);
-        assert_eq!(Game::load_json(&fourth.save_json().unwrap()).unwrap().state_hash(), fourth.state_hash());
+        assert_eq!(
+            Game::load_json(&fourth.save_json().unwrap())
+                .unwrap()
+                .state_hash(),
+            fourth.state_hash()
+        );
 
         let mut unavailable = game.clone();
-        assert!(unavailable.resolve_pending_and_resume(answer(
-            serde_json::Value::Null, serde_json::json!({"card_id":"E018"}),
-        )).is_err());
+        assert!(unavailable
+            .resolve_pending_and_resume(answer(
+                serde_json::Value::Null,
+                serde_json::json!({"card_id":"E018"}),
+            ))
+            .is_err());
         assert_eq!(unavailable.save_json().unwrap(), game.save_json().unwrap());
         let mut malformed = game.clone();
-        assert!(malformed.resolve_pending_and_resume(answer(
-            serde_json::json!({"card_id":7}), serde_json::Value::Null,
-        )).is_err());
+        assert!(malformed
+            .resolve_pending_and_resume(answer(
+                serde_json::json!({"card_id":7}),
+                serde_json::Value::Null,
+            ))
+            .is_err());
         assert_eq!(malformed.save_json().unwrap(), game.save_json().unwrap());
         let mut forged = game.clone();
         forged.pending.as_mut().unwrap().context["minor_candidates"] = serde_json::json!(["E018"]);
