@@ -9000,7 +9000,9 @@ fn e134_a073_web_before_real_r4_fence() -> Session {
         let (first, first_detail, second, second_detail) = match round {
             1 => (
                 Space::Lessons,
-                Detail::PlayOccupation { card_id: "E134".into() },
+                Detail::PlayOccupation {
+                    card_id: "E134".into(),
+                },
                 Space::Farmland,
                 Detail::Plow { cell: 2 },
             ),
@@ -9055,11 +9057,19 @@ fn e134_actual_r4_a073_fencing_new_crop_storage() {
     let id = offer["decision_id"].as_u64().unwrap();
     for sowed in [false, true] {
         let mut prepared = session.clone();
-        prepared.resolve_decision(&json!({"decision_id":id,"plantings":
-            if sowed { json!([{"cell":2,"crop":"grain"}]) } else { Value::Null }
-        })).unwrap();
-        assert_eq!(prepared.view()["harvest"]["e134_crop_options"],
-            if sowed { json!([Good::Grain]) } else { Value::Null });
+        prepared
+            .resolve_decision(&json!({"decision_id":id,"plantings":
+                if sowed { json!([{"cell":2,"crop":"grain"}]) } else { Value::Null }
+            }))
+            .unwrap();
+        assert_eq!(
+            prepared.view()["harvest"]["e134_crop_options"],
+            if sowed {
+                json!([Good::Grain])
+            } else {
+                Value::Null
+            }
+        );
         for accepted in [false, true] {
             let mut branch = prepared.clone();
             let input = json!({"feeding":FeedingPlan {
@@ -9077,14 +9087,27 @@ fn e134_actual_r4_a073_fencing_new_crop_storage() {
                 panic!("manual breeding");
             };
             let fed = work.preview(&branch.game, Some(feeding)).unwrap();
-            branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+            branch
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
             assert_eq!(branch.game.public.round, 5);
-            assert_eq!(branch.game.public.card_storage(0, "E134").map_or(0, |stack| stack.stack.len()),
-                usize::from(accepted));
+            assert_eq!(
+                branch
+                    .game
+                    .public
+                    .card_storage(0, "E134")
+                    .map_or(0, |stack| stack.stack.len()),
+                usize::from(accepted)
+            );
             assert!(matches!(branch.game.public.players[0].farm[2].tile,
                 Tile::Field { crop, remaining } if crop == sowed.then_some(Crop::Grain)
                     && remaining == if sowed { 2 } else { 0 }));
-            assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+            assert_eq!(
+                Game::load_json(&branch.game.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                branch.game.public
+            );
         }
     }
 }
