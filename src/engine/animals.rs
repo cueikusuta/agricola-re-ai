@@ -875,4 +875,66 @@ mod stable_rearrangement_tests {
             .is_err());
         }
     }
+
+    #[test]
+    fn actual_e012_d167_nonharvest_birth_uses_existing_stable_slot() {
+        let set=card_set_for_game(4,true);
+        let featured=["D167","E012"];
+        assert!(featured.iter().all(|id|set.definition(id).is_some()));
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let g=Game::with_cards_and_hands_with_start_player(
+                Config{players:4,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0
+            ).unwrap();
+            [RoundCard::GrainUtilization,RoundCard::SheepMarket].into_iter().all(|card|
+                g.public.revealed.contains(&card)||g.hidden_round_deck.iter().rev().take(2).any(|c|*c==card)
+            ).then_some(g)
+        }).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            let round=g.public.round;
+            g.apply(Action{space,detail}).unwrap_or_else(|err|panic!("round {round} seat {seat} {space:?}: {err}"));
+        };
+        let round=|g:&mut Game,first:(Space,Detail),second:(Space,Detail)| {
+            work(g,0,first.0,first.1);
+            work(g,1,Space::Fishing,Detail::None);
+            work(g,2,Space::ClayPit,Detail::None);
+            work(g,3,Space::Copse,Detail::None);
+            work(g,0,second.0,second.1);
+            work(g,1,Space::Grove,Detail::None);
+            work(g,2,Space::Hollow,Detail::None);
+            work(g,3,Space::ReedBank,Detail::None);
+        };
+        round(&mut game,(Space::Lessons,Detail::PlayOccupation{card_id:"D167".into()}),(Space::Farmland,Detail::Plow{cell:2}));
+        round(&mut game,(Space::GrainSeeds,Detail::None),(Space::Forest,Detail::None));
+        round(&mut game,(Space::GrainUtilization,Detail::Sow{plantings:vec![Plant{cell:2,crop:Crop::Grain,extra:false}],bake:0}),
+            (Space::FarmExpansion,Detail::Build{rooms:vec![],stables:vec![3]}));
+        round(&mut game,(Space::MeetingPlace,Detail::PlayMinor{card_id:"E012".into()}),(Space::DayLaborer,Detail::None));
+        assert_eq!(game.public.round,5);
+        let sheep=game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep>=2);
+        let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-2);
+        plan.pet=true;
+        plan.to_stables=vec![3];
+        round(&mut game,(Space::SheepMarket,Detail::Animals(plan)),(Space::DayLaborer,Detail::None));
+        assert_eq!(game.public.round,6);
+        let owner=&game.public.players[0];
+        assert_eq!(owner.farm[3].stable_animal,Some(Animal::Sheep));
+        assert_eq!(owner.farm[3].stable_extra,1);
+        assert_eq!(owner.pet,Some(Animal::Sheep));
+        assert_eq!(owner.animal_count(Animal::Sheep),3);
+        // A further non-harvest round may not create another when full.
+        round(&mut game,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
+        assert_eq!(game.public.round,7);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep),3);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
