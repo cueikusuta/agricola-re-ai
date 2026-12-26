@@ -4768,16 +4768,19 @@ impl Session {
     fn cube_cutter_e112_fields(&self, stage: &CubeCutterHarvest) -> Result<Vec<usize>, String> {
         if !matches!(stage.work, HarvestWork::Ordinary(_))
             || !CubeCutterHarvest::is_offer(&stage.staged)
-            || !self.game.public.players[0]
-                .played_cards
-                .iter()
-                .any(|id| id == "E112")
-            || self.game.card_set.definition("E112").is_none()
         {
             return Ok(Vec::new());
         }
         let mut projected = stage.work.final_work_projection(&self.game)?;
         projected.prepare_pre_harvest()?;
+        if projected.card_set.definition("E112").is_none()
+            || !projected.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E112")
+        {
+            return Ok(Vec::new());
+        }
         Ok(crate::harvest::e112_standing_grain_fields(
             &projected.public.players[0],
         ))
