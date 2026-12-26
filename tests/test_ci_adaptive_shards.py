@@ -77,6 +77,32 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
             self.assertEqual(lines["mode"], "sharded")
             self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
 
+    def test_invalid_run_lists_raise_before_job_queries(self):
+        empty = {"workflow_runs": []}
+        malformed = [None, {}, {"workflow_runs": None}, {"workflow_runs": {}}]
+        for run in (None, {}, {"id": True}, {"id": 0}, {"id": "123"}, {"id": 1.5}):
+            malformed.append({"workflow_runs": [run]})
+        for bad in malformed:
+            for pages in ([bad, empty], [empty, bad]):
+                with self.subTest(pages=pages), mock.patch.object(
+                    mod, "_github_get_json", side_effect=pages
+                ), self.assertRaises(ValueError):
+                    mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+
+    def test_empty_run_lists_are_idle(self):
+        with mock.patch.object(mod, "_github_get_json", return_value={"workflow_runs": []}) as get:
+            result = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual(result, (0, 0))
+        self.assertEqual(get.call_count, 2)
+
+    def test_run_seen_in_both_states_is_counted_once(self):
+        page = {"workflow_runs": [{"id": 101}]}
+        jobs = {"total_count": 1, "jobs": [{"status": "queued"}]}
+        with mock.patch.object(mod, "_github_get_json", side_effect=[page, page, jobs]) as get:
+            result = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual(result, (0, 1))
+        self.assertEqual(get.call_count, 3)
+
     def test_query_live_job_counts_ignores_zero_job_queued_runs(self):
         responses = {
             "https://api.example/repos/o/r/actions/runs?status=in_progress&per_page=50": {

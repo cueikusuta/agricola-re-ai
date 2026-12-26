@@ -1147,6 +1147,13 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
+ }else if(decision.type==="archway_b063_exchange"){
+  $("notice").textContent="味見：授業料を払う前に麦1を食料4に交換できます。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"交換する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a168_b063_exchange"){
   $("notice").textContent=`味見：小麦${decision.grain}を食料${decision.food}に交換しますか？`;
   for(const [id,label,body] of [

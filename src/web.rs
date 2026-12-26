@@ -2949,6 +2949,10 @@ impl Session {
                         })?;
                     continue;
                 }
+                if pending.player != 0 && crate::returning_home::is_archway_b063_child(pending) {
+                    self.game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange {take:false})?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_archway_b091_child(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::PlowFields {
@@ -3313,6 +3317,12 @@ impl Session {
                         "minor_candidates": pending.context.get("minor_candidates").cloned().unwrap_or(json!([])),
                     })
                 },
+                PendingKind::BeforeWorkerExchange {source_card,pay_good,pay_amount,gain_good,gain_amount,..}
+                    if pending.player==0 && crate::returning_home::is_archway_b063_child(pending) =>
+                {
+                    json!({"type":"archway_b063_exchange","source_card":source_card,"decision_id":pending.id,
+                        "pay_good":pay_good,"pay_amount":pay_amount,"gain_good":gain_good,"gain_amount":gain_amount})
+                }
                 PendingKind::BeforeWorkerExchange {
                     source_card,
                     pay_good: Good::Grain,
@@ -5880,6 +5890,18 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::SpendResource { option_index })?;
             next.advance_cpu()?;
             *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b063_child(pending) {
+            if pending.player!=0 || input["decision_id"].as_u64()!=Some(pending.id)
+                || input.as_object().is_none_or(|obj|obj.len()!=2) {
+                return Err("現在の門の味見ではありません。".into());
+            }
+            let take=input["confirmed"].as_bool().ok_or("交換するか辞退を選んでください。")?;
+            let mut next=self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange {take})?;
+            next.advance_cpu()?;
+            *self=next;
             return Ok(());
         }
         if crate::returning_home::is_archway_b091_child(pending) {

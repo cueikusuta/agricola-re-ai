@@ -438,6 +438,7 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let archway = crate::returning_home::is_archway_offer(&pending);
                 let archway_b091 = crate::returning_home::is_archway_b091_child(&pending);
+                let archway_b063 = crate::returning_home::is_archway_b063_child(&pending);
                 let archway_c080 = crate::returning_home::is_archway_c080_child(&pending);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
@@ -495,6 +496,27 @@ impl Game {
                                 cont.clone(),
                             );
                         }
+                        if crate::returning_home::is_archway_b063_child(&child) {
+                            // Advertise the choice only when BOTH optional
+                            // branches reach the actual native Lessons action.
+                            // Credit-only affordability remains a distinct
+                            // unimplemented cancel-or-return-to-parent route.
+                            for take in [false,true] {
+                                let answer=PendingResolution::BeforeWorkerExchange {take};
+                                child.validate_resolution(&answer)?;
+                                let mut probe=self.clone();
+                                let before=probe.clone();
+                                probe.apply_pending_with_field_gains(&child,&answer,&before)?;
+                                crate::returning_home::finish_archway_b063_child(&mut probe,&child)?;
+                            }
+                            child.id=self.next_decision_id;
+                            self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before=self.state_hash();
+                            child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
+                            child.continuation=crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending=Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
                         if !crate::returning_home::is_archway_b091_child(&child) {
                             return Err("unsupported Archway child".into());
                         }
@@ -547,6 +569,9 @@ impl Game {
                         *valid_sites = legal;
                         self.pending = Some(child.clone());
                         return Ok(Transition::Paused(Box::new(child)));
+                    }
+                    if archway_b063 {
+                        crate::returning_home::finish_archway_b063_child(self,&pending)?;
                     }
                     if archway_b091 {
                         if let Some(child) =
@@ -672,6 +697,7 @@ impl Game {
                     if (copy
                         || archway
                         || archway_b091
+                        || archway_b063
                         || archway_c080
                         || night_school
                         || farmland
@@ -681,7 +707,7 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy || archway || archway_b091 || archway_c080 {
+                        if copy || archway || archway_b091 || archway_c080 || archway_b063 {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }
