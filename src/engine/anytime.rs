@@ -261,6 +261,8 @@ impl Game {
                             }
                         }
                     }
+                    // D159's Exchange is enumerated only via can_declare_d159 above.
+                    crate::cards::AnytimeActionKind::Exchange { .. } if card_id == "D159" => {}
                     crate::cards::AnytimeActionKind::ExchangeWithPoints { rates, .. } => {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
