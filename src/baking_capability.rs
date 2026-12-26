@@ -468,6 +468,88 @@ pub(crate) fn registered_legacy_bake_pending(
     }
 }
 
+/// The ordinary D095 purchase may be followed by one typed oven grant.
+/// The worker/card cursor must be the actual occupation play, not another
+/// granted or returning-home purchase of the same card.
+pub(crate) fn site_manager_registered_parent(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    matches!(&pending.kind, crate::pending::PendingKind::SiteManagerPurchase { .. })
+        && site_manager_ordinary_cursor(game, pending)
+        && has_owned_minor_baking_slot(game.card_set.card_set(), &game.public.players[pending.player])
+}
+
+pub(crate) fn site_manager_ordinary_work(action: &crate::engine::Action) -> bool {
+    use crate::engine::Detail;
+    use crate::model::Space;
+    let detail = match &action.detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        detail => detail,
+    };
+    matches!(action.space, Space::Lessons | Space::ExtraLessons)
+        && matches!(detail, Detail::PlayOccupation {card_id} if card_id == "D095")
+}
+
+fn site_manager_ordinary_cursor(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    use crate::pending::{ChainStep, Continuation};
+    let Continuation::PostWork { player, resume, completion } = &pending.continuation else {
+        return false;
+    };
+    let Some(owner) = game.public.players.get(pending.player) else {
+        return false;
+    };
+    *player == pending.player
+        && resume.step == ChainStep::AfterCardPlay
+        && site_manager_ordinary_work(&completion.action)
+        && !completion.previous_player.played_cards.iter().any(|id| id == "D095")
+        && owner.played_cards.get(resume.after.card_index).is_some_and(|id| id == "D095")
+        && game.card_set.definition("D095").is_some_and(|card| {
+            matches!(card.effects.get(resume.after.effect_index),
+                Some(crate::cards::CardEffect::OnPlaySiteManagerPurchase))
+        })
+        && pending.context.get("ordered_effects").is_none()
+}
+
+pub(crate) fn site_manager_registered_oven_offer(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+    item: Improvement,
+) -> Option<crate::pending::PendingDecision> {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+    let Continuation::PostWork { resume, completion, .. } = &pending.continuation else {
+        return None;
+    };
+    let owner = game.public.players.get(pending.player)?;
+    if !site_manager_ordinary_cursor(game, pending)
+        || !matches!(item, Improvement::ClayOven | Improvement::StoneOven)
+        || completion.previous_player.improvements.contains(&item)
+        || !owner.improvements.contains(&item)
+        || !has_owned_minor_baking_slot(game.card_set.card_set(), owner)
+        || owner.supply.grain == 0
+        || !can_open_typed_bake_grant(game.card_set.card_set(), owner)
+    {
+        return None;
+    }
+    Some(PendingDecision::new(
+        0, pending.player,
+        PendingKind::GrantedAction {
+            source_card: "D095".into(),
+            action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+            trigger_space: completion.action.space,
+            optional: true,
+        },
+        String::new(),
+        serde_json::json!({
+            "card_index":resume.after.card_index,"effect_index":resume.after.effect_index,
+            "phase":"After","site_manager_oven_purchase":item,
+        }),
+    ))
+}
+
 pub(crate) fn typed_bake_grant_is_genuine(
     game: &crate::model::Game,
     pending: &crate::pending::PendingDecision,
@@ -496,6 +578,13 @@ pub(crate) fn typed_bake_grant_is_genuine(
     };
     if *player != pending.player || completion.action.space != *trigger_space {
         return false;
+    }
+    if let Some(item) = pending.context.get("site_manager_oven_purchase")
+        .and_then(|value| serde_json::from_value::<Improvement>(value.clone()).ok())
+    {
+        return *optional && source_card == "D095"
+            && site_manager_registered_oven_offer(game, pending, item)
+                .is_some_and(|expected| expected.kind == pending.kind && expected.context == pending.context);
     }
     if pending.context.get("major_oven_on_purchase").is_some() {
         return *optional

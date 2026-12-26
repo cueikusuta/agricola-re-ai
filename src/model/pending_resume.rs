@@ -115,6 +115,7 @@ impl Game {
             crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
                 || crate::baking_capability::registered_legacy_bake_pending(self, pending)
                 || crate::baking_capability::oven_cottar_pending(pending)
+                || crate::baking_capability::site_manager_registered_parent(self, pending)
         }) {
             return Err("expected typed bake grant or preceding oven choice".into());
         }
@@ -3911,7 +3912,21 @@ impl Game {
                     option_index,
                     baking,
                 },
-            ) => self.resolve_site_manager_purchase(pending.player, options, *option_index, baking),
+            ) => {
+                let typed_parent = crate::baking_capability::site_manager_registered_parent(self, pending);
+                let item = options.get(*option_index).ok_or("invalid Site Manager option")?.improvement;
+                self.resolve_site_manager_purchase(pending.player, options, *option_index, baking)?;
+                if typed_parent && baking.is_empty() {
+                    if let Some(mut child) = crate::baking_capability::site_manager_registered_oven_offer(self, pending, item) {
+                        child.id = self.next_decision_id;
+                        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        child.continuation = pending.continuation.clone();
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child);
+                    }
+                }
+                Ok(())
+            },
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
@@ -3958,7 +3973,8 @@ impl Game {
                 // The oven's printed grant has only this explicit route;
                 // legacy physical-only formats cannot bypass ownership.
                 if (pending.context["minor_oven_on_play"] == true
-                    || pending.context.get("major_oven_on_purchase").is_some())
+                    || pending.context.get("major_oven_on_purchase").is_some()
+                    || pending.context.get("site_manager_oven_purchase").is_some())
                     && detail.is_some()
                     && !matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
                 {

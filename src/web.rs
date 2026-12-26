@@ -702,6 +702,7 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || crate::baking_capability::oven_cottar_pending(p)
+                            || crate::baking_capability::site_manager_registered_parent(&projected, p)
                             || crate::baking_capability::registered_b130_sibling_pending(
                                 &projected, p,
                             )
@@ -1135,6 +1136,7 @@ fn preview_resume_post_work_sequence(
         crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
             || crate::baking_capability::registered_legacy_bake_pending(game, pending)
             || crate::baking_capability::oven_cottar_pending(pending)
+            || crate::baking_capability::site_manager_registered_parent(game, pending)
             || crate::baking_capability::registered_b130_sibling_pending(game, pending)
     }) {
         return game.preview_resume_typed_bake_grant(choice, space);
@@ -1167,6 +1169,7 @@ fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<Pend
         && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
             || crate::baking_capability::registered_legacy_bake_pending(game, pending)
             || crate::baking_capability::oven_cottar_pending(pending)
+            || crate::baking_capability::site_manager_registered_parent(game, pending)
             || crate::baking_capability::registered_b130_sibling_pending(game, pending)))
     .then(|| pending.headless_default_resolution())
     .flatten()
@@ -1263,6 +1266,11 @@ fn registered_bake_sequence_offer(
     if decision.player != 0 {
         return None;
     }
+    if crate::baking_capability::site_manager_registered_parent(game, decision) {
+        if let PendingKind::SiteManagerPurchase { options } = &decision.kind {
+            return Some(ConstructionOffer::SiteManager(options.clone()).decision(id));
+        }
+    }
     if crate::baking_capability::registered_legacy_bake_pending(game, decision) {
         if let PendingKind::BakeBread { source_card, .. } = &decision.kind {
             return Some(json!({"type":"farmland_bake", "decision_id":id, "player":0,
@@ -1289,7 +1297,8 @@ fn registered_bake_sequence_offer(
         return Some(json!({
             "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
             "sibling":sibling,
-            "major_oven":decision.context.get("major_oven_on_purchase").is_some(),
+            "major_oven":decision.context.get("major_oven_on_purchase").is_some()
+                || decision.context.get("site_manager_oven_purchase").is_some(),
             "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
             "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
                 "source":source,"max_grain":profile.max_grain,"food_per_grain":profile.food_per_grain,
@@ -1513,6 +1522,14 @@ impl Session {
                         None => json!({"confirmed":false}),
                     },
                 }
+            }
+            Some("site_manager_purchase") => {
+                let PendingKind::SiteManagerPurchase { options } =
+                    &game.pending().ok_or("missing Site Manager choice")?.kind
+                else {
+                    return Err("missing Site Manager purchase".into());
+                };
+                ConstructionOffer::SiteManager(options.clone()).resolve(input, *id)?
             }
             Some("registered_bake_grant") => {
                 if !input.as_object().is_some_and(|obj| obj.len() == 2) {
@@ -2126,6 +2143,11 @@ impl Session {
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
                     || (crate::baking_capability::major_oven_without_immediate_bake(&action)
                         .is_some()
+                        && crate::baking_capability::has_owned_minor_baking_slot(
+                            self.game.card_set.card_set(),
+                            &self.game.public.players[worker],
+                        ))
+                    || (crate::baking_capability::site_manager_ordinary_work(&action)
                         && crate::baking_capability::has_owned_minor_baking_slot(
                             self.game.card_set.card_set(),
                             &self.game.public.players[worker],
