@@ -8954,3 +8954,137 @@ fn e134_actual_r4_furrows_new_crop_only_after_sowing() {
         }
     }
 }
+
+fn e134_a073_web_before_real_r4_fence() -> Session {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::RoundCard;
+
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["A073".to_owned(), "E134".to_owned()], vec![]];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.id != "A073" && card.id != "E134" && card.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let keep = usize::from(seat == 0);
+            hand.extend(pool.by_ref().take(7 - keep).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .expect("ordinary deal");
+            let mut opening = game.public.revealed.clone();
+            opening.extend(game.hidden_round_deck.iter().rev().take(2).copied());
+            (opening[..2].contains(&RoundCard::Fencing)
+                && opening.contains(&RoundCard::MajorImprovement))
+            .then_some(game)
+        })
+        .expect("Fencing available by R2");
+    let work = |game: &mut Game, player: usize, space: Space, detail: Detail| {
+        assert_eq!(game.public.active_player, player);
+        assert!(game.available_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=3 {
+        let (first, first_detail, second, second_detail) = match round {
+            1 => (
+                Space::Lessons,
+                Detail::PlayOccupation { card_id: "E134".into() },
+                Space::Farmland,
+                Detail::Plow { cell: 2 },
+            ),
+            2 => (
+                Space::Forest,
+                Detail::None,
+                Space::Fencing,
+                Detail::Fence {
+                    pastures: vec![vec![6]],
+                },
+            ),
+            _ => (
+                Space::MajorImprovement,
+                Detail::PlayMinor {
+                    card_id: "A073".into(),
+                },
+                Space::GrainSeeds,
+                Detail::None,
+            ),
+        };
+        work(&mut game, 0, first, first_detail);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, second, second_detail);
+        let last = if round == 3 {
+            Space::MeetingPlace
+        } else {
+            Space::ClayPit
+        };
+        work(&mut game, 1, last, Detail::None);
+    }
+    assert_eq!(game.public.round, 4);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Fencing,"detail":
+        Detail::Fence { pastures: vec![vec![6], vec![7, 8]] }}))
+        .unwrap();
+    session
+}
+
+#[test]
+fn e134_actual_r4_a073_fencing_new_crop_storage() {
+    use crate::model::{Crop, Tile};
+    let session = e134_a073_web_before_real_r4_fence();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "a073_sow");
+    let id = offer["decision_id"].as_u64().unwrap();
+    for sowed in [false, true] {
+        let mut prepared = session.clone();
+        prepared.resolve_decision(&json!({"decision_id":id,"plantings":
+            if sowed { json!([{"cell":2,"crop":"grain"}]) } else { Value::Null }
+        })).unwrap();
+        assert_eq!(prepared.view()["harvest"]["e134_crop_options"],
+            if sowed { json!([Good::Grain]) } else { Value::Null });
+        for accepted in [false, true] {
+            let mut branch = prepared.clone();
+            let input = json!({"feeding":FeedingPlan {
+                e134_store_crop: accepted.then_some(Good::Grain),
+                ..FeedingPlan::default()
+            }});
+            if accepted && !sowed {
+                let before = branch.game.public.clone();
+                assert!(branch.harvest(&input).is_err());
+                assert_eq!(branch.game.public, before);
+                continue;
+            }
+            branch.harvest(&input).unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+                panic!("manual breeding");
+            };
+            let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+            branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            assert_eq!(branch.game.public.card_storage(0, "E134").map_or(0, |stack| stack.stack.len()),
+                usize::from(accepted));
+            assert!(matches!(branch.game.public.players[0].farm[2].tile,
+                Tile::Field { crop, remaining } if crop == sowed.then_some(Crop::Grain)
+                    && remaining == if sowed { 2 } else { 0 }));
+            assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+        }
+    }
+}
