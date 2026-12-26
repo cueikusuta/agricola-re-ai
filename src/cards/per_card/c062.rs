@@ -152,7 +152,14 @@ mod tests {
         game
     }
 
-    fn harvest(game: &mut Game, priorities: Vec<FeedSource>) {
+    fn harvest(game: &mut Game, first: FeedSource) {
+        // validate() requires every source exactly once; put the source
+        // under test first and keep the default order for the rest.
+        let mut priorities: Vec<FeedSource> = FeedSource::ALL
+            .into_iter()
+            .filter(|source| *source != first)
+            .collect();
+        priorities.insert(0, first);
         let mut feeding = vec![FeedingPlan::default(); 2];
         feeding[0] = FeedingPlan { priorities, preserve_pairs_first: false, ..Default::default() };
         let breeding: Vec<BreedingPlan> =
@@ -175,7 +182,7 @@ mod tests {
     fn c062_normal_sheep_doubles_to_four_food() {
         let mut game = game_with(true, &[Improvement::Fireplace2]);
         add_pasture(&mut game, 1, &[0, 1], Animal::Sheep, 1);
-        harvest(&mut game, vec![FeedSource::Sheep]);
+        harvest(&mut game, FeedSource::Sheep);
         let p = &game.public.players[0];
         assert_eq!(p.begging, 0, "doubled sheep (2+2) covers the meal");
         assert_eq!(p.supply.food, 0);
@@ -187,7 +194,7 @@ mod tests {
     fn c062_not_played_sheep_yields_base_only() {
         let mut game = game_with(false, &[Improvement::Fireplace2]);
         add_pasture(&mut game, 1, &[0, 1], Animal::Sheep, 1);
-        harvest(&mut game, vec![FeedSource::Sheep]);
+        harvest(&mut game, FeedSource::Sheep);
         let p = &game.public.players[0];
         assert_eq!(p.begging, 1, "base 2 leaves 2 owed");
         assert_eq!(p.supply.food, 0);
@@ -200,7 +207,7 @@ mod tests {
         let mut game = game_with(true, &[Improvement::Fireplace2]);
         game.public.players[0].family = 3;
         add_pasture(&mut game, 1, &[0, 1], Animal::Sheep, 3);
-        harvest(&mut game, vec![FeedSource::Sheep]);
+        harvest(&mut game, FeedSource::Sheep);
         let p = &game.public.players[0];
         assert_eq!(p.begging, 0);
         assert_eq!(p.supply.food, 0, "second conversion must not double");
@@ -213,7 +220,7 @@ mod tests {
     fn c062_vegetable_doubles_once_per_improvement() {
         let mut game = game_with(true, &[Improvement::Fireplace2]);
         game.public.players[0].supply.vegetable = 2;
-        harvest(&mut game, vec![FeedSource::Vegetables]);
+        harvest(&mut game, FeedSource::Vegetables);
         let p = &game.public.players[0];
         assert_eq!(p.begging, 0, "2 + doubled 2 covers owed 4");
         assert_eq!(p.supply.vegetable, 1, "second vegetable untouched");
@@ -222,7 +229,7 @@ mod tests {
         let mut game = game_with(true, &[Improvement::Fireplace2, Improvement::Fireplace3]);
         game.public.players[0].family = 3;
         game.public.players[0].supply.vegetable = 3;
-        harvest(&mut game, vec![FeedSource::Vegetables]);
+        harvest(&mut game, FeedSource::Vegetables);
         let p = &game.public.players[0];
         assert_eq!(p.begging, 0);
         assert_eq!(p.supply.vegetable, 1);
@@ -235,7 +242,7 @@ mod tests {
     fn c062_without_cooking_improvement_nothing_doubles() {
         let mut game = game_with(true, &[]);
         game.public.players[0].supply.vegetable = 2;
-        harvest(&mut game, vec![FeedSource::Vegetables]);
+        harvest(&mut game, FeedSource::Vegetables);
         let p = &game.public.players[0];
         assert_eq!(p.supply.vegetable, 0);
         assert_eq!(p.supply.food, 0);
