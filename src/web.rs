@@ -268,6 +268,7 @@ enum HarvestWork {
     A073Sow {
         action: Action,
         answer: PendingResolution,
+        frozen_fields: Option<Box<FeedingPlan>>,
     },
     PostWorkSequence {
         action: Action,
@@ -703,13 +704,16 @@ impl HarvestWork {
         match self {
             Self::OrdinaryFrozenFields { early, .. } => Some(early.as_ref()),
             Self::Mushroom(work) => work.frozen_fields.as_deref(),
-            Self::Construction { frozen_fields, .. } => frozen_fields.as_deref(),
+            Self::A073Sow { frozen_fields, .. } | Self::Construction { frozen_fields, .. } => frozen_fields.as_deref(),
             _ => None,
         }
     }
 
     fn permits_early_c098_fields(&self, game: &Game) -> bool {
         matches!(self, Self::Ordinary(_))
+            || matches!(self, Self::A073Sow {action,frozen_fields:None,..}
+                if action.space == Space::FarmExpansion
+                    && matches!(&action.detail, Detail::Build {rooms,stables} if rooms.is_empty() && stables.len()==2))
             || matches!(self, Self::Mushroom(work)
                 if work.frozen_fields.is_none()
                     && work.action.space == Space::Forest
@@ -785,7 +789,7 @@ impl HarvestWork {
                 Ok(projected)
             }
             Self::Mushroom(work) => work.final_work_projection(game),
-            Self::A073Sow { action, answer } => {
+            Self::A073Sow { action, answer, .. } => {
                 let mut projected = game.search_clone();
                 let first = projected.apply_with_decisions(action.clone())?;
                 if !matches!(first, Transition::Paused(ref p) if a073_sow(p, 0)) {
@@ -5144,6 +5148,9 @@ impl Session {
                                 action: action.clone(),
                                 early,
                             },
+                            HarvestWork::A073Sow { action, answer, .. } => HarvestWork::A073Sow {
+                                action:action.clone(),answer:answer.clone(),frozen_fields:Some(early),
+                            },
                             HarvestWork::Mushroom(work) => {
                                 let mut work = work.clone();
                                 work.frozen_fields = Some(early);
@@ -5256,6 +5263,7 @@ impl Session {
             let work = HarvestWork::A073Sow {
                 action: action.clone(),
                 answer: a073_answer(input, *id)?,
+                frozen_fields:None,
             };
             let mut next = self.clone();
             next.after_card_answer(work)?;
