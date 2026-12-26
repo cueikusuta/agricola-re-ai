@@ -664,7 +664,9 @@ pub(crate) fn has_invalid_card_structure(
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
-                        // B028: the printed return is exactly 2 wood.
+                        // B028 林学教育 returns 2 wood; C028 教師机 (same
+                        // variant, same decision shape) pays 1 food. The
+                        // larger printed amount bounds the sanity check.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
