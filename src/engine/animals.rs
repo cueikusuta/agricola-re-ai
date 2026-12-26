@@ -563,6 +563,67 @@ mod stable_rearrangement_tests {
                         fenced.public
                     );
                 }
+                // Unfenced alternative: a genuine R9 feeding converts the
+                // pet and exactly one of the two same-species stable animals.
+                // It must not discard the other animal or orphan its extra.
+                let mut feeding = direct.clone();
+                work(&mut feeding, 0, Space::ClayPit, Detail::None);
+                work(&mut feeding, 1, Space::Fishing, Detail::None);
+                work(&mut feeding, 2, Space::ReedBank, Detail::None);
+                work(&mut feeding, 0, Space::Hollow, Detail::None);
+                work(&mut feeding, 1, Space::Grove, Detail::None);
+                work(&mut feeding, 2, Space::DayLaborer, Detail::None);
+                assert_eq!(feeding.public.round, 9);
+                assert!(feeding.public.players[0].supply.clay >= 2);
+                work(
+                    &mut feeding,
+                    0,
+                    Space::MajorImprovement,
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                );
+                work(&mut feeding, 1, Space::Fishing, Detail::None);
+                work(&mut feeding, 2, Space::ClayPit, Detail::None);
+                work(&mut feeding, 0, Space::Forest, Detail::None);
+                work(&mut feeding, 1, Space::Grove, Detail::None);
+                let food = feeding.public.players[0].supply.food;
+                let acquired = feeding.public.players[0].sheep_gained_excluding_breeding;
+                let mut plans = vec![crate::harvest::FeedingPlan::default(); 3];
+                plans[0]
+                    .priorities
+                    .retain(|source| *source != crate::harvest::FeedSource::Sheep);
+                plans[0]
+                    .priorities
+                    .insert(0, crate::harvest::FeedSource::Sheep);
+                plans[0].preserve_pairs_first = false;
+                feeding
+                    .apply_with_plans(
+                        Action {
+                            space: Space::Hollow,
+                            detail: Detail::None,
+                        },
+                        Some(plans),
+                        None,
+                        &crate::harvest::SimpleHarvestDetails,
+                    )
+                    .unwrap();
+                assert_eq!(feeding.public.round, 10);
+                let owner = &feeding.public.players[0];
+                assert_eq!(owner.pet, None);
+                assert_eq!(owner.farm[3].stable_animal, Some(Animal::Sheep));
+                assert_eq!(owner.farm[3].stable_extra, 0);
+                assert_eq!(owner.animal_count(Animal::Sheep), 1);
+                assert_eq!(owner.supply.food, food);
+                assert_eq!(owner.sheep_gained_excluding_breeding, acquired);
+                assert!(owner.sheep_converted_to_food);
+                assert_eq!(
+                    Game::load_json(&feeding.save_json().unwrap())
+                        .unwrap()
+                        .public,
+                    feeding.public
+                );
             } else {
                 assert!(direct
                     .apply(Action {

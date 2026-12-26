@@ -2574,8 +2574,14 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         if *owed == 0 || removable == 0 {
             break;
         }
-        if stable.stable_animal == Some(species) {
-            stable.stable_animal = None;
+        while *owed > 0 && removable > 0 && stable.stable_animal == Some(species) {
+            // Consume one real animal. Preserve the same-species base
+            // occupant until the final animal leaves this stable.
+            if stable.stable_extra > 0 {
+                stable.stable_extra -= 1;
+            } else {
+                stable.stable_animal = None;
+            }
             removable -= 1;
             // E085: 1 of the yield goes onto the card while the allowance lasts.
             let e085_placed = u32::from(e085_allowance > 0);
