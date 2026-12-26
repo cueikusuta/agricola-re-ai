@@ -702,7 +702,9 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || crate::baking_capability::oven_cottar_pending(p)
-                            || crate::baking_capability::registered_b130_sibling_pending(&projected, p)
+                            || crate::baking_capability::registered_b130_sibling_pending(
+                                &projected, p,
+                            )
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -2096,9 +2098,13 @@ impl Session {
             if worker != 0
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
                     || (action.space == Space::Fencing
-                        && self.game.public.players[worker].played_cards.iter().any(|id| id == "B130")
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "B130")
                         && crate::baking_capability::has_owned_minor_baking_slot(
-                            self.game.card_set.card_set(), &self.game.public.players[worker],
+                            self.game.card_set.card_set(),
+                            &self.game.public.players[worker],
                         ))
                     || (action.space == Space::GrainSeeds
                         && self.game.public.players[worker]
