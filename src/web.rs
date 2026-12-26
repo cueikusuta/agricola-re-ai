@@ -1736,10 +1736,19 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 })
                 .collect(),
             Space::FamilyGrowthWithRoom => {
-                let mut choices=vec![Detail::None];
-                choices.extend(game.cards.hands[0].iter().filter(|id| {
-                    game.card_set.definition(id).is_some_and(|card| card.kind==crate::cards::CardKind::MinorImprovement)
-                }).map(|id| Detail::GrowWithMinor {card_id:id.clone()}));
+                let mut choices = vec![Detail::None];
+                choices.extend(
+                    game.cards.hands[0]
+                        .iter()
+                        .filter(|id| {
+                            game.card_set.definition(id).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::MinorImprovement
+                            })
+                        })
+                        .map(|id| Detail::GrowWithMinor {
+                            card_id: id.clone(),
+                        }),
+                );
                 choices
             }
             Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth => vec![Detail::None],
