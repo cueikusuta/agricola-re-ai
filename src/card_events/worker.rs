@@ -3492,8 +3492,7 @@ pub(super) fn handle_after_turn_unused_farm_space_gain(
     }
     let used_new_space = trigger.previous_player.as_ref().is_some_and(|prev| {
         prev.played_cards.iter().any(|id| id == card_id)
-            && crate::cards::unused_farm_spaces(ctx.player)
-                < crate::cards::unused_farm_spaces(prev)
+            && crate::cards::unused_farm_spaces(ctx.player) < crate::cards::unused_farm_spaces(prev)
     });
     if !used_new_space || amount == 0 {
         return Ok(EffectResult::Resolved);
