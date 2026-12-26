@@ -1522,22 +1522,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        card(
-            "D125",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::AfterWorkerOptionalBuyBuildingResource {
-                spaces: vec![
-                    Space::Forest,
-                    Space::Copse,
-                    Space::Grove,
-                    Space::ClayPit,
-                    Space::Hollow,
-                ],
-                wood_clay_reed_food_cost: 1,
-                stone_food_cost: 2,
-            }],
-        ),
+        // D125 Forest Trader moved to src/cards/per_card/d125.rs:
+        // build.rs auto-collects the file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114/D145 precedent), so the default registry
+        // still receives D125 exactly once and this pool keeps a single
+        // definition site for the id.
         CardDefinition {
             use_limit: None,
             id: "D160".to_owned(),
@@ -1697,16 +1687,24 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113, D114 種商人 since Issue #3155, and D145 Roof Examiner
-    // since Issue #3549. Only those ids are chained — every other protected
-    // consumer of this function must keep seeing exactly today's card list
-    // — and verified_band_a_cards() drops the ids by exact id, so the
-    // registered pools collect each card exactly once.
+    // Issue #3113, D114 種商人 since Issue #3155, D145 Roof Examiner
+    // since Issue #3549, and D022 労働許可証 since Issue #3591. Only those
+    // ids are chained — every other protected consumer of this function must
+    // keep seeing exactly today's card list — and verified_band_a_cards()
+    // drops the ids by exact id, so the registered pools collect each card
+    // exactly once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D015" || card.id == "D145"),
+            .filter(|card| {
+                card.id == "D056"
+                    || card.id == "D114"
+                    || card.id == "D015"
+                    || card.id == "D145"
+                    || card.id == "D125"
+                    || card.id == "D022"
+            }),
     )
     .collect()
 }

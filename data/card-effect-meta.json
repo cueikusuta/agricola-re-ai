@@ -42,6 +42,11 @@
       "tag": "after_any_wood_room_build_gain"
     },
     {
+      "variant": "AfterAnyWorkerBonusPoints",
+      "phase": "after",
+      "tag": "after_any_worker_bonus_points"
+    },
+    {
       "variant": "AfterAnyWorkerGain",
       "phase": "after",
       "tag": "after_any_worker_gain"
@@ -667,6 +672,11 @@
       "tag": "after_worker_optional_pay_good_gain_animal"
     },
     {
+      "variant": "AfterWorkerOptionalReturnPlacedPersonHome",
+      "phase": "after",
+      "tag": "after_worker_optional_return_placed_person_home"
+    },
+    {
       "variant": "AfterWorkerOptionalTakeBuildingResource",
       "phase": "after",
       "tag": "after_worker_optional_take_building_resource"
@@ -750,6 +760,11 @@
       "variant": "AfterWorkerSpaceBuildStable",
       "phase": "after",
       "tag": "after_worker_space_build_stable"
+    },
+    {
+      "variant": "AfterWorkerSpaceExtraAccumulationPlacement",
+      "phase": "after",
+      "tag": "after_worker_space_extra_accumulation_placement"
     },
     {
       "variant": "AfterWorkerSpaceFamilyGrowth",
@@ -1200,6 +1215,11 @@
       "variant": "OnPlayBarterBuildingResourcesForAnimals",
       "phase": "before",
       "tag": "on_play_barter_building_resources_for_animals"
+    },
+    {
+      "variant": "OnPlayBeneficiaryPlay",
+      "phase": "before",
+      "tag": "on_play_beneficiary_play"
     },
     {
       "variant": "OnPlayBuildFences",

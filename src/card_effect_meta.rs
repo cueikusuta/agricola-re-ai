@@ -111,7 +111,8 @@ fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind]
         SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
         SpendResourceTrigger::HarvestStart
         | SpendResourceTrigger::HarvestFieldPhase
-        | SpendResourceTrigger::HarvestFeeding => &[],
+        | SpendResourceTrigger::HarvestFeeding
+        | SpendResourceTrigger::HarvestAfterFeeding => &[],
     }
 }
 
@@ -151,6 +152,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyWorkerGain { .. } => row(
             TriggerPhase::After,
             "after_any_worker_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_bonus_points",
             &[WorkerPlaced],
         ),
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => row(
@@ -719,6 +725,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_take_other_accumulation",
             &[WorkerPlaced],
         ),
+        // D093 羊調査員: resolved by the engine's inline post-work offer;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_return_placed_person_home",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_building_resource",
@@ -809,6 +823,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_space_improvement_action",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_optional_improvement_action",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
@@ -1190,6 +1209,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => row(
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
+            &[CardPlayed],
+        ),
+        // E097: the offer is created by `dispatch_play`'s dedicated E097
+        // branch after the Before phase; the generic Before scan no-ops it.
+        CardEffect::OnPlayBeneficiaryPlay => row(
+            TriggerPhase::Before,
+            "on_play_beneficiary_play",
             &[CardPlayed],
         ),
         CardEffect::OnPlayDiscardGrainFieldForWood { .. } => row(
@@ -1620,6 +1646,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_if_stone_space_revealed",
             &[RoundStart],
         ),
+        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => row(
+            TriggerPhase::After,
+            "start_round_family_growth_if_stone_space_revealed",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfStoneStock { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_stone_stock",
@@ -1648,6 +1679,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_occupation_if_both_spaces_occupied",
+            &[],
+        ),
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
         // the registry still indexes it under WorkerPlaced so the generic
         // after-worker scan reaches the card.
@@ -1755,6 +1791,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_other_and_extra_worker",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_extra_accumulation_placement",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => row(

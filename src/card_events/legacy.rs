@@ -179,7 +179,8 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::Swagman
                 | crate::cards::PassiveRule::BassinetFirstOccupied
-                | crate::cards::PassiveRule::LargeScaleFarmer => {}
+                | crate::cards::PassiveRule::LargeScaleFarmer
+                | crate::cards::PassiveRule::JobContract => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -463,11 +464,24 @@ pub fn apply_on_play_effects_legacy(
             // while playing the card. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D093 羊調査員: the optional 1 sheep + 2 food recall belongs to
+            // the owner's after-worker offer (`engine/card_hooks.rs`); playing
+            // the card never pays or returns anyone. Listed explicitly so the
+            // legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
+            // C097 種子研究者: the mandatory seed-pair 2-food gain and the
+            // optional fee-0 occupation play both belong to the
+            // returning-home machinery
+            // (`returning_home::scheduled_gains` /
+            // `seed_pair_free_occupation_effects`), never to the on-play
+            // projection. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             _ => {}
         }
     }

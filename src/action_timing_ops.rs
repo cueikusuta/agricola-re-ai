@@ -130,6 +130,21 @@ pub enum ActionTimingEffect {
         receive_good: Good,
         max_exchanges: u32,
     },
+    /// E130 やり手 (Overachiever): immediately before the owner resolves a
+    /// 「子供がほしい」 action space, offer ONE additional Major or Minor
+    /// Improvement action whose cost is `discount` lower in one material of
+    /// the owner's choice (「その進歩のコストは選んだ資材において1つ少なく
+    /// なる」, `data/bga-card-base-ledger.csv` row E130 `card_text`).
+    ///
+    /// The offer needs the owner's HAND (minor improvements) and the live
+    /// improvement market (major improvements), so it is opened by
+    /// `card_events::dispatch_before_work_step` — the same before-worker-space
+    /// channel C112 already uses — and [`apply_timing_rule_effect`] refuses to
+    /// resolve it because neither is reachable there.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    GrantDiscountedImprovement { discount: u32 },
 }
 
 /// Persistent action-timing rule stored on a [`Player`] when a timing card is played.
@@ -340,6 +355,30 @@ impl ActionTimingRule {
                 receive_good: Good::Reed,
                 max_exchanges: 2,
             },
+            true,
+        )
+    }
+
+    /// E130 やり手 (Overachiever): before resolving Basic Wish for Children
+    /// (`Space::FamilyGrowthWithRoom`) or Urgent Wish for Children
+    /// (`Space::FamilyGrowthNoRoom`), offer one additional Major or Minor
+    /// Improvement action with a 1-material discount.
+    ///
+    /// The two spaces are the confirmed 「子供がほしい」 family
+    /// (`data/bga-card-specs/E130.json` `effects[0].conditions[0]`,
+    /// `docs/rule-decisions.md` 2026-12-14 Lane-C Batch C3-6). The engine's
+    /// extra 2-player `ModestFamilyGrowth` space (「ささやかな子供がほしい」)
+    /// is a different printed space and stays excluded, the same reading A026
+    /// Sleeping Corner already records.
+    pub fn e130_overachiever() -> Self {
+        Self::new(
+            "E130",
+            ActionTimingPhase::BeforeWorkerSpace,
+            ActionSpaceCondition::SpaceIn(vec![
+                Space::FamilyGrowthWithRoom,
+                Space::FamilyGrowthNoRoom,
+            ]),
+            ActionTimingEffect::GrantDiscountedImprovement { discount: 1 },
             true,
         )
     }
@@ -621,6 +660,12 @@ pub fn apply_timing_rule_effect(
         ActionTimingEffect::OptionalGainOrOneForOneExchange { .. } => {
             Err(GAIN_OR_EXCHANGE_NEEDS_CHOICE.into())
         }
+        // E130 やり手: the offer needs the owner's hand and the live
+        // improvement market, neither of which this applier can see, so the
+        // before-work dispatcher (`dispatch_before_work_step`) owns it.
+        ActionTimingEffect::GrantDiscountedImprovement { .. } => {
+            Err(DISCOUNTED_IMPROVEMENT_NEEDS_DISPATCH.into())
+        }
     }
 }
 
@@ -628,6 +673,12 @@ pub fn apply_timing_rule_effect(
 /// branch belongs to the owner, so nothing may default it.
 const GAIN_OR_EXCHANGE_NEEDS_CHOICE: &str =
     "the gain-or-exchange offer needs an explicit GainOrExchangeChoice";
+
+/// Error text for [`ActionTimingEffect::GrantDiscountedImprovement`] (E130
+/// やり手): the offer belongs to the before-work dispatcher, which can see the
+/// owner's hand and the improvement market.
+const DISCOUNTED_IMPROVEMENT_NEEDS_DISPATCH: &str =
+    "the discounted improvement offer is opened by dispatch_before_work_step";
 
 /// Applies the owner's [`GainOrExchangeChoice`] for a rule whose effect is
 /// [`ActionTimingEffect::OptionalGainOrOneForOneExchange`] (D119 森の労役者).
