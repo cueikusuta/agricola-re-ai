@@ -66,12 +66,17 @@ mod tests {
             if let Some(index) = ids.iter().position(|v| v == CARD) { ids.swap(0, index); }
             for (seat, hand) in hands.iter_mut().enumerate() { hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]); }
         }
+        // VegetableSeeds is a stage-3 card; pick a seed where it is revealed
+        // by the time its stage starts (round 7 or 8), so the fixture is
+        // reachable through ordinary play and replay.
         let seed = (0..1000).find(|&seed| {
             let mut probe = Game::new(crate::model::Config { players: 2, seed, ..Default::default() });
-            probe.public.revealed == [RoundCard::MajorImprovement]
-                && (probe.start_round().is_ok())
-                && (probe.start_round().is_ok())
-                && probe.public.revealed.contains(&RoundCard::VegetableSeeds)
+            if probe.public.revealed != [RoundCard::MajorImprovement] { return false; }
+            for _ in 0..7 {
+                if probe.start_round().is_err() { return false; }
+                if probe.public.revealed.contains(&RoundCard::VegetableSeeds) { return true; }
+            }
+            false
         }).unwrap();
         let mut game = Game::with_cards_and_hands_with_start_player(crate::model::Config { players: 2, seed, ..Default::default() }, set, hands, 0).unwrap();
         game.public.players[0].supply.set(Good::Wood, 5);
@@ -92,10 +97,13 @@ mod tests {
     }
 
     fn advance_to_round3(game: &mut Game) {
-        // The chosen seed reveals VegetableSeeds (stage 3) at round 3.
-        game.start_round().expect("advance to round 2");
-        game.start_round().expect("advance to round 3");
-        assert!(game.public.revealed.contains(&RoundCard::VegetableSeeds));
+        // Advance until VegetableSeeds (stage 3) is revealed; the chosen seed
+        // reveals it by round 8.
+        for _ in 0..7 {
+            if game.public.revealed.contains(&RoundCard::VegetableSeeds) { break; }
+            game.start_round().expect("advance round");
+        }
+        assert!(game.public.revealed.contains(&RoundCard::VegetableSeeds), "VegetableSeeds revealed");
     }
 
     fn accept(cell: usize) -> PendingResolution {
