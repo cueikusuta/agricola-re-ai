@@ -1274,11 +1274,21 @@ if(decision.type==="b097_play"){
    }
    $("actions").append(group);
   }
+  const e134=decision.e134_crop_options??[];
+  if(e134.length){
+   const label=document.createElement("label"),choice=document.createElement("select");
+   label.textContent="総合農家：収穫作物1個を保管 ";
+   choice.id="e134BeforeC098";
+   for(const [value,name] of [["","辞退"],...e134.map(g=>[g,goods[g]])]){
+    const option=document.createElement("option");option.value=value;option.textContent=name;choice.append(option);
+   }
+   label.append(choice);$("actions").append(label);
+  }
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
    b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
-   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{}),...($("e134BeforeC098")?.value?{e134_store_crop:$("e134BeforeC098").value}:{})});
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){
@@ -2120,14 +2130,15 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
 const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
-const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013]);
+const e134=fh?.e134_exchange?[["e134-exchange","総合農家：保管品をボーナス"+fh.e134_exchange.points+"点に交換"]]:[];
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013,...e134]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value==="e013-renovation"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
+ const fixed=picker.value==="e013-renovation"||picker.value==="e134-exchange"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -2136,6 +2147,7 @@ picker.onchange=()=>{
 function freeAction(){
 const kind=val("freeKind");
 if(kind==="e013-renovation")return state.free_action_hints.e013_renovation;
+if(kind==="e134-exchange")return state.free_action_hints.e134_exchange.action;
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
 if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
@@ -2148,6 +2160,10 @@ const retained=state.harvest.e112_fields??[];
 if(retained.length){
   const title=document.createElement("p");title.textContent="穀物泥棒：小麦を畑に残し、代わりに共通の倉庫から1つ取る（畑ごとに任意）";$("fields").append(title);
   for(const cell of retained)add("畑 "+cell+" の小麦を残す","e112_"+cell,"checkbox",false);
+}
+const e134=state.harvest.e134_crop_options??[];
+if(e134.length){
+ select("総合農家：今回実際に収穫する作物を1個保管","e134StoreCrop",[["","辞退"],...e134.map(g=>[g,goods[g]])]);
 }
 const owner=state.harvest.preview.players[0];
 if(owner.played_cards?.includes("E132")&&owner.supply.grain>0&&owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
@@ -2166,6 +2182,10 @@ const bh=state.breeding_hints;
 const eligible=bh?.eligible.map(entry=>entry.species)||[];
 if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
 for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
+const e134=state.harvest.e134_newborn_options??[];
+if(e134.length){
+ select("総合農家：合法な収容先に置く子1匹を保管","e134StoreNewborn",[["","辞退"],...e134.map(a=>[a,animals[a]])]);
+}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
@@ -2174,7 +2194,7 @@ const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("e134StoreCrop")?.value?{e134_store_crop:$("e134StoreCrop").value}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
@@ -2185,7 +2205,9 @@ const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species
   }
   return {species,destination};
 });
-return {...stage,breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
+const storeNewborn=$("e134StoreNewborn");
+if(storeNewborn?.value&&births.find(b=>b.species===storeNewborn.value)?.destination==="Discard")throw Error("総合農家で保管する子は、収容先を選んでください。");
+return {...stage,breeding:{births,before_birth:checked("arrange")?getArrangement():null},...(storeNewborn?{e134_store_newborn:storeNewborn.value||null}:{})};
 }
 let previewController=null;
 function invalidateActionPreview(){

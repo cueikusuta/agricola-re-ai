@@ -4319,6 +4319,7 @@ impl Game {
             }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. })
+            | (PendingKind::HarvestBreedingPlans, PendingResolution::Custom { .. })
                 if matches!(
                     pending.continuation,
                     crate::pending::Continuation::HarvestReplan(_)
