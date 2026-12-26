@@ -119,11 +119,29 @@ mod tests {
         g
     }
 
+    /// Occupation IDs in player 0's starting hand, used as already-played
+    /// occupation fixtures.
+    fn hand_occupations(g: &Game) -> Vec<String> {
+        let mut occs: Vec<String> = g.public.cards.hands[0]
+            .iter()
+            .filter(|id| {
+                g.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .cloned()
+            .collect();
+        occs.sort();
+        occs
+    }
+
     /// Like played_game, with `n` occupations already played by player 0
     /// before E081 is played.
     fn played_game_with_occupations(n: usize) -> Game {
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = g.public.players[0].hand[..n].to_vec();
+        let occs = hand_occupations(&g);
+        g.public.players[0].played_cards = occs[..n].to_vec();
+        assert_eq!(g.public.players[0].played_cards.len(), n);
         g.apply(play()).unwrap();
         g
     }
@@ -215,11 +233,11 @@ mod tests {
         // With fewer than 3 played occupations the free play is illegal and
         // leaves the state untouched.
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = g.public.players[0].hand[..2].to_vec();
+        g.public.players[0].played_cards = hand_occupations(&g)[..2].to_vec();
         rejected(&mut g, play());
         // Exactly 3 played occupations satisfy the prerequisite.
         let mut g = game_with_e081_in_hand();
-        g.public.players[0].played_cards = g.public.players[0].hand[..3].to_vec();
+        g.public.players[0].played_cards = hand_occupations(&g)[..3].to_vec();
         g.apply(play()).unwrap();
         assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
     }
