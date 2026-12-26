@@ -336,6 +336,12 @@ pub fn apply_on_play_effects_legacy(
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
                     );
                 }
+                crate::cards::PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+                    );
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -368,6 +374,13 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the legacy
+            // play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B027 工具箱: the post-turn workshop build offer is an
             // after-worker decision
             // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
@@ -477,6 +490,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or returns anyone. Listed explicitly so the
             // legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // C138 家畜餌やり: the Day Laborer choice belongs to the
+            // after-worker dispatch; playing the card never gains or buys
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterWorkerDayLaborerChoice { .. } => {}
             // A092 養父母: the optional 1-food same-round adoption belongs to
             // the owner's after-worker offer (`engine/card_hooks.rs`); playing
             // the card never pays or clears a newborn. Listed explicitly so
@@ -495,12 +513,24 @@ pub fn apply_on_play_effects_legacy(
             // projection. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
+            CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => {}
+            CardEffect::ReturningHomeApiarySowOneField => {}
             // D102 厩の見本作り: the optional return-stable choice belongs
             // to the RoundEnd returning-home machinery
             // (`returning_home::scheduled_round_end_effects`), never to the
             // on-play projection. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            // C159 漁師の友人: the round-start accumulation comparison belongs
+            // to the round-start dispatch; playing the card never grants
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // E143 炭鉱夫: the work-phase-end gain belongs to the
+            // EventKind::WorkPhaseEnd dispatcher, never to the on-play
+            // projection. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             _ => {}
         }
     }

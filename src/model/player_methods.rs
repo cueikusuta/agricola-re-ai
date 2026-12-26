@@ -133,6 +133,18 @@ impl Player {
                 .any(|rule| rule.source_card == "D117")
     }
 
+    /// E060 Working Gloves ratio rules active for occupation costs.
+    pub(crate) fn e060_gloves_rules(
+        &self,
+    ) -> Vec<&crate::alt_action_access::OccupationCostSubstitution> {
+        self.occupation_cost_substitutions
+            .iter()
+            .filter(|r| {
+                r.card_id == "E060" && r.food_covered_per_unit > 0 && r.max_units_per_play > 0
+            })
+            .collect()
+    }
+
     /// Resolve a post-discount cost map using either an explicit player-chosen
     /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
     /// shortfall-only fallback (`None`).
@@ -161,6 +173,104 @@ impl Player {
             .filter(|(_, &amount)| amount > 0)
             .map(|(&good, &amount)| (good, amount))
             .collect();
+        // E060 ratio handling intercepts before the 1:1 loop only for a
+        // pure ratio plan: scope is OccupationCost, the player owns Working
+        // Gloves, and every entry is Food -> building good WITHOUT a 1:1
+        // CostSubstitutionRule for the same pair. Amount is then food
+        // covered (1 or 2), paid as 1 building resource per entry. A plan
+        // containing any 1:1-authorized pair (e.g. A028 Forest School:
+        // Food -> Wood) is resolved by the 1:1 loop below, so adding E060
+        // never reinterprets or rejects a legitimate 1:1 plan, including
+        // amounts above 2.
+        let gloves = if scope == CostSubstitutionScope::OccupationCost {
+            self.e060_gloves_rules()
+        } else {
+            Vec::new()
+        };
+        let pure_ratio_plan = !plan.substitutions.is_empty()
+            && !gloves.is_empty()
+            && scope == CostSubstitutionScope::OccupationCost
+            && plan.substitutions.iter().all(|e| {
+                e.material_from == Good::Food
+                    && gloves
+                        .iter()
+                        .any(|r| r.allowed_resources.contains(&e.material_to))
+                    && !self.cost_substitutions.iter().any(|r| {
+                        r.scope == scope
+                            && r.material_from == e.material_from
+                            && r.material_to == e.material_to
+                    })
+                    && !(self.wood_expert_discount(scope)
+                        && e.material_from == Good::Wood
+                        && e.material_to == Good::Food)
+            });
+        if pure_ratio_plan {
+            let mut base_remaining = actual_payment.clone();
+            let mut covered_food: u32 = 0;
+            let mut substituted_units: u32 = 0;
+            let mut seen_pairs = BTreeSet::<(Good, Good)>::new();
+            for entry in &plan.substitutions {
+                if entry.amount == 0 {
+                    return Err("cost substitution amount must be positive".into());
+                }
+                if entry.material_from == entry.material_to {
+                    return Err("cost substitution source and target goods must differ".into());
+                }
+                if !seen_pairs.insert((entry.material_from, entry.material_to)) {
+                    return Err("duplicate cost substitution pair in plan".into());
+                }
+                if entry.material_from != Good::Food
+                    || !gloves
+                        .iter()
+                        .any(|r| r.allowed_resources.contains(&entry.material_to))
+                {
+                    return Err(format!(
+                        "no active {:?} substitution rule allows {:?} -> {:?}",
+                        scope, entry.material_from, entry.material_to
+                    ));
+                }
+                let rule = gloves
+                    .iter()
+                    .find(|r| r.allowed_resources.contains(&entry.material_to))
+                    .expect("gloves rule");
+                if entry.amount > rule.food_covered_per_unit {
+                    return Err("E060 substitution exceeds 2 food per building resource".into());
+                }
+                let base_food = base_remaining.get(&Good::Food).copied().unwrap_or(0);
+                if entry.amount > base_food {
+                    return Err(format!(
+                        "cannot substitute {} food: only {} food in base cost",
+                        entry.amount, base_food
+                    ));
+                }
+                substituted_units = substituted_units.checked_add(1).ok_or("overflow")?;
+                if substituted_units > rule.max_units_per_play {
+                    return Err(
+                        "E060 substitution exceeds 1 building resource per occupation".into(),
+                    );
+                }
+                covered_food = covered_food.checked_add(entry.amount).ok_or("overflow")?;
+                base_remaining.insert(Good::Food, base_food - entry.amount);
+                actual_payment.remove(&Good::Food);
+                if base_food - entry.amount > 0 {
+                    actual_payment.insert(Good::Food, base_food - entry.amount);
+                }
+                let to_entry = actual_payment.entry(entry.material_to).or_default();
+                *to_entry = to_entry
+                    .checked_add(1)
+                    .ok_or("cost substitution payment overflow")?;
+            }
+            let _ = covered_food;
+            for (&good, &needed) in &actual_payment {
+                if self.supply.get(good) < needed {
+                    return Err(format!(
+                        "insufficient {good:?} to pay cost: need {needed}, have {}",
+                        self.supply.get(good)
+                    ));
+                }
+            }
+            return Ok(actual_payment);
+        }
         if !plan.substitutions.is_empty() {
             let mut base_remaining = actual_payment.clone();
             let mut rule_remaining: Vec<Option<u32>> = self
@@ -292,8 +402,42 @@ impl Player {
         }
         let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
         if pair_list.is_empty() {
-            return plans;
+            // No 1:1 pairs: still append E060 ratio plans (gloves-only
+            // owners have no 1:1 pairs, so DFS would be skipped entirely).
+            let mut out = plans;
+            if scope == CostSubstitutionScope::OccupationCost {
+                let food_cost = base_costs.get(&Good::Food).copied().unwrap_or(0);
+                if food_cost > 0 {
+                    for rule in self.e060_gloves_rules() {
+                        for &good in &rule.allowed_resources {
+                            if self.supply.get(good) == 0 {
+                                continue;
+                            }
+                            for covered in 1..=rule.food_covered_per_unit.min(food_cost) {
+                                let plan = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                                    material_from: Good::Food,
+                                    material_to: good,
+                                    amount: covered,
+                                }]);
+                                if self
+                                    .resolve_cost_with_substitution_plan(
+                                        scope,
+                                        base_costs,
+                                        Some(&plan),
+                                    )
+                                    .is_ok()
+                                    && !out.contains(&plan)
+                                {
+                                    out.push(plan);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return out;
         }
+        // (E060 ratio plans are appended after the 1:1 DFS below.)
         struct EnumerateDfsCtx<'a> {
             player: &'a Player,
             scope: CostSubstitutionScope,
@@ -369,7 +513,34 @@ impl Player {
             out: plans,
         };
         dfs(&mut ctx, 0);
-        ctx.out
+        let mut out = ctx.out;
+        if scope == CostSubstitutionScope::OccupationCost {
+            let food_cost = base_costs.get(&Good::Food).copied().unwrap_or(0);
+            if food_cost > 0 {
+                for rule in self.e060_gloves_rules() {
+                    for &good in &rule.allowed_resources {
+                        if self.supply.get(good) == 0 {
+                            continue;
+                        }
+                        for covered in 1..=rule.food_covered_per_unit.min(food_cost) {
+                            let plan = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                                material_from: Good::Food,
+                                material_to: good,
+                                amount: covered,
+                            }]);
+                            if self
+                                .resolve_cost_with_substitution_plan(scope, base_costs, Some(&plan))
+                                .is_ok()
+                                && !out.contains(&plan)
+                            {
+                                out.push(plan);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Resolve a post-discount cost map using active `CostSubstitutionRule`s for `scope`.
@@ -392,7 +563,9 @@ impl Player {
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
         let wood_expert = self.wood_expert_discount(scope);
-        if self.cost_substitutions.is_empty() && !wood_expert {
+        let gloves_auto =
+            scope == CostSubstitutionScope::OccupationCost && !self.e060_gloves_rules().is_empty();
+        if self.cost_substitutions.is_empty() && !wood_expert && !gloves_auto {
             return base_costs
                 .iter()
                 .all(|(&good, &amount)| self.supply.get(good) >= amount)
@@ -401,6 +574,8 @@ impl Player {
         let mut remaining_supply = self.supply.clone();
         let mut actual_payment = BTreeMap::<Good, u32>::new();
         let mut shortfalls = BTreeMap::<Good, u32>::new();
+        // E060 auto fallback: if food shortfall remains after all 1:1 rules,
+        // let 1 building resource cover up to 2 food (see tail handling).
         for (&good, &amount) in base_costs {
             if amount == 0 {
                 continue;
@@ -439,6 +614,28 @@ impl Player {
                 }
                 if shortfall == 0 {
                     break;
+                }
+            }
+            if shortfall > 0 && missing_good == Good::Food && gloves_auto {
+                // E060: 1 building resource covers up to 2 missing food.
+                for rule in self.e060_gloves_rules() {
+                    let mut units_left = rule.max_units_per_play;
+                    for &good in &rule.allowed_resources {
+                        if shortfall == 0 || units_left == 0 {
+                            break;
+                        }
+                        if remaining_supply.get(good) > 0 {
+                            remaining_supply.set(good, remaining_supply.get(good) - 1);
+                            let e = actual_payment.entry(good).or_default();
+                            *e = e.checked_add(1)?;
+                            let covered = shortfall.min(rule.food_covered_per_unit);
+                            shortfall -= covered;
+                            units_left -= 1;
+                        }
+                    }
+                    if shortfall == 0 {
+                        break;
+                    }
                 }
             }
             if shortfall > 0 {

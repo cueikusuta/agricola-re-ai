@@ -132,7 +132,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "主要解釈確定（Compendium v4.1 / BGA wiki ?p=2619 / BGA #112699・#156603）: 各収穫につき最大1個、収穫した作物（小麦・野菜）または繁殖フェイズの新生家畜（羊・猪・牛）を返却不可でカード上に置ける（置いた品物は他の用途や通常得点に使えない）。ゲーム中1回限り（anytime）、カード上の異なる2/3/4/5種をボーナス3/5/7/9点に交換できる。既存specの effects[1] end_scoring 限定誤記とテスト E134-scoring の 3種→7点誤記（正は5点）を修正。残課題は V07 カード上返却不可保管・V10 anytime 窓・繁殖時収容枠境界の未定義。"
+    "implementation_status": "tested",
+        "notes": "Ledger card_text is authoritative: each harvest may place 1 harvested crop (grain/vegetable) or 1 newborn animal irretrievably on this card, max 1 total per harvest across field and breeding phases; stored goods/animals leave supply/farm and do not count for feeding, breeding or normal scoring. Once per game (anytime), exchange 2/3/4/5 distinct stored types for 3/5/7/9 bonus points, removing one item of each exchanged type. Implemented in src/cards/per_card/e134.rs (plan-driven FeedingPlan e134_store_crop/e134_store_newborn in src/harvest.rs; V10 Anytime OncePerGame via ExchangeStoredDistinctForPoints, storage in card_storage stack). Sources (checked): ledger card_text (primary for this repo), unofficial Agricola Revised Edition Compendium v4.1 and third-party BGA wiki ?p=2619 (rule-decisions.md E134 entry), BGA bug #112699 (harvest-only) and #156603 (discarded newborn cannot be placed); no direct official Lookout ruling located, so non-official sources are marked as such and not treated as official. Unresolved: whether a newborn that cannot be housed on the farm may be placed directly on this card (implemented as no: only kept births count, per BGA #156603 direction); full timeline windows beyond own-turn before/after work for the exchange remain the shared V10 boundary."
   }
 }
