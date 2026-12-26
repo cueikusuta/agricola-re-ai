@@ -263,6 +263,12 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                # C137 炭焼き (#3335): the spec records an after_improvement
+                # reaction, but the card ships with `effects: vec![]` because
+                # the reaction cannot be expressed in the CardEffect
+                # vocabulary; it is wired card-specifically in
+                # src/card_events (charcoal-burner hooks).
+                "C137",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
