@@ -63,7 +63,7 @@ mod tests {
     use super::card_definition;
     use crate::card_effect_meta::{meta as effect_meta, TriggerPhase};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, default_registry, CardDefinition, CardEffect,
+        all_per_card_definitions, card_set_for_game, default_registry, CardEffect,
         CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
