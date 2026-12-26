@@ -293,24 +293,13 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             .into_iter()
             .find(|card| card.id == "A039")
             .expect("A039 per-card definition"),
-        CardDefinition {
-            use_limit: None,
-            id: "A089".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
-                targets: crate::cards::RoundSpaceTargets::ChooseOffsets {
-                    offsets: vec![3, 6, 9],
-                    min: 0,
-                    max: 3,
-                },
-                payloads: vec![crate::model::RoundSpacePayload::Stable],
-                action: Some(crate::model::RoundSpaceAction::BuildStable),
-                from_supply: true,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A089 moved to src/cards/per_card/a089.rs (Issue #3374): the
+        // per-card file rejoins the band-A output through the build.rs
+        // chain, so registering a literal here would be a duplicate.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A089")
+            .expect("A089 per-card definition"),
         CardDefinition {
             use_limit: None,
             id: "A100".to_owned(),
