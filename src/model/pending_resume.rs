@@ -753,7 +753,6 @@ impl Game {
                     .get("buyer")
                     .and_then(serde_json::Value::as_u64)
                     .and_then(|v| usize::try_from(v).ok())
-                    .and_then(|v| usize::try_from(v).ok())
                     .filter(|&seat| read_seats("volunteers").contains(&seat))
                     .ok_or("D159 buyer was not among the volunteers")?;
                 settle_buyout(self, buyer)
