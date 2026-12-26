@@ -6892,10 +6892,11 @@ fn e023_real_last_plow_opens_apiary_before_manual_harvest() {
         .players
         .iter()
         .any(|player| player.played_cards.iter().any(|id| id == "C098")));
+    let cell = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     session
-        .play(&json!({"space":Space::Farmland,"detail":Detail::Plow {cell:0}}))
+        .play(&json!({"space":Space::Farmland,"detail":Detail::Plow {cell}}))
         .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "apiary_sow");
@@ -6928,7 +6929,7 @@ fn e023_real_last_plow_opens_apiary_before_manual_harvest() {
         // In an accepted branch one grain is sown before field harvest:
         // one returns to stock in harvest and two remain on the new field.
         assert!(
-            matches!(projected.players[0].farm[0].tile,Tile::Field {crop,remaining}
+            matches!(projected.players[0].farm[cell].tile,Tile::Field {crop,remaining}
             if if accepted {crop==Some(Crop::Grain)&&remaining==2} else {crop.is_none()&&remaining==0})
         );
         branch
