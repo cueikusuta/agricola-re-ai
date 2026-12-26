@@ -765,9 +765,10 @@ impl Game {
         self.store_e134_crop_receipts(plans, &receipts)
     }
 
-    fn harvest_fields_with_plan_receipts(&mut self, plans: &[FeedingPlan])
-        -> Result<Vec<BTreeMap<Good, u32>>>
-    {
+    fn harvest_fields_with_plan_receipts(
+        &mut self,
+        plans: &[FeedingPlan],
+    ) -> Result<Vec<BTreeMap<Good, u32>>> {
         use crate::field_crop_batch3_ops::{apply_d070_straw_fertilizer, STRAW_FERTILIZER};
 
         if plans.len() != self.public.players.len() {
@@ -882,7 +883,11 @@ impl Game {
                     crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
                 )?;
                 for crop in &crops {
-                    let good = if *crop == Crop::Grain { Good::Grain } else { Good::Vegetable };
+                    let good = if *crop == Crop::Grain {
+                        Good::Grain
+                    } else {
+                        Good::Vegetable
+                    };
                     *receipts[seat].entry(good).or_default() += 1;
                 }
                 let grain = crops.iter().filter(|crop| **crop == Crop::Grain).count() as u32;
@@ -926,22 +931,32 @@ impl Game {
         receipts: &[BTreeMap<Good, u32>],
     ) -> Result<()> {
         for (seat, plan) in plans.iter().enumerate() {
-            let Some(good) = plan.e134_store_crop else { continue };
+            let Some(good) = plan.e134_store_crop else {
+                continue;
+            };
             let player = &self.public.players[seat];
             if !matches!(good, Good::Grain | Good::Vegetable)
                 || player.c108_next_harvest_skip.armed
                 || !player.played_cards.iter().any(|id| id == "E134")
                 || self.card_set.definition("E134").is_none()
-                || receipts.get(seat).and_then(|receipt| receipt.get(&good)).copied().unwrap_or(0) == 0
+                || receipts
+                    .get(seat)
+                    .and_then(|receipt| receipt.get(&good))
+                    .copied()
+                    .unwrap_or(0)
+                    == 0
                 || player.supply.get(good) == 0
             {
-                return Err("E134 requires an available crop actually harvested this field phase".into());
+                return Err(
+                    "E134 requires an available crop actually harvested this field phase".into(),
+                );
             }
         }
         for (seat, plan) in plans.iter().enumerate() {
             if let Some(good) = plan.e134_store_crop {
                 self.public.players[seat].supply.pay(good, 1)?;
-                self.public.card_storage_mut(seat, "E134")
+                self.public
+                    .card_storage_mut(seat, "E134")
                     .push_stack(crate::card_storage::CardStorageItem::Good(good));
             }
         }
@@ -958,9 +973,10 @@ impl Game {
     /// (Grain Thief) retention choices are per player, so plans are indexed by
     /// seat. Callers without a plan pass `&[]`, which keeps the default
     /// harvest unchanged.
-    fn harvest_fields_for_plans(&mut self, plans: &[FeedingPlan])
-        -> Result<Vec<BTreeMap<Good, u32>>>
-    {
+    fn harvest_fields_for_plans(
+        &mut self,
+        plans: &[FeedingPlan],
+    ) -> Result<Vec<BTreeMap<Good, u32>>> {
         let track_crop_receipts = plans.iter().any(|plan| plan.e134_store_crop.is_some());
         let mut crop_receipts = vec![BTreeMap::new(); self.public.players.len()];
         // Cardless games have no harvest effects at all, so skip the dispatch
