@@ -58,7 +58,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
     "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
-    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainWithRoundAlternative",
+    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainPerVegetableField", "AfterSowGainWithRoundAlternative",
     "AfterStableBuiltGainFood", "AfterStableOrdinalGain", "AfterTurnMultipleStablesGainAnimal", "AfterWorkPhaseGainIfResourceGreaterThan", "AfterWorkerAccumulationAtMostGrantImprovementAction", "AfterWorkerAccumulationCountGain",
     "AfterWorkerAnimalMarketAdjacentGain", "AfterWorkerBonusPoints", "AfterWorkerBuildRoomAndStableGainAnimalByHouse", "AfterWorkerChoiceGain", "AfterWorkerGain", "AfterWorkerGainAnimal",
     "AfterWorkerGainAnimalIfHomeEmpty", "AfterWorkerGainBundle", "AfterWorkerGainByOtherAccumulation", "AfterWorkerGainFromCard", "AfterWorkerGainIfAnimalAccumulationAtLeast", "AfterWorkerGainIfFencesAtLeastRound",
