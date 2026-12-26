@@ -86,9 +86,12 @@ mod tests {
     }
 
     fn reveal_vegetable_seeds_next(game: &mut Game) {
-        if !game.public.revealed.contains(&RoundCard::VegetableSeeds) {
-            game.public.revealed.push(RoundCard::VegetableSeeds);
-        }
+        // Round 2 pops the deck tail, round 3 pops the next one: place
+        // VegetableSeeds second from the end so it is revealed at round 3.
+        let deck = &mut game.hidden_round_deck;
+        let pos = deck.iter().position(|c| *c == RoundCard::VegetableSeeds).expect("VegetableSeeds in deck");
+        let target = deck.len() - 2;
+        deck.swap(pos, target);
     }
 
     fn advance_to_round3(game: &mut Game) {
