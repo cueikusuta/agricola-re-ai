@@ -10214,7 +10214,7 @@ fn d051_actual_archway_cultivation_c080_only_for_new_field() {
 fn d051_actual_archway_lessons_b063_before_fee_accept_or_decline() {
     use crate::cards::{card_set_for_game, CardKind};
     let set = card_set_for_game(2, true);
-    let featured = ["D051", "B063", "D142", "B091"];
+    let featured = ["D051", "B063", "A101", "B091"];
     let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
@@ -10264,12 +10264,15 @@ fn d051_actual_archway_lessons_b063_before_fee_accept_or_decline() {
         (
             Space::Lessons,
             Detail::PlayOccupation {
-                card_id: "D142".into(),
+                card_id: "A101".into(),
             },
         ),
         (Space::Forest, Detail::None),
     ] {
-        game.apply(Action { space, detail }).unwrap();
+        let round = game.public.round;
+        let seat = game.public.active_player;
+        game.apply(Action { space, detail })
+            .unwrap_or_else(|err| panic!("round {round}, seat {seat}, {space:?}: {err}"));
     }
     assert_eq!(game.public.round, 4);
     for space in [Space::Archway, Space::Forest, Space::GrainSeeds] {
