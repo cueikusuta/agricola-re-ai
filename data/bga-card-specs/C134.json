@@ -80,7 +80,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: 1 bonus point per farmyard space (out of 15, including rooms) holding >=1 cattle (max 1 pt per space). Kept needs_resolution due to missing count source."
   }
 }

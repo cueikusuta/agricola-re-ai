@@ -141,7 +141,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "ルール解釈確定（Compendium v4.1 p.41 / BGA wiki ?p=2783 / BGA #75103）: 家畜がちょうど1頭置かれた家畜累積スペース（羊市場・猪市場・牛市場）使用時、任意でスペース上の家畜を残したまま一般ストックから同種1頭＋食料3＋小麦1を得られる（Animal Dealer A147 との併用可）。残課題は累積取得の置換（V05 replace_action）および動的家畜参照（V03 same_good_as_taken）の語彙・エンジン不足のみ。"
   }
 }

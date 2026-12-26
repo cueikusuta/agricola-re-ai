@@ -44,6 +44,7 @@
     "timber_shingle_maker",
     "has_discarded_from_hand",
     "sheep_gained_excluding_breeding",
+    "boars_gained_pending_convert",
     "sheep_converted_to_food",
     "must_have_empty_stable_pasture",
     "must_have_empty_pasture",

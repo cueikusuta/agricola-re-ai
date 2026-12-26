@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、BGA Bug #126647 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションで製陶所を返却＋レンガ1・石材1を支払ってプレイ（3VP）。いつでも回数制限なくレンガ1→食料2に変換でき、終了時にストックからレンガ3/5/6/7個を支払って1/2/3/4ボーナス点を得る（支払ったレンガは通常製陶所等と共有不可）。残課題は multi_type・V08返却・V10変換・採点時支払いのエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }
