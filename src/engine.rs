@@ -2315,6 +2315,11 @@ impl Game {
     /// Sow fires the after-sow trigger just like `SowOneField`; a successful
     /// granted bake dispatches the same post-harvest Bake event as ordinary
     /// baking, without treating the granted action as another worker action.
+    /// B131 装備品揃え's granted minor plays through the shared play pipeline
+    /// (`Detail::PlayMinor`) at normal cost from hand, with
+    /// `is_improvement_action` false: per Compendium v4.1 / BGA #73640 the
+    /// grant is not a "Minor Improvement" action, so A109's action gate and
+    /// D131's `allow_major_via_minor` never see the play.
     pub(crate) fn execute_granted_action(
         &mut self,
         player: usize,
@@ -2365,6 +2370,93 @@ impl Game {
                 );
                 self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
+            }
+            (GrantedActionKind::PlayMinorImprovement, Detail::PlayMinor { card_id }) => {
+                // B131 装備品揃え (Equipper): "play 1 minor improvement from
+                // hand" after a wood accumulation space (ledger card_text).
+                // Normal cost and prerequisites go through the shared
+                // `play_validate_pay`, then the ordinary play pipeline;
+                // `is_improvement_action` stays false because per Compendium
+                // v4.1 / BGA #73640 this grant is not a "Minor Improvement"
+                // action (A109's action gate and D131's
+                // `allow_major_via_minor` never see the play).
+                let Some(card) = self.card_set.definition(card_id) else {
+                    return Err("unknown minor improvement in granted play".into());
+                };
+                if card.kind != crate::cards::CardKind::MinorImprovement {
+                    return Err("granted play requires a minor improvement".into());
+                }
+                // Same channel limit as the offer filter above: a minor whose
+                // on-play effect asks for a choice has no option index in this
+                // Detail, so reject it instead of silently skipping its gain.
+                if card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                }) {
+                    return Err("granted play cannot resolve a choice minor".into());
+                }
+                if !self.cards.hands[player].iter().any(|id| id == card_id) {
+                    return Err("minor improvement is not in hand".into());
+                }
+                crate::cards::play_validate_pay(
+                    &self.card_set,
+                    &mut self.cards.hands[player],
+                    &mut self.public.players[player],
+                    card_id,
+                    crate::cards::CardKind::MinorImprovement,
+                    self.public.round,
+                    0,
+                )?;
+                let mut ctx = CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::play_from_hand(&mut ctx, player, card_id)
+                    .map_err(|e| e.to_string())?;
+                self.load_played_card_stacks(player, card_id);
+                dispatch_play_with_accumulations_and_space(
+                    &self.card_set,
+                    player,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    self.public.round,
+                    crate::model::owned_card_play_spaces(
+                        &self.public.used_by_player,
+                        &self.public.space_occupancy_ledger,
+                        player,
+                        card_id,
+                        None,
+                    ),
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                    false, // not a Minor Improvement action (BGA #73640)
+                    None,
+                    &self.public.accumulations,
+                    &mut self.public.card_stacks,
+                    &mut self.public.card_uses_game,
+                )?;
+                let num_players = self.public.players.len();
+                let card_set = self.card_set.clone();
+                let mut ctx = CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::handle_post_play_destination(
+                    &mut ctx,
+                    &card_set,
+                    player,
+                    card_id,
+                    num_players,
+                )
+                .map_err(|e| e.to_string())
             }
             _ => Err("invalid detail for granted action".into()),
         }
