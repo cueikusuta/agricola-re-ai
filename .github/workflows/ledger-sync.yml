@@ -13,30 +13,111 @@ on:
       - 'data/bga-card-base-ledger.csv'
       - 'data/bga-card-specs/**'
       - 'scripts/sync_card_ledger.py'
+      - 'scripts/ledger_sync_ci_gate.py'
       - 'scripts/per_card_audit_sources.py'
       - 'scripts/card_impl_diff.py'
       - 'scripts/analyze_card_unlocks.py'
       - 'scripts/check_bga_card_status_consistency.py'
       - '.github/workflows/ledger-sync.yml'
   workflow_dispatch:
+  workflow_run:
+    workflows: ["BGA Card Spec Contract","Card and player audits","Card Catalog Audit","Card Japanese Effect Labels","Rust CI","Episode Dataset Generation (manual)","Cardless Mass Batch Smoke","Paired AI Evaluation","Pipeline Gates","Script test suites","Browser UI E2E","Browser UI Full Game"]
+    branches: [ledger-sync/auto]
+    types: [completed]
 
 permissions:
   contents: write
   pull-requests: write
 
-concurrency:
-  group: ledger-sync
-  cancel-in-progress: false
-
 jobs:
+  # Reject unrelated/stale CI completions before they can replace a queued
+  # main sync in GitHub's single-pending concurrency group.
+  wake:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'ledger-sync/auto' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.repository.full_name == github.repository))
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      proceed: ${{ steps.current.outputs.proceed }}
+    steps:
+      - name: Check current sync head before entering writer queue
+        id: current
+        env:
+          COMPLETED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != "workflow_run" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$COMPLETED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::invalid CI completion head"
+            exit 1
+          fi
+          # Only public ref metadata; never check out CI artifacts or code.
+          current="$(git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/ledger-sync/auto | cut -f1)"
+          if [ "$current" = "$COMPLETED_SHA" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
   sync:
+    needs: wake
+    if: needs.wake.outputs.proceed == 'true'
+    # One running writer, newest valid pending request coalesced. Every
+    # admitted request reads latest main at execution, not its trigger SHA.
+    concurrency:
+      group: ledger-sync
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # Optional, repository-scoped App credential. No configuration retains
+      # the existing GITHUB_TOKEN path; partial/broken opt-in fails closed.
+      - name: Select ledger authentication mode
+        id: auth
+        env:
+          LEDGER_APP_CLIENT_ID: ${{ vars.LEDGER_SYNC_APP_CLIENT_ID }}
+          LEDGER_APP_PRIVATE_KEY: ${{ secrets.LEDGER_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$LEDGER_APP_CLIENT_ID" ] && [ -z "$LEDGER_APP_PRIVATE_KEY" ]; then
+            echo "mode=github-token" >> "$GITHUB_OUTPUT"
+          elif [ -z "$LEDGER_APP_CLIENT_ID" ] || [ -z "$LEDGER_APP_PRIVATE_KEY" ]; then
+            echo "::error::Ledger Sync GitHub App configuration is incomplete"
+            exit 1
+          else
+            echo "mode=app" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint repository-only ledger GitHub App token
+        id: ledger-app
+        if: steps.auth.outputs.mode == 'app'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.LEDGER_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LEDGER_SYNC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          # owner/repositories omitted: current repository only; default token
+          # revocation remains enabled at completion.
+
+      - name: Require successful configured App authentication
+        if: steps.auth.outputs.mode == 'app'
+        env:
+          LEDGER_APP_TOKEN: ${{ steps.ledger-app.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$LEDGER_APP_TOKEN" ]; then
+            echo "::error::Ledger Sync GitHub App token unavailable; do not fall back"
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           ref: main
+          token: ${{ steps.ledger-app.outputs.token || github.token }}
 
       - name: Sync ledger from code state
         id: sync
@@ -45,6 +126,7 @@ jobs:
           source_sha="$(git rev-parse HEAD)"
           echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
           python3 scripts/sync_card_ledger.py --self-test
+          python3 scripts/ledger_sync_ci_gate.py --self-test
           python3 scripts/sync_card_ledger.py | tee "$RUNNER_TEMP/ledger-sync-report.txt"
           if git diff --quiet -- data/bga-card-base-ledger.csv data/bga-card-specs; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -55,11 +137,14 @@ jobs:
       - name: Open or update sync PR
         if: steps.sync.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ledger-app.outputs.token || github.token }}
           SOURCE_SHA: ${{ steps.sync.outputs.source_sha }}
         run: |
           set -euo pipefail
           branch="ledger-sync/auto"
+          repo="$GITHUB_REPOSITORY"
+          # Preserve the workflow's exact repository boundary with either
+          # credential, even if a fork uses the same branch name.
           # A newer main push has its own serialized sync run. Never publish
           # a stale calculation over a newer source snapshot.
           live_main="$(git ls-remote --heads origin refs/heads/main | cut -f1)"
@@ -95,7 +180,7 @@ jobs:
           git commit -m "chore(ledger): 台帳の implementation_status をコード実態へ機械同期"
           # Capture the exact PR, not just a mutable branch name. Include
           # every base so an unrelated PR using this branch is never modified.
-          pr_meta="$(gh pr list --head "$branch" --state open --limit 2 --json number,headRefOid,baseRefName,headRefName --jq '.[] | [.number,.headRefOid,.baseRefName,.headRefName] | @tsv')"
+          pr_meta="$(gh pr list --repo "$repo" --head "$branch" --state open --limit 2 --json number,headRefOid,baseRefName,headRefName --jq '.[] | [.number,.headRefOid,.baseRefName,.headRefName] | @tsv')"
           pr_number=""
           if [ -n "$pr_meta" ]; then
             if [[ "$pr_meta" == *$'\n'* ]]; then
@@ -113,16 +198,17 @@ jobs:
           # a successful ref push. Wait only for that known old -> new
           # propagation, never for a different head, owner, base or state.
           confirm_pr_identity() {
-            local expected="$1" previous="$2" actual actual_number actual_head actual_base actual_branch actual_state attempt
+            local expected="$1" previous="$2" actual actual_number actual_head actual_base actual_branch actual_state actual_head_repo actual_base_repo attempt
             for attempt in {1..12}; do
               if [ "$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)" != "$expected" ]; then
                 echo "::error::sync branch head moved; do not edit"
                 return 1
               fi
-              actual="$(gh pr view "$pr_number" --json number,headRefOid,baseRefName,headRefName,state --jq '[.number,.headRefOid,.baseRefName,.headRefName,.state] | @tsv')"
-              read -r actual_number actual_head actual_base actual_branch actual_state <<< "$actual"
+              actual="$(gh api "repos/$repo/pulls/$pr_number" --jq '[.number,.head.sha,.base.ref,.head.ref,.state,.head.repo.full_name,.base.repo.full_name] | @tsv')"
+              read -r actual_number actual_head actual_base actual_branch actual_state actual_head_repo actual_base_repo <<< "$actual"
               if [ "$actual_number" != "$pr_number" ] || [ "$actual_base" != "main" ] ||
-                 [ "$actual_branch" != "$branch" ] || [ "$actual_state" != "OPEN" ]; then
+                 [ "$actual_branch" != "$branch" ] || [ "$actual_state" != "open" ] ||
+                 [ "$actual_head_repo" != "$repo" ] || [ "$actual_base_repo" != "$repo" ]; then
                 echo "::error::sync PR identity/state changed; do not edit"
                 return 1
               fi
@@ -168,7 +254,7 @@ jobs:
             write_pr_body "$expected"
             local before_body="$RUNNER_TEMP/ledger-sync-pr-current.md"
             local checked_body="$RUNNER_TEMP/ledger-sync-pr-checked.md"
-            gh pr view "$pr_number" --json body --jq '.body' > "$before_body"
+            gh pr view --repo "$repo" "$pr_number" --json body --jq '.body' > "$before_body"
             if same_body "$body_file" "$before_body" ||
                { [ -z "$previous" ] &&
                  python3 scripts/sync_card_ledger.py --generated-pr-body-head "$before_body" "$expected"; }; then
@@ -182,13 +268,13 @@ jobs:
             # Check both identity and body again before editing the number.
             # A concurrent manual edit must not silently get overwritten.
             confirm_pr_identity "$expected" "" || return 1
-            gh pr view "$pr_number" --json body --jq '.body' > "$checked_body"
+            gh pr view --repo "$repo" "$pr_number" --json body --jq '.body' > "$checked_body"
             if ! same_body "$before_body" "$checked_body"; then
               echo "::error::PR body changed while reading; do not edit"
               return 1
             fi
             confirm_pr_identity "$expected" "" || return 1
-            gh pr edit "$pr_number" --body-file "$body_file"
+            gh pr edit --repo "$repo" "$pr_number" --body-file "$body_file"
           }
 
           # Preserve an already reviewed head when the generated data tree
@@ -208,11 +294,57 @@ jobs:
             echo "main advanced during generation; do not publish stale ledger calculation"
             exit 0
           fi
+          if [ -n "$pr_number" ]; then
+            confirm_pr_identity "$old_sha" "" || exit 1
+            # Keep the actual reviewed head while its CI is active. The
+            # public REST endpoint needs no additional App/Actions permission.
+            # A new main push or the final admitted CI completion regenerates
+            # from the latest main; no deferred snapshot is ever published.
+            # The old head's single status-only commit has already passed
+            # the generated-commit guard. Its changed paths identify every
+            # workflow that must be registered on this exact head, including
+            # the path-filtered checks. Never infer coverage from whichever
+            # fast workflow happens to appear in the API first.
+            expected_workflows="$(git diff --name-only -z "$old_sha^" "$old_sha" |
+              python3 scripts/ledger_sync_ci_gate.py --expected-workflows)"
+            ci_state=""
+            for attempt in {1..6}; do
+              ci_state="$(curl -q --fail --silent --show-error --max-time 15 --retry 1 --proto '=https' \
+                -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' \
+                "$GITHUB_API_URL/repos/$repo/actions/runs?head_sha=$old_sha&event=pull_request&per_page=100" |
+                python3 scripts/ledger_sync_ci_gate.py "$old_sha" "$repo" "$branch" "$expected_workflows")"
+              if [ "$ci_state" != "registration_pending" ]; then
+                break
+              fi
+              if [ "$attempt" -lt 6 ]; then
+                sleep 5
+              fi
+            done
+            if [ "$ci_state" = "approval_required" ]; then
+              echo "CI on current sync head awaits approval; retain that head until the real runs finish"
+              exit 0
+            fi
+            if [ "$ci_state" = "active" ]; then
+              echo "CI on current sync head active; defer changed data until next eligible completion/main"
+              exit 0
+            fi
+            if [ "$ci_state" != "idle" ]; then
+              echo "::error::cannot establish current sync head CI state; keep exact head"
+              exit 1
+            fi
+            # Recheck both branch/PR and source after the CI observation.
+            confirm_pr_identity "$old_sha" "" || exit 1
+          fi
+          if [ "$(git ls-remote --heads origin refs/heads/main | cut -f1)" != "$SOURCE_SHA" ]; then
+            echo "main advanced while checking CI; do not publish stale ledger calculation"
+            exit 0
+          fi
           new_sha="$(git rev-parse HEAD)"
           git push --force-with-lease="refs/heads/$branch:$old_sha" origin "HEAD:refs/heads/$branch"
           if [ -z "$pr_number" ]; then
             # If a PR was opened during our write, do not edit it by name.
-            if [ -n "$(gh pr list --head "$branch" --state open --limit 1 --json number --jq '.[].number')" ]; then
+            if [ -n "$(gh pr list --repo "$repo" --head "$branch" --state open --limit 1 --json number --jq '.[].number')" ]; then
               echo "::error::sync PR appeared during publish; retain for review"
               exit 1
             fi
@@ -221,7 +353,7 @@ jobs:
               exit 1
             fi
             write_pr_body "$new_sha"
-            gh pr create --head "$branch" --base main \
+            gh pr create --repo "$repo" --head "$branch" --base main \
               --title "台帳機械同期: implementation_status をコード実態へ合わせる" \
               --body-file "$body_file"
           else
