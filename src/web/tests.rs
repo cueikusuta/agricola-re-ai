@@ -9901,3 +9901,112 @@ fn d051_actual_archway_farmland_c080_preserves_paid_field_and_manual_harvest() {
         );
     }
 }
+
+
+#[test]
+fn d051_actual_archway_cultivation_c080_only_for_new_field() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{Crop, Tile};
+    let mut set = card_set_for_game(2, true);
+    set.definitions.sort_by_key(|card| !["D051","C080"].contains(&card.id.as_str()));
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3724,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    for (space, detail) in [
+        (Space::MeetingPlace, Detail::PlayMinor {card_id:"C080".into()}),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D051".into(),
+            },
+        ),
+        (Space::Forest, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    for round in 3..=12 {
+        assert_eq!(game.public.round, round);
+        let first=if round==12 {
+            Action {space:Space::Farmland,detail:Detail::Plow {cell:2}}
+        } else {Action {space:Space::GrainSeeds, detail:Detail::None}};
+        game.apply(first).unwrap();
+        for space in [Space::Forest,Space::DayLaborer,Space::Fishing] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 13);
+    for space in [Space::Archway, Space::Forest, Space::GrainSeeds] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!(game.public.active_player, 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None
+    }));
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d051_archway");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    let grain = before.players[0].supply.grain;
+    assert!(grain >= 1);
+    let food=before.players[0].supply.food;
+    let stone=before.players[0].supply.stone;
+    assert!(food>=1);
+    assert!(matches!(before.players[0].farm[2].tile,Tile::Field {crop:None,..}));
+    let new_cell=crate::sow_hooks::valid_plow_sites_for_player(&before.players[0])[0];
+    for plowed in [false,true] {
+        let mut branch=session.clone();
+        let target=if plowed {new_cell} else {2};
+        let detail=Detail::Cultivate {plow:plowed.then_some(new_cell),plantings:vec![Plant {cell:target,crop:Crop::Grain,extra:false}]};
+        let index=offer["options"].as_array().unwrap().iter().position(|option|
+            option["space"]=="cultivation"&&option["detail"]==json!(detail)).expect("real cultivation option");
+        branch.resolve_decision(&json!({"decision_id":id,"d051_archway":index})).unwrap();
+        assert_eq!(branch.game.public.workers_placed,before.workers_placed);
+        assert_eq!(branch.game.public.players[0].supply.grain,grain-1);
+        assert_eq!(branch.game.public.players[0].farm_fields(),before.players[0].farm_fields()+usize::from(plowed));
+        assert!(matches!(branch.game.public.players[0].farm[target].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3}));
+        if plowed {
+            let purchase=branch.view()["decision"].clone();
+            assert_eq!(purchase["type"],"archway_c080_purchase");
+            branch.resolve_decision(&json!({"decision_id":purchase["decision_id"],"option_index":0})).unwrap();
+        } else {
+            assert!(branch.view()["decision"].is_null());
+        }
+        assert_eq!(branch.game.public.players[0].supply.food,food-u32::from(plowed));
+        assert_eq!(branch.game.public.players[0].supply.stone,stone+u32::from(plowed));
+        assert_eq!(branch.view()["harvest"]["phase"],"feeding");
+        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding")};
+        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
+        assert!(matches!(fed.players[0].farm[target].tile,Tile::Field {crop:Some(Crop::Grain),remaining:2}));
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round,14);
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}
