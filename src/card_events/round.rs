@@ -421,13 +421,15 @@ pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
     if unoccupied == 0 {
         return Ok(EffectResult::Resolved);
     }
-    let animal = match player.house {
+    let house = player.house;
+    let animal = match house {
         House::Wood => wood_animal,
         House::Clay => clay_animal,
         House::Stone => stone_animal,
     };
     let plan = auto_animal_plan(player, animal, unoccupied);
-    crate::engine::place_animals(player, &plan, unoccupied, &ctx.card_set.definitions)?;
+    let definitions = &ctx.card_set.definitions;
+    crate::engine::place_animals(player, &plan, unoccupied, definitions)?;
     let card_set = ctx.card_set;
     award_animal_acquisition_bonuses(card_set, player)?;
     Ok(EffectResult::Resolved)
