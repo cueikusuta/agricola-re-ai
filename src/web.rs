@@ -662,6 +662,11 @@ impl HarvestWork {
             || matches!(self, Self::A073Sow { action, .. }
                 if action.space == Space::Fencing && matches!(&action.detail, Detail::Fence { .. }))
             || matches!(self, Self::Construction { action, choice, .. }
+                if matches!(action.space, Space::WesternQuarry | Space::EasternQuarry)
+                    && matches!(&action.detail, Detail::None)
+                    && game.public.players[0].played_cards.iter().any(|id| id == "A023")
+                    && matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. }))
+            || matches!(self, Self::Construction { action, choice, .. }
                 if action.space == Space::TravelingPlayers
                     && matches!(&action.detail, Detail::None)
                     && game.public.players[0].played_cards.iter().any(|id| id == "A149")
@@ -865,6 +870,26 @@ impl HarvestWork {
                 }
                 if !matches!(step, Transition::Completed) {
                     return Err("先にカードの選択を確定してください。".into());
+                }
+                Ok(projected)
+            }
+            Self::Construction { action, choice, .. }
+                if matches!(action.space, Space::WesternQuarry | Space::EasternQuarry)
+                    && matches!(&action.detail, Detail::None)
+                    && matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. }) =>
+            {
+                // ImprovementAction is shared by A139 and A023. The generic
+                // projection interprets it as a Hollow Warden purchase; use
+                // the authentic quarry pause and normal resume instead.
+                let mut projected = game.search_clone();
+                let first = projected.apply_with_decisions(action.clone())?;
+                if !matches!(first, Transition::Paused(_))
+                    || !matches!(
+                        projected.preview_resume_stone_company((**choice).clone(), action.space)?,
+                        Transition::Completed
+                    )
+                {
+                    return Err("Stone Company requires a further choice before harvest".into());
                 }
                 Ok(projected)
             }
@@ -1814,7 +1839,12 @@ fn resolve_web_construction(
             PendingResolution::BuildRooms{..}|PendingResolution::BuildRoomsWithWood{..} =>
                 matches!(&p.kind,PendingKind::BuildRooms{source_card,trigger_space:Space::TravelingPlayers,..} if source_card=="A149"),
             PendingResolution::ImprovementAction { .. } =>
-                crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
+                crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some()
+                    || (matches!(&p.kind, PendingKind::ImprovementAction {
+                        source_card, must_spend_stone: true, ..
+                    } if source_card == "A023")
+                        && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                            if matches!(completion.action.space, Space::WesternQuarry | Space::EasternQuarry))),
             PendingResolution::SiteManagerPurchase { .. } =>
                 matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
             PendingResolution::Custom { .. } if p.b166_purchase().is_some() => true,

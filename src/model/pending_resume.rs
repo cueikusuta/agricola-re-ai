@@ -140,7 +140,30 @@ impl Game {
         )
     }
 
-    /// Stop a disposable E144 projection before manual feeding.
+    /// Complete the actual A023 improvement choice without advancing into feeding.
+    pub(crate) fn preview_resume_stone_company(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::WesternQuarry | Space::EasternQuarry)
+            || !matches!(&resolution, PendingResolution::ImprovementAction { .. })
+            || !self.pending().is_some_and(|pending| {
+                matches!(&pending.kind, PendingKind::ImprovementAction {
+                    source_card, must_spend_stone: true, ..
+                } if source_card == "A023")
+                    && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == space)
+            })
+        {
+            return Err("expected a native Stone Company quarry improvement".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_wares_salesman(
         &mut self,
         resolution: PendingResolution,
