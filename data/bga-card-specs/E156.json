@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "本文は確定済み（BGA wiki ?p=2597 / 英語一覧: 他のプレイヤーが印刷コストに粘土を含む進歩を出すか建てるたび、食料1と粘土1）。保留理由は機構不足: 進歩プレイのイベント種別自体はあるが、所有者スコープの走査しかなく（A109 小商人の Phase 4b と同じ経路）、any-player 版のディスパッチと『粘土を含む』コスト述語の両方が新規に要る。どちらも `src/card_events.rs` と語彙の拡張を伴うためレーンBの範囲外。"
   }
 }

@@ -73,6 +73,7 @@ impl Game {
                     // Same shared bookkeeping as the one-shot apply path (A025
                     // chronological-first record, occupant counts, used set).
                     next.consume_bassinet_share(player, completion.action.space);
+                    next.consume_c150_share(player, completion.action.space);
                     next.commit_work_action(player, &completion.action)?;
                     next.record_work_phase_commit(
                         player,
@@ -261,18 +262,13 @@ impl Game {
                                     }
                                 }
                                 if card_index >= prev_len {
-                                    if let Some(mut dec) =
-                                        crate::on_play_real_actions::post_play_offer(
-                                            card,
-                                            &players[player],
-                                            completion.action.space,
-                                            card_index,
-                                            effect_index,
-                                        )
-                                    {
-                                        dec.id = next.next_decision_id;
-                                        next.next_decision_id =
-                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                    if let Some(dec) = crate::on_play_real_actions::post_play_offer(
+                                        card,
+                                        &mut players[player],
+                                        completion.action.space,
+                                        card_index,
+                                        effect_index,
+                                    ) {
                                         next.cards = cards;
                                         next.public.players = players;
                                         next.public.improvement_market = improvement_market;
@@ -308,12 +304,13 @@ impl Game {
                                         )
                                     {
                                         dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
                                         dec.context = serde_json::json!({
                                             "card_index": card_index,
                                             "effect_index": effect_index,
                                             "phase": "After",
                                         });
-                                        next.next_decision_id += 1;
                                         next.cards = cards;
                                         next.public.players = players;
                                         next.public.improvement_market = improvement_market;
@@ -345,7 +342,7 @@ impl Game {
                 crate::pending::ChainStep::AfterMinorFromHand => {
                     // No worker dispatcher has run yet. A prior card play
                     // decision (e.g. renovate then pass left) is now settled.
-                    if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
+                    if let Some((_, dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
                         &card_set,
                         &completion.previous_player,
                         &players[player],
@@ -353,12 +350,9 @@ impl Game {
                         &completion.action.detail,
                         after,
                     ) {
-                        dec.id = next.next_decision_id;
-                        next.next_decision_id =
-                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
                         return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
-                    if let Some(mut dec) =
+                    if let Some(dec) =
                         crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
                             &completion.action.detail,
                             &mut players,
@@ -369,9 +363,6 @@ impl Game {
                             round,
                         )?
                     {
-                        dec.id = next.next_decision_id;
-                        next.next_decision_id =
-                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
                         next.public.players = players;
                         next.cards = cards;
                         next.public.improvement_market = improvement_market;
@@ -747,11 +738,28 @@ impl Game {
                         e156_interrupt_before,
                     )?;
                     if let Transition::Paused(p) = transition {
-                        return Err(format!("unexpected pause during resume: {p:?}"));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
+                    // On resume the triggering placement has already committed.
+                    let worker_is_last =
+                        next.public.workers_placed[player] >= next.public.work_quota[player];
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -816,7 +824,7 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
-                        worker_is_last: false,
+                        worker_is_last,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -900,7 +908,21 @@ impl Game {
                         )?
                     };
                     if let Transition::Paused(p) = transition {
-                        return Err(format!("unexpected pause during resume: {p:?}"));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
             }
@@ -923,14 +945,12 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
-            if let Some(mut offer) = crate::card_events::cord_maker_offer(
+            if let Some(offer) = crate::card_events::cord_maker_offer(
                 &next.card_set,
                 &next.public.players,
                 space,
                 completion.placement.as_ref().map(|p| &p.accumulations),
             ) {
-                offer.id = next.next_decision_id;
-                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
                 return self.commit_second_pause(
                     next,
                     &offer,
@@ -946,7 +966,7 @@ impl Game {
                 && resume.after.card_index == next.public.players[player].played_cards.len()
                 && next.public.card_uses.contains_key("E095:WorkerPlaced");
             if !miller_resumed {
-                if let Some(mut offer) = crate::card_events::e095_miller_offer(
+                if let Some(offer) = crate::card_events::e095_miller_offer(
                     &next.card_set,
                     player,
                     space,
@@ -955,9 +975,6 @@ impl Game {
                     &mut next.public.card_uses,
                     &next.card_use_limits,
                 )? {
-                    offer.id = next.next_decision_id;
-                    next.next_decision_id =
-                        offer.id.checked_add(1).ok_or("decision ID overflow")?;
                     return self.commit_second_pause(
                         next,
                         &offer,
@@ -967,15 +984,26 @@ impl Game {
                     );
                 }
             }
-            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+            if let Some(offer) = crate::card_events::wares_salesman_work_offer(
                 &next.card_set,
                 &next.public.players,
                 player,
                 &completion.previous_player,
                 &completion.action,
             ) {
-                offer.id = next.next_decision_id;
-                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+            // E053 ボアスピア: the conversion offer rides the same
+            // FinishPlacement tail as the wares salesman offer above, so an
+            // action that paused at an earlier chain step still offers the
+            // optional conversion of the boars gained by this action.
+            if let Some(offer) = next.e053_boar_spear_offer(player) {
                 return self.commit_second_pause(
                     next,
                     &offer,
@@ -998,9 +1026,7 @@ impl Game {
             && !will_harvest
             && next.pending.is_none()
         {
-            if let Some(mut offer) = next.stock_protector_offer(player, space, true) {
-                offer.id = next.next_decision_id;
-                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+            if let Some(offer) = next.stock_protector_offer(player, space, true) {
                 return self.commit_second_pause(
                     next,
                     &offer,
@@ -1146,6 +1172,19 @@ impl Game {
             self.public.players[player].family,
         )?;
         let logged_before = next.state_hash();
+        // Match commit_pause_decision: the resume contract re-derives trigger
+        // order, so the bypass marker does not survive this boundary.
+        let mut p = p.clone();
+        crate::cards::per_card_generated::d151::populate_targets(&next, &mut p);
+        if let Some(context) = p.context.as_object_mut() {
+            context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
+        }
+        // Assign the decision id exactly once here: the manual offer sites
+        // used to pre-stamp it, and the pauses bubbling up from the phase
+        // scan carry no id at all. Single-stamping keeps every second pause
+        // unique without double-bumping the counter.
+        let fresh_id = next.next_decision_id;
+        next.next_decision_id = fresh_id.checked_add(1).ok_or("decision ID overflow")?;
         let new_resume = crate::pending::PostWorkResume {
             step,
             phase,
@@ -1158,7 +1197,7 @@ impl Game {
             completion: Box::new(completion.clone()),
         };
         let new_pending = crate::pending::PendingDecision {
-            id: p.id,
+            id: fresh_id,
             // A cross-player choice can belong to another seat. The worker
             // stays in Continuation::PostWork and still finishes this action.
             player: if p.wares_salesman_options().is_some()

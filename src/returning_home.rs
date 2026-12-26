@@ -942,6 +942,55 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             allow_decline: true,
                         }
                     }
+                    // D102 厩の見本作り: one choice option per EMPTY built stable
+                    // (built and holding no animal). The cell list is frozen
+                    // at scheduling: the queue executes immediately
+                    // afterwards, no RoundEnd sibling builds or empties
+                    // stables, and the pending decision blocks further
+                    // farm changes before the owner answers, so the frozen
+                    // cells are exactly the cells the resolution returns.
+                    // An owner without an empty stable never pauses (spec
+                    // case `D102-home-phase-no-stable`). Whether a stable
+                    // holding an animal could be returned at all stays
+                    // unresolved in the spec JSON; the foundation's
+                    // `ReturnStable` primitive refuses such a cell, so
+                    // animal-held stables are never offered.
+                    CardEffect::ReturningHomeReturnStableForMinorAction { wood, grain, food } => {
+                        let mut gain_goods = BTreeMap::new();
+                        if *wood > 0 {
+                            gain_goods.insert(Good::Wood, *wood);
+                        }
+                        if *grain > 0 {
+                            gain_goods.insert(Good::Grain, *grain);
+                        }
+                        if *food > 0 {
+                            gain_goods.insert(Good::Food, *food);
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, cell)| cell.stable && cell.stable_animal.is_none())
+                            .map(|(cell, _)| ReturningHomeChoiceOption {
+                                label: format!("return_stable_{cell}"),
+                                cost: BTreeMap::new(),
+                                gain_goods: BTreeMap::new(),
+                                gain_points: 0,
+                                extra_action: Some(ExtraHomeAction::ReturnStable {
+                                    cell,
+                                    gain_goods: gain_goods.clone(),
+                                }),
+                                workerless_space: None,
+                            })
+                            .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
+                            allow_decline: true,
+                        }
+                    }
                     _ => continue,
                 };
                 effects.push(ScheduledHomeEffect {
@@ -1112,6 +1161,79 @@ pub(crate) fn night_school_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
             })
         })
         .collect()
+}
+
+/// The `(first, second)` space pair carried by a
+/// [`CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied`] effect.
+fn free_occupation_space_pair(effect: &CardEffect) -> Option<(Space, Space)> {
+    match effect {
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { first, second } => {
+            Some((*first, *second))
+        }
+        _ => None,
+    }
+}
+
+/// Collect the C097 種子研究者 free occupation offers. The printed trigger
+/// pairs the two seed spaces: in a round where BOTH Grain Seeds and Vegetable
+/// Seeds held a person during the work phase (any player's person — the owner
+/// need not have used either space), the owner MAY play one occupation from
+/// hand without paying the occupation cost, once that round. The offer rides
+/// the shared `ReturningHomeOp::NightSchoolOccupation` op at fee 0 in the
+/// AfterReturningHome window (the D097 無心する学生 / D018 蒸気鋤 window): the
+/// headless path declines, and accepting runs the canonical
+/// `play_occupation_with_fee(..., 0, ...)` helper, so the play still counts as
+/// an occupation played. `max_per_round: Some(1)` keeps it to the printed
+/// once-per-round frequency, an owner without a playable hand occupation is
+/// never offered, and the pair condition is the same
+/// `ReturningHomeGainCondition::BothSpacesOccupied` check the card's mandatory
+/// 2-food half uses, so both halves agree on when the round qualifies.
+pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    if !game.card_set.enabled() {
+        return effects;
+    }
+    let stage = ReturningHomeStage::AfterReturningHome;
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let (first, second) = match free_occupation_space_pair(effect) {
+                    Some(pair) => pair,
+                    None => continue,
+                };
+                let condition = ReturningHomeGainCondition::BothSpacesOccupied { first, second };
+                // The pair condition is read from the round's occupancy
+                // ledger, which stays intact through the whole returning-home
+                // phase (it is cleared only at `start_round`), so the
+                // AfterReturningHome offer sees the same answer the
+                // ReturningHomeStart food gain did.
+                let ctx = ReturningHomeContext::from_game(game, stage, None);
+                if !condition.holds(&ctx, owner) {
+                    continue;
+                }
+                let choices = night_school_occupation_choices(game, owner, 0);
+                if choices.is_empty() {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::NightSchoolOccupation {
+                        food_cost: 0,
+                        choices,
+                    },
+                });
+            }
+        }
+    }
+    effects
 }
 
 /// Collect the paid Farmland uses offered immediately after returning home
@@ -1294,6 +1416,80 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "copy_round_space"
 }
 
+/// Whether `pending` is the D102 厩の見本作り return-stable choice: a
+/// declinable `ReturningHomeOp::Choice` whose options are all
+/// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
+/// granted minor-improvement decision after an accepted return.
+pub(crate) fn is_d102_return_stable_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "D102")
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(effect.op, ReturningHomeOp::Choice { options, allow_decline: true }
+        if !options.is_empty()
+            && options.iter().all(|option| {
+                matches!(
+                    option.extra_action,
+                    Some(ExtraHomeAction::ReturnStable { .. })
+                )
+            }))
+    })
+    .unwrap_or(false)
+}
+
+/// Minor-only candidates for the D102 granted Minor Improvement action:
+/// hand minors the owner can pay for right now (cost and prerequisites
+/// satisfied), in hand order. Mirrors the minor half of
+/// `major_or_minor_improvement_options` (including the
+/// `OnPlayChoiceGain` exclusion the granted action has no channel for),
+/// without offering any market major — the printed grant is
+/// 「小さい進歩」only.
+pub(crate) fn d102_minor_improvement_options(
+    game: &Game,
+    owner: usize,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    let mut options = Vec::new();
+    let hand = &game.cards.hands[owner];
+    let player = &game.public.players[owner];
+    let round = game.public.round;
+    for card_id in hand {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(&game.card_set, card, player, round, 0) {
+            continue;
+        }
+        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        options.push(crate::pending::MajorOrMinorOption::Minor {
+            card_id: card_id.clone(),
+            cost,
+        });
+    }
+    options
+}
+
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
         && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
@@ -1301,7 +1497,18 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 }
 
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
-    is_pre_harvest_offer(pending) || is_copy_offer(pending) || is_ale_benches_offer(pending)
+    is_pre_harvest_offer(pending)
+        || is_copy_offer(pending)
+        || is_ale_benches_offer(pending)
+        || is_d102_return_stable_offer(pending)
+        || is_d102_minor_child(pending)
+}
+
+/// Whether `pending` is the minor-only child decision D102 opens after an
+/// accepted stable return (source `D102`, parent RoundEnd continuation).
+pub(crate) fn is_d102_minor_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "D102")
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
 /// The paid Farmland use of D018 蒸気鋤.
@@ -1318,18 +1525,49 @@ pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+/// Any fee-0 free occupation offer of the shared
+/// `ReturningHomeOp::NightSchoolOccupation` op, recognised by the op itself
+/// rather than by the source card: D097 無心する学生's per-harvest play
+/// (source `D097`) and C097 種子研究者's seed-pair play (source `C097`).
+/// The paid A152 夜学生 offer carries its printed 1-food fee, so it never
+/// matches this fee-0 predicate.
+pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { .. })
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(
+            effect.op,
+            ReturningHomeOp::NightSchoolOccupation { food_cost: 0, .. }
+        )
+    })
+    .unwrap_or(false)
+}
+
 /// Offers of the `AfterReturningHome` stage. Each one must be answered before
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
         || is_paid_farmland_offer(pending)
         || is_d097_free_occupation_offer(pending)
+        || is_fee_zero_free_occupation_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
+        || !seed_pair_free_occupation_effects(game).is_empty()
         || game
             .public
             .players

@@ -242,6 +242,22 @@ class ReportHonestyTests(unittest.TestCase):
         # in band_d.rs, D056 ships `vec![]` on purpose (effect wired in
         # d_round_and_cooking_ops.rs), and D082's animal payment has no goods
         # equivalent, so all three moved to informational findings.
+        # Updated 2026-12-26 (#3600): E062 発酵生地 now has a per-card definition
+        # whose only code hooks are its two printed prerequisites, while the spec
+        # records a before_worker_placement effect. That gap is deliberate and
+        # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
+        # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
+        # wired through engine hooks (boar-gain counter + FinishPlacement offer),
+        # while the spec records its effect in the AfterGoodGain vocabulary, which
+        # the code does not model as a CardEffect. That gap is deliberate and
+        # fail-closed (V01/V02 in data/bga-card-specs/E053.json), so E053 joins
+        # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3365): C071 Slurry ships `vec![]` on purpose (effect wired in
+        # the harvest breeding-phase offer), while the spec records it in the
+        # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
+        # code does not model as a CardEffect. That gap is deliberate and fail-closed
+        # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -250,8 +266,15 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
-                "E021", "E031", "E038", "E052", "E056",
+                # A037 left this list in #2732: its optional renovation exchange is now wired.
+                "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                # C137 炭焼き (#3335): the spec records an after_improvement
+                # reaction, but the card ships with `effects: vec![]` because
+                # the reaction cannot be expressed in the CardEffect
+                # vocabulary; it is wired card-specifically in
+                # src/card_events (charcoal-burner hooks).
+                "C137",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
@@ -275,11 +298,25 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
         self.assertIn("points-differ-from-spec", hard["E056"])
+        # E062's prerequisite-only hooks are the reviewed V01/V02/V05 gap, not a
+        # cost/points disagreement: kind, cost and points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["E062"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["E062"])
+        self.assertNotIn("cost-differs-from-spec", hard["E062"])
+        self.assertNotIn("points-differ-from-spec", hard["E062"])
+        # E053's boar-conversion trigger is implemented through engine hooks
+        # (boar-gain counter + FinishPlacement offer), not a CardEffect, so the
+        # spec's after_good_gain is the reviewed V01/V02 gap; kind, cost and
+        # points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["E053"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["E053"])
+        self.assertNotIn("cost-differs-from-spec", hard["E053"])
+        self.assertNotIn("points-differ-from-spec", hard["E053"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
-        self.assertEqual(rows["A037"]["effects_state"], ["empty"])
-        self.assertEqual(rows["A037"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
+        self.assertNotIn("A037", {c["card_id"] for c in self.report["cards"] if c["finding_class"]["hard"]})
+        self.assertEqual(rows["E062"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
 
     def test_unparseable_effects_are_declared_as_a_parser_limit(self):
         # B121 builds its effects in a `let mut` vector the parser does not
@@ -307,11 +344,8 @@ class ReportHonestyTests(unittest.TestCase):
             "effect-wired-outside-definition",
             rows["D056"]["finding_class"]["informational"],
         )
-        # A037 ships the same `vec![]` but is genuinely unwired, so it stays hard.
-        self.assertEqual(
-            rows["A037"]["finding_class"]["hard"],
-            ["effect-hook-unresolved-in-code"],
-        )
+        # A037 carries a real definition since #2732, so it is no longer hard.
+        self.assertEqual(rows["A037"]["finding_class"]["hard"], [])
 
     def test_d082_animal_payment_is_not_a_cost_mismatch(self):
         # D082's spec cost is `return_or_cook_animal`, which the engine enforces
