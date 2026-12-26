@@ -2628,9 +2628,20 @@ pub fn apply_returning_home_resolution(
                 }
             } else if target == Space::HouseRedevelopment {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
-                    Ok(detail @ crate::engine::Detail::Renovate { bonus_improvement: None, instant_bake: 0, .. })
-                        if matches!(&detail, crate::engine::Detail::Renovate { pastures, .. } if pastures.is_empty()) => detail,
-                    _ => return Err("Archway house redevelopment requires ordinary renovation only".into()),
+                    Ok(
+                        detail @ crate::engine::Detail::Renovate {
+                            bonus_improvement: None,
+                            instant_bake: 0,
+                            ..
+                        },
+                    ) if matches!(&detail, crate::engine::Detail::Renovate { pastures, .. } if pastures.is_empty()) => {
+                        detail
+                    }
+                    _ => {
+                        return Err(
+                            "Archway house redevelopment requires ordinary renovation only".into(),
+                        )
+                    }
                 }
             } else if target == Space::MajorImprovement {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
@@ -2691,24 +2702,26 @@ pub fn apply_returning_home_resolution(
                     },
                 )?;
             }
-            if matches!(target, Space::GrainUtilization | Space::Cultivation | Space::HouseRedevelopment)
-                && crate::card_events::dispatch_before_work_step(
-                    &game.card_set,
-                    occupant,
-                    &second,
-                    &game.public.players,
-                    &game.cards.hands,
-                    &game.public.improvement_market,
-                    game.public.round,
-                    &mut game.event_budget,
-                    &mut game.public.card_uses,
-                    &mut game.public.card_uses_game,
-                    &game.card_use_limits,
-                    crate::pending::BeforeWorkStage::Actor,
-                    0,
-                    0,
-                )?
-                .is_some()
+            if matches!(
+                target,
+                Space::GrainUtilization | Space::Cultivation | Space::HouseRedevelopment
+            ) && crate::card_events::dispatch_before_work_step(
+                &game.card_set,
+                occupant,
+                &second,
+                &game.public.players,
+                &game.cards.hands,
+                &game.public.improvement_market,
+                game.public.round,
+                &mut game.event_budget,
+                &mut game.public.card_uses,
+                &mut game.public.card_uses_game,
+                &game.card_use_limits,
+                crate::pending::BeforeWorkStage::Actor,
+                0,
+                0,
+            )?
+            .is_some()
             {
                 return Err("Archway sowing requires a nested before-work choice".into());
             }
