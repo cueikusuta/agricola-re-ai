@@ -1023,6 +1023,17 @@ pub enum CardEffect {
         optional: bool,
         cap: Option<u32>,
     },
+    /// A037 Bucksaw: after each renovation the owner may pay `give` to
+    /// gain `receive` and bonus points. Pauses on
+    /// `PendingKind::RenovationExchange` when the dispatch can pause;
+    /// the headless one-shot path declines via `default_resolution`.
+    AfterRenovationOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// D081 屋根梯子 (Roof Ladder): at the end of each renovation (the clay
     /// construction trigger whose pre-action house differs in material from
     /// the house after it), gain `amount` of `good` (printed card: 1 stone).
@@ -3846,6 +3857,53 @@ pub enum CardEffect {
     AfterFenceBuildPlaceFoodOnRoundSpaces {
         amount: u32,
     },
+    /// D151 Spin Doctor (Issue #3456): each time the owner uses one of spaces
+    /// (printed: Traveling Players / Small Theater accumulation space, 4-player
+    /// board only), they MAY immediately place another unplaced person on ANY
+    /// action space, explicitly even an already-occupied one, and execute that
+    /// space. Unlike B152 (same person move) and C042 (unused accumulation
+    /// spaces only), the follow-up person is a second person and occupancy never
+    /// gates the target; the only exclusions are the trigger space itself (no
+    /// recursion on the taken accumulation) and the Meeting Place (one person per
+    /// round; Unofficial Compendium v4.1 errata reading in
+    /// data/bga-card-specs/D151.json). The after-worker handler offers the
+    /// placement as an after_worker_optional pending decision; confirming
+    /// executes the chosen space core action with a second person and commits in
+    /// Game::apply_d151_spin_doctor_placement (C042 direct-placement shape: a
+    /// rules placement, so other after-worker triggers do not fire on it).
+    /// Counts against the normal worker quota (requires a person left).
+    /// Headless one-shot path declines. Appended at enum tail so serde variants,
+    /// saved-game bytes and CardSet content_hash stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceExtraPlacementAnySpace {
+        card_id: String,
+        spaces: Vec<Space>,
+    },
+    /// D102 厩の見本作り (Sample Stable Maker): at the start of each
+    /// returning-home phase the owner MAY return one built stable to
+    /// supply to gain 1 wood, 1 grain, 1 food and a Minor Improvement
+    /// action. Scheduled by
+    /// \`returning_home::scheduled_round_end_effects\` into a
+    /// \`ReturningHomeOp::Choice\` (one option per empty stable, decline
+    /// allowed) at the \`RoundEnd\` stage — the same optional-decision
+    /// stage A029/D010/D107 use, because pausing optional choices inside
+    /// the pre-harvest returning-home stages is not yet wired for this
+    /// shape. Only empty stables (built, holding no animal) are offered:
+    /// the foundation's \`ReturnStable\` primitive refuses an animal-held
+    /// cell, and whether an animal-held stable could be returned at all
+    /// stays recorded as unresolved in the spec JSON. Accepting returns
+    /// the stable, grants the printed goods, and opens a minor-only
+    /// \`PendingKind::MajorOrMinorImprovementAction\` decision under the
+    /// parent's RoundEnd continuation, so the granted action is consumed
+    /// before the round tail finishes; the one-shot headless path
+    /// declines the choice (the A029/D107 precedent). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// \`CardSet::content_hash\` stay byte-identical for unaffected cards.
+    ReturningHomeReturnStableForMinorAction {
+        wood: u32,
+        grain: u32,
+        food: u32,
+    },
 }
 
 impl CardEffect {
@@ -4121,7 +4179,9 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
-            | CardEffect::OnPlayBeneficiaryPlay => {}
+            | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
+            | CardEffect::OnPlayBeneficiaryPlay
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4818,6 +4878,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // machinery (`returning_home::scheduled_round_end_effects`),
             // so the on-play projection intentionally applies nothing here.
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
+            // D102 厩の見本作り: the optional return-stable choice is
+            // scheduled and executed by the RoundEnd returning-home
+            // machinery (`returning_home::scheduled_round_end_effects`),
+            // so the on-play projection intentionally applies nothing here.
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // C097 種子研究者: both halves (the mandatory seed-pair food gain

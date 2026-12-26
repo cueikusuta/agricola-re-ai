@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(unresolved.len(), 2);
         assert!(unresolved.iter().any(|t| t.contains("Lessons")), "predicate stays open");
         assert!(unresolved.iter().any(|t| t.contains("trigger-ordering")), "ordering stays open");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
         let ids: Vec<&str> = spec["review"]["test_case_ids"]
             .as_array()
             .expect("ids")

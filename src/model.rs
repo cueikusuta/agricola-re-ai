@@ -828,6 +828,16 @@ pub struct Player {
     /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub sheep_gained_excluding_breeding: u32,
+    /// E053 ボアスピア (Boar Spear): wild boars gained through the ordinary
+    /// acquisition funnel (`engine::place_animals` — markets, card effects,
+    /// worker triggers, ...) during the work action currently executing,
+    /// eligible for the optional 4-food-per-boar conversion. Cleared at the
+    /// start of every work action (`engine::apply_work_with_pause_options`);
+    /// breeding-phase births (`src/breeding.rs`) and breeding-phase-start
+    /// grants never reach `place_animals`, so they stay untracked (the D036
+    /// counter precedent).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub boars_gained_pending_convert: u32,
     /// D036: whether any sheep were converted to food during the game.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
