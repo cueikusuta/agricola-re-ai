@@ -2926,6 +2926,21 @@ impl Session {
             if let Some(action) = renovation {
                 hints["e013_renovation"] = json!(action);
             }
+            // E134 exchanges its stored distinct types, not the player's
+            // supply. The existing engine action is the sole quote/commit
+            // authority, including the once-game use and actual point tier.
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime {
+                    card_id, payload: crate::engine::AnytimePayload::Simple, ..
+                } if card_id == "E134")
+            }) {
+                let mut quoted = self.game.clone();
+                let before = quoted.public.players[0].bonus_points;
+                if quoted.apply_free(0, action.clone()).is_ok() {
+                    let points = quoted.public.players[0].bonus_points - before;
+                    hints["e134_exchange"] = json!({"action":action,"points":points});
+                }
+            }
             hints
         } else {
             Value::Null
