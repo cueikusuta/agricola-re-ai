@@ -7307,7 +7307,9 @@ fn final_oven_purchase_game_for(
         (
             Space::MeetingPlace,
             if prior_oven {
-                Detail::PlayMinor { card_id: "E064".into() }
+                Detail::PlayMinor {
+                    card_id: "E064".into(),
+                }
             } else {
                 Detail::None
             },
@@ -7524,33 +7526,51 @@ fn last_human_renovation_with_minor_oven_offers_its_registered_source() {
     assert_eq!(before.players[0].house, crate::model::House::Wood);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::HouseRedevelopment,
-        "detail":Detail::RenovateAndPlayMinor {card_id:"E064".into(),pastures:vec![]}
-    })).unwrap();
+    session
+        .play(&json!({"space":Space::HouseRedevelopment,
+            "detail":Detail::RenovateAndPlayMinor {card_id:"E064".into(),pastures:vec![]}
+        }))
+        .unwrap();
     let offer = session.view()["decision"].clone();
-    assert_eq!(offer["type"],"registered_bake_grant");
-    assert_eq!(offer["source_card"],"E064");
+    assert_eq!(offer["type"], "registered_bake_grant");
+    assert_eq!(offer["source_card"], "E064");
     let id = offer["decision_id"].as_u64().unwrap();
-    for accept in [false,true] {
+    for accept in [false, true] {
         let mut branch = session.clone();
         let baking = accept.then_some(vec![BakingSourceAllocation {
-            source:BakingSource::Minor(MinorBakingSlot::SimpleOven), grain:1,
+            source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+            grain: 1,
         }]);
-        branch.resolve_decision(&json!({"decision_id":id,"baking_sources":baking})).unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {panic!("minor oven after renovation preserves harvest")};
-        let projected = work.preview(&branch.game,None).unwrap();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"baking_sources":baking}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("minor oven after renovation preserves harvest")
+        };
+        let projected = work.preview(&branch.game, None).unwrap();
         let player = &projected.players[0];
-        assert_eq!(player.house,crate::model::House::Clay);
+        assert_eq!(player.house, crate::model::House::Clay);
         assert!(player.played_cards.iter().any(|id| id == "E064"));
-        assert_eq!(player.supply.clay,before.players[0].supply.clay-4);
-        assert_eq!(player.supply.reed,before.players[0].supply.reed-1);
-        assert_eq!(player.supply.grain,1-u32::from(accept));
-        assert_eq!(projected.workers_placed,vec![2,2]);
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work,feeding)) = &branch.pending else {panic!("manual breeding")};
-        let fed = work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+        assert_eq!(player.supply.clay, before.players[0].supply.clay - 4);
+        assert_eq!(player.supply.reed, before.players[0].supply.reed - 1);
+        assert_eq!(player.supply.grain, 1 - u32::from(accept));
+        assert_eq!(projected.workers_placed, vec![2, 2]);
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding")
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }
 
