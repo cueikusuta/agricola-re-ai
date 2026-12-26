@@ -1271,7 +1271,7 @@ impl Game {
             "remaining_players": rest,
             "volunteers": [],
         });
-        let child = PendingDecision::new(
+        let mut child = PendingDecision::new(
             self.next_decision_id,
             player,
             PendingKind::Custom {
