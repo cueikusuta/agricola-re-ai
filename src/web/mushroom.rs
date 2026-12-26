@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 pub(super) struct MushroomWork {
     pub(super) action: Action,
     answers: Vec<PendingResolution>,
+    pub(super) frozen_fields: Option<Box<crate::harvest::FeedingPlan>>,
 }
 
 #[derive(Clone)]
@@ -184,6 +185,7 @@ impl MushroomSequence {
                     work: MushroomWork {
                         action: action.clone(),
                         answers,
+                        frozen_fields: None,
                     },
                     game: trial,
                     id: None,
