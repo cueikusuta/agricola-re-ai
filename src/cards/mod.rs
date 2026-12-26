@@ -4734,6 +4734,12 @@ pub(crate) fn apply_on_play_with_receipts(
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
                     );
                 }
+                PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+                    );
+                }
                 PassiveRule::Millwright => {
                     crate::field_sow_occ_ops::register_millwright_substitutions(player);
                 }
