@@ -2481,6 +2481,10 @@ impl Session {
                     if !e112_fields.is_empty() {
                         view["e112_fields"] = json!(e112_fields);
                     }
+                    let e134 = self.cube_cutter_e134_crops(stage).unwrap_or_default();
+                    if !e134.is_empty() {
+                        view["e134_crop_options"] = json!(e134);
+                    }
                     view
                 }),
             // These Night-School stages already have a complete harvest UI.
@@ -4468,6 +4472,13 @@ impl Session {
                                 return Err("給餌の時点では畑に残す小麦を変更できません。".into());
                             }
                             plans[0].e112_leave_crop_fields = frozen.to_vec();
+                            let crop = replan.e134_stored_crop(0);
+                            if plans[0].e134_store_crop.is_some()
+                                && plans[0].e134_store_crop != crop
+                            {
+                                return Err("給餌の時点では総合農家の保管作物を変更できません。".into());
+                            }
+                            plans[0].e134_store_crop = crop;
                         }
                         stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestFeedingPlans { plans },
@@ -4713,6 +4724,24 @@ impl Session {
         ))
     }
 
+    fn cube_cutter_e134_crops(&self, stage: &CubeCutterHarvest) -> Result<Vec<Good>, String> {
+        if !matches!(stage.work, HarvestWork::Ordinary(_)) || !CubeCutterHarvest::is_offer(&stage.staged) {
+            return Ok(Vec::new());
+        }
+        let mut projected = stage.work.final_work_projection(&self.game)?;
+        projected.prepare_pre_harvest()?;
+        if !projected.public.players[0].played_cards.iter().any(|id| id == "E134")
+            || projected.card_set.definition("E134").is_none()
+        {
+            return Ok(Vec::new());
+        }
+        Ok([Good::Grain, Good::Vegetable].into_iter().filter(|good| {
+            let mut plans = vec![FeedingPlan::default(); projected.config.players];
+            plans[0].e134_store_crop = Some(*good);
+            projected.clone().project_harvest_after_preparation(Some(&plans)).is_ok()
+        }).collect())
+    }
+
     fn resolve_cube_cutter(&mut self, input: &Value) -> Result<(), String> {
         if input.get("cube_cutter").and_then(Value::as_bool) != Some(true) {
             return Err("サイコロ彫りの選択を指定してください。".into());
@@ -4740,24 +4769,26 @@ impl Session {
                 }
             }
             (None, Some(Value::Bool(confirmed))) if CubeCutterHarvest::is_offer(&stage.staged) => {
-                if let Some(raw) = input.get("e112_leave_crop_fields") {
-                    let fields: Vec<usize> =
-                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
-                    if !fields.is_empty() {
-                        let candidates = next.cube_cutter_e112_fields(&stage)?;
-                        if fields.iter().any(|field| !candidates.contains(field)) {
-                            return Err("小麦を残せる畑を指定してください。".into());
-                        }
-                        let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
-                        feeding[0].e112_leave_crop_fields = fields;
-                        stage.staged = next
-                            .replay_final_work_to_card_offer_with_feeding(
-                                &stage.work,
-                                Some(feeding),
-                            )?
-                            .filter(|game| CubeCutterHarvest::is_offer(game))
-                            .ok_or("この畑の指定ではサイコロ彫りの選択を再現できません。")?;
+                let fields: Vec<usize> = input.get("e112_leave_crop_fields")
+                    .map(|raw| serde_json::from_value(raw.clone()))
+                    .transpose().map_err(|e| e.to_string())?.unwrap_or_default();
+                let crop: Option<Good> = input.get("e134_store_crop")
+                    .map(|raw| serde_json::from_value::<Option<Good>>(raw.clone()))
+                    .transpose().map_err(|e| e.to_string())?.flatten();
+                if !fields.is_empty() || crop.is_some() {
+                    let candidates = next.cube_cutter_e112_fields(&stage)?;
+                    if fields.iter().any(|field| !candidates.contains(field)) {
+                        return Err("小麦を残せる畑を指定してください。".into());
                     }
+                    if crop.is_some_and(|good| !next.cube_cutter_e134_crops(&stage).is_ok_and(|options| options.contains(&good))) {
+                        return Err("総合農家で保管する実収穫の作物を指定してください。".into());
+                    }
+                    let mut feeding = vec![FeedingPlan::default(); next.game.config.players];
+                    feeding[0].e112_leave_crop_fields = fields;
+                    feeding[0].e134_store_crop = crop;
+                    stage.staged = next.replay_final_work_to_card_offer_with_feeding(&stage.work, Some(feeding))?
+                        .filter(|game| CubeCutterHarvest::is_offer(game))
+                        .ok_or("この畑の指定ではサイコロ彫りの選択を再現できません。")?;
                 }
                 stage.staged.resolve_pending_and_resume(
                     PendingResolution::HarvestBonusAndRefreshPlans {

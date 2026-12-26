@@ -1274,11 +1274,21 @@ if(decision.type==="b097_play"){
    }
    $("actions").append(group);
   }
+  const e134=decision.e134_crop_options??[];
+  if(e134.length){
+   const label=document.createElement("label"),choice=document.createElement("select");
+   label.textContent="総合農家：収穫作物1個を保管 ";
+   choice.id="e134BeforeC098";
+   for(const [value,name] of [["","辞退"],...e134.map(g=>[g,goods[g]])]){
+    const option=document.createElement("option");option.value=value;option.textContent=name;choice.append(option);
+   }
+   label.append(choice);$("actions").append(label);
+  }
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
    b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
-   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{}),...($("e134BeforeC098")?.value?{e134_store_crop:$("e134BeforeC098").value}:{})});
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){

@@ -444,6 +444,10 @@ pub struct HarvestReplanContinuation {
 }
 
 impl HarvestReplanContinuation {
+    pub(crate) fn e134_stored_crop(&self, player: usize) -> Option<Good> {
+        self.feeding.get(player).and_then(|plan| plan.e134_store_crop)
+    }
+
     pub(crate) fn e112_leave_crop_fields(&self, player: usize) -> &[usize] {
         self.feeding
             .get(player)

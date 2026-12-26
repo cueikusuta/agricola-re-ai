@@ -3715,6 +3715,77 @@ fn e134_ordinary_web_selects_newborn_at_breeding_and_preserves_parents() {
 }
 
 #[test]
+fn e134_crop_storage_precedes_c098_and_remains_frozen_during_feeding() {
+    use crate::cards::{card_set_for_game,CardKind};
+    use crate::model::Crop;
+    let mut set=card_set_for_game(2,true);
+    set.definitions.sort_by_key(|card| !matches!(card.id.as_str(),"E134"|"C098"));
+    let mut hands=vec![Vec::new();2];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|card.kind==kind);
+        for hand in &mut hands {hand.extend(pool.by_ref().take(7).map(|card|card.id.clone()));}
+    }
+    let mut game=Game::with_cards_and_hands_with_start_player(
+        Config {players:2,seed:3735,additional_action_space_enabled:false},set,hands,0,
+    ).unwrap();
+    for (space,detail) in [
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+        (Space::Fishing,Detail::None),
+        (Space::Forest,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::Lessons,Detail::PlayOccupation {card_id:"C098".into()}),
+        (Space::Fishing,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::Forest,Detail::None),
+    ] {game.apply(Action {space,detail}).unwrap();}
+    let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space,detail) in [
+        (Space::GrainSeeds,Detail::None),
+        (Space::Fishing,Detail::None),
+        (Space::Farmland,Detail::Plow {cell}),
+        (Space::Forest,Detail::None),
+        (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell,crop:Crop::Grain,extra:false}],bake:0}),
+        (Space::Fishing,Detail::None),
+        (Space::DayLaborer,Detail::None),
+    ] {game.apply(Action {space,detail}).unwrap();}
+    assert_eq!(game.public.round,4);
+    assert_eq!(game.public.active_player,1);
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    assert!(session.try_cpu_candidate(&Action {space:Space::ClayPit,detail:Detail::None}));
+    session.bind_stage_id();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"cube_cutter");
+    assert_eq!(offer["source_card"],"C098");
+    assert_eq!(offer["e134_crop_options"],json!([Good::Grain]));
+    let id=offer["decision_id"].as_u64().unwrap();
+    let before=session.game.public.clone();
+    assert!(session.resolve_decision(&json!({"cube_cutter":true,"decision_id":id,
+        "confirmed":true,"e134_store_crop":Good::Vegetable})).is_err());
+    assert_eq!(session.game.public,before);
+    for confirmed in [false,true] {
+        let mut branch=session.clone();
+        branch.resolve_decision(&json!({"cube_cutter":true,"decision_id":id,
+            "confirmed":confirmed,"e134_store_crop":Good::Grain})).unwrap();
+        let view=branch.view();
+        assert_eq!(view["harvest"]["phase"],"feeding");
+        let feeding_id=view["harvest"]["decision_id"].as_u64().unwrap();
+        assert!(branch.harvest(&json!({"cube_cutter":true,"decision_id":feeding_id,
+            "feeding":FeedingPlan {e134_store_crop:Some(Good::Vegetable),..Default::default()}})).is_err());
+        branch.harvest(&json!({"cube_cutter":true,"decision_id":feeding_id,"feeding":FeedingPlan::default()})).unwrap();
+        let breeding_id=branch.view()["harvest"]["decision_id"].as_u64().unwrap();
+        let Some(PendingHarvest::CubeCutter(stage))=&branch.pending else {panic!("C098 breeding stage")};
+        let plan=BreedingPlan::simple(&stage.staged.public.players[0]);
+        branch.harvest(&json!({"cube_cutter":true,"decision_id":breeding_id,"breeding":plan})).unwrap();
+        assert_eq!(branch.game.public.round,5);
+        assert_eq!(branch.game.public.card_storage(0,"E134").unwrap().stack,
+            vec![crate::card_storage::CardStorageItem::Good(Good::Grain)]);
+        assert_eq!(branch.game.public.players[0].bonus_points,before.players[0].bonus_points+u32::from(confirmed));
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}
+
+#[test]
 fn e134_ordinary_web_quotes_actual_crop_storage_and_replays() {
     let session = e112_before_r4_web_harvest(Some("E134"), false);
     assert_eq!(
