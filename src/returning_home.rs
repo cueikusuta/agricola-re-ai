@@ -29,15 +29,15 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReturningHomeStage {
-    /// 蟶ｰ螳・幕蟋・ start of returning-home phase before workers leave spaces.
+    /// 帰宅開始: start of returning-home phase before workers leave spaces.
     ReturningHomeStart,
-    /// 莠ｺ迚ｩ蟶ｰ驍・ per-worker return step (adults and newborns).
+    /// 人物帰還: per-worker return step (adults and newborns).
     WorkerReturning,
-    /// 蟶ｰ螳・ｸｭ: during the returning-home phase after workers have returned.
+    /// 帰宅中: during the returning-home phase after workers have returned.
     DuringReturningHome,
-    /// 蟶ｰ螳・峩蠕・ immediately after returning home, strictly before harvest.
+    /// 帰宅直後: immediately after returning home, strictly before harvest.
     AfterReturningHome,
-    /// 迚ｹ螳壹Λ繧ｦ繝ｳ繝臥ｵゆｺ・ end of round, after harvest on harvest rounds.
+    /// 特定ラウンド終了: end of round, after harvest on harvest rounds.
     RoundEnd,
 }
 
@@ -74,17 +74,17 @@ pub struct WorkerPlacementRecord {
     pub space: Space,
     /// 1-based placement ordinal for adult workers; `0` for newborns born this round.
     pub placement_ordinal: u8,
-    /// Whether this returning person is a newborn (譁ｰ逕溷・) born in the current round.
+    /// Whether this returning person is a newborn (新生児) born in the current round.
     #[serde(default)]
     pub is_newborn: bool,
     /// Whether `space` is an accumulation action space (goods OR animal market).
     #[serde(default)]
     pub is_accumulation_space: bool,
-    /// Whether `space` is one of the 14 Round 1窶・4 action space cards.
+    /// Whether `space` is one of the 14 Round 1–14 action space cards.
     #[serde(default)]
     pub is_round_space_card: bool,
-    /// placement.newborn@1 窶・per-placement newborn attribution: how many
-    /// newborns (譁ｰ逕溷・) the adult worker's placement action created on this
+    /// placement.newborn@1 — per-placement newborn attribution: how many
+    /// newborns (新生児) the adult worker's placement action created on this
     /// placement. `0` for `is_newborn` pseudo-records (their birth is counted
     /// on the adult placement that produced them). Skipped when zero so
     /// pre-attribution saves and at-least-one-worker games stay byte-identical;
@@ -169,7 +169,7 @@ impl ReturningHomeRoundLedger {
         });
     }
 
-    /// Record a newborn (譁ｰ逕溷・) born on `space` during the current round.
+    /// Record a newborn (新生児) born on `space` during the current round.
     pub fn record_newborn_placement(&mut self, owner: usize, space: Space) {
         self.placements.push(WorkerPlacementRecord {
             owner,
@@ -182,8 +182,8 @@ impl ReturningHomeRoundLedger {
         });
     }
 
-    /// placement.newborn@1 窶・the single update funnel for per-placement
-    /// newborn attribution. Attributes `count` newborns (譁ｰ逕溷・) created by
+    /// placement.newborn@1 — the single update funnel for per-placement
+    /// newborn attribution. Attributes `count` newborns (新生児) created by
     /// the owner's placement action at `space` ("which placement's action
     /// added how many newborns") to that placement's
     /// [`WorkerPlacementRecord`], and records each newborn as a returning
@@ -194,7 +194,7 @@ impl ReturningHomeRoundLedger {
     /// commit site) and the late-birth resume path
     /// (`crate::model::pending_resume`) where a placement already committed
     /// produces a newborn afterwards. Attribution lands on the owner's most
-    /// recent committed placement at `space` 窶・the placement whose action is
+    /// recent committed placement at `space` — the placement whose action is
     /// finalizing; actions serialize, so no later placement at the same space
     /// can exist yet. A `count` of zero is a no-op; births without a matching
     /// adult placement still record the returning newborns (existing
@@ -279,11 +279,11 @@ pub const ALL_GOODS: [Good; 7] = [
     Good::Food,
 ];
 
-/// Building resources (wood, clay, reed, stone) 窶・counted for A053 Claypipe by
+/// Building resources (wood, clay, reed, stone) — counted for A053 Claypipe by
 /// `Supply::set` while the work-phase count is open.
 pub const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
 
-/// Returns true iff `space` is one of the 14 Round 1窶・4 action space cards
+/// Returns true iff `space` is one of the 14 Round 1–14 action space cards
 /// (excludes base board spaces, multiplayer extension spaces, and Lessons).
 pub fn is_round_action_space_card(space: Space) -> bool {
     matches!(
@@ -305,7 +305,7 @@ pub fn is_round_action_space_card(space: Space) -> bool {
     )
 }
 
-/// Returns true iff `space` is ANY accumulation action space 窶・covering both
+/// Returns true iff `space` is ANY accumulation action space — covering both
 /// goods accumulation spaces AND animal market accumulation spaces
 /// (`SheepMarket`, `PigMarket`, `CattleMarket`).
 ///
@@ -406,14 +406,14 @@ impl<'a> ReturningHomeContext<'a> {
             .count()
     }
 
-    /// placement.newborn@1 窶・newborns (譁ｰ逕溷・) attributed to `player`'s
+    /// placement.newborn@1 — newborns (新生児) attributed to `player`'s
     /// placements at `space` this round: how many newborns each placement's
     /// action created there
     /// ([`WorkerPlacementRecord::newborns_created`], funnelled through
     /// [`ReturningHomeRoundLedger::attribute_newborns_to_placement`]). This is
-    /// the "simultaneously returned newborns" count for A035 豌ｴ豕ｳ謨吝ｮ､'s
+    /// the "simultaneously returned newborns" count for A035 水泳教室's
     /// returning-home gain (spec case `A035-normal`: two newborns on the
-    /// Fishing space grant 2 ﾃ・2 = 4 bonus points).
+    /// Fishing space grant 2 × 2 = 4 bonus points).
     pub fn placement_newborns_at(&self, player: usize, space: Space) -> usize {
         self.public
             .returning_home
@@ -458,7 +458,7 @@ impl<'a> ReturningHomeContext<'a> {
             .count()
     }
 
-    /// Number of newborns (譁ｰ逕溷・) owned by `player` returning home this round.
+    /// Number of newborns (新生児) owned by `player` returning home this round.
     pub fn newborns_returned_by(&self, player: usize) -> usize {
         self.public
             .returning_home
@@ -478,7 +478,7 @@ impl<'a> ReturningHomeContext<'a> {
         self.public.used.contains(&space)
     }
 
-    /// Number of distinct occupied Round 1窶・4 action space cards (any player,
+    /// Number of distinct occupied Round 1–14 action space cards (any player,
     /// 1 per occupied card; excludes base/extension spaces and Lessons).
     /// Used by C155 Food Distributor at `ReturningHomeStart`.
     pub fn occupied_round_action_space_card_count(&self) -> usize {
@@ -730,11 +730,11 @@ pub enum ReturningHomeOp {
         cost: BTreeMap<Good, u32>,
         effect: WorkerlessSpaceEffect,
     },
-    /// A035 豌ｴ豕ｳ謨吝ｮ､ (Swimming Class): `points_per_newborn` bonus points per
-    /// newborn (譁ｰ逕溷・) attributed to the owner's placements at `space` this
+    /// A035 水泳教室 (Swimming Class): `points_per_newborn` bonus points per
+    /// newborn (新生児) attributed to the owner's placements at `space` this
     /// round (placement.newborn@1). Resolved at execution so the count
     /// observes the committed placement ledger (spec case `A035-normal`:
-    /// two newborns on the Fishing space grant 2 ﾃ・2 = 4 bonus points; a
+    /// two newborns on the Fishing space grant 2 × 2 = 4 bonus points; a
     /// placement with zero attributed newborns grants nothing, matching the
     /// spec case `A035-not-triggered`). Appended at the enum tail so
     /// existing `op`-tagged serde payloads stay byte-identical.
@@ -742,7 +742,7 @@ pub enum ReturningHomeOp {
         space: Space,
         points_per_newborn: i32,
     },
-    /// D018 闥ｸ豌鈴共: pay `cost` to use Farmland without placing a person. The
+    /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
     /// owner supplies the ordinary Farmland detail when accepting.
     PaidFarmlandUse { cost: BTreeMap<Good, u32> },
     /// E023 Apiary: optionally sow exactly one crop on one empty plowed
@@ -825,8 +825,8 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                         space,
                         points_per_newborn,
                     } => {
-                        // A035 豌ｴ豕ｳ謨吝ｮ､: fixed `DuringReturningHome` timing
-                        // ("蜷・Λ繧ｦ繝ｳ繝峨・蟶ｰ螳・ヵ繧ｧ繧､繧ｺ縺ｫ窶ｦ謌ｻ縺励◆繧・). The printed
+                        // A035 水泳教室: fixed `DuringReturningHome` timing
+                        // ("各ラウンドの帰宅フェイズに…戻したら"). The printed
                         // "simultaneously returned newborns" count is read at
                         // execution from the placement.newborn@1 attribution.
                         if stage != ReturningHomeStage::DuringReturningHome {
@@ -856,8 +856,8 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
 
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
 /// stage (A029 繝薙・繝ｫ繝吶Φ繝・ `CardEffect::ReturningHomeOptionalPayment`;
-/// D010 繧ｳ繧ｦ繝弱ヨ繝ｪ縺ｮ蟾｣, `CardEffect::ReturningHomeOptionalFamilyGrowth`;
-/// D107 驥｣髏倬教騾蟶ｫ, `CardEffect::ReturningHomeDiscardAllClayChoice`).
+/// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`;
+/// D107 釣鐘鋳造師, `CardEffect::ReturningHomeDiscardAllClayChoice`).
 /// Only played owners' effects are collected; the once-per-round cap
 /// (`max_per_round: Some(1)`) encodes the printed frequency, and affordability
 /// is judged at execution time so an owner without the grain never pauses the
@@ -874,8 +874,8 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                 continue;
             };
             for (order, effect) in card.effects.iter().enumerate() {
-                // D010 繧ｳ繧ｦ繝弱ヨ繝ｪ縺ｮ蟾｣: the printed 縲悟ｮｶ譌上・謨ｰ繧医ｊ驛ｨ螻九・謨ｰ縺・
-                // 螟壹＞縺ｪ繧峨・condition is judged at scheduling time (the
+                // D010 コウノトリの巣: the printed 「家族の数より部屋の数が
+                // 多いなら」 condition is judged at scheduling time (the
                 // queue runs immediately afterwards, in the same round
                 // tail), so an owner without an empty room never pauses
                 // (spec case `D010-not-triggered`). `execute_sorted_queue`
@@ -909,7 +909,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             workerless_space: None,
                         }
                     }
-                    // D107 驥｣髏倬教騾蟶ｫ: the printed 縲後Ξ繝ｳ繧ｬ蜈ｨ縺ｦ繧堤ｴ譽・＠縺ｦ縲・
+                    // D107 釣鐘鋳造師: the printed 「レンガ全てを破棄して」
                     // discard-all is frozen into the choice costs from the
                     // owner's supply clay count at scheduling time. The
                     // queue executes immediately after scheduling, no
@@ -948,7 +948,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             allow_decline: true,
                         }
                     }
-                    // D102 蜴ｩ縺ｮ隕区悽菴懊ｊ: one choice option per EMPTY built stable
+                    // D102 厩の見本作り: one choice option per EMPTY built stable
                     // (built and holding no animal). The cell list is frozen
                     // at scheduling: the queue executes immediately
                     // afterwards, no RoundEnd sibling builds or empties
@@ -1016,7 +1016,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
 
 /// Whether `pending` is a returning-home optional-payment offer
 /// (`ReturningHomeOp::OptionalPayment`, e.g. A029 繝薙・繝ｫ繝吶Φ繝・. The one-shot
-/// headless path declines it 窶・the printed 縲稽ay縲・is never spent without a
+/// headless path declines it — the printed 「may」 is never spent without a
 /// decision.
 pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision) -> bool {
     if !matches!(&pending.kind, PendingKind::Custom { .. })
@@ -1037,8 +1037,8 @@ pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision
 }
 
 /// Whether `pending` is a declinable returning-home choice offer
-/// (`ReturningHomeOp::Choice` with `allow_decline`, D107 驥｣髏倬教騾蟶ｫ). The
-/// one-shot headless path declines it 窶・the printed 縲稽ay縲・discard-all is
+/// (`ReturningHomeOp::Choice` with `allow_decline`, D107 釣鐘鋳造師). The
+/// one-shot headless path declines it — the printed 「may」 discard-all is
 /// never spent without a decision (the A029 precedent).
 pub(crate) fn is_returning_home_choice_offer(pending: &PendingDecision) -> bool {
     if !matches!(&pending.kind, PendingKind::Custom { .. })
@@ -1182,11 +1182,11 @@ fn free_occupation_space_pair(effect: &CardEffect) -> Option<(Space, Space)> {
 
 /// Collect the C097 遞ｮ蟄千皮ｩｶ閠・free occupation offers. The printed trigger
 /// pairs the two seed spaces: in a round where BOTH Grain Seeds and Vegetable
-/// Seeds held a person during the work phase (any player's person 窶・the owner
+/// Seeds held a person during the work phase (any player's person — the owner
 /// need not have used either space), the owner MAY play one occupation from
 /// hand without paying the occupation cost, once that round. The offer rides
 /// the shared `ReturningHomeOp::NightSchoolOccupation` op at fee 0 in the
-/// AfterReturningHome window (the D097 辟｡蠢・☆繧句ｭｦ逕・/ D018 闥ｸ豌鈴共 window): the
+/// AfterReturningHome window (the D097 無心する学生 / D018 蒸気鋤 window): the
 /// headless path declines, and accepting runs the canonical
 /// `play_occupation_with_fee(..., 0, ...)` helper, so the play still counts as
 /// an occupation played. `max_per_round: Some(1)` keeps it to the printed
@@ -1387,11 +1387,11 @@ pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
     effects
 }
 
-/// Collect the harvest-start free occupation plays (D097 辟｡蠢・☆繧句ｭｦ逕・. At
-/// the start of EACH harvest 窶・the same AfterReturningHome window the paid
-/// Farmland use and the A152 Night-School Student offer run in 窶・each owner
+/// Collect the harvest-start free occupation plays (D097 無心する学生). At
+/// the start of EACH harvest — the same AfterReturningHome window the paid
+/// Farmland use and the A152 Night-School Student offer run in — each owner
 /// of D097 may play one occupation from hand without paying the occupation
-/// cost. Unlike A152/D018 the printed trigger is 縲悟庶遨ｫ縺ｮ縺ｯ縺倥ａ縺ｫ縲・ so the
+/// cost. Unlike A152/D018 the printed trigger is 「収穫のはじめに」, so the
 /// offer is restricted to `HARVEST_ROUNDS`. The offer rides the shared
 /// `ReturningHomeOp::NightSchoolOccupation` op at fee 0 (B028/D028
 /// precedent: the headless path declines; accepting runs the canonical
@@ -1538,7 +1538,7 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "copy_round_space"
 }
 
-/// Whether `pending` is the D102 蜴ｩ縺ｮ隕区悽菴懊ｊ return-stable choice: a
+/// Whether `pending` is the D102 厩の見本作り return-stable choice: a
 /// declinable `ReturningHomeOp::Choice` whose options are all
 /// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
 /// granted minor-improvement decision after an accepted return.
@@ -1574,8 +1574,8 @@ pub(crate) fn is_d102_return_stable_offer(pending: &PendingDecision) -> bool {
 /// satisfied), in hand order. Mirrors the minor half of
 /// `major_or_minor_improvement_options` (including the
 /// `OnPlayChoiceGain` exclusion the granted action has no channel for),
-/// without offering any market major 窶・the printed grant is
-/// 縲悟ｰ上＆縺・ｲ豁ｩ縲腔nly.
+/// without offering any market major — the printed grant is
+/// 「小さい進歩」only.
 pub(crate) fn d102_minor_improvement_options(
     game: &Game,
     owner: usize,
@@ -1633,7 +1633,7 @@ pub(crate) fn is_d102_minor_child(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
-/// The paid Farmland use of D018 闥ｸ豌鈴共.
+/// The paid Farmland use of D018 蒸気鋤.
 pub(crate) fn is_paid_farmland_offer(pending: &PendingDecision) -> bool {
     matches!(pending.continuation, Continuation::ReturningHome(_))
         && pending.context["effect"]["op"]["op"] == "paid_farmland_use"
@@ -1662,7 +1662,7 @@ pub(crate) fn apiary_sow_offer_options(pending: &PendingDecision) -> Vec<crate::
     .unwrap_or_default()
 }
 
-/// The harvest-start free occupation play of D097 辟｡蠢・☆繧句ｭｦ逕・(the shared
+/// The harvest-start free occupation play of D097 無心する学生 (the shared
 /// Night-School occupation op at fee 0, offered under the owner's own card).
 pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "D097")
@@ -1672,7 +1672,7 @@ pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
 
 /// Any fee-0 free occupation offer of the shared
 /// `ReturningHomeOp::NightSchoolOccupation` op, recognised by the op itself
-/// rather than by the source card: D097 辟｡蠢・☆繧句ｭｦ逕・s per-harvest play
+/// rather than by the source card: D097 無心する学生's per-harvest play
 /// (source `D097`) and C097 遞ｮ蟄千皮ｩｶ閠・s seed-pair play (source `C097`).
 /// The paid A152 螟懷ｭｦ逕・offer carries its printed 1-food fee, so it never
 /// matches this fee-0 predicate.
@@ -2093,7 +2093,7 @@ fn execute_sorted_queue(
                 space,
                 points_per_newborn,
             } => {
-                // A035 豌ｴ豕ｳ謨吝ｮ､: 2 bonus points per newborn (譁ｰ逕溷・) whose
+                // A035 水泳教室: 2 bonus points per newborn (新生児) whose
                 // placement at the accumulation space 貍・returned home this
                 // round. The count is read at execution from the
                 // placement.newborn@1 attribution, so "simultaneously
@@ -2168,7 +2168,7 @@ fn execute_sorted_queue(
                 if !can_afford(&game.public.players[effect.owner], cost) {
                     continue;
                 }
-                // D010 繧ｳ繧ｦ繝弱ヨ繝ｪ縺ｮ蟾｣: never pause for a family-growth
+                // D010 コウノトリの巣: never pause for a family-growth
                 // payment when an earlier effect in the same queue has
                 // already filled the last empty room; the acceptance path
                 // would otherwise fail in `apply_extra_action`.
