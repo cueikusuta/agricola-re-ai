@@ -419,4 +419,325 @@ mod tests {
         assert_eq!(game.state_hash(), hash, "a refused target changes nothing");
         assert!(game.pending().is_some());
     }
+    #[test]
+    fn d051_actual_headless_returning_home_continues_through_r4_harvest() {
+        // A real paid card, no supply/round/worker injection.
+        let mut game = game_with_d051_in_hand();
+        for (space,detail) in [
+            (Space::ClayPit,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::DayLaborer,Detail::None),
+            (Space::ClayPit,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()}),
+            (Space::Archway,Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        assert_eq!(game.public.round,3);
+        assert!(!game.has_pending());
+        for round in 3..=4 {
+            assert_eq!(game.public.round,round);
+            for space in [Space::DayLaborer,Space::Archway,Space::Fishing,Space::Forest] {
+                game.apply_with_harvest_policy(
+                    Action {space,detail:Detail::None},
+                    &crate::harvest::SimpleHarvestDetails,
+                ).unwrap();
+            }
+            assert_eq!(game.public.round,round+1);
+            assert!(!game.has_pending());
+            assert_eq!(game.public.workers_placed,vec![0,0]);
+        }
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+    #[test]
+    fn d051_real_archway_occupant_chooses_farmland_after_other_last_worker() {
+        let mut game = game_with_d051_in_hand();
+        for (space,detail) in [
+            (Space::ClayPit,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::DayLaborer,Detail::None),
+            (Space::ClayPit,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()}),
+            (Space::Archway,Detail::None),
+            (Space::Archway,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::DayLaborer,Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        assert_eq!(game.public.round,3);
+        assert_eq!(game.public.active_player,1);
+        let outcome = game.apply_with_decisions(Action {space:Space::Forest,detail:Detail::None}).unwrap();
+        assert!(matches!(outcome,Transition::Paused(ref p) if p.player==0 && crate::returning_home::is_archway_offer(p)));
+        assert!(archway_offer_candidates(&game).contains(&Space::Farmland));
+        let before = game.save_json().unwrap();
+        let invalid = PendingResolution::Custom {payload:serde_json::json!({"action":"accept","space":Space::Farmland,"detail":Detail::Plow {cell:0}})};
+        assert!(game.resolve_pending_and_resume(invalid).is_err());
+        assert_eq!(game.save_json().unwrap(),before);
+        let cell = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        let other_farm = game.public.players[1].farm.clone();
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"accept","space":Space::Farmland,"detail":Detail::Plow {cell}})}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert!(matches!(game.public.players[0].farm[cell].tile,crate::model::Tile::Field {..}));
+        assert_eq!(game.public.players[1].farm,other_farm);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+    #[test]
+    fn d051_returning_home_decline_does_not_swallow_later_steam_plow_offer() {
+        let set=card_set_for_game(2,true);
+        let mut hands=vec![vec![ID.to_owned(),"D018".to_owned()],Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind && !matches!(card.id.as_str(),ID|"D018"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed:3724,..Config::default()},set,hands,0,
+        ).unwrap();
+        for (space,detail) in [
+            (Space::ClayPit,Detail::None),(Space::Fishing,Detail::None),
+            (Space::Forest,Detail::None),(Space::DayLaborer,Detail::None),
+            (Space::ClayPit,Detail::None),(Space::Fishing,Detail::None),
+            (Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()}),
+            (Space::Archway,Detail::None),
+            (Space::Archway,Detail::None),(Space::Fishing,Detail::None),
+            (Space::MeetingPlace,Detail::PlayMinor {card_id:"D018".into()}),
+        ] {game.apply(Action {space,detail}).unwrap();}
+        let paused=game.apply_with_decisions(Action {space:Space::Forest,detail:Detail::None}).unwrap();
+        assert!(matches!(paused,Transition::Paused(ref p) if crate::returning_home::is_archway_offer(p)));
+        let next=game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert!(matches!(next,Transition::Paused(ref p) if crate::returning_home::is_paid_farmland_offer(p)));
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
+    #[test]
+    fn d051_relocation_does_not_repeat_c158_physical_placement_income() {
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned(),"C158".to_owned()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"C158"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:3724,additional_action_space_enabled:false},
+            set,hands,0,
+        ).unwrap();
+        for round in 1..=2 {
+            let (first,detail)=if round==1 {
+                (Space::Lessons,Detail::PlayOccupation {card_id:"C158".into()})
+            } else {(Space::ClayPit,Detail::None)};
+            game.apply(Action {space:first,detail}).unwrap();
+            for space in [Space::Fishing,Space::ReedBank,Space::ResourceMarket] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            let (second,detail)=if round==1 {(Space::ClayPit,Detail::None)}
+            else {(Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()})};
+            game.apply(Action {space:second,detail}).unwrap();
+            for space in [Space::TravelingPlayers,Space::GrainSeeds,Space::DayLaborer] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+        }
+        assert_eq!(game.public.round,3);
+        let food=game.public.players[0].supply.food;
+        game.apply(Action {space:Space::Archway,detail:Detail::None}).unwrap();
+        assert_eq!(game.public.players[0].supply.food,food+2,"one Archway food and one C158 placement food");
+        for space in [Space::Fishing,Space::ReedBank,Space::ResourceMarket,Space::MeetingPlace,Space::ClayPit,Space::TravelingPlayers] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        let pending=game.apply_with_decisions(Action {space:Space::DayLaborer,detail:Detail::None}).unwrap();
+        assert!(matches!(pending,Transition::Paused(ref p) if p.player==0 && crate::returning_home::is_archway_offer(p)));
+        assert_eq!(game.public.card_uses.get("C158:WorkerPlaced"),Some(&2));
+        let before=game.public.players[0].supply.clone();
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"accept","space":Space::GrainSeeds})}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].supply.grain,before.grain+1);
+        assert_eq!(game.public.players[0].supply.food,before.food,"relocation is not a physical placement");
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
+    #[test]
+    fn d051_actual_lesson_relocation_blocks_later_a152_night_school() {
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned(),"C158".to_owned()],vec!["A152".to_owned(),"D150".to_owned()],Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"C158"|"A152"|"D150"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:3724,additional_action_space_enabled:false},set,hands,0,
+        ).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            g.apply(Action {space,detail}).unwrap();
+        };
+        work(&mut game,0,Space::ClayPit,Detail::None);
+        work(&mut game,1,Space::Lessons,Detail::PlayOccupation {card_id:"A152".into()});
+        work(&mut game,2,Space::Fishing,Detail::None);
+        work(&mut game,3,Space::Forest,Detail::None);
+        for (seat,space) in [Space::DayLaborer,Space::ReedBank,Space::Copse,Space::Grove].into_iter().enumerate() {
+            work(&mut game,seat,space,Detail::None);
+        }
+        assert_eq!(game.public.round,2);
+        for (seat,space) in [Space::ClayPit,Space::Fishing,Space::ResourceMarket,Space::Forest].into_iter().enumerate() {
+            work(&mut game,seat,space,Detail::None);
+        }
+        work(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()});
+        for (seat,space) in [Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate() {
+            work(&mut game,seat+1,space,Detail::None);
+        }
+        assert_eq!(game.public.round,3);
+        for (seat,space) in [Space::Archway,Space::Fishing,Space::ResourceMarket,Space::Forest,Space::DayLaborer,Space::ReedBank,Space::Copse].into_iter().enumerate() {
+            work(&mut game,seat%4,space,Detail::None);
+        }
+        let step=game.apply_with_decisions(Action {space:Space::Grove,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        assert!(archway_offer_candidates(&game).contains(&Space::Lessons));
+        assert!(!game.public.used.contains(&Space::Lessons));
+        assert!(!game.public.used.contains(&Space::ExtraLessons));
+        let before=game.public.clone();
+        let mut invalid=game.clone();
+        assert!(invalid.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::Lessons,"detail":Detail::PlayOccupation {card_id:"D150".into()}
+        })}).is_err());
+        assert_eq!(invalid.public,before);
+        let mut declined=game.clone();
+        let next=declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert!(matches!(next,Transition::Paused(ref p) if p.player==1&&crate::returning_home::is_night_school_offer(p)));
+        declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(declined.public.round,4);
+        let next=game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::Lessons,"detail":Detail::PlayOccupation {card_id:"C158".into()}
+        })}).unwrap();
+        assert!(matches!(next,Transition::Completed));
+        assert_eq!(game.public.round,4);
+        assert!(!game.has_pending());
+        assert!(game.public.players[0].played_cards.iter().any(|id|id=="C158"));
+        assert!(!game.public.players[1].played_cards.iter().any(|id|id=="D150"));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        assert_eq!(Game::load_json(&declined.save_json().unwrap()).unwrap().public,declined.public);
+    }
+    #[test]
+    fn d051_archway_actual_major_purchase_without_second_placement() {
+        use crate::model::{Improvement, RoundCard};
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card| card.kind==kind&&card.id!=ID);
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id| set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let game=Game::with_cards_and_hands_with_start_player(
+                Config {players:4,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0,
+            ).unwrap();
+            (game.public.revealed.contains(&RoundCard::MajorImprovement)
+             || game.hidden_round_deck.iter().rev().take(2).any(|card|*card==RoundCard::MajorImprovement)).then_some(game)
+        }).unwrap();
+        for round in 1..=2 {
+            game.apply(Action {space:Space::ClayPit,detail:Detail::None}).unwrap();
+            for space in [Space::Fishing,Space::Forest,Space::ReedBank] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            let (space,detail)=if round==1 {(Space::Hollow,Detail::None)}
+                else {(Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()})};
+            game.apply(Action {space,detail}).unwrap();
+            for space in [Space::Copse,Space::Grove,Space::ResourceMarket] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+        }
+        assert_eq!(game.public.round,3);
+        for space in [Space::Archway,Space::Fishing,Space::Forest,Space::ReedBank,Space::ClayPit,Space::Copse,Space::Grove] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        let step=game.apply_with_decisions(Action {space:Space::ResourceMarket,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        assert!(archway_offer_candidates(&game).contains(&Space::MajorImprovement));
+        let before=game.public.players[0].clone();
+        assert!(before.supply.clay>=2,"actual Hollow and Clay Pit receipts fund the major");
+        let mut declined=game.clone();
+        declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(declined.public.players[0].supply.clay,before.supply.clay);
+        let mut invalid=game.clone();
+        assert!(invalid.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::MajorImprovement,"detail":Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:1}
+        })}).is_err());
+        assert_eq!(invalid.public,game.public);
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::MajorImprovement,"detail":Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:0}
+        })}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].supply.clay,before.supply.clay-2);
+        assert!(game.public.players[0].improvements.contains(&Improvement::Fireplace2));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
+    #[test]
+    fn d051_archway_growth_records_actual_returning_newborn_once() {
+        use crate::model::RoundCard;
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned()],vec!["A152".to_owned(),"D150".to_owned()],Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"A152"|"D150"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let game=Game::with_cards_and_hands_with_start_player(Config {
+                players:4,seed,additional_action_space_enabled:false
+            },set.clone(),hands.clone(),0).unwrap();
+            (game.hidden_round_deck.iter().rev().nth(3)==Some(&RoundCard::FamilyGrowthWithRoom)).then_some(game)
+        }).unwrap();
+        let work=|g:&mut Game,seat,space,detail|{
+            assert_eq!(g.public.active_player,seat);
+            g.apply(Action {space,detail}).unwrap();
+        };
+        work(&mut game,0,Space::Forest,Detail::None);
+        work(&mut game,1,Space::Lessons,Detail::PlayOccupation {card_id:"A152".into()});
+        for (seat,space) in [Space::Fishing,Space::ReedBank].into_iter().enumerate(){work(&mut game,seat+2,space,Detail::None);}
+        for (seat,space) in [Space::Hollow,Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat,space,Detail::None);}
+        for (seat,space) in [Space::Forest,Space::Fishing,Space::ReedBank,Space::ResourceMarket].into_iter().enumerate(){work(&mut game,seat,space,Detail::None);}
+        work(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()});
+        for (seat,space) in [Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat+1,space,Detail::None);}
+        for (seat,space) in [Space::ReedBank,Space::Fishing,Space::Forest,Space::ClayPit,Space::ResourceMarket,Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat%4,space,Detail::None);}
+        let room=1; // initial farm's empty cell adjacent to its starting rooms
+        work(&mut game,0,Space::FarmExpansion,Detail::Build {rooms:vec![room],stables:vec![]});
+        for (seat,space) in [Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,(seat+1)%4,space,Detail::None);}
+        assert_eq!(game.public.round,5);
+        assert_eq!(game.public.players[0].rooms(),3);
+        for (seat,space) in [Space::Archway,Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse].into_iter().enumerate(){work(&mut game,seat%4,space,Detail::None);}
+        let step=game.apply_with_decisions(Action {space:Space::Grove,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        let next=game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::FamilyGrowthWithRoom,"detail":Detail::None
+        })}).unwrap();
+        assert!(matches!(next,Transition::Paused(ref p) if p.player==1&&crate::returning_home::is_night_school_offer(p)));
+        assert_eq!(game.public.players[0].family,3);
+        let placements=&game.public.returning_home.placements;
+        assert_eq!(placements.iter().filter(|rec|rec.owner==0&&rec.is_newborn&&rec.space==Space::FamilyGrowthWithRoom).count(),1);
+        let adult=placements.iter().find(|rec|rec.owner==0&&!rec.is_newborn&&rec.space==Space::Archway).unwrap();
+        assert_eq!(adult.newborns_created,1);
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(game.public.round,6);
+        assert_eq!(game.public.work_quota[0],3);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }

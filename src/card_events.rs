@@ -486,10 +486,25 @@ pub(crate) fn grant_placement_income(
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    grant_placement_income_with_origin(set, public, actor, space, budget, limits, true)
+}
+
+/// Movement of an existing person is still an action-space use, but not a
+/// new physical placement. C158 alone is the proven physical-placement
+/// trigger in this shared income lane; preserve the other current rules.
+pub(crate) fn grant_placement_income_with_origin(
+    set: &CardSet,
+    public: &mut crate::model::PublicState,
+    actor: usize,
+    space: Option<Space>,
+    budget: &mut u32,
+    limits: &BTreeMap<String, u32>,
+    physical_placement: bool,
+) -> Result<(), String> {
     let gains =
         crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
-        if amount == 0 {
+        if amount == 0 || (!physical_placement && id == "C158") {
             continue;
         }
         let total = public.players[actor]

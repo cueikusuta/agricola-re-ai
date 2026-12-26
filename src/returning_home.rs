@@ -216,6 +216,26 @@ impl ReturningHomeRoundLedger {
         }
     }
 
+    /// Attribute births from the actual second action of an Archway adult.
+    /// Its historical placement ordinal stays on Archway; the newborn
+    /// returns from the destination where it was actually created.
+    fn attribute_archway_newborns(&mut self, owner: usize, target: Space, count: u8) {
+        if count == 0 {
+            return;
+        }
+        if let Some(record) = self
+            .placements
+            .iter_mut()
+            .rev()
+            .find(|rec| rec.owner == owner && rec.space == Space::Archway && !rec.is_newborn)
+        {
+            record.newborns_created = record.newborns_created.saturating_add(count);
+        }
+        for _ in 0..count {
+            self.record_newborn_placement(owner, target);
+        }
+    }
+
     /// Accumulate positive supply deltas gained by `player` during a work-phase action.
     ///
     /// Deltas are **net** per action (`after - before`, only when `after > before`),
@@ -396,13 +416,50 @@ impl<'a> ReturningHomeContext<'a> {
             .collect()
     }
 
+    /// D051 moves the actual adult before the return-home boundary. Keep
+    /// placement origins for newborn attribution and historical use, but
+    /// return-space predicates observe the actual moved person's destination.
+    fn returned_space(&self, rec: &WorkerPlacementRecord) -> Space {
+        if rec.is_newborn || rec.space != Space::Archway {
+            return rec.space;
+        }
+        let actual = self
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .rev()
+            .find(|other| {
+                !other.is_newborn && other.owner == rec.owner && other.space == Space::Archway
+            });
+        if !actual.is_some_and(|other| std::ptr::eq(other, rec)) {
+            return rec.space;
+        }
+        self.public
+            .round_placement_history
+            .records
+            .iter()
+            .rev()
+            .find_map(|record| {
+                if record.player == rec.owner && record.space == Space::Archway {
+                    if let crate::worker_relocation::PlacementStatus::Relocated { target } =
+                        record.status
+                    {
+                        return Some(target);
+                    }
+                }
+                None
+            })
+            .unwrap_or(rec.space)
+    }
+
     /// Number of people (adults or newborns) owned by `player` returning from `space`.
     pub fn workers_returned_from_space(&self, player: usize, space: Space) -> usize {
         self.public
             .returning_home
             .placements
             .iter()
-            .filter(|rec| rec.owner == player && rec.space == space)
+            .filter(|rec| rec.owner == player && self.returned_space(rec) == space)
             .count()
     }
 
@@ -430,7 +487,7 @@ impl<'a> ReturningHomeContext<'a> {
             .returning_home
             .placements
             .iter()
-            .any(|rec| rec.space == space)
+            .any(|rec| self.returned_space(rec) == space)
     }
 
     /// Lookout Revised Edition rules p. 11 calls both board spaces "Lessons".
@@ -453,7 +510,11 @@ impl<'a> ReturningHomeContext<'a> {
             .filter(|rec| {
                 rec.owner == player
                     && !rec.is_newborn
-                    && is_any_accumulation_space(rec.space, self.players, self.card_mode)
+                    && is_any_accumulation_space(
+                        self.returned_space(rec),
+                        self.players,
+                        self.card_mode,
+                    )
             })
             .count()
     }
@@ -1557,11 +1618,6 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
 /// at every player count.
 pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect> {
     let mut offers = Vec::new();
-    let free_spaces: Vec<Space> = game
-        .available_spaces_for_resume()
-        .into_iter()
-        .filter(|space| !space.is_virtual_action_space())
-        .collect();
     for (card_owner, player) in game.public.players.iter().enumerate() {
         for id in &player.played_cards {
             let Some(card) = game.card_set.definition(id) else {
@@ -1577,12 +1633,11 @@ pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect>
                 let Some(occupant) = space.occupied_by else {
                     continue;
                 };
-                let candidates: Vec<Space> = free_spaces
-                    .iter()
-                    .copied()
-                    .filter(|space| *space != Space::Archway)
-                    .collect();
-                if candidates.is_empty() || occupant >= game.public.players.len() {
+                if occupant >= game.public.players.len() {
+                    continue;
+                }
+                let candidates = archway_free_spaces(game, occupant);
+                if candidates.is_empty() {
                     continue;
                 }
                 let _ = card_owner;
@@ -1601,6 +1656,27 @@ pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect>
         }
     }
     offers
+}
+
+/// Quote availability under the actual Archway worker's seat, not the
+/// player whose ordinary placement happened to end the Work phase.
+fn archway_free_spaces(game: &Game, occupant: usize) -> Vec<Space> {
+    let mut quote = game.search_clone();
+    quote.public.active_player = occupant;
+    quote
+        .available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| {
+            !space.is_virtual_action_space()
+                && *space != Space::Archway
+                && !game.public.used.contains(space)
+                && !game.public.space_occupants.contains_key(space)
+                && !game
+                    .public
+                    .round_placement_history
+                    .is_blocked_after_retrieval(*space)
+        })
+        .collect()
 }
 
 pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
@@ -2482,9 +2558,66 @@ pub fn apply_returning_home_resolution(
                 return Err("Archway relocation target was not offered".into());
             }
             let occupant = effect.owner;
+            if !archway_free_spaces(game, occupant).contains(&target) {
+                return Err(
+                    "Archway relocation target is no longer available to its occupant".into(),
+                );
+            }
+            // Explicit ordinary Farmland choice. Other target detail kinds
+            // remain on their existing route until their continuation is wired.
+            let detail = if target == Space::Farmland {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Plow { .. }) => detail,
+                    _ => return Err("Archway Farmland requires an explicit plow cell".into()),
+                }
+            } else if matches!(target, Space::Lessons | Space::ExtraLessons) {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::PlayOccupation { .. }) => detail,
+                    _ => return Err("Archway Lessons requires an explicit occupation".into()),
+                }
+            } else if target == Space::MajorImprovement {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(
+                        detail @ crate::engine::Detail::Buy {
+                            instant_bake: 0, ..
+                        },
+                    )
+                    | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                    _ => {
+                        return Err(
+                            "Archway improvement requires an explicit purchase or minor".into()
+                        )
+                    }
+                }
+            } else if target == Space::MeetingPlace {
+                match payload.get("detail") {
+                    None | Some(serde_json::Value::Null) => crate::engine::Detail::None,
+                    Some(value) => {
+                        match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
+                            Ok(detail @ crate::engine::Detail::None)
+                            | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                            _ => {
+                                return Err(
+                                    "Archway Meeting Place requires a minor or no improvement"
+                                        .into(),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                if payload.get("detail").is_some_and(|value| {
+                    !value.is_null()
+                        && serde_json::from_value::<crate::engine::Detail>(value.clone()).ok()
+                            != Some(crate::engine::Detail::None)
+                }) {
+                    return Err("Archway target detail is not supported by this route".into());
+                }
+                crate::engine::Detail::None
+            };
             let second = crate::engine::Action {
                 space: target,
-                detail: crate::engine::Detail::None,
+                detail,
             };
             // Validate the target before mutating anything so a refused
             // move leaves the live game (and pending) untouched.
@@ -2519,7 +2652,10 @@ pub fn apply_returning_home_resolution(
             let before = game.public.players[occupant].clone();
             let goods = game.public.accumulations.clone();
             let animals = game.public.animal_accumulations.clone();
-            game.execute_worker_with_field_gains(&before, &second)?;
+            game.execute_relocated_worker_with_field_gains(&before, &second)?;
+            if game.pending.is_some() {
+                return Err("Archway target requires a nested decision".into());
+            }
             let (transition, _) = game.apply_post_work_card_effects(
                 occupant,
                 &second,
@@ -2531,6 +2667,12 @@ pub fn apply_returning_home_resolution(
             if !matches!(transition, Transition::Completed) {
                 return Err("unresolved Archway relocation follow-up choice".into());
             }
+            let newborn_delta = game.public.players[occupant]
+                .newborns
+                .saturating_sub(before.newborns);
+            game.public
+                .returning_home
+                .attribute_archway_newborns(occupant, target, newborn_delta);
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);
