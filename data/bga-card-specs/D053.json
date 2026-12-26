@@ -75,7 +75,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / Official Appendix p.5）: 1ラウンドに1回、2人目の人物を配置する手番をスキップして食料1を得られる。スキップした人物は失われず、同ラウンド内の後続手番で配置する。残課題はスキップ機構の基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

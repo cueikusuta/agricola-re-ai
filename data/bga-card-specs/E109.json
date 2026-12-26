@@ -138,7 +138,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA bug #110323 / Official Appendix p.2）: 各収穫中に1回限り葦1→食料2に変換できる（BGA #110323 により建築資材→食料変換カード扱い）。また大進歩・小進歩いずれのアクションでもカゴ製作所を葦1・石1で建設できる。残課題は V01・V04 の語彙・エンジン基盤不足のみ。"
   }
 }
