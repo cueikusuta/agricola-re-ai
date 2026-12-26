@@ -9793,47 +9793,77 @@ fn e134_actual_r7_a108_c098_late_newborn_selection() {
 
 #[test]
 fn e134_actual_r7_a108_c098_early_crop_storage_is_frozen() {
-    use crate::breeding::{BirthChoice,BirthDestination};
-    let original=e134_real_r7_a108_c098_newborn_session();
-    let mushroom=original.view()["decision"].clone();
-    for exchanged in [false,true] {
-        let mut session=original.clone();
-        session.resolve_decision(&json!({
-            "decision_id":mushroom["decision_id"],"a108_exchange":exchanged
-        })).unwrap();
-        let c098=session.view()["decision"].clone();
-        assert_eq!(c098["source_card"],"C098");
-        assert_eq!(c098["e134_crop_options"],json!([Good::Grain]));
-        for confirmed in [false,true] {
-            let mut branch=session.clone();
-            branch.resolve_decision(&json!({
-                "cube_cutter":true,"decision_id":c098["decision_id"],"confirmed":confirmed,
-                "e134_store_crop":Good::Grain
-            })).unwrap();
-            let feed=branch.view()["harvest"].clone();
-            assert_eq!(feed["phase"],"feeding");
+    use crate::breeding::{BirthChoice, BirthDestination};
+    let original = e134_real_r7_a108_c098_newborn_session();
+    let mushroom = original.view()["decision"].clone();
+    for exchanged in [false, true] {
+        let mut session = original.clone();
+        session
+            .resolve_decision(&json!({
+                "decision_id":mushroom["decision_id"],"a108_exchange":exchanged
+            }))
+            .unwrap();
+        let c098 = session.view()["decision"].clone();
+        assert_eq!(c098["source_card"], "C098");
+        assert_eq!(c098["e134_crop_options"], json!([Good::Grain]));
+        for confirmed in [false, true] {
+            let mut branch = session.clone();
+            branch
+                .resolve_decision(&json!({
+                    "cube_cutter":true,"decision_id":c098["decision_id"],"confirmed":confirmed,
+                    "e134_store_crop":Good::Grain
+                }))
+                .unwrap();
+            let feed = branch.view()["harvest"].clone();
+            assert_eq!(feed["phase"], "feeding");
             assert!(feed["e134_crop_options"].is_null());
             branch.harvest(&json!({
                 "cube_cutter":true,"decision_id":feed["decision_id"],"feeding":FeedingPlan::default()
             })).unwrap();
-            let view=branch.view()["harvest"].clone();
-            assert_eq!(view["phase"],"breeding");
+            let view = branch.view()["harvest"].clone();
+            assert_eq!(view["phase"], "breeding");
             assert!(view["e134_newborn_options"].is_null());
-            let birth=BreedingPlan {births:vec![BirthChoice {
-                species:Animal::Sheep,destination:BirthDestination::Stable(11)
-            }],before_birth:None,e090_plows:0};
-            let mut forged=branch.clone();
-            assert!(forged.harvest(&json!({
-                "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth,
-                "e134_store_newborn":Animal::Sheep
-            })).is_err());
-            branch.harvest(&json!({
-                "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth
-            })).unwrap();
-            assert_eq!(branch.game.public.round,8);
-            assert_eq!(branch.game.public.players[0].farm[11].stable_animal,Some(Animal::Sheep));
-            assert_eq!(branch.game.public.card_storage(0,"E134").unwrap().stack.len(),2);
-            assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+            let birth = BreedingPlan {
+                births: vec![BirthChoice {
+                    species: Animal::Sheep,
+                    destination: BirthDestination::Stable(11),
+                }],
+                before_birth: None,
+                e090_plows: 0,
+            };
+            let mut forged = branch.clone();
+            assert!(forged
+                .harvest(&json!({
+                    "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth,
+                    "e134_store_newborn":Animal::Sheep
+                }))
+                .is_err());
+            branch
+                .harvest(&json!({
+                    "cube_cutter":true,"decision_id":view["decision_id"],"breeding":birth
+                }))
+                .unwrap();
+            assert_eq!(branch.game.public.round, 8);
+            assert_eq!(
+                branch.game.public.players[0].farm[11].stable_animal,
+                Some(Animal::Sheep)
+            );
+            assert_eq!(
+                branch
+                    .game
+                    .public
+                    .card_storage(0, "E134")
+                    .unwrap()
+                    .stack
+                    .len(),
+                2
+            );
+            assert_eq!(
+                Game::load_json(&branch.game.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                branch.game.public
+            );
         }
     }
 }

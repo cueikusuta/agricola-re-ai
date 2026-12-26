@@ -669,7 +669,7 @@ impl HarvestWork {
 
     fn early_fields(&self) -> Option<&FeedingPlan> {
         match self {
-            Self::OrdinaryFrozenFields {early,..} => Some(early.as_ref()),
+            Self::OrdinaryFrozenFields { early, .. } => Some(early.as_ref()),
             Self::Mushroom(work) => work.frozen_fields.as_deref(),
             _ => None,
         }
@@ -5007,7 +5007,8 @@ impl Session {
                         let early = Box::new(feeding[0].clone());
                         let work = match &stage.work {
                             HarvestWork::Ordinary(action) => HarvestWork::OrdinaryFrozenFields {
-                                action: action.clone(), early,
+                                action: action.clone(),
+                                early,
                             },
                             HarvestWork::Mushroom(work) => {
                                 let mut work = work.clone();
