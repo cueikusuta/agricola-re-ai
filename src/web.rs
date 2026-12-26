@@ -1806,6 +1806,31 @@ fn d051_archway_build_hints(
     payable.then(|| json!({"room_cells":hints.room_cells,"stable_cells":hints.stable_cells}))
 }
 
+/// Ordinary physical-field sowing is only offered when the genuine
+/// relocated transaction can complete without unresolved child choices.
+fn d051_archway_sow_available(game: &Game, pending: &PendingDecision) -> bool {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()
+            .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
+    {
+        return false;
+    }
+    let owner = &game.public.players[0];
+    owner.farm.iter().enumerate().any(|(cell, site)| {
+        matches!(site.tile, crate::model::Tile::Field { crop: None, remaining: 0 })
+            && [(Good::Grain, crate::model::Crop::Grain), (Good::Vegetable, crate::model::Crop::Vegetable)]
+                .into_iter().any(|(good, crop)| {
+                    if owner.supply.get(good) == 0 { return false; }
+                    let detail = Detail::Sow { plantings: vec![Plant {cell,crop,extra:false}], bake:0 };
+                    let mut probe = game.clone();
+                    probe.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                    }).is_ok()
+                })
+    })
+}
+
 /// Reuse canonical fencing proposals including splits. Keep only proposals
 /// that the actual relocation transaction can complete; the submitted plan
 /// is independently checked by that same transaction.
@@ -2918,6 +2943,7 @@ impl Session {
                         "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending),
                         "build_hints":d051_archway_build_hints(&self.game,pending),
                         "fence_hints":d051_archway_fence_hints(&self.game,pending),
+                        "sow_available":d051_archway_sow_available(&self.game,pending),
                         "animal_markets":d051_archway_animal_markets(&self.game,pending)})
                 }
                 PendingKind::Custom { .. }
@@ -5381,6 +5407,7 @@ impl Session {
                 "d051_archway_build",
                 "d051_archway_animal",
                 "d051_archway_fence",
+                "d051_archway_sow",
             ]
             .iter()
             .filter(|key| input.get(**key).is_some())
@@ -5388,6 +5415,22 @@ impl Session {
                 != 1
             {
                 return Err("移動先は一つだけ指定してください。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_sow") {
+                if !d051_archway_sow_available(&self.game, pending) {
+                    return Err("現在の門の種まき選択ではありません。".into());
+                }
+                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Sow { plantings, bake: 0 } if !plantings.is_empty()) {
+                    return Err("種をまく畑を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
             }
             if let Some(raw) = input.get("d051_archway_fence") {
                 if d051_archway_fence_hints(&self.game, pending).is_none() {

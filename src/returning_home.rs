@@ -2592,6 +2592,14 @@ pub fn apply_returning_home_resolution(
                         return Err("Archway animal market requires an explicit animal plan".into())
                     }
                 }
+            } else if target == Space::GrainUtilization {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Sow { bake: 0, .. })
+                        if matches!(&detail, crate::engine::Detail::Sow { plantings, .. } if !plantings.is_empty()) => detail,
+                    Ok(detail @ crate::engine::Detail::SowDetailed { .. })
+                        if matches!(&detail, crate::engine::Detail::SowDetailed { plantings, baking } if !plantings.is_empty() && baking.is_empty()) => detail,
+                    _ => return Err("Archway sowing requires explicit sow only".into()),
+                }
             } else if target == Space::Fencing {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(detail @ crate::engine::Detail::Fence { .. })
@@ -2666,6 +2674,16 @@ pub fn apply_returning_home_resolution(
                     },
                 )?;
             }
+            if target == Space::GrainUtilization
+                && crate::card_events::dispatch_before_work_step(
+                    &game.card_set, occupant, &second, &game.public.players,
+                    &game.cards.hands, &game.public.improvement_market, game.public.round,
+                    &mut game.event_budget, &mut game.public.card_uses, &mut game.public.card_uses_game,
+                    &game.card_use_limits, crate::pending::BeforeWorkStage::Actor, 0, 0,
+                )?.is_some()
+            {
+                return Err("Archway sowing requires a nested before-work choice".into());
+            }
             crate::worker_relocation::relocate_worker(
                 &mut game.public,
                 occupant,
@@ -2697,6 +2715,7 @@ pub fn apply_returning_home_resolution(
                         target,
                         Space::FarmExpansion
                             | Space::Fencing
+                            | Space::GrainUtilization
                             | Space::SheepMarket
                             | Space::PigMarket
                             | Space::CattleMarket
