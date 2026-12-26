@@ -1070,13 +1070,14 @@ impl Game {
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
         }
-        if let Transition::Paused(offer) = &result {
+        if let Transition::Paused(mut offer) = result {
+            crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
             let step = if offer.is_cord_maker_offer() {
                 crate::pending::ChainStep::FinishPlacement
             } else {
                 crate::pending::ChainStep::AfterWorker
             };
-            return Ok((result, Some(step)));
+            return Ok((Transition::Paused(offer), Some(step)));
         }
         // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
         // space, take the top good of the five-token pile the card loaded on
