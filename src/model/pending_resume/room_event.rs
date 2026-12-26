@@ -480,9 +480,7 @@ impl Game {
                                     test.apply_pending_with_field_gains(
                                         &purchase, &answer, &before,
                                     )?;
-                                    if test.pending.is_some() {
-                                        return Err("unsupported Archway C080 child".into());
-                                    }
+                                    crate::returning_home::finish_archway_c080_child(&mut test,&purchase)?;
                                 }
                             }
                             Ok(())
@@ -526,6 +524,9 @@ impl Game {
                             self.pending = Some(child.clone());
                             return Ok(Transition::Paused(Box::new(child)));
                         }
+                    }
+                    if archway_c080 {
+                        crate::returning_home::finish_archway_c080_child(self,&pending)?;
                     }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {

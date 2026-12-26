@@ -1728,7 +1728,7 @@ pub(crate) fn finish_archway_b091_child(
     {
         return Err("invalid Archway B091 worker receipt".into());
     }
-    let (transition, _) = game.apply_post_worker_effects_from(
+    let (transition, step) = game.apply_post_worker_effects_from(
         owner,
         &resume.action,
         &resume.previous_player,
@@ -1737,9 +1737,27 @@ pub(crate) fn finish_archway_b091_child(
         &resume.animal_accumulations,
         Some(resume.after),
     )?;
-    if !matches!(transition, Transition::Completed) || game.pending.is_some() {
+    if game.pending.is_some() {
         return Err("Archway B091 requires an additional unsupported choice".into());
     }
+    let purchase = match transition {
+        Transition::Completed => None,
+        Transition::Paused(mut offer)
+            if step==Some(crate::pending::ChainStep::FinishPlacement)
+                && offer.player==owner
+                && matches!(&offer.kind,PendingKind::SpendResource {source_card,optional:true,..} if source_card=="C080") =>
+        {
+            // The native FinishPlacement scan already produced the genuine
+            // C080 quote; re-quoting it after the scan would reject the pause
+            // or pay twice. Preserve the native tail's actual action.
+            offer.context["archway_c080_action"]=serde_json::to_value(&resume.action)
+                .map_err(|err|err.to_string())?;
+            offer.context["archway_c080_child"]=serde_json::Value::Bool(true);
+            offer.continuation=pending.continuation.clone();
+            Some(*offer)
+        }
+        _=>return Err("Archway B091 requires an additional unsupported choice".into()),
+    };
     let newborn_delta = game.public.players[owner]
         .newborns
         .saturating_sub(resume.previous_player.newborns);
@@ -1749,13 +1767,24 @@ pub(crate) fn finish_archway_b091_child(
     game.public
         .returning_home
         .increment_stage_use("D051", ReturningHomeStage::ReturningHomeStart);
-    // Match the ordinary native post-work C080 quote. The real relocated
-    // person has already completed their suffix; no second worker placement
-    // or B091 offer is needed for this optional after-field purchase.
-    Ok(crate::cards::per_card_generated::c080::plow_purchase_offer(
-        &game.public.players[owner],
-        &resume.previous_player,
-    ))
+    Ok(purchase)
+}
+
+pub(crate) fn finish_archway_c080_child(game:&mut Game,pending:&PendingDecision)->Result<(),String>{
+    if !is_archway_c080_child(pending) || game.pending.is_some() {
+        return Err("not a resolved Archway C080 child".into());
+    }
+    let action:crate::engine::Action=serde_json::from_value(pending.context["archway_c080_action"].clone())
+        .map_err(|e|format!("invalid Archway C080 action: {e}"))?;
+    if action.space!=Space::DayLaborer
+        || !game.public.used_by_player.get(pending.player).is_some_and(|spaces|
+            spaces.contains(&action.space)&&!spaces.contains(&Space::Archway))
+        || !game.public.players[pending.player].played_cards.iter().any(|id|id=="C080")
+    {
+        return Err("invalid Archway C080 field receipt".into());
+    }
+    game.apply_post_worker_space_reactions(pending.player,&action);
+    Ok(())
 }
 
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
