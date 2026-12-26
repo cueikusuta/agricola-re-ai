@@ -276,7 +276,10 @@ fn round_start_live_pool_keeps_b106_and_excludes_dormant_cards() {
     for players in 2..=4 {
         let pool = CardPool::new(&registry, players);
         let cards = card_set_from_pool(&registry, &pool);
-        assert!(cards.definition("B097").is_some(), "B097 offer wired in Issue #2742");
+        assert!(
+            cards.definition("B097").is_some(),
+            "B097 offer wired in Issue #2742"
+        );
         assert!(cards.definition("B106").is_some());
         assert_eq!(cards.definition("A152").is_some(), players == 4);
         for id in ["A090", "A151", "B135", "C064"] {
@@ -382,14 +385,10 @@ fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     // deal or a weakened eligibility rule.
     let defs = verified_round_start_cards();
     let mut set = game.card_set.card_set().clone();
-    set.definitions.extend(
-        defs.into_iter()
-            .filter(|card| card.id.as_str() == "A090"),
-    );
+    set.definitions
+        .extend(defs.into_iter().filter(|card| card.id.as_str() == "A090"));
     game.replace_card_set(set);
-    for id in ["A090"] {
-        game.public.players[0].played_cards.push(id.to_string());
-    }
+    game.public.players[0].played_cards.push("A090".to_string());
     // Afford every condition so only the (missing) decision channel stands
     // between the effect and its application.
     game.public.players[0].house = House::Stone;
