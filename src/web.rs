@@ -646,6 +646,10 @@ impl HarvestWork {
                 if crate::space_use_extra_action_ops::is_lessons_space(action.space)
                     && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "A139")
                     && matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. }))
+            || matches!(self, Self::Construction { action, choice, .. }
+                if action.space == Space::GrainSeeds && matches!(&action.detail, Detail::None)
+                    && game.public.players[0].played_cards.iter().any(|id| id == "B166")
+                    && matches!(choice.as_ref(), PendingResolution::Custom { payload } if payload.get("option").is_some()))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
