@@ -149,7 +149,17 @@ impl RegisteredCard {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
             {
-                use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
+                use crate::action_timing_ops::{
+                    ActionTimingEffect, ActionTimingRule, AdjacentRoundSpaceLayout,
+                };
+                // E130 やり手 (Overachiever): the discounted additional
+                // Major-or-Minor Improvement offer is opened from live
+                // before-work dispatch (`card_events::dispatch_before_work_step`
+                // -> `PendingKind::DiscountedImprovementAction`), so this rule
+                // shape is wired even though it is not the Sweep income.
+                if let ActionTimingEffect::GrantDiscountedImprovement { .. } = &rule.effect {
+                    return false;
+                }
                 // Only Sweep has a live placement-income path for this timing rule.
                 return self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
@@ -182,7 +192,6 @@ impl RegisteredCard {
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
-                    | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
             )

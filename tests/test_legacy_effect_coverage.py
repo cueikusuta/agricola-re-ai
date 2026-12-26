@@ -55,7 +55,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterHarvestOptionalPurchase",
     "AfterImprovementChooseGain", "AfterImprovementGain", "AfterImprovementGainAnimalIfMajor", "AfterImprovementPlayedGain", "AfterMajorImprovementPlaceOnCard", "AfterMajorImprovementPlaceOnRoundSpaces",
     "AfterOccupationBuildStableAtCounts", "AfterOccupationGain", "AfterOccupationGainPerFoodCost", "AfterOccupationPlayOptionalPayForFoodPerOccupation", "AfterOccupationPlayOrderReward", "AfterOtherPlayerFifthPersonGain",
-    "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable",
+    "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
     "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
     "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainWithRoundAlternative",
@@ -67,7 +67,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerOptionalBundleGain", "AfterWorkerOptionalBuyAnimalFromTable", "AfterWorkerOptionalBuyBuildingResource", "AfterWorkerOptionalBuySpecificAnimal", "AfterWorkerOptionalExchange", "AfterWorkerOptionalFamilyGrowthForPenalty",
     "AfterWorkerOptionalMultiExchange", "AfterWorkerOptionalPayForFoodPerPersonAndGood", "AfterWorkerOptionalPayGoodGainAnimal", "AfterWorkerOptionalTakeOtherAccumulation", "AfterWorkerOrdinalAccumulationGain", "AfterWorkerPayToScheduleFood",
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
-    "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
+    "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpaceOptionalImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     # B146 pays with a hand card after a space use; the on-play projection has neither.
@@ -98,7 +98,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
     "StartRoundGain", "StartRoundGainFromCard", "StartRoundGainIfAccumulationAtLeast", "StartRoundGainIfAccumulationGrew", "StartRoundGainIfFamilyAndRooms", "StartRoundGainIfFoodAtLeastRound",
-    "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundGainIfStoneSpaceRevealed",
+    "StartRoundGainAnimalPerUnoccupiedRoomByHouse", "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundFamilyGrowthIfStoneSpaceRevealed", "StartRoundGainIfStoneSpaceRevealed",
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     # Returning Home is resolved by the dedicated work-phase-end dispatcher, not on-play.

@@ -220,6 +220,20 @@ fn card_priority(
                                                                 CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
+                                                                // D093 羊調査員: a paid once-per-work-phase recall
+                                                                // (1 sheep + 2 food) that reopens one placement per
+                                                                // round. The printed cost halves the same-round
+                                                                // re-placement value D150 gets for free, so value it a
+                                                                // quarter of a placement-equivalent.
+                                                                CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 4
+                                                                }
+                                                                // A092 養父母: paying 1 food lets the newborn act in the same
+                                                                // round (a real extra placement); value it about half a
+                                                                // placement-equivalent net of the food.
+                                                                CardEffect::AdoptNewbornPayToActSameRound { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
@@ -415,7 +429,11 @@ fn card_priority(
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -463,9 +481,20 @@ fn card_priority(
                         * horizon
                         / 2
                 }
+                // E168: animals per unoccupied room \u2014 a rough animal value
+                // once per round, same horizon shape as the other
+                // round-start gains.
+                CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => {
+                    card_good_value(Good::Food) * 2 * horizon / 2
+                }
                 CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
                     card_good_value(*good) * i64::from(*amount) * horizon / 2
+                }
+                CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => {
+                    // Family growth is worth about 12 food-equivalent, the
+                    // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
+                    12 * horizon / 2
                 }
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
@@ -545,6 +574,7 @@ fn card_priority(
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
+                CardEffect::AfterRenovationOptionalExchange { .. } => horizon,
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 // E136 all-player "most pastures" comparison — the
@@ -891,6 +921,12 @@ fn card_priority(
                                     // Improvement action with stone requirement
                                     if *must_spend_stone { horizon * 8 } else { horizon * 5 }
                                 }
+                                // E141 野菜販売人: an optional granted "Major or
+                                // Minor Improvement" action with no stone
+                                // requirement, valued like the A095 grant.
+                                CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
+                                    horizon * 5
+                                }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
@@ -1018,9 +1054,12 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
+                                // E097: the follow-up occupation/minor plays are player
+                                // choices whose value depends on hand and supply; neutral.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
-                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                | CardEffect::OnPlayReturnStablesForGood { .. }
+                                | CardEffect::OnPlayBeneficiaryPlay => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;
                                 // the other seats' choices are not the
@@ -1204,6 +1243,13 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C097 種子研究者: one fee-0 occupation play per
+                                // round whose seed-pair condition holds (the
+                                // owner answers the offer) at the same
+                                // granted-action weight as the D097 arm.
+                                CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
+                                    ..
+                                } => 2 * horizon / 4,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per
@@ -1218,6 +1264,12 @@ fn card_priority(
                                 // stock would overstate it, so like D018 it
                                 // adds no value here.
                                 CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
+                                // D102 厩の見本作り: returning a stable is a
+                                // state-dependent optional exchange (a built
+                                // stable for 1 wood/1 grain/1 food plus a minor
+                                // action) that the automatic paths decline; like
+                                // D107 it adds no simulated value here.
+                                CardEffect::ReturningHomeReturnStableForMinorAction { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1712,7 +1764,8 @@ fn preferred_card(
         Some(space),
     );
     let player = payer.as_ref();
-    let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+    let play_context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
     let set = match shared_card_set {
         Some(shared) => {
@@ -1769,6 +1822,21 @@ fn preferred_card(
             {
                 return None;
             }
+            // `can_play_in_context` alone is not sufficient: the caller next
+            // builds the action detail with `card_play_detail`, which can
+            // still decline (e.g. a round-space placement whose minimum
+            // count the projected supply cannot fund, or a choice option
+            // with no affordable tier). Selecting such a card here would
+            // make the whole detail policy decline for the chosen space
+            // ("detail policy declined") even though another playable card
+            // in hand has a producible detail. Require the detail too.
+            card_play_detail(
+                obs,
+                space,
+                id.clone(),
+                kind == crate::cards::CardKind::Occupation,
+                fee,
+            )?;
             Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))

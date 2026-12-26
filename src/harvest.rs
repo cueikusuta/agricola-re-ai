@@ -1248,6 +1248,15 @@ impl Game {
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
+        // C041 農産店: the same post-feeding window as the live path above.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+            )?;
+        }
         apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)
     }
 
@@ -1457,6 +1466,43 @@ impl Game {
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
+            // C071 Slurry: after the breeding phase, if the owner kept
+            // newborns of at least two distinct animal types this phase and
+            // a standard Sow is performable, offer the immediate Sow. Sites
+            // name chosen cells (one planting per cell, grain first in offer
+            // order). C108-skipped owners never breed.
+            {
+                let round = self.public.round;
+                for (idx, player) in self.public.players.iter().enumerate() {
+                    if player.c108_next_harvest_skip.armed
+                        || !player.played_cards.iter().any(|id| id == "C071")
+                        || self.card_set.definition("C071").is_none()
+                    {
+                        continue;
+                    }
+                    let Some(plan) = breeding.get(idx) else {
+                        continue;
+                    };
+                    let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
+                    if types < 2
+                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("C071:{round}:{}", player.id),
+                            card_id: "C071".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Sow),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
@@ -1508,6 +1554,7 @@ impl Game {
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
+                || queued.offer.card_id == "C071"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1934,6 +1981,20 @@ impl Game {
             {
                 return Ok(());
             }
+            // C041 農産店 (Farm Store): the owner's optional exchange of exactly 1
+            // food for 2 different building resources or 1 vegetable, printed as
+            // 「収穫の食料供給フェイズの後に」. It runs in this window, after the
+            // meal payment, so only leftover food can be exchanged. Plan-driven
+            // via `FeedingPlan::spend_choices`; a declined or unaffordable choice
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                )?;
+            }
             // D076 生活保護 (Social Benefits): immediately after the feeding
             // phase completes (and before breeding), if the owner has no food
             // (`supply.food == 0`), grant the card's printed relief goods.
@@ -2211,6 +2272,7 @@ impl Game {
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
                 || next_offer.offer.card_id == "D132"
+                || next_offer.offer.card_id == "C071"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -2962,6 +3024,15 @@ fn execute_harvest_spend_resources(
                 continue;
             }
             for (player_index, plan) in plans.iter().enumerate() {
+                // C108 居候: the owner skips the whole harvest (field,
+                // feeding, and breeding phases), so no harvest spend-choice
+                // resolves for them - matching every sibling feeding-phase
+                // handler. Without this the post-feeding C041 exchange (and
+                // the pre-feeding D133/D155 exchanges) would fire for a
+                // player who has no feeding phase this harvest.
+                if players[player_index].c108_next_harvest_skip.armed {
+                    continue;
+                }
                 if !players[player_index].played_cards.contains(&definition.id) {
                     continue;
                 }

@@ -360,6 +360,39 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
     Ok(EffectResult::Resolved)
 }
 
+/// C021 石の心臓 (Heart of Stone): each preparation phase in which a NEW stone
+/// accumulation space (Western/Eastern Quarry round card) appears grows the
+/// owner's family by one member immediately without placing a person, while a
+/// room is free (`rooms + extra_housing > family`, family below the
+/// 5-member cap). `revealed_round_cards.last()` is the round card just
+/// revealed - the same reveal reading `handle_start_round_gain_if_stone_space_revealed`
+/// uses for A096. The round-start dispatch has no player-decision channel and
+/// the printed effect is mandatory (`optional: false`), so the growth lands
+/// deterministically whenever the room condition holds (B089 family).
+pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
+    ctx: &mut DispatchContext<'_>,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let revealed_now = trigger_data
+        .revealed_round_cards
+        .last()
+        .is_some_and(|card| {
+            matches!(
+                card,
+                crate::model::RoundCard::WesternQuarry | crate::model::RoundCard::EasternQuarry
+            )
+        });
+    if !revealed_now {
+        return Ok(EffectResult::Resolved);
+    }
+    let capacity = ctx.player.rooms() + usize::from(ctx.player.extra_housing);
+    if ctx.player.family < 5 && usize::from(ctx.player.family) < capacity {
+        ctx.player.family += 1;
+        ctx.player.newborns += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// B116 岸辺の林業者 (Shoreforester): each time the empty Reed Bank
 /// accumulation space receives its reeds in the preparation phase, gain 1
 /// wood. The engine refills every accumulation space exactly once per round
@@ -367,6 +400,41 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
 /// always 1 reed at every player count, so a standing count of exactly 1 is
 /// precisely "the space was empty and received its reed this round" (the
 /// same grew-this-round reading A049 営巣地 uses).
+/// E168 Apprentice Animal Trainer: at the start of each round, gain 1
+/// animal per unoccupied room of the owner's house -- sheep for wood
+/// rooms, boar for clay rooms, cattle for stone rooms. Unoccupied
+/// rooms are rooms minus family (floored at 0); the house material is
+/// the single Player::house value, so every empty room yields the
+/// animal of that material. Animals are placed with the standard
+/// gained-animal auto plan (pasture, stable, pet, then discard), the
+/// same route round-space animal deliveries take
+/// (collect_round_deliveries), and acquisition bonuses are
+/// re-evaluated afterwards since a gain completes here.
+pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
+    ctx: &mut DispatchContext<'_>,
+    wood_animal: Animal,
+    clay_animal: Animal,
+    stone_animal: Animal,
+) -> Result<EffectResult, String> {
+    let player = &mut *ctx.player;
+    let unoccupied = player.rooms().saturating_sub(usize::from(player.family)) as u32;
+    if unoccupied == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let house = player.house;
+    let animal = match house {
+        House::Wood => wood_animal,
+        House::Clay => clay_animal,
+        House::Stone => stone_animal,
+    };
+    let plan = auto_animal_plan(player, animal, unoccupied);
+    let definitions = &ctx.card_set.definitions;
+    crate::engine::place_animals(player, &plan, unoccupied, definitions)?;
+    let card_set = ctx.card_set;
+    award_animal_acquisition_bonuses(card_set, player)?;
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     ctx: &mut DispatchContext<'_>,
     good: &Good,
@@ -709,16 +777,52 @@ pub(super) fn handle_start_round_copy_unused_round_space(
 // cost to play a minor improvement from hand. Optional; two distinct choices.
 // ENGINE LIMITATION: dormant — needs a hand-card choice channel.
 pub(super) fn handle_start_round_play_card_if_stone_house(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _occupation_food_cost: u32,
-    _trigger_data: &PhaseTriggerData,
+    occupation_food_cost: u32,
+    trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: either choice plays a hand card (occupation for 1
-    // food, or a minor for its normal cost), a card-selection decision the
-    // round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    use crate::cards::CardKind;
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+    if trigger_data.site != crate::registry::EventKind::RoundStart
+        || ctx.player.house != House::Stone
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let hand = ctx.cards.hands.get(owner).map(Vec::as_slice).unwrap_or(&[]);
+    let occupation_playable = ctx.player.supply.get(Good::Food) >= occupation_food_cost
+        && hand.iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.kind == CardKind::Occupation
+                    && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+            })
+        });
+    let minor_playable = hand.iter().any(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            card.kind == CardKind::MinorImprovement
+                && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        })
+    });
+    if !occupation_playable && !minor_playable {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut options = Vec::new();
+    if occupation_playable {
+        options.push(RoundSpaceGrantedAction::FreeOccupation);
+    }
+    if minor_playable {
+        options.push(RoundSpaceGrantedAction::MinorImprovement);
+    }
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(RoundSpaceDelivery {
+            card_id: "B097".to_owned(),
+            payload: RoundSpacePayload::Marker,
+            action: Some(RoundSpaceAction::ChooseAction { options }),
+        });
     Ok(EffectResult::Resolved)
 }
 

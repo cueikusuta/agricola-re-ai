@@ -1664,6 +1664,8 @@ mod b041_hauberg_scenario_tests;
 // on each of the next 4 round spaces, collected at those rounds' starts), the
 // no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
 #[cfg(test)]
+mod b097_scholar_scenario_tests;
+#[cfg(test)]
 mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /

@@ -1801,3 +1801,375 @@ fn work_phase_end_optional_action_roundtrip() {
         .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
         .is_err());
 }
+
+#[test]
+fn optional_protocol_defaults_and_c126_opt_out() {
+    use serde_json::json;
+    for (card, protocol) in [
+        ("Z999", "after_worker_optional"),
+        ("D125", "buy_building_resource"),
+        ("A168", "optional_buy_animal"),
+        ("A147", "optional_buy_animal"),
+        ("Z999", "optional_buy_animal"),
+    ] {
+        let decision = PendingDecision::new(
+            1,
+            0,
+            PendingKind::Custom {
+                source_card: card.into(),
+                payload: json!({"type": protocol}),
+            },
+            "hash".into(),
+            json!({}),
+        );
+        let answer = decision.kind.default_resolution().unwrap();
+        assert_eq!(
+            answer,
+            PendingResolution::Custom {
+                payload: json!({"confirmed": false})
+            }
+        );
+        decision.validate_resolution(&answer).unwrap();
+    }
+    assert!(PendingKind::Custom {
+        source_card: "C126".into(),
+        payload: json!({"type":"after_worker_optional"})
+    }
+    .default_resolution()
+    .is_none());
+}
+
+#[test]
+fn work_phase_end_defaults_to_decline() {
+    let decision = PendingDecision::new(
+        1,
+        0,
+        PendingKind::WorkPhaseEndOptionalAction {
+            source_card: "Z999".into(),
+            action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction::PlowField,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    let answer = decision.kind.default_resolution().unwrap();
+    assert_eq!(
+        answer,
+        PendingResolution::WorkPhaseEndOptionalAction { accepted: false }
+    );
+    decision.validate_resolution(&answer).unwrap();
+}
+
+#[test]
+fn bundle_gain_decline_uses_context_for_any_card() {
+    use serde_json::json;
+    let decision = PendingDecision::new(
+        1,
+        0,
+        PendingKind::Custom {
+            source_card: "Z999".into(),
+            payload: json!({}),
+        },
+        "hash".into(),
+        json!({"type":"after_worker_optional_bundle_gain"}),
+    );
+    assert_eq!(
+        decision.headless_default_resolution(),
+        Some(PendingResolution::Custom {
+            payload: json!({"confirmed":false})
+        })
+    );
+}
+mod chained_interrupt {
+    use super::*;
+    use crate::cards::{CardEffect, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Improvement, RoundCard, Space};
+
+    fn setup(probes: bool) -> Game {
+        let mut set = crate::cards::card_set_for_game(2, true);
+        for card in crate::cards::verified_band_e_cards() {
+            if matches!(card.id.as_str(), "E122" | "E146")
+                && !set.definitions.iter().any(|c| c.id == card.id)
+            {
+                set.definitions.push(card);
+            }
+        }
+        let ids = if probes {
+            ["PROBE_A", "PROBE_B"]
+        } else {
+            ["E122", "E146"]
+        };
+        if probes {
+            for id in ids {
+                set.definitions.push(crate::cards::CardDefinition {
+                    id: id.into(),
+                    kind: if id == "PROBE_A" {
+                        CardKind::Occupation
+                    } else {
+                        CardKind::MinorImprovement
+                    },
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![CardEffect::PendingProbe {
+                        options: vec![(Good::Wood, 1), (Good::Clay, 1)],
+                    }],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+            }
+        }
+        let mut hands = vec![vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|c| c.kind == kind)
+                .map(|c| c.id.clone())
+                .collect();
+            cards.sort_by_key(|id| ids.iter().position(|s| s == id).unwrap_or(2));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&cards[seat * 7..seat * 7 + 7]);
+            }
+        }
+        (0..100)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 2,
+                        seed,
+                        ..Config::default()
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                g.public
+                    .revealed
+                    .contains(&RoundCard::MajorImprovement)
+                    .then_some(g)
+            })
+            .unwrap()
+    }
+
+    fn gain(good: Good) -> PendingResolution {
+        PendingResolution::ChooseGain {
+            chosen: GainOption { good, amount: 1 },
+        }
+    }
+
+    fn check_pause(
+        game: &mut Game,
+        transition: Transition,
+        id: u64,
+        step: ChainStep,
+        after: ChainPosition,
+    ) -> PendingKind {
+        let Transition::Paused(p) = transition else {
+            panic!("missing pause")
+        };
+        assert_eq!(p.id, id);
+        assert_eq!(game.next_decision_id, id + 1);
+        let Continuation::PostWork { resume, .. } = &p.continuation else {
+            panic!("expected post-work continuation")
+        };
+        assert_eq!(resume.step, step);
+        assert_eq!(resume.after, after);
+        let phase = match &p.kind {
+            PendingKind::AfterImprovementPrintedCostGain { .. } => {
+                crate::card_events::TriggerPhase::After
+            }
+            _ => crate::card_events::TriggerPhase::Interrupt,
+        };
+        assert_eq!(resume.phase, phase);
+        let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(restored.pending.as_ref(), Some(p.as_ref()));
+        assert_eq!(restored.state_hash(), game.state_hash());
+        *game = restored;
+        p.kind
+    }
+
+    fn finish(mut replay: Game, game: &mut Game, resolution: PendingResolution) {
+        assert_eq!(
+            game.resolve_pending_and_resume(resolution).unwrap(),
+            Transition::Completed
+        );
+        assert!(!game.has_pending());
+        for index in 0..game.log.events.len() {
+            replay
+                .apply_recorded_at(&game.log.events, index, false)
+                .unwrap();
+        }
+        assert_eq!(replay.state_hash(), game.state_hash());
+        assert_eq!(replay.integrity_hash(), game.integrity_hash());
+        assert_eq!(replay.next_decision_id, game.next_decision_id);
+    }
+
+    #[test]
+    fn e146_then_e122_on_fireplace() {
+        let mut game = setup(false);
+        let replay = game.clone();
+        for card in ["E122", "E146"] {
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: card.into(),
+                },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+            if card == "E122" {
+                for space in [Space::DayLaborer, Space::Forest] {
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+        }
+        // Two rounds of clay have accumulated while the occupations were played.
+        for space in [Space::ClayPit, Space::Forest] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        let id = game.next_decision_id;
+        let first = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .unwrap();
+        let step = ChainStep::AfterClayConstruction;
+        let PendingKind::AfterImprovementPrintedCostGain {
+            source_card, gains, ..
+        } = check_pause(
+            &mut game,
+            first,
+            id,
+            step,
+            ChainPosition {
+                card_index: 1,
+                effect_index: 0,
+            },
+        )
+        else {
+            panic!("expected E146 printed cost")
+        };
+        assert_eq!(source_card, "E146");
+        assert_eq!(gains, vec![(Good::Clay, 2)]);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        let second = game
+            .resolve_pending_and_resume(PendingResolution::AfterImprovementPrintedCostGain {
+                confirmed: true,
+            })
+            .unwrap();
+        let kind = check_pause(
+            &mut game,
+            second,
+            id + 1,
+            step,
+            ChainPosition {
+                card_index: 0,
+                effect_index: 0,
+            },
+        );
+        assert!(
+            matches!(kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+        );
+        finish(replay, &mut game, gain(Good::Wood));
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(game.public.players[0].supply.clay, 2);
+    }
+
+    #[test]
+    fn two_after_worker_interrupts_on_meeting_place() {
+        let mut game = setup(true);
+        let replay = game.clone();
+        // The first probe also fires on its own Lessons placement.
+        let setup_pause = game
+            .apply_with_plans(
+                Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "PROBE_A".into(),
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(setup_pause, Transition::Paused(_)));
+        assert_eq!(
+            game.resolve_pending_and_resume(gain(Good::Wood)).unwrap(),
+            Transition::Completed
+        );
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // The improvement joins the played area before the worker scan.
+        let id = game.next_decision_id;
+        let wood = game.public.players[0].supply.wood;
+        let first = game
+            .apply_with_plans(
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: "PROBE_B".into(),
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .unwrap();
+        let kind = check_pause(
+            &mut game,
+            first,
+            id,
+            ChainStep::AfterWorker,
+            ChainPosition {
+                card_index: 0,
+                effect_index: 0,
+            },
+        );
+        assert!(
+            matches!(kind, PendingKind::ChooseGain { source_card, .. } if source_card == "PROBE_A")
+        );
+        let second = game.resolve_pending_and_resume(gain(Good::Wood)).unwrap();
+        let kind = check_pause(
+            &mut game,
+            second,
+            id + 1,
+            ChainStep::AfterWorker,
+            ChainPosition {
+                card_index: 1,
+                effect_index: 0,
+            },
+        );
+        assert!(
+            matches!(kind, PendingKind::ChooseGain { source_card, .. } if source_card == "PROBE_B")
+        );
+        finish(replay, &mut game, gain(Good::Clay));
+        assert_eq!(game.public.players[0].supply.wood, wood + 1);
+        assert_eq!(game.public.players[0].supply.clay, 1);
+    }
+}

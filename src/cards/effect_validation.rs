@@ -115,7 +115,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
                         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
+                        | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -162,6 +166,17 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
                         // C163 素材運び: one tier row pays per take action.
                         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 1,
+
+                        // D093 羊調査員: an optional payment (1 sheep + 2 food)
+                        // that grants no good; the printed cost bounds the
+                        // sanity check, like the other cost-carrying arms.
+                        CardEffect::AfterWorkerOptionalReturnPlacedPersonHome {
+                            sheep_cost,
+                            food_cost,
+                        } => (*sheep_cost).max(*food_cost),
+                        // A092 養父母: an optional 1-food payment that grants no
+                        // good; the printed cost bounds the sanity check.
+                        CardEffect::AdoptNewbornPayToActSameRound { food_cost } => *food_cost,
                         // C081: the dedicated after-worker scan grants at most
                         // one token per good per action, so the per-kind
                         // threshold list bounds the ceiling.
@@ -358,6 +373,14 @@ pub(crate) fn has_invalid_card_structure(
                             food_amount,
                             bonus_points,
                         } => (*food_amount).max(u32::try_from(*bonus_points).unwrap_or(0)),
+                        // D102 厩の見本作り: the printed bundle is one unit of
+                        // each of wood/grain/food; the larger printed gain
+                        // bounds the sanity check (the D107 twin arm).
+                        CardEffect::ReturningHomeReturnStableForMinorAction {
+                            wood,
+                            grain,
+                            food,
+                        } => (*wood).max(*grain).max(*food),
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -388,6 +411,7 @@ pub(crate) fn has_invalid_card_structure(
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
                         // non-resource effects.
+                        CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
@@ -521,6 +545,10 @@ pub(crate) fn has_invalid_card_structure(
                         // harvest — the returning-home resolver validates the
                         // hand choice, so the per-effect ceiling is the unit.
                         | CardEffect::HarvestStartFreeOccupation
+                        // C097 種子研究者: the seed-pair offer is one
+                        // occupation play per round; the returning-home
+                        // resolver validates the hand choice.
+                        | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -612,6 +640,7 @@ pub(crate) fn has_invalid_card_structure(
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
@@ -634,7 +663,9 @@ pub(crate) fn has_invalid_card_structure(
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
-                        // B028: the printed return is exactly 2 wood.
+                        // B028 林学教育 returns 2 wood; C028 教師机 (same
+                        // variant, same decision shape) pays 1 food. The
+                        // larger printed amount bounds the sanity check.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
@@ -692,6 +723,16 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         } => (*amount).max(*round14_amount),
                         CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        // C021 石の心臓: family growth grants no supply good, so
+                        // the resource-amount sanity check uses the neutral unit.
+                        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => 1,
+                        // E097: the follow-up plays pay through the canonical
+                        // play helpers; this variant itself grants no good.
+                        CardEffect::OnPlayBeneficiaryPlay => 1,
+                        // E168: one animal per unoccupied room (at most 5
+                        // rooms minus family), bounded by the neutral
+                        // sanity unit like other count-scaled grants.
+                        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

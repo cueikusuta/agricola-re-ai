@@ -73,6 +73,7 @@ impl Game {
                     // Same shared bookkeeping as the one-shot apply path (A025
                     // chronological-first record, occupant counts, used set).
                     next.consume_bassinet_share(player, completion.action.space);
+                    next.consume_c150_share(player, completion.action.space);
                     next.commit_work_action(player, &completion.action)?;
                     next.record_work_phase_commit(
                         player,
@@ -263,7 +264,7 @@ impl Game {
                                 if card_index >= prev_len {
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
-                                        &players[player],
+                                        &mut players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,
@@ -737,9 +738,21 @@ impl Game {
                         e156_interrupt_before,
                     )?;
                     if let Transition::Paused(p) = transition {
-                        return Err(format!(
-                            "resume encountered an Interrupt-phase pause, which the resume contract declines by design: {p:?}"
-                        ));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
@@ -910,9 +923,21 @@ impl Game {
                         )?
                     };
                     if let Transition::Paused(p) = transition {
-                        return Err(format!(
-                            "resume encountered an Interrupt-phase pause, which the resume contract declines by design: {p:?}"
-                        ));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
             }
@@ -981,6 +1006,19 @@ impl Game {
                 &completion.previous_player,
                 &completion.action,
             ) {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+            // E053 ボアスピア: the conversion offer rides the same
+            // FinishPlacement tail as the wares salesman offer above, so an
+            // action that paused at an earlier chain step still offers the
+            // optional conversion of the boars gained by this action.
+            if let Some(offer) = next.e053_boar_spear_offer(player) {
                 return self.commit_second_pause(
                     next,
                     &offer,
@@ -1152,6 +1190,7 @@ impl Game {
         // Match commit_pause_decision: the resume contract re-derives trigger
         // order, so the bypass marker does not survive this boundary.
         let mut p = p.clone();
+        crate::cards::per_card_generated::d151::populate_targets(&next, &mut p);
         if let Some(context) = p.context.as_object_mut() {
             context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
         }

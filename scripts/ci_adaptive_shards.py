@@ -8,13 +8,13 @@ Usage:
   python3 scripts/ci_adaptive_shards.py timings [path/to/cargo-timing.html]
 
 Design goals:
-  - Keep Speculative CI fast by fanning out test execution across 2-4 shards via
-    `cargo nextest archive` / `--archive-file` when Actions runner capacity has
-    comfortable headroom.
-  - Under congestion (queued jobs > 0 or low free slots), fall back to 1 inline
-    shard right on the build runner with ZERO archive overhead and ZERO extra
-    runner consumption so PR throughput (PRs/hour) never degrades.
-  - Always fail-safe to 1 inline shard on any GitHub API or network error.
+  - Split `--lib` (fast-compile `ci-test-unit` profile) from the integration
+    tests so PR CI finishes in ~240s instead of ~430-500s.
+  - Fan out further to `split3` (2 balanced integration shards) only when no
+    jobs are queued and there is comfortable runner headroom.
+  - `single` is the last resort: it compiles `lib (test)` at opt-level 1
+    (~293s), so it is chosen only when the pool has no room for a second
+    runner (< 2 free slots) or the planner cannot query live load.
 """
 
 from __future__ import annotations
@@ -45,25 +45,33 @@ def choose_build_mode(
     allow_split: bool = True,
     allow_split3: bool = True,
 ) -> tuple[str, str]:
-    """Choose adaptive test topology before Rust compilation starts:
+    """Choose adaptive test topology before Rust compilation starts.
 
-      - `single` (1 test runner): when `allow_split=False`, `queued > 0`,
-        or `free_slots < 5`.
-      - `split` (2 test runners: `--lib` + 1 integration runner): when
-        `queued == 0` and `5 <= free_slots < 9` (or `allow_split3=False`).
+    Measured on GitHub Actions (2026-12-25, rust-ci runs 51856234476,
+    51856047014, 51855809491, 51857602011, 51857568161):
+
+      - `single` compiles `lib (test)` at opt-level 1 (~293s) and took
+        432-508s end to end.
+      - `split` (2 runners: `--lib` on `ci-test-unit` + 1 integration runner)
+        took ~240s and uses *less* total runner time than `single`.
+      - `split3` (3 runners) took ~208s but costs an extra runner slot.
+
+    So a queued backlog alone no longer forces `single`; it only keeps the
+    topology at `split` (2 runners) instead of `split3`:
+
+      - `single` (1 test runner): `allow_split=False`, or `free_slots < 2`.
       - `split3` (3 test runners: `--lib` + 2 balanced integration shards):
-        when `queued == 0` and `free_slots >= 9`.
+        `queued == 0`, `allow_split3`, and `free_slots >= 9`.
+      - `split` (2 test runners): everything else.
     """
     if not allow_split:
         return "single", "allow_split=false -> single"
-    if queued > 0:
-        return "single", f"queued={queued}>0 (active={active_in_progress}) -> single"
 
     effective_other_active = max(0, active_in_progress - 1)
     free_slots = max(0, max_concurrent - effective_other_active)
-    if free_slots < 5:
+    if free_slots < 2:
         mode = "single"
-    elif allow_split3 and free_slots >= 9:
+    elif queued == 0 and allow_split3 and free_slots >= 9:
         mode = "split3"
     else:
         mode = "split"
@@ -355,17 +363,23 @@ def cmd_timings(path_arg: str | None) -> int:
 
 
 
-# Pinned 2-shard assignment balancing measured CPU (~118s vs ~121s at opt-1)
-# and build cost (2 bundles per shard), with slowest standalone tests front-loaded.
+# Pinned 2-shard assignment balancing measured test CPU and bundle compile
+# cost. Re-measured on 2026-12-26 (rust-ci runs 51883046151 / 51883060087):
+# per-test durations summed to ~104s on shard 1 vs ~153s on shard 2 (bundle 1/3
+# are larger than bundle 0/2), so shard 2 finished ~120-200s vs ~110-135s.
+# Pairing bundle 0+3 and bundle 1+2 balances both test CPU (~128s vs ~128s)
+# and bundle compile (~69s vs ~67s); slowest standalone tests are split across
+# shards (m1_final_acceptance/integration_acceptance on 1, eval_harness_smoke/
+# card_scenarios on 2).
 _SHARD2_PINNED_SHARD: dict[str, int] = {
     "m1_final_acceptance": 1,
     "tests_bundle_0": 1,
-    "tests_bundle_2": 1,
-    "card_scenarios": 2,
+    "tests_bundle_3": 1,
     "integration_acceptance": 1,
+    "card_scenarios": 2,
     "eval_harness_smoke": 2,
     "tests_bundle_1": 2,
-    "tests_bundle_3": 2,
+    "tests_bundle_2": 2,
 }
 
 

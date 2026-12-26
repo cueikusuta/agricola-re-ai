@@ -730,11 +730,20 @@ mod p1_2_repro_tests {
         let mut insert_cards = |players: usize, cards: &[CardDefinition]| {
             for card in cards {
                 let entry = catalog.entry(card.id.clone()).or_default();
-                assert!(
-                    entry.insert(players, card.clone()).is_none(),
-                    "cards.rs catalog duplicate: {} at {players} players",
-                    card.id
-                );
+                // A122 (PR #3282) is intentionally collected by two pools
+                // (verified_worker_bonus_cards reuses its per-card
+                // definition and verified_band_a_cards chains it); an
+                // identical re-insert is the same raw definition, so only
+                // a *divergent* duplicate is a catalog error.
+                if let Some(existing) = entry.get(&players) {
+                    assert_eq!(
+                        existing, card,
+                        "cards.rs catalog duplicate: {} at {players} players",
+                        card.id
+                    );
+                } else {
+                    entry.insert(players, card.clone());
+                }
             }
         };
         for players in [2usize, 3, 4] {
@@ -901,7 +910,7 @@ mod p1_2_repro_tests {
         // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "45d2d032d31c384084dd09a0f6e8164d82f761690272a2dacecca5f961efc07a",
+            "5f5a55fdbf59aba768d25018a80bf96ee1540f20f663c405f82a7fa4e68c55ac",
             "2-player preset content hash"
         );
 
