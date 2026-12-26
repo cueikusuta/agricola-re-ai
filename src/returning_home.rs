@@ -1114,6 +1114,79 @@ pub(crate) fn night_school_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
         .collect()
 }
 
+/// The `(first, second)` space pair carried by a
+/// [`CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied`] effect.
+fn free_occupation_space_pair(effect: &CardEffect) -> Option<(Space, Space)> {
+    match effect {
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { first, second } => {
+            Some((*first, *second))
+        }
+        _ => None,
+    }
+}
+
+/// Collect the C097 種子研究者 free occupation offers. The printed trigger
+/// pairs the two seed spaces: in a round where BOTH Grain Seeds and Vegetable
+/// Seeds held a person during the work phase (any player's person — the owner
+/// need not have used either space), the owner MAY play one occupation from
+/// hand without paying the occupation cost, once that round. The offer rides
+/// the shared `ReturningHomeOp::NightSchoolOccupation` op at fee 0 in the
+/// AfterReturningHome window (the D097 無心する学生 / D018 蒸気鋤 window): the
+/// headless path declines, and accepting runs the canonical
+/// `play_occupation_with_fee(..., 0, ...)` helper, so the play still counts as
+/// an occupation played. `max_per_round: Some(1)` keeps it to the printed
+/// once-per-round frequency, an owner without a playable hand occupation is
+/// never offered, and the pair condition is the same
+/// `ReturningHomeGainCondition::BothSpacesOccupied` check the card's mandatory
+/// 2-food half uses, so both halves agree on when the round qualifies.
+pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    if !game.card_set.enabled() {
+        return effects;
+    }
+    let stage = ReturningHomeStage::AfterReturningHome;
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let (first, second) = match free_occupation_space_pair(effect) {
+                    Some(pair) => pair,
+                    None => continue,
+                };
+                let condition = ReturningHomeGainCondition::BothSpacesOccupied { first, second };
+                // The pair condition is read from the round's occupancy
+                // ledger, which stays intact through the whole returning-home
+                // phase (it is cleared only at `start_round`), so the
+                // AfterReturningHome offer sees the same answer the
+                // ReturningHomeStart food gain did.
+                let ctx = ReturningHomeContext::from_game(game, stage, None);
+                if !condition.holds(&ctx, owner) {
+                    continue;
+                }
+                let choices = night_school_occupation_choices(game, owner, 0);
+                if choices.is_empty() {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::NightSchoolOccupation {
+                        food_cost: 0,
+                        choices,
+                    },
+                });
+            }
+        }
+    }
+    effects
+}
+
 /// Collect the paid Farmland uses offered immediately after returning home
 /// (D018 蒸気鋤). Affordability and a free site are checked at execution.
 pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
@@ -1318,18 +1391,49 @@ pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+/// Any fee-0 free occupation offer of the shared
+/// `ReturningHomeOp::NightSchoolOccupation` op, recognised by the op itself
+/// rather than by the source card: D097 無心する学生's per-harvest play
+/// (source `D097`) and C097 種子研究者's seed-pair play (source `C097`).
+/// The paid A152 夜学生 offer carries its printed 1-food fee, so it never
+/// matches this fee-0 predicate.
+pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { .. })
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(
+            effect.op,
+            ReturningHomeOp::NightSchoolOccupation { food_cost: 0, .. }
+        )
+    })
+    .unwrap_or(false)
+}
+
 /// Offers of the `AfterReturningHome` stage. Each one must be answered before
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
         || is_paid_farmland_offer(pending)
         || is_d097_free_occupation_offer(pending)
+        || is_fee_zero_free_occupation_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
+        || !seed_pair_free_occupation_effects(game).is_empty()
         || game
             .public
             .players

@@ -720,6 +720,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_take_other_accumulation",
             &[WorkerPlaced],
         ),
+        // D093 羊調査員: resolved by the engine's inline post-work offer;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_return_placed_person_home",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_building_resource",
@@ -810,6 +818,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_space_improvement_action",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_optional_improvement_action",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
@@ -1621,6 +1634,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_if_stone_space_revealed",
             &[RoundStart],
         ),
+        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => row(
+            TriggerPhase::After,
+            "start_round_family_growth_if_stone_space_revealed",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfStoneStock { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_stone_stock",
@@ -1649,6 +1667,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_occupation_if_both_spaces_occupied",
+            &[],
+        ),
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
         // the registry still indexes it under WorkerPlaced so the generic
         // after-worker scan reaches the card.

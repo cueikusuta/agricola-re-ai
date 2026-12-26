@@ -1376,6 +1376,14 @@ impl Game {
             {
                 crate::paper_knife::answer(self, pending, payload)
             }
+            (
+                PendingKind::Custom {
+                    payload: offers, ..
+                },
+                PendingResolution::Custom { payload },
+            ) if pending.is_d093_return_placed_person_home_offer() => {
+                self.apply_d093_return_placed_person_home(pending, offers, payload)
+            }
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the
             // printed "may" declined and changes nothing.
@@ -2956,6 +2964,217 @@ impl Game {
                 }
             }
             (
+                PendingKind::DiscountedImprovementAction {
+                    options, discount, ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // E130 やり手 (Overachiever): the granted action plays exactly
+                // one improvement whose cost is `discount` lower in one material
+                // of the owner's choice. The offer already holds one entry per
+                // (improvement, material) pair, so the chosen POSITION selects
+                // both the improvement and the material; the engine never picks
+                // the material for the owner.
+                //
+                // The reduction is applied by crediting the chosen material for
+                // the length of the payment and then paying the canonical,
+                // undiscounted price. The improvement is therefore bought /
+                // played through the same engine path as any other (well
+                // schedule, fireplace exchange, A053 gains, after-improvement
+                // triggers, on-play dispatch) and the net supply change is
+                // exactly the printed "one lower in that material". The credit
+                // uses the uncounted setter, so it never inflates A053's
+                // work-phase building-resource count, and it is rolled back when
+                // the canonical payment refuses.
+                let Some(position) = option else {
+                    // The printed 「〜できる」 is declined: nothing changes.
+                    return Ok(());
+                };
+                let candidate = options
+                    .get(*position)
+                    .ok_or("invalid discounted improvement index")?;
+                let owner = pending.player;
+                match candidate {
+                    crate::pending::MajorOrMinorOption::Major {
+                        improvement_id,
+                        cost: offered,
+                    } => {
+                        let item = *Improvement::ALL
+                            .iter()
+                            .find(|imp| imp.id() == improvement_id.as_str())
+                            .ok_or("unknown major improvement in decision")?;
+                        let base = {
+                            let player = &self.public.players[owner];
+                            let entries = crate::engine::major_cost(player, item);
+                            crate::improvement_discount_ops::cost_bundle(&entries)
+                        };
+                        let material = crate::improvement_discount_ops::discount_material(
+                            &base, offered, *discount,
+                        );
+                        let Some(material) = material else {
+                            return Err("the offered cost is not the printed discount".into());
+                        };
+                        // Refuse a decision the owner can no longer pay for
+                        // before touching the supply: the canonical purchase
+                        // re-derives its own price, so a stale offer must not
+                        // leave a credit behind.
+                        let payable = {
+                            let player = &self.public.players[owner];
+                            crate::engine::payable_major_cost(player, item)
+                        };
+                        if payable.is_none() {
+                            return Err("cannot pay for the offered major improvement".into());
+                        }
+                        let before_supply = self.public.players[owner].supply.clone();
+                        if let Some(good) = material {
+                            let current = self.public.players[owner].supply.get(good);
+                            self.public.players[owner]
+                                .supply
+                                .set_uncounted(good, current.saturating_add(*discount));
+                        }
+                        let round = self.public.round;
+                        let bought = crate::engine::buy_major_improvement(
+                            &mut self.public.players[owner],
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            round,
+                            item,
+                            &self.card_set.definitions,
+                        );
+                        if let Err(error) = bought {
+                            self.public.players[owner].supply = before_supply;
+                            return Err(error.to_string());
+                        }
+                        // The granted action builds the major like any other
+                        // purchase: E144 Wares Salesman fires for converter
+                        // improvements and E156 Claypit Owner sees the printed
+                        // cost (the A095 grant's contract).
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                item,
+                            ),
+                            None,
+                        );
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            owner,
+                            &mut self.public.players,
+                            &item.cost(),
+                        )?;
+                        Ok(())
+                    }
+                    crate::pending::MajorOrMinorOption::Minor {
+                        card_id,
+                        cost: offered,
+                    } => {
+                        let round = self.public.round;
+                        let material = {
+                            let card = self
+                                .card_set
+                                .definition(card_id)
+                                .ok_or("unknown minor improvement in decision")?;
+                            if card.kind != crate::cards::CardKind::MinorImprovement {
+                                return Err("the offered card is not a minor improvement".into());
+                            }
+                            let player = &self.public.players[owner];
+                            let playable =
+                                crate::cards::can_play(&self.card_set, card, player, round, 0);
+                            if !playable {
+                                return Err(
+                                    "the offered minor improvement is no longer playable".into()
+                                );
+                            }
+                            let base = crate::cards::card_costs(card, player, 0, None)
+                                .ok_or("the offered minor improvement cost overflowed")?;
+                            let material = crate::improvement_discount_ops::discount_material(
+                                &base, offered, *discount,
+                            );
+                            material.ok_or("the offered cost is not the printed discount")?
+                        };
+                        let before_supply = self.public.players[owner].supply.clone();
+                        if let Some(good) = material {
+                            let current = self.public.players[owner].supply.get(good);
+                            self.public.players[owner]
+                                .supply
+                                .set_uncounted(good, current.saturating_add(*discount));
+                        }
+                        // Validate and pay through the canonical card-play path,
+                        // so prerequisites, discounts, substitutions and printed
+                        // extra payments behave exactly as they do on a Minor
+                        // Improvement action; the credit above is the reduction.
+                        let paid = crate::cards::play_validate_pay(
+                            &self.card_set,
+                            &mut self.cards.hands[owner],
+                            &mut self.public.players[owner],
+                            card_id,
+                            crate::cards::CardKind::MinorImprovement,
+                            round,
+                            0,
+                        );
+                        if let Err(error) = paid {
+                            self.public.players[owner].supply = before_supply;
+                            return Err(error);
+                        }
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::play_from_hand(&mut ctx, owner, card_id)
+                            .map_err(|e| e.to_string())?;
+                        self.load_played_card_stacks(owner, card_id);
+                        // The offer opens before the space resolves, so no
+                        // action-space occupancy is in flight for this play.
+                        let owned_spaces = owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            owner,
+                            card_id,
+                            None,
+                        );
+                        crate::card_events::dispatch_play_with_accumulations_and_space(
+                            &self.card_set,
+                            owner,
+                            card_id,
+                            0,
+                            &mut self.cards,
+                            &mut self.public.players,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            self.public.round,
+                            owned_spaces,
+                            &mut self.event_budget,
+                            &mut self.public.card_uses,
+                            &self.card_use_limits,
+                            &mut self.pending,
+                            true, // a Major-or-Minor Improvement action
+                            None, // no played_on_space: granted action from pause
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
+                        )?;
+                        let num_players = self.public.players.len();
+                        let card_set = self.card_set.clone();
+                        let mut ctx = crate::card_zones::CardMoveCtx {
+                            cards: &mut self.cards,
+                            players: &mut self.public.players,
+                            improvement_market: &mut self.public.improvement_market,
+                        };
+                        crate::card_zones::handle_post_play_destination(
+                            &mut ctx,
+                            &card_set,
+                            owner,
+                            card_id,
+                            num_players,
+                        )
+                        .map_err(|e| e.to_string())
+                    }
+                }
+            }
+            (
                 PendingKind::SowOneField { options, .. },
                 PendingResolution::SowOneField { option },
             ) => {
@@ -4289,6 +4508,106 @@ impl Game {
             before: pending.state_hash_before.clone(),
             after: self.state_hash(),
         });
+        Ok(())
+    }
+
+    /// D093 羊調査員 (Sheep Inspector): answers the optional
+    /// 「羊1と食料2を払ってすでに配置している他の人物を家に戻す」 offer opened by
+    /// `Game::d093_return_placed_person_home_offer`. `payload.space` names one
+    /// of the offered candidates, or is `null` to decline the printed 「〜できる」.
+    ///
+    /// Accepting pays the printed cost (1 sheep from the farm, 2 food from the
+    /// supply) and returns the chosen person home through the shared mid-round
+    /// retrieval primitive with `ReturnHomeSpacePolicy::VacateSpace`: the
+    /// official Lookout "15 Years of Agricola" appendix says an action space
+    /// whose last person leaves during the work phase counts as unoccupied and
+    /// may be used again. `public.workers_placed` drops by one, so the returned
+    /// person is placeable again in the same work phase. The once-per-work-phase
+    /// cap is recorded here (on acceptance only) as
+    /// `card_uses["<card>:once_per_work_phase:<player>"]`. Every check runs
+    /// before any mutation, so a stale or tampered answer leaves the game
+    /// untouched and returns an error.
+    fn apply_d093_return_placed_person_home(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        offers: &serde_json::Value,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let player = pending.player;
+        let card_id = match &pending.kind {
+            crate::pending::PendingKind::Custom { source_card, .. } => source_card.clone(),
+            _ => return Err("D093 requires its custom decision".into()),
+        };
+        let Some(choice) = payload.get("space") else {
+            return Err("D093 resolution requires a `space` field (null declines)".into());
+        };
+        if choice.is_null() {
+            return Ok(());
+        }
+        let space: Space = serde_json::from_value(choice.clone())
+            .map_err(|error| format!("invalid D093 space: {error}"))?;
+        let candidates: Vec<Space> = match offers.get("candidates") {
+            Some(serde_json::Value::Array(items)) => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let candidate = serde_json::from_value(item.clone())
+                        .map_err(|error| format!("invalid D093 candidate: {error}"))?;
+                    parsed.push(candidate);
+                }
+                parsed
+            }
+            _ => return Err("D093 decision is missing its candidate list".into()),
+        };
+        let sheep_cost = offers
+            .get("sheep_cost")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("D093 decision is missing sheep_cost")?;
+        let food_cost = offers
+            .get("food_cost")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("D093 decision is missing food_cost")?;
+        if !candidates.contains(&space) {
+            return Err(format!("D093 cannot return {space:?}: it was not offered"));
+        }
+        if !self
+            .public
+            .round_placement_history
+            .has_active_worker_on(player, space)
+        {
+            return Err(format!("D093 cannot return {space:?}: no active placement"));
+        }
+        let owner = self
+            .public
+            .players
+            .get(player)
+            .ok_or("D093 names no player")?;
+        if owner.animal_count(crate::model::Animal::Sheep) < sheep_cost {
+            return Err(format!("D093 needs {sheep_cost} sheep on the farm"));
+        }
+        if owner.supply.food < food_cost {
+            return Err(format!("D093 needs {food_cost} food in supply"));
+        }
+        // Pay first, then release the person: both steps are re-checked above,
+        // so the payment can never be stranded.
+        crate::field_sow_occ_ops::remove_animals_from_any_location(
+            &mut self.public.players[player],
+            crate::model::Animal::Sheep,
+            sheep_cost,
+        )?;
+        self.public.players[player]
+            .supply
+            .pay(crate::model::Good::Food, food_cost)?;
+        crate::worker_relocation::retrieve_worker_mid_round(
+            &mut self.public,
+            player,
+            space,
+            crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+        )
+        .map_err(|error| format!("D093 could not return the person home: {error}"))?;
+        let key = format!("{card_id}:once_per_work_phase:{player}");
+        *self.public.card_uses.entry(key).or_insert(0) += 1;
         Ok(())
     }
 }

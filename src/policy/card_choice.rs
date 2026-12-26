@@ -220,6 +220,14 @@ fn card_priority(
                                                                 CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
+                                                                // D093 羊調査員: a paid once-per-work-phase recall
+                                                                // (1 sheep + 2 food) that reopens one placement per
+                                                                // round. The printed cost halves the same-round
+                                                                // re-placement value D150 gets for free, so value it a
+                                                                // quarter of a placement-equivalent.
+                                                                CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 4
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
@@ -468,6 +476,11 @@ fn card_priority(
                 CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
                     card_good_value(*good) * i64::from(*amount) * horizon / 2
+                }
+                CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => {
+                    // Family growth is worth about 12 food-equivalent, the
+                    // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
+                    12 * horizon / 2
                 }
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
@@ -893,6 +906,12 @@ fn card_priority(
                                     // Improvement action with stone requirement
                                     if *must_spend_stone { horizon * 8 } else { horizon * 5 }
                                 }
+                                // E141 野菜販売人: an optional granted "Major or
+                                // Minor Improvement" action with no stone
+                                // requirement, valued like the A095 grant.
+                                CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
+                                    horizon * 5
+                                }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
@@ -1206,6 +1225,13 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C097 種子研究者: one fee-0 occupation play per
+                                // round whose seed-pair condition holds (the
+                                // owner answers the offer) at the same
+                                // granted-action weight as the D097 arm.
+                                CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
+                                    ..
+                                } => 2 * horizon / 4,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per
@@ -1714,7 +1740,8 @@ fn preferred_card(
         Some(space),
     );
     let player = payer.as_ref();
-    let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+    let play_context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
     let set = match shared_card_set {
         Some(shared) => {

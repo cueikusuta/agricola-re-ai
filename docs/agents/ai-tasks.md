@@ -48,14 +48,14 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[独立レビュー](reviewer.md)を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
 
 - **verify_already_integrated** は仮マージのtreeがベースと一致した場合。元Issueの完了条件、既存コミット、テストを照合し、残る作業を記録する。ツールからはcloseしない。
-- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。
+- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。判定は [reviewer.md](reviewer.md) の「GitHub 上の記録」に従い、PR の review object（作れない場合は PR コメント）へ定型で残す。PR 本文の自己申告だけを証跡にしない。
 - **resolve_and_retest** は競合パスを担当者に渡す。権限を持つ担当だけが、対象HEADから専用のクリーンな作業ツリーを用意し、`git merge --no-commit --no-ff BASE_SHA` を実行する。`git diff --name-only --diff-filter=U` で列挙し、`git show :1:path`（共通祖先）、`:2:path`（PR）、`:3:path`（ベース）で双方の意図を比較する。削除・改名では一部が存在しない。旧 `src/card_events.rs` と `src/engine.rs` の変更は [設計](../design.md) と分割先を照合し、旧ファイルを丸ごと復元しない。判断不能なら作業を止め、開始時にクリーンだった自分のマージだけ `git merge --abort` で戻す。
 - 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
 - リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
 ## 4. 別のAIへ渡す記録
 
-次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。
+次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
 
 ```json
 {

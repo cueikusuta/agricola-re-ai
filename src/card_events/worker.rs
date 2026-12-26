@@ -3037,6 +3037,91 @@ pub(super) fn major_or_minor_improvement_options(
     options
 }
 
+/// Candidate list for E130 やり手 (Overachiever)'s additional "Major or Minor
+/// Improvement" action, with the printed "one lower in the chosen material"
+/// reduction already applied.
+///
+/// One entry per (improvement, material) pair: the material that carries the
+/// reduction is part of the answer, so the owner's choice is never defaulted by
+/// the engine (`src/improvement_discount_ops.rs`). Candidate narrowing matches
+/// the A095 grant: market majors in market order, then hand minors in hand
+/// order, each kept only when the owner can pay the DISCOUNTED cost right now —
+/// which is the point of the card, since a 1-material reduction can make an
+/// otherwise unaffordable improvement affordable.
+///
+/// Like A095, a hand minor whose on-play effect asks for a choice
+/// (`OnPlayChoiceGain`) is never offered: the granted action has no channel for
+/// its option index.
+pub(super) fn discounted_improvement_options(
+    card_set: &CardSet,
+    player: &Player,
+    hand: &[String],
+    improvement_market: &[crate::model::Improvement],
+    round: u8,
+    discount: u32,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    use crate::improvement_discount_ops::{can_afford, offered_costs};
+
+    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
+    // Majors: the printed cost with the engine's global discounts already
+    // applied (`engine::major_cost`, the same projection the Major Improvement
+    // space and the A095 offer use).
+    for improvement in improvement_market.iter().copied() {
+        let base: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
+            .into_iter()
+            .filter(|(_, amount)| *amount > 0)
+            .collect();
+        for cost in offered_costs(&base, discount) {
+            if !can_afford(&player.supply, &cost) {
+                continue;
+            }
+            let option = crate::pending::MajorOrMinorOption::Major {
+                improvement_id: improvement.id().to_string(),
+                cost,
+            };
+            if !options.contains(&option) {
+                options.push(option);
+            }
+        }
+    }
+    // Minors: hand cards whose cost and prerequisites the owner satisfies at
+    // offer time, with the same discount arithmetic.
+    for card_id in hand {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(card_set, card, player, round, 0) {
+            continue;
+        }
+        let Some(base) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        for cost in offered_costs(&base, discount) {
+            if !can_afford(&player.supply, &cost) {
+                continue;
+            }
+            let option = crate::pending::MajorOrMinorOption::Minor {
+                card_id: card_id.clone(),
+                cost,
+            };
+            if !options.contains(&option) {
+                options.push(option);
+            }
+        }
+    }
+    options
+}
+
 // A095 釣り師 (Angler): after the owner uses the Fishing space, if that space
 // held AT MOST `max_food` food in its PRE-placement snapshot, grant one
 // "Major or Minor Improvement" action.
@@ -3105,6 +3190,58 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         kind,
         String::new(),
         serde_json::json!({ "card": "A095", "space": space, "max_food": max_food }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// E141 野菜販売人 (Vegetable Vendor): after the owner uses one of `spaces`
+// (printed: the Vegetable Seeds space), they may optionally take one Major or
+// Minor Improvement action at the normal cost (spec `grant_action {
+// major_or_minor_improvement }`, `optional: true`, `every_use`). The offer is
+// the same candidate list A095 builds (payable market majors plus payable
+// minors from the owner's hand) and the same shared
+// `PendingKind::MajorOrMinorImprovementAction` decision, here with
+// `declinable: true` because the printed grant is optional. With no payable
+// candidate the optional offer resolves without pausing (A023/A095
+// precedent), and a dispatch that cannot pause (`pause_permitted == false`)
+// declines it exactly like the E115 optional grants.
+pub(super) fn handle_after_worker_space_optional_improvement_action(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let options = major_or_minor_improvement_options(
+        ctx.card_set,
+        ctx.player,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.improvement_market,
+        ctx.round,
+    );
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::MajorOrMinorImprovementAction {
+        source_card: card_id.to_string(),
+        options,
+        trigger_space: space,
+        declinable: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
