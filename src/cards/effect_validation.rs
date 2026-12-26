@@ -115,6 +115,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
                         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }

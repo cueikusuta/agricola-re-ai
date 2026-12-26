@@ -92,7 +92,7 @@
     "test_case_ids": ["B152-normal", "B152-not-triggered"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Day Laborer used: pay food 1 to use Small Theater or Class with same worker. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "implementation_status": "implemented",
+    "notes": "Day Laborer used: pay food 1 to use Small Theater or Class with same worker. bga_checked is third-party BGA wiki cross-check, not official Lookout verification. Implemented in src/cards/per_card/b152.rs (Issue #3594) as CardEffect::AfterWorkerMoveSamePersonToChoiceSpace (trigger DayLaborer; targets TravelingPlayers=printed Small Theater, Lessons+ExtraLessons=printed Lessons; food 1) with the B130-shaped FinishPlacement offer (engine/card_hooks.rs::junior_artist_offer) and the commit rewrite in model/pending_resume.rs::apply_b152_junior_artist. Unofficial readings cross-checked: BGG thread 3246947 (2024-02-14) for the move-vacates-origin semantics and agricola.cloudfree.jp notes that Forest School (A028) and Job Contract (C023) do not combo, i.e. the printed 空いている stays a hard condition."
   }
 }

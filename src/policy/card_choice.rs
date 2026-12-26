@@ -423,6 +423,7 @@ fn card_priority(
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }

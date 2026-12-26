@@ -402,6 +402,17 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // B152 駆け出し画家: same commit rewrite onto the chosen
+                    // empty target space (Small Theater / Lessons), so Day
+                    // Laborer is vacated exactly once.
+                    if pending.is_junior_artist_offer() {
+                        if let Err(error) =
+                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
+                        {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,

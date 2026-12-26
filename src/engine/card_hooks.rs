@@ -1283,6 +1283,19 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) = self.junior_artist_offer(player, action.space) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B094/B130 offers
+                    // above: preserve the After phase's bypass mode so the
+                    // one-shot path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
         }
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
@@ -1509,6 +1522,77 @@ impl Game {
                     "type": "full_peasant_followup",
                     "space": space,
                     "other_space": other_space,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// B152 駆け出し画家 (Junior Artist): after the owner used the printed
+    /// trigger space (Day Laborer), offer paying the printed food to move
+    /// the SAME person to one of the printed target spaces — Small Theater
+    /// (the four-player Traveling Players space) or either Lessons space —
+    /// only while that target is still empty. The offer pauses at
+    /// FinishPlacement (the B130 汎農 shape); confirmation pays, executes
+    /// the chosen target with the confirmed detail, and rewrites the
+    /// pending completion onto the target in `model::pending_resume`, so
+    /// Day Laborer is vacated and stays usable again this round.
+    pub(crate) fn junior_artist_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let (trigger_space, target_spaces, cost_good, cost_amount) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToChoiceSpace {
+                        trigger_space,
+                        target_spaces,
+                        cost_good,
+                        cost_amount,
+                    } => Some((
+                        *trigger_space,
+                        target_spaces.clone(),
+                        *cost_good,
+                        *cost_amount,
+                    )),
+                    _ => None,
+                })
+            })?;
+        if space != trigger_space {
+            return None;
+        }
+        // 空いている: the target must neither have been used this round nor
+        // carry a worker right now. A mid-round vacated target stays usable
+        // (BGG Job-Contract & Junior Artist thread, Feb 2024, unofficial),
+        // an occupied one never opens the offer (fan-wiki Forest School
+        // incompatibility reading — the printed 空いている is a hard
+        // condition, A028's as-if-unoccupied passive does not lift it).
+        let targets: Vec<Space> = target_spaces
+            .into_iter()
+            .filter(|target| {
+                !self.public.used.contains(target)
+                    && !self.public.space_occupancy_ledger.is_occupied(*target)
+            })
+            .collect();
+        if targets.is_empty() || self.public.players[player].supply.get(cost_good) < cost_amount {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B152".into(),
+                payload: serde_json::json!({
+                    "type": "junior_artist_followup",
+                    "space": space,
+                    "targets": targets,
                     "cost_good": cost_good,
                     "cost_amount": cost_amount,
                 }),
