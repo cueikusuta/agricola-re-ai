@@ -1271,8 +1271,10 @@ fn registered_bake_sequence_offer(
     }
     let destination = crate::baking_capability::registered_b130_sibling_destination(game, decision);
     if destination == Some(Space::Fencing) {
-        return Some(json!({"type":"b130_fences","player":0,"source_card":"B130","decision_id":id,
-            "cancellable":true,"hints":Game::fence_hints_for_payer(&game.public.players[0])}));
+        return Some(
+            json!({"type":"b130_fences","player":0,"source_card":"B130","decision_id":id,
+            "cancellable":true,"hints":Game::fence_hints_for_payer(&game.public.players[0])}),
+        );
     }
     let sibling = destination == Some(Space::GrainUtilization);
     if sibling || crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
@@ -1496,12 +1498,12 @@ impl Session {
                 if !input.as_object().is_some_and(|obj| obj.len() == 2) {
                     return Err("invalid B130 fence answer".into());
                 }
-                let detail: Option<Detail> = serde_json::from_value(
-                    input.get("detail").cloned().ok_or("fence or decline")?,
-                ).map_err(|_| "invalid B130 fence detail")?;
-                if detail.as_ref().is_some_and(|detail| !matches!(detail,
-                    Detail::Fence {..} | Detail::FenceDetailed {..}))
-                {
+                let detail: Option<Detail> =
+                    serde_json::from_value(input.get("detail").cloned().ok_or("fence or decline")?)
+                        .map_err(|_| "invalid B130 fence detail")?;
+                if detail.as_ref().is_some_and(|detail| {
+                    !matches!(detail, Detail::Fence { .. } | Detail::FenceDetailed { .. })
+                }) {
                     return Err("B130 requires ordinary fencing detail".into());
                 }
                 PendingResolution::Custom {
@@ -2123,7 +2125,7 @@ impl Session {
                 && (crate::baking_capability::oven_purchase_card(&action).is_some()
                     || ((action.space == Space::Fencing
                         || (action.space == Space::GrainUtilization
-                            && matches!(&action.detail, Detail::BakeWithSources {..})))
+                            && matches!(&action.detail, Detail::BakeWithSources { .. })))
                         && self.game.public.players[worker]
                             .played_cards
                             .iter()
