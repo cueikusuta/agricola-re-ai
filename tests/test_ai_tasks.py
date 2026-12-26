@@ -47,6 +47,21 @@ class TaskTests(unittest.TestCase):
             tasks.main(["queue", *args])
         return json.loads(out.getvalue())
 
+    def test_card_filter_across_issues(self):
+        row = dict(number=1, state="open", title="E126", body="Card: A001、e126職業\r\nCloses #42")
+        rows = [row, dict(row, number=2, body="card: E126\nCloses #43"),
+                dict(row, number=3, body="Card: E1260 XE126\nE126\nCloses #42"),
+                dict(row, number=4, body="Card: <対象カードID（例: E126）>"),
+                dict(row, number=5, state="closed")]
+        with patch.object(tasks, "gh", return_value=[rows[:1], rows[1:]]):
+            result = self.listing("--card", "e126")
+            self.assertEqual([t["pr"] for t in result], [1, 2])
+            self.assertEqual(result[0]["same_issue"], [3])
+            summary = self.listing("--card", "B002", "A001", "--issue", "42", "--summary")
+            self.assertEqual((summary["open_prs"], summary["matched"]), (4, 1))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.listing("--card", "A01")
+
     def test_filtered_queue_preserves_links_to_excluded_pages(self):
         old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)
         new = dict(old, number=2, body="Supersedes #1\nCloses #42")
