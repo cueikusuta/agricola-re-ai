@@ -10,10 +10,18 @@
 //! E160-owner in data/bga-card-tests/E160.json. These tests drive the real
 //! Game::apply path (worker placement -> after-worker hooks ->
 //! collect_other_player_reaction_rules), not only the reaction evaluator.
+//!
+//! E160's ledger eligibility is unknown, so it is absent from the deal pool
+//! (CardPool requires Eligibility::Yes). The fixture therefore builds a
+//! small valid CardSet from verified_band_e_cards() plus inert fillers,
+//! following the A095 fixture pattern, instead of the full catalog (which
+//! contains cards with no active 2-player effects and fails validation).
 
-use agricola_re_ai::cards::{card_set_full_catalog, verified_band_e_cards, CardEffect, CardKind};
+use agricola_re_ai::cards::{
+    verified_band_e_cards, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
+};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Space};
+use agricola_re_ai::model::{Config, Game, Good, Space};
 use agricola_re_ai::other_player_reactions::OtherPlayerReactionCardKind;
 
 fn collect(space: Space) -> Action {
@@ -23,16 +31,53 @@ fn collect(space: Space) -> Action {
     }
 }
 
-/// Experimental deck with E160 in seat 0's hand, played via Lessons,
-/// mirroring tests/c145_forest_reviewer.rs.
-/// After the occupation play it is seat 1's turn.
+fn e160() -> CardDefinition {
+    verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E160")
+        .expect("E160 must be defined in verified_band_e_cards")
+}
+
+/// Inert filler so the set satisfies CardSet::validate's
+/// seven-cards-per-kind-per-player floor.
+fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: format!("E160_FILLER_{}_{}", kind as u8, index),
+        kind,
+        cost: match kind {
+            CardKind::Occupation => vec![],
+            CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            CardKind::MultiType => vec![],
+        },
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+fn e160_set() -> CardSet {
+    let mut definitions = vec![e160()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for index in 0..14 {
+            definitions.push(filler_card(kind, index));
+        }
+    }
+    let set = CardSet { definitions };
+    set.validate(2).expect("the E160 test set must be valid");
+    set
+}
+
+/// 2-player game with E160 in seat 0's hand, played via Lessons,
+/// mirroring tests/c145_forest_reviewer.rs. After the occupation
+/// play it is seat 1's turn.
 fn opened() -> Game {
     let players = 2usize;
-    let set = card_set_full_catalog();
+    let set = e160_set();
     let mut hands = vec![vec![]; players];
     for (kind, card, owner) in [
         (CardKind::Occupation, "E160", 0usize),
-        (CardKind::MinorImprovement, "B017", 1usize),
+        (CardKind::MinorImprovement, "E160_FILLER_0_0", 1usize),
     ] {
         let mut ids = set
             .definitions
@@ -72,10 +117,7 @@ fn opened() -> Game {
 
 #[test]
 fn e160_definition_matches_ledger_identity_and_reaction_kind() {
-    let def = verified_band_e_cards()
-        .into_iter()
-        .find(|c| c.id == "E160")
-        .expect("E160 must be defined in verified_band_e_cards");
+    let def = e160();
     assert_eq!(def.kind, CardKind::Occupation);
     assert!(def.cost.is_empty(), "ledger cost is none");
     assert_eq!(def.points, 0, "ledger printed_points is 0");
@@ -85,9 +127,6 @@ fn e160_definition_matches_ledger_identity_and_reaction_kind() {
             kind: OtherPlayerReactionCardKind::E160KelpGatherer,
         }]
     );
-    // E160's ledger eligibility is unknown, so it is not in the deal pool
-    // (CardPool requires Eligibility::Yes); it is reachable in the full catalog.
-    assert!(card_set_full_catalog().definition("E160").is_some());
 }
 
 #[test]
