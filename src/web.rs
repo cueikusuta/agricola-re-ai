@@ -4879,9 +4879,12 @@ impl Session {
                         // resource that made C098 payable. Never adopt the
                         // auto-fed replay; retain the exact field selection
                         // and go back to ordinary manual feeding/breeding.
-                        if replayed.has_pending()
-                            || replayed.public.round != next.game.public.round.saturating_add(1)
-                        {
+                        let harvest_completed = if next.game.public.round == 14 {
+                            replayed.public.finished && replayed.public.round == 14
+                        } else {
+                            replayed.public.round == next.game.public.round.saturating_add(1)
+                        };
+                        if replayed.has_pending() || !harvest_completed {
                             return Err("この畑の指定で別の選択を保留しています。".into());
                         }
                         let work = HarvestWork::OrdinaryFrozenFields {

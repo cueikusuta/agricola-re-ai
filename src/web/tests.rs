@@ -7054,6 +7054,15 @@ fn a_save_name_is_a_safe_file_name() {
 
 #[test]
 fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay() {
+    c098_disappearing_after_retention_at_round(4);
+}
+
+#[test]
+fn c098_disappearing_after_actual_e112_retention_in_final_harvest() {
+    c098_disappearing_after_retention_at_round(14);
+}
+
+fn c098_disappearing_after_retention_at_round(target_round: u8) {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::{Crop, RoundCard, Tile};
     let set = card_set_for_game(2, true);
@@ -7153,6 +7162,32 @@ fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay
     }
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 1);
+    while game.public.round < target_round {
+        let round = game.public.round;
+        let last = Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        };
+        if [4, 7, 9, 11, 13].contains(&round) {
+            let mut plans = vec![FeedingPlan::default(); 2];
+            plans[0].e112_leave_crop_fields = vec![cell];
+            game.apply_with_plans(last, Some(plans), None, &SimpleHarvestDetails)
+                .unwrap();
+            assert!(!game.has_pending());
+        } else {
+            game.apply(last).unwrap();
+        }
+        assert_eq!(game.public.round, round + 1);
+        for space in [Space::DayLaborer, Space::ClayPit, Space::Fishing] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.active_player, 1);
+    }
+    assert_eq!(game.public.round, target_round);
     assert_eq!(game.public.players[0].supply.wood, 0);
     assert!(game.public.players[0].supply.food >= 1);
     let before = game.public.clone();
@@ -7206,7 +7241,11 @@ fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay
         branch
             .harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])}))
             .unwrap();
-        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(
+            branch.game.public.round,
+            if target_round == 14 { 14 } else { 5 }
+        );
+        assert_eq!(branch.game.public.finished, target_round == 14);
         let owner = &branch.game.public.players[0];
         assert_eq!(owner.bonus_points, before.players[0].bonus_points);
         assert_eq!(owner.supply.wood, 0);
