@@ -20,17 +20,25 @@ REPO = "owner/repo"
 BRANCH = "ledger-sync/auto"
 
 
-def snapshot(status):
-    row = {
-        "id": 1,
-        "head_sha": HEAD,
-        "head_branch": BRANCH,
-        "event": "pull_request",
-        "repository": {"full_name": REPO},
-        "head_repository": {"full_name": REPO},
-        "status": status,
-    }
-    return json.dumps({"total_count": 1, "workflow_runs": [row]})
+EXPECTED = sorted(gate.expected_workflows([gate.LEDGER, gate.SPEC_PREFIX + "A001.json"]))
+
+
+def snapshot(status="completed", conclusion="success", names=EXPECTED):
+    rows = [
+        {
+            "id": index,
+            "head_sha": HEAD,
+            "head_branch": BRANCH,
+            "event": "pull_request",
+            "repository": {"full_name": REPO},
+            "head_repository": {"full_name": REPO},
+            "name": name,
+            "status": status,
+            "conclusion": conclusion if status == "completed" else None,
+        }
+        for index, name in enumerate(names, 1)
+    ]
+    return json.dumps({"total_count": len(rows), "workflow_runs": rows})
 
 
 def shell_between(first, following):
@@ -90,28 +98,67 @@ class LedgerCiHeadGateTests(unittest.TestCase):
         stub = f"""set -euo pipefail
 pr_number=12; old_sha={HEAD}; repo={REPO}; branch={BRANCH}; SOURCE_SHA=main1; GITHUB_API_URL=https://api.github.com
 confirm_pr_identity() {{ return 0; }}
-curl() {{ printf "%s" "$SNAPSHOT"; }}
-python3() {{ command python3 "$HELPER" "$2" "$3" "$4"; }}
+exec 9< <(printf "%s\\n" "$SEQUENCE")
+curl() {{
+  local row
+  if IFS= read -r -u 9 row && [ -n "$row" ]; then
+    printf "%s" "$row"
+  else
+    printf "%s" "$SNAPSHOT"
+  fi
+}}
+python3() {{ command python3 "$HELPER" "${{@:2}}"; }}
 sleep() {{ :; }}
-git() {{ printf "%s\\trefs/heads/main\\n" "$LIVE_MAIN"; }}
+git() {{
+  if [ "$1" = "diff" ]; then
+    printf "%s\\0" data/bga-card-base-ledger.csv data/bga-card-specs/A001.json
+  else
+    printf "%s\\trefs/heads/main\\n" "$LIVE_MAIN"
+  fi
+}}
 """
-        for response, live, expected, publish in [
-            (snapshot("in_progress"), "main1", 0, False),
-            (snapshot("queued"), "main1", 0, False),
-            (snapshot("completed"), "main1", 0, True),
-            (snapshot("completed"), "main2", 0, False),
-            ('{"total_count":0,"workflow_runs":[]}', "main1", 1, False),
-            ('{"error":"rate limited"}', "main1", 1, False),
+        fast = snapshot(names=["Pipeline Gates"])
+        complete = snapshot()
+        queued = snapshot("queued")
+        blocked = json.loads(complete)
+        # Actual #3696 shape: one successful fast workflow, four completed
+        # approval-required workflows. No branch update can reset approval.
+        for row in blocked["workflow_runs"]:
+            if row["name"] != "Script test suites":
+                row["conclusion"] = "action_required"
+        blocked = json.dumps(blocked)
+        for response, sequence, live, expected, publish in [
+            (snapshot("in_progress"), "", "main1", 0, False),
+            (queued, "", "main1", 0, False),
+            (complete, "", "main1", 0, True),
+            (complete, "", "main2", 0, False),
+            (blocked, "", "main1", 0, False),
+            (fast, "", "main1", 1, False),
+            (complete, fast + "\n" + complete, "main1", 0, True),
+            (queued, fast + "\n" + queued, "main1", 0, False),
+            (blocked, fast + "\n" + blocked, "main1", 0, False),
+            ('{"total_count":0,"workflow_runs":[]}', "", "main1", 1, False),
+            ('{"error":"rate limited"}', "", "main1", 1, False),
         ]:
-            with self.subTest(response=response, live=live):
+            with self.subTest(response=response, sequence=sequence, live=live):
                 result = run_shell(
                     stub + body + "\necho PUBLISH",
                     SNAPSHOT=response,
+                    SEQUENCE=sequence,
                     HELPER=str(HELPER),
                     LIVE_MAIN=live,
                 )
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertEqual("PUBLISH" in result.stdout, publish)
+
+    def test_expected_workflow_coverage_of_ledger_paths(self):
+        self.assertEqual(gate.expected_workflows([gate.LEDGER]),
+                         gate.ALWAYS | {"Card and player audits"})
+        self.assertEqual(gate.expected_workflows([gate.SPEC_PREFIX + "A001.json"]),
+                         gate.ALWAYS | {"BGA Card Spec Contract"})
+        for paths in [[], ["src/model.rs"], [gate.LEDGER, ".github/workflows/ci.yml"]]:
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                gate.expected_workflows(paths)
 
     def test_same_data_keeps_exact_pr_head(self):
         body = shell_between(

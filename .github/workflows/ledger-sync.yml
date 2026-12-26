@@ -300,20 +300,31 @@ jobs:
             # public REST endpoint needs no additional App/Actions permission.
             # A new main push or the final admitted CI completion regenerates
             # from the latest main; no deferred snapshot is ever published.
+            # The old head's single status-only commit has already passed
+            # the generated-commit guard. Its changed paths identify every
+            # workflow that must be registered on this exact head, including
+            # the path-filtered checks. Never infer coverage from whichever
+            # fast workflow happens to appear in the API first.
+            expected_workflows="$(git diff --name-only -z "$old_sha^" "$old_sha" |
+              python3 scripts/ledger_sync_ci_gate.py --expected-workflows)"
             ci_state=""
             for attempt in {1..6}; do
               ci_state="$(curl -q --fail --silent --show-error --max-time 15 --retry 1 --proto '=https' \
                 -H 'Accept: application/vnd.github+json' \
                 -H 'X-GitHub-Api-Version: 2022-11-28' \
                 "$GITHUB_API_URL/repos/$repo/actions/runs?head_sha=$old_sha&event=pull_request&per_page=100" |
-                python3 scripts/ledger_sync_ci_gate.py "$old_sha" "$repo" "$branch")"
-              if [ "$ci_state" != "empty" ]; then
+                python3 scripts/ledger_sync_ci_gate.py "$old_sha" "$repo" "$branch" "$expected_workflows")"
+              if [ "$ci_state" != "registration_pending" ]; then
                 break
               fi
               if [ "$attempt" -lt 6 ]; then
                 sleep 5
               fi
             done
+            if [ "$ci_state" = "approval_required" ]; then
+              echo "CI on current sync head awaits approval; retain that head until the real runs finish"
+              exit 0
+            fi
             if [ "$ci_state" = "active" ]; then
               echo "CI on current sync head active; defer changed data until next eligible completion/main"
               exit 0
