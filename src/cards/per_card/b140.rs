@@ -314,4 +314,69 @@ mod tests {
         }
         panic!("Pig Market must be revealed by round 9");
     }
+
+    #[test]
+    fn b140_receives_actual_c152_free_occupation_boar_on_rival_work() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut set=card_set_for_game(4,true);
+        if set.definition("B140").is_none() {
+            set.definitions.push(card_definition());
+        }
+        for id in ["C152","E165"] {
+            assert!(set.definition(id).is_some());
+        }
+        let featured=["B140","C152","E165"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,space,detail| g.apply(Action {space,detail}).unwrap();
+        for (space,detail,next_space,next_detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()},Space::DayLaborer,Detail::None),
+            (Space::DayLaborer,Detail::None,Space::Lessons,Detail::PlayOccupation {card_id:"C152".into()}),
+        ] {
+            work(&mut game,space,detail);
+            for other in [Space::Forest,Space::Grove,Space::Copse] {work(&mut game,other,Detail::None);}
+            work(&mut game,next_space,next_detail);
+            for other in [Space::Fishing,Space::Hollow,Space::ClayPit] {work(&mut game,other,Detail::None);}
+        }
+        assert_eq!(game.public.round,3);
+        work(&mut game,Space::DayLaborer,Detail::None);
+        assert_eq!(game.public.active_player,1);
+        let food=game.public.players[0].supply.food;
+        assert!(food>=1);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        let Transition::Paused(pending)=game.apply_with_decisions(Action {space:Space::TravelingPlayers,detail:Detail::None}).unwrap()
+        else {panic!("real C152 interrupt")};
+        assert_eq!(pending.player,0);
+        assert!(matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt {..}));
+        for accepted in [false,true] {
+            let mut branch=game.clone();
+            branch.resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
+                detail:accepted.then(|| Detail::PlayOccupation {card_id:"E165".into()})
+            }).unwrap();
+            let owner=&branch.public.players[0];
+            assert_eq!(owner.pet,accepted.then_some(Animal::Boar));
+            assert_eq!(owner.work_phase_farmyard_goods_placed,u32::from(accepted));
+            assert_eq!(owner.supply.food,food-u32::from(accepted));
+            assert_eq!(branch.public.players[1].work_phase_farmyard_goods_placed,0);
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
+            for space in [Space::Grove,Space::Copse,Space::GrainSeeds,Space::Fishing,Space::Hollow,Space::ClayPit] {
+                work(&mut branch,space,Detail::None);
+            }
+            assert_eq!(branch.public.round,4);
+            assert_eq!(branch.public.players[0].supply.food,food+u32::from(accepted));
+            assert_eq!(branch.public.players[0].work_phase_farmyard_goods_placed,0);
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
+        }
+    }
 }
