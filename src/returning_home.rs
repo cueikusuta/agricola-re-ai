@@ -1239,9 +1239,11 @@ pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHom
 /// Whether `owner` personally placed a person on every space in `spaces` this round.
 fn owner_occupied_all_spaces(game: &Game, owner: usize, spaces: &[Space]) -> bool {
     spaces.iter().all(|space| {
-        game.public.returning_home.placements.iter().any(|rec| {
-            !rec.is_newborn && rec.owner == owner && rec.space == *space
-        })
+        game.public
+            .returning_home
+            .placements
+            .iter()
+            .any(|rec| !rec.is_newborn && rec.owner == owner && rec.space == *space)
     })
 }
 
