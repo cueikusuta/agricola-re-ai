@@ -4026,6 +4026,22 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C138 家畜餌やり (Animal Feeder): after the owner uses the Day Laborer
+    /// space, choose one of: gain `sheep_amount` sheep, gain `grain_amount`
+    /// grain, pay `boar_food` food for 1 boar, or pay `cattle_food` food for
+    /// 1 cattle. The two purchase options require the animal to fit on the
+    /// farm. The owner's choice pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `day_laborer_choice`); the chosen
+    /// gain or purchase happens at resolution (`model::pending_resume`).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for unaffected
+    /// cards.
+    AfterWorkerDayLaborerChoice {
+        sheep_amount: u32,
+        grain_amount: u32,
+        boar_food: u32,
+        cattle_food: u32,
+    },
     /// E143 Hewer: from round 3 onward, at the end of the work phase,
     /// if every clay accumulation space on the board (ClayPit in 1-2
     /// player games; ClayPit + Hollow in 3+ player games) is
@@ -4320,6 +4336,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
             | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
+            | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
             | CardEffect::StartRoundGainAccumulationDifference { .. } => {}

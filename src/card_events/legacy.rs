@@ -478,6 +478,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or returns anyone. Listed explicitly so the
             // legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // C138 家畜餌やり: the Day Laborer choice belongs to the
+            // after-worker dispatch; playing the card never gains or buys
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterWorkerDayLaborerChoice { .. } => {}
             // A092 養父母: the optional 1-food same-round adoption belongs to
             // the owner's after-worker offer (`engine/card_hooks.rs`); playing
             // the card never pays or clears a newborn. Listed explicitly so
