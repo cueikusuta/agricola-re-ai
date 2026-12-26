@@ -1744,7 +1744,10 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
             | Space::Copse
             | Space::Grove
             | Space::Hollow => vec![Detail::None],
-            Space::ResourceMarket if game.config.players != 3 => vec![Detail::None],
+            Space::ResourceMarket if game.config.players == 3 => vec![
+                Detail::MarketChoice(Good::Reed), Detail::MarketChoice(Good::Stone),
+            ],
+            Space::ResourceMarket => vec![Detail::None],
             // Unsupported compound actions are not shown as executable options.
             _ => Vec::new(),
         };

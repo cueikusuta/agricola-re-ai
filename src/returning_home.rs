@@ -2575,6 +2575,11 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::PlayOccupation { .. }) => detail,
                     _ => return Err("Archway Lessons requires an explicit occupation".into()),
                 }
+            } else if target == Space::ResourceMarket && game.config.players == 3 {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::MarketChoice(Good::Reed | Good::Stone)) => detail,
+                    _ => return Err("Archway resource market requires reed or stone".into()),
+                }
             } else if matches!(
                 target,
                 Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket
@@ -2686,7 +2691,7 @@ pub fn apply_returning_home_resolution(
                         | Space::PigMarket
                         | Space::CattleMarket
                         | Space::AnimalMarket
-                )),
+                ) || (target == Space::ResourceMarket && game.config.players == 3)),
                 &goods,
                 &animals,
             )?;
