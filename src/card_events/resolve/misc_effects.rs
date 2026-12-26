@@ -104,6 +104,13 @@ pub(super) fn resolve_misc_effects(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood {
+            spaces,
+            good,
+            amount,
+        } => handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+            ctx, spaces, good, *amount,
+        )?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         // A035 水泳教室: the per-newborn bonus is applied by the
@@ -137,6 +144,17 @@ pub(super) fn resolve_misc_effects(
             spaces,
             good,
             *amount,
+            trigger_data,
+        )?,
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied {
+            spaces,
+            min_round,
+            gains,
+        } => handle_end_of_work_phase_gain_if_spaces_unoccupied(
+            ctx,
+            spaces,
+            *min_round,
+            gains,
             trigger_data,
         )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player
