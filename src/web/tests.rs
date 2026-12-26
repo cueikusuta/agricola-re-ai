@@ -7051,3 +7051,76 @@ fn a_save_name_is_a_safe_file_name() {
     assert!(name.starts_with("agricola-2p-seed48-round1"), "{name}");
     assert!(!name.contains('/') && !name.contains('\\'), "{name}");
 }
+
+#[test]
+fn c098_disappearing_after_actual_e112_retention_keeps_manual_feeding_and_replay() {
+    use crate::cards::{card_set_for_game,CardKind};
+    use crate::model::{Crop,RoundCard,Tile};
+    let set=card_set_for_game(2,true);
+    let mut hands=vec![vec!["E112".to_owned(),"D126".to_owned(),"C098".to_owned()],Vec::new()];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),"E112"|"D126"|"C098"));
+        for hand in &mut hands {
+            let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+        }
+    }
+    let mut game=(1..=128).find_map(|seed| {
+        let game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0,
+        ).unwrap();
+        (game.public.revealed.contains(&RoundCard::GrainUtilization)
+            || game.hidden_round_deck.iter().rev().take(2).any(|c|*c==RoundCard::GrainUtilization)).then_some(game)
+    }).unwrap();
+    let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space,detail) in [
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E112".into()}),(Space::Fishing,Detail::None),
+        (Space::Farmland,Detail::Plow {cell}),(Space::Forest,Detail::None),
+        (Space::Lessons,Detail::PlayOccupation {card_id:"D126".into()}),(Space::Fishing,Detail::None),
+        (Space::GrainSeeds,Detail::None),(Space::Forest,Detail::None),
+        (Space::Lessons,Detail::PlayOccupation {card_id:"C098".into()}),(Space::Fishing,Detail::None),
+        (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell,crop:Crop::Grain,extra:false}],bake:0}),
+        (Space::Forest,Detail::None),
+        (Space::DayLaborer,Detail::None),(Space::Fishing,Detail::None),(Space::ReedBank,Detail::None),
+    ] {game.apply(Action {space,detail}).unwrap();}
+    assert_eq!(game.public.round,4);
+    assert_eq!(game.public.active_player,1);
+    assert_eq!(game.public.players[0].supply.wood,0);
+    assert!(game.public.players[0].supply.food>=1);
+    let before=game.public.clone();
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    assert!(session.try_cpu_candidate(&Action {space:Space::Forest,detail:Detail::None}));
+    session.bind_stage_id();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["source_card"],"C098");
+    assert_eq!(offer["e112_fields"],json!([cell]));
+    let id=offer["decision_id"].as_u64().unwrap();
+    for confirmed in [false,true] {
+        let mut branch=session.clone();
+        branch.resolve_decision(&json!({"cube_cutter":true,"decision_id":id,"confirmed":confirmed,
+            "e112_leave_crop_fields":[cell]})).unwrap();
+        assert_eq!(branch.game.public,before);
+        assert_eq!(branch.view()["harvest"]["phase"],"feeding");
+        assert!(branch.view()["decision"].is_null());
+        assert!(branch.view()["harvest"]["e112_fields"].is_null());
+        let Some(PendingHarvest::Feeding(work))=&branch.pending else {panic!("manual frozen feeding")};
+        let preview=work.preview(&branch.game,None).unwrap();
+        assert_eq!(preview.players[0].supply.wood,0);
+        assert_eq!(preview.players[0].farm[cell].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3});
+        assert!(branch.resolve_decision(&json!({"cube_cutter":true,"decision_id":id,"confirmed":true})).is_err());
+        assert!(branch.harvest(&json!({"feeding":FeedingPlan {e112_leave_crop_fields:vec![cell+1],..Default::default()}})).is_err());
+        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual frozen breeding")};
+        assert_eq!(feeding[0].e112_leave_crop_fields,vec![cell]);
+        let preview=work.preview(&branch.game,Some(feeding)).unwrap();
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round,5);
+        let owner=&branch.game.public.players[0];
+        assert_eq!(owner.bonus_points,before.players[0].bonus_points);
+        assert_eq!(owner.supply.wood,0);
+        assert_eq!(owner.farm[cell].tile,Tile::Field {crop:Some(Crop::Grain),remaining:3});
+        assert_eq!(crate::card_stack::get_stack(&branch.game.public.card_stacks,0,"D126").unwrap().len(),7);
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}
