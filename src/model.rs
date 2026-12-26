@@ -3075,16 +3075,16 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
-        if (result
-            .pending()
-            .and_then(crate::pending::PendingDecision::c071_sow_options)
-            .is_some()
-            || replayed
-                .pending()
-                .and_then(crate::pending::PendingDecision::c071_sow_options)
-                .is_some())
-            && result.pending != replayed.pending
-        {
+        let references_c071 = |game: &Game| game.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id=="C071")
+            || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                if window.remaining_offers.iter().any(|offer| offer.offer.card_id=="C071"))
+        });
+        if result.queued_harvest_offers.iter().any(|offer| offer.offer.card_id=="C071") {
+            return Err("saved external C071 sow offer is not allowed".into());
+        }
+        if (references_c071(&result) || references_c071(&replayed)) && result.pending != replayed.pending {
             return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {

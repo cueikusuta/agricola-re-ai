@@ -1334,6 +1334,11 @@ impl Game {
         breeding: &[BreedingPlan],
         c063_field_cell: &[Option<usize>],
     ) -> Result<bool> {
+        // C071 is derived only once from actual kept births. Public queued
+        // offers cannot fabricate a sow or repeat the same birth receipt.
+        if self.queued_harvest_offers.iter().any(|queued| queued.offer.card_id=="C071") {
+            return Err("C071 sow must come from actual breeding".into());
+        }
         let mut due = Vec::new();
         let mut rest = Vec::new();
         for queued in std::mem::take(&mut self.queued_harvest_offers) {
