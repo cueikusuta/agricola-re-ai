@@ -2600,7 +2600,12 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::SowDetailed { .. }) if matches!(&detail, crate::engine::Detail::SowDetailed { plantings, baking } if (plantings.is_empty() && !baking.is_empty()) || (!plantings.is_empty() && baking.is_empty())) => {
                         detail
                     }
-                    _ => return Err("Archway grain utilization requires explicit sow-only or bake-only".into()),
+                    _ => {
+                        return Err(
+                            "Archway grain utilization requires explicit sow-only or bake-only"
+                                .into(),
+                        )
+                    }
                 }
             } else if target == Space::Cultivation {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {

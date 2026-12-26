@@ -1870,12 +1870,13 @@ fn d051_archway_sow_available(game: &Game, pending: &PendingDecision) -> bool {
 fn d051_archway_bake_available(game: &Game, pending: &PendingDecision) -> bool {
     if pending.player != 0
         || !crate::returning_home::is_archway_offer(pending)
-        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
             .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
     {
         return false;
     }
-    let owner=&game.public.players[0];
+    let owner = &game.public.players[0];
     owner.supply.grain > 0 && owner.improvements.iter().any(|improvement| {
         let detail=Detail::SowDetailed {
             plantings: vec![],
@@ -5522,19 +5523,21 @@ impl Session {
                 return Err("移動先は一つだけ指定してください。".into());
             }
             if let Some(raw) = input.get("d051_archway_bake") {
-                if !d051_archway_bake_available(&self.game,pending) {
+                if !d051_archway_bake_available(&self.game, pending) {
                     return Err("現在の門のパン焼き選択ではありません。".into());
                 }
-                let detail:Detail=serde_json::from_value(raw.clone()).map_err(|e|e.to_string())?;
-                if !matches!(&detail,Detail::SowDetailed {plantings,baking} if plantings.is_empty()&&!baking.is_empty()) {
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail,Detail::SowDetailed {plantings,baking} if plantings.is_empty()&&!baking.is_empty())
+                {
                     return Err("パンを焼く改善と麦の個数を指定してください。".into());
                 }
-                let mut next=self.clone();
+                let mut next = self.clone();
                 next.game.resolve_pending_and_resume(PendingResolution::Custom {
                     payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
                 })?;
                 next.advance_cpu()?;
-                *self=next;
+                *self = next;
                 return Ok(());
             }
             if let Some(raw) = input.get("d051_archway_sow") {
