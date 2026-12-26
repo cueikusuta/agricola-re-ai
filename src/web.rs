@@ -1818,8 +1818,17 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
             | Space::Copse
             | Space::Grove
             | Space::Hollow => vec![Detail::None],
-            Space::DayLaborer if game.public.players[0].played_cards.iter().any(|id| id=="A114") =>
-                vec![Detail::DayLaborerGain(Good::Grain), Detail::DayLaborerGain(Good::Vegetable)],
+            Space::DayLaborer
+                if game.public.players[0]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "A114") =>
+            {
+                vec![
+                    Detail::DayLaborerGain(Good::Grain),
+                    Detail::DayLaborerGain(Good::Vegetable),
+                ]
+            }
             Space::DayLaborer => vec![Detail::None],
             Space::ResourceMarket if game.config.players == 3 => vec![
                 Detail::MarketChoice(Good::Reed),
