@@ -187,7 +187,8 @@ mod tests {
         owner.played_cards.retain(|id| id != ID);
         owner.played_cards.push(ID.to_owned());
         owner.card_points += card_definition().points;
-        // Pasture id 0 on farm cells 1-2 (capacity 4, no stables).
+        // Pasture id 0 on farm cells 1-2 (capacity 4, no stables), fenced
+        // along its whole border so the farm invariants hold.
         let owner = &mut game.public.players[0];
         owner.farm[1].tile = Tile::Pasture { id: 0 };
         owner.farm[2].tile = Tile::Pasture { id: 0 };
@@ -197,6 +198,7 @@ mod tests {
             animal: None,
             quantity: 0,
         });
+        owner.fences.extend(crate::model::pasture_border(&[1, 2]));
         if !game.public.revealed.contains(&crate::model::RoundCard::PigMarket) {
             game.public.revealed.push(crate::model::RoundCard::PigMarket);
         }
@@ -334,6 +336,10 @@ mod tests {
                 );
             }
         }
+        // Seat 0 must start with exactly seven minor improvements: the fill
+        // loop above already gave it seven, so swap one pool minor for the
+        // synthetic boar-granting card instead of adding an eighth.
+        hands[0].pop();
         hands[0].push("SYNTH_BOAR".to_owned());
         let mut game = Game::with_cards_and_hands_with_start_player(
             config(2, 0xE0532),
@@ -358,6 +364,7 @@ mod tests {
             animal: None,
             quantity: 0,
         });
+        owner.fences.extend(crate::model::pasture_border(&[1, 2]));
 
         let food_before = game.public.players[0].supply.food;
         let transition = game
@@ -421,8 +428,8 @@ mod tests {
         );
         assert_eq!(
             owner.supply.food,
-            food_before - 2,
-            "only the feeding cost; no E053 conversion"
+            food_before - 4,
+            "only the feeding cost (2 adults x 2 food); no E053 conversion"
         );
         assert_eq!(owner.boars_gained_pending_convert, 0);
         assert!(!game.has_pending(), "no conversion offer during breeding");
