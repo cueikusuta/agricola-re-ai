@@ -101,7 +101,67 @@ mod tests {
         assert!(game.public.players[0].occupation_cost_substitutions.iter().any(|r| r.card_id == ID && r.food_covered_per_unit == 2 && r.max_units_per_play == 1), "gloves rule registered");
     }
 
-    const OCC: &str = "E155";
+
+    // Reset the work-phase occupancy so seat 0 can act again on a fresh
+    // Lessons space (fixture only: undo the round's used-space bookkeeping,
+    // workers_placed, and turn advancement). The card zones, played cards,
+    // and supplies are untouched, so the next `Game::apply` still travels
+    // the ordinary Lessons path.
+    fn reset_turn_for_lessons(game: &mut Game) {
+        game.public.active_player = 0;
+        game.public.used.clear();
+        game.public.used_by_player.iter_mut().for_each(|s| s.clear());
+        game.public.space_occupants.clear();
+        game.public.space_occupant_owner.clear();
+        game.public.space_occupancy_ledger = crate::worker_placement_ops::SpaceOccupancyLedger::new();
+        game.public.workers_placed.iter_mut().for_each(|w| *w = 0);
+        game.public.players.iter_mut().for_each(|p| p.work_phase_used_spaces.clear());
+    }
+
+    // Find a hand occupation that the ordinary Lessons path will actually
+    // accept (no unmet prerequisite, no choice-only on-play, executable
+    // plow/sow). Probing `Game::apply` on a clone keeps the judgement in
+    // lock-step with normal play: the first card that plays cleanly wins.
+    fn playable_occupation(game: &Game, occupied_count: u32, exclude: Option<&str>) -> String {
+        let hand: Vec<String> = game.cards.hands[0].clone();
+        for id in &hand {
+            if exclude == Some(id.as_str()) {
+                continue;
+            }
+            let Some(def) = game.card_set.definition(id) else {
+                continue;
+            };
+            if def.kind != CardKind::Occupation {
+                continue;
+            }
+            let mut probe = game.clone();
+            reset_turn_for_lessons(&mut probe);
+            probe.public.players[0].supply.food = 10;
+            let fee = if occupied_count > 0 { 1 } else { 0 };
+            let act = Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: id.clone() },
+            };
+            if fee == 0 {
+                if probe.apply(act).is_ok() {
+                    return id.clone();
+                }
+            } else {
+                let act = Action {
+                    space: Space::Lessons,
+                    detail: Detail::WithCostSubstitution {
+                        detail: Box::new(Detail::PlayOccupation { card_id: id.clone() }),
+                        plan: CostSubstitutionPlan::default(),
+                    },
+                };
+                if probe.apply(act).is_ok() {
+                    return id.clone();
+                }
+            }
+        }
+        panic!("no playable occupation in hand fixture")
+    }
+
 
     #[test]
     fn e060_definition_matches_spec_and_contract() {
@@ -136,31 +196,38 @@ mod tests {
     fn e060_cost_sub_two_food_via_lessons_explicit_plan() {
         let mut g = game_with_e060_in_hand();
         play_e060(&mut g);
-        // Give seat0 one played occupation directly? Instead occupy via hand: move E155 already in hand? OCC=E155 may not be in hand. Ensure: put it.
-        if !g.cards.hands[0].iter().any(|id| id == OCC) {
-            // swap an occupation in hand for E155 from wherever it is
-            let pos = g.cards.hands[0].iter().position(|id| g.card_set.definition(id).is_some_and(|c| c.kind == CardKind::Occupation)).expect("occ in hand");
-            let old = g.cards.hands[0][pos].clone();
-            if let Some(up) = g.cards.undealt.iter().position(|id| id == OCC) { let id = g.cards.undealt.remove(up); g.cards.hands[0][pos] = id; g.cards.undealt.push(old); }
-            else if let Some(h1) = g.cards.hands[1].iter().position(|id| id == OCC) { g.cards.hands[0][pos] = g.cards.hands[1].remove(h1); g.cards.hands[1].push(old); }
-            else { panic!("E155 not found"); }
-        }
-        // ExtraLessons: fee = 1 (2-player, count<2). Not 3. Contract case pay_occupation_cost=3 is abstract; normal Lessons fee max is 2 (ExtraLessons 3p/count>=2). To prove 2-max ratio use ExtraLessons fee 2 requires count>=2 or 3p. Simpler: use Lessons fee 1 with covered=1 (amount<=base) proves one-food case; for 2-food use a 3-player game in other test.
-        let p = &mut g.public.players[0];
-        p.supply.food = 0; p.supply.clay = 1; p.supply.wood = 0;
-        let before_clay = p.supply.clay;
-        // Lessons fee 0 if no occupations played -> covered would exceed base 0. So play with fee: add a played occupation marker directly is not normal; instead first play E155? That itself costs fee 0 (first occupation). Do that via plain Lessons (fee 0), then second occupation fee=1.
-        g.apply(Action { space: Space::Lessons, detail: Detail::PlayOccupation { card_id: OCC.to_owned() } }).expect("first occ free");
-        // Now seat0 has 1 occupation; need another occupation in hand. Reuse any other occ card in hand.
-        let occ2 = g.cards.hands[0].iter().find(|id| g.card_set.definition(id).is_some_and(|c| c.kind == CardKind::Occupation) && *id != &OCC.to_owned()).cloned().expect("second occ");
-        let p = &mut g.public.players[0];
-        p.supply.food = 0; p.supply.clay = 2;
-        // fee on Lessons = 1 food; explicit plan covered=1 with clay
-        let act = Action { space: Space::Lessons, detail: Detail::WithCostSubstitution { detail: Box::new(Detail::PlayOccupation { card_id: occ2.clone() }), plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Clay, amount: 1 }]) } };
+        reset_turn_for_lessons(&mut g);
+        // First occupation: Lessons fee 0 (no occupation played yet). The
+        // fixture card is chosen dynamically as one the ordinary Lessons
+        // path accepts (no unmet prerequisite / choice-only on-play).
+        let occ1 = playable_occupation(&g, 0, None);
+        g.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ1.clone() },
+        })
+        .expect("first occ free");
+        reset_turn_for_lessons(&mut g);
+        // Second occupation: Lessons fee 1 food (one occupation played).
+        // With E060 in play an explicit Food->Clay plan of amount 1 pays
+        // the fee with 1 clay instead of food (contract E060-cost-sub-one-food:
+        // 1 building resource covers a 1-food cost, no change).
+        let occ2 = playable_occupation(&g, 1, Some(&occ1));
+        g.public.players[0].supply.food = 0;
+        g.public.players[0].supply.clay = 2;
+        let act = Action {
+            space: Space::Lessons,
+            detail: Detail::WithCostSubstitution {
+                detail: Box::new(Detail::PlayOccupation { card_id: occ2.clone() }),
+                plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                    material_from: Good::Food,
+                    material_to: Good::Clay,
+                    amount: 1,
+                }]),
+            },
+        };
         g.apply(act).expect("1-food fee paid with 1 clay via E060");
         let p = &g.public.players[0];
         assert_eq!(p.supply.food, 0);
-        assert_eq!(p.supply.clay, before_clay - 1 + 1); // clay was reset to 2 above; expect 1
         assert_eq!(p.supply.clay, 1);
         assert!(p.played_cards.iter().any(|id| id == &occ2));
     }
@@ -169,10 +236,16 @@ mod tests {
     fn e060_rejects_substitution_without_gloves_and_over_cap() {
         // Without E060 in play: explicit Food->Clay plan must fail and leave supply intact.
         let mut g = game_with_e060_in_hand();
-        // do not play E060; ensure first occupation free then second fee=1 attempt with plan
-        if !g.cards.hands[0].iter().any(|id| id == OCC) { panic!("fixture occ missing"); }
-        g.apply(Action { space: Space::Lessons, detail: Detail::PlayOccupation { card_id: OCC.to_owned() } }).expect("first occ");
-        let occ2 = g.cards.hands[0].iter().find(|id| g.card_set.definition(id).is_some_and(|c| c.kind == CardKind::Occupation)).cloned().expect("occ2");
+        // Do not play E060. Play a first occupation (fee 0) through the
+        // ordinary Lessons path, then a second one would cost 1 food.
+        let occ1 = playable_occupation(&g, 0, None);
+        g.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id: occ1.clone() },
+        })
+        .expect("first occ");
+        reset_turn_for_lessons(&mut g);
+        let occ2 = playable_occupation(&g, 1, Some(&occ1));
         g.public.players[0].supply.food = 0; g.public.players[0].supply.clay = 2;
         let act = Action { space: Space::Lessons, detail: Detail::WithCostSubstitution { detail: Box::new(Detail::PlayOccupation { card_id: occ2 }), plan: CostSubstitutionPlan::new(vec![CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Clay, amount: 1 }]) } };
         assert!(g.apply(act).is_err(), "no gloves -> no substitution");
