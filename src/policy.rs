@@ -525,6 +525,13 @@ pub(super) fn card_play_detail(
             Detail::PlayOccupationChoice { card_id, option }
         }
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                let option = choice_index(player, options);
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))
