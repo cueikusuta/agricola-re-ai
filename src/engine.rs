@@ -3002,6 +3002,13 @@ impl Game {
         let action = self.canonical_typed_action(&action)?.unwrap_or(action);
         let player = self.public.active_player;
 
+        // E053 ボアスピア: the per-action boar-conversion ledger only ever
+        // holds boars gained by the action currently executing. Clear any
+        // leftovers from harvest-path placements (e.g. B165's before-harvest
+        // boar grant) before the action runs, so a stale count can never
+        // reopen the owner's optional conversion on a later work action.
+        self.public.players[player].boars_gained_pending_convert = 0;
+
         let typed_action = self.typed_card_action(&action)?;
         let board_space = (typed_action.is_none()
             && !matches!(action.detail, Detail::UseCardActionSpace { .. }))
@@ -5043,7 +5050,7 @@ mod p1_tests {
 }
 
 #[cfg(test)]
-mod renovation_followup_tests {
+pub(crate) mod renovation_followup_tests {
     include!("renovation_followup_tests.rs");
 }
 
