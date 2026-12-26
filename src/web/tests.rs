@@ -7269,7 +7269,8 @@ fn final_major_oven_with_registered_minor_game_for(
     let mut set = card_set_for_game(2, true);
     set.definitions
         .push(crate::cards::card_definition("E064").unwrap());
-    set.definitions.sort_by_key(|card| card.id != "E064" && occupation != Some(card.id.as_str()));
+    set.definitions
+        .sort_by_key(|card| card.id != "E064" && occupation != Some(card.id.as_str()));
     let mut hands = vec![Vec::new(); 2];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
@@ -7665,9 +7666,11 @@ fn last_human_site_manager_registered_oven_keeps_purchase_and_grant_separate() {
     let before = game.public.clone();
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::Lessons,
-        "detail":Detail::PlayOccupation {card_id:"D095".into()}
-    })).unwrap();
+    session
+        .play(&json!({"space":Space::Lessons,
+            "detail":Detail::PlayOccupation {card_id:"D095".into()}
+        }))
+        .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "site_manager_purchase");
     let Some(PendingHarvest::PostWorkSequence { game, .. }) = &session.pending else {
@@ -7676,10 +7679,18 @@ fn last_human_site_manager_registered_oven_keeps_purchase_and_grant_separate() {
     let PendingKind::SiteManagerPurchase { options } = &game.pending().unwrap().kind else {
         panic!("expected true D095 purchase options");
     };
-    let option = options.iter().position(|option| option.improvement == Improvement::ClayOven
-        && option.plan.is_empty() && option.mode == crate::engine::PurchaseMode::Pay).unwrap();
+    let option = options
+        .iter()
+        .position(|option| {
+            option.improvement == Improvement::ClayOven
+                && option.plan.is_empty()
+                && option.mode == crate::engine::PurchaseMode::Pay
+        })
+        .unwrap();
     let id = offer["decision_id"].as_u64().unwrap();
-    session.resolve_decision(&json!({"decision_id":id,"option":option,"baking":[]})).unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":id,"option":option,"baking":[]}))
+        .unwrap();
     let grant = session.view()["decision"].clone();
     assert_eq!(grant["type"], "registered_bake_grant");
     assert_eq!(grant["source_card"], "D095");
@@ -7696,21 +7707,47 @@ fn last_human_site_manager_registered_oven_keeps_purchase_and_grant_separate() {
     assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
     for accepted in [false, true] {
         let mut branch = session.clone();
-        let baking = accepted.then(|| vec![BakingSourceAllocation {
-            source:BakingSource::Minor(MinorBakingSlot::SimpleOven),grain:1,
-        }]);
-        branch.resolve_decision(&json!({"decision_id":child_id,"baking_sources":baking})).unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else { panic!("D095 must precede feeding") };
+        let baking = accepted.then(|| {
+            vec![BakingSourceAllocation {
+                source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                grain: 1,
+            }]
+        });
+        branch
+            .resolve_decision(&json!({"decision_id":child_id,"baking_sources":baking}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("D095 must precede feeding")
+        };
         let projected = work.preview(&branch.game, None).unwrap();
-        assert!(projected.players[0].improvements.contains(&Improvement::ClayOven));
-        assert_eq!(projected.players[0].supply.clay, before.players[0].supply.clay - 3);
-        assert_eq!(projected.players[0].supply.stone, before.players[0].supply.stone - 1);
-        assert_eq!(projected.players[0].supply.grain, 1-u32::from(accepted));
-        assert_eq!(projected.workers_placed, vec![2,2]);
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work,feeding)) = &branch.pending else { panic!("missing breeding") };
-        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+        assert!(projected.players[0]
+            .improvements
+            .contains(&Improvement::ClayOven));
+        assert_eq!(
+            projected.players[0].supply.clay,
+            before.players[0].supply.clay - 3
+        );
+        assert_eq!(
+            projected.players[0].supply.stone,
+            before.players[0].supply.stone - 1
+        );
+        assert_eq!(projected.players[0].supply.grain, 1 - u32::from(accepted));
+        assert_eq!(projected.workers_placed, vec![2, 2]);
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("missing breeding")
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }

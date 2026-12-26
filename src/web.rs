@@ -702,7 +702,9 @@ impl HarvestWork {
                                 &projected, p,
                             )
                             || crate::baking_capability::oven_cottar_pending(p)
-                            || crate::baking_capability::site_manager_registered_parent(&projected, p)
+                            || crate::baking_capability::site_manager_registered_parent(
+                                &projected, p,
+                            )
                             || crate::baking_capability::registered_b130_sibling_pending(
                                 &projected, p,
                             )

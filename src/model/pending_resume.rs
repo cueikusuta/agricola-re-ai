@@ -3913,20 +3913,29 @@ impl Game {
                     baking,
                 },
             ) => {
-                let typed_parent = crate::baking_capability::site_manager_registered_parent(self, pending);
-                let item = options.get(*option_index).ok_or("invalid Site Manager option")?.improvement;
+                let typed_parent =
+                    crate::baking_capability::site_manager_registered_parent(self, pending);
+                let item = options
+                    .get(*option_index)
+                    .ok_or("invalid Site Manager option")?
+                    .improvement;
                 self.resolve_site_manager_purchase(pending.player, options, *option_index, baking)?;
                 if typed_parent && baking.is_empty() {
-                    if let Some(mut child) = crate::baking_capability::site_manager_registered_oven_offer(self, pending, item) {
+                    if let Some(mut child) =
+                        crate::baking_capability::site_manager_registered_oven_offer(
+                            self, pending, item,
+                        )
+                    {
                         child.id = self.next_decision_id;
-                        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        self.next_decision_id =
+                            child.id.checked_add(1).ok_or("decision ID overflow")?;
                         child.continuation = pending.continuation.clone();
                         child.state_hash_before = self.state_hash();
                         self.pending = Some(child);
                     }
                 }
                 Ok(())
-            },
+            }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's

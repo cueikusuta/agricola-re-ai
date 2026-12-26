@@ -475,9 +475,14 @@ pub(crate) fn site_manager_registered_parent(
     game: &crate::model::Game,
     pending: &crate::pending::PendingDecision,
 ) -> bool {
-    matches!(&pending.kind, crate::pending::PendingKind::SiteManagerPurchase { .. })
-        && site_manager_ordinary_cursor(game, pending)
-        && has_owned_minor_baking_slot(game.card_set.card_set(), &game.public.players[pending.player])
+    matches!(
+        &pending.kind,
+        crate::pending::PendingKind::SiteManagerPurchase { .. }
+    ) && site_manager_ordinary_cursor(game, pending)
+        && has_owned_minor_baking_slot(
+            game.card_set.card_set(),
+            &game.public.players[pending.player],
+        )
 }
 
 pub(crate) fn site_manager_ordinary_work(action: &crate::engine::Action) -> bool {
@@ -496,7 +501,12 @@ fn site_manager_ordinary_cursor(
     pending: &crate::pending::PendingDecision,
 ) -> bool {
     use crate::pending::{ChainStep, Continuation};
-    let Continuation::PostWork { player, resume, completion } = &pending.continuation else {
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
         return false;
     };
     let Some(owner) = game.public.players.get(pending.player) else {
@@ -505,11 +515,20 @@ fn site_manager_ordinary_cursor(
     *player == pending.player
         && resume.step == ChainStep::AfterCardPlay
         && site_manager_ordinary_work(&completion.action)
-        && !completion.previous_player.played_cards.iter().any(|id| id == "D095")
-        && owner.played_cards.get(resume.after.card_index).is_some_and(|id| id == "D095")
+        && !completion
+            .previous_player
+            .played_cards
+            .iter()
+            .any(|id| id == "D095")
+        && owner
+            .played_cards
+            .get(resume.after.card_index)
+            .is_some_and(|id| id == "D095")
         && game.card_set.definition("D095").is_some_and(|card| {
-            matches!(card.effects.get(resume.after.effect_index),
-                Some(crate::cards::CardEffect::OnPlaySiteManagerPurchase))
+            matches!(
+                card.effects.get(resume.after.effect_index),
+                Some(crate::cards::CardEffect::OnPlaySiteManagerPurchase)
+            )
         })
         && pending.context.get("ordered_effects").is_none()
 }
@@ -520,7 +539,10 @@ pub(crate) fn site_manager_registered_oven_offer(
     item: Improvement,
 ) -> Option<crate::pending::PendingDecision> {
     use crate::pending::{Continuation, PendingDecision, PendingKind};
-    let Continuation::PostWork { resume, completion, .. } = &pending.continuation else {
+    let Continuation::PostWork {
+        resume, completion, ..
+    } = &pending.continuation
+    else {
         return None;
     };
     let owner = game.public.players.get(pending.player)?;
@@ -535,7 +557,8 @@ pub(crate) fn site_manager_registered_oven_offer(
         return None;
     }
     Some(PendingDecision::new(
-        0, pending.player,
+        0,
+        pending.player,
         PendingKind::GrantedAction {
             source_card: "D095".into(),
             action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
@@ -579,12 +602,16 @@ pub(crate) fn typed_bake_grant_is_genuine(
     if *player != pending.player || completion.action.space != *trigger_space {
         return false;
     }
-    if let Some(item) = pending.context.get("site_manager_oven_purchase")
+    if let Some(item) = pending
+        .context
+        .get("site_manager_oven_purchase")
         .and_then(|value| serde_json::from_value::<Improvement>(value.clone()).ok())
     {
-        return *optional && source_card == "D095"
-            && site_manager_registered_oven_offer(game, pending, item)
-                .is_some_and(|expected| expected.kind == pending.kind && expected.context == pending.context);
+        return *optional
+            && source_card == "D095"
+            && site_manager_registered_oven_offer(game, pending, item).is_some_and(|expected| {
+                expected.kind == pending.kind && expected.context == pending.context
+            });
     }
     if pending.context.get("major_oven_on_purchase").is_some() {
         return *optional
