@@ -337,6 +337,7 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
+            | crate::pending::Continuation::AfterWorkPhaseRooms
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner

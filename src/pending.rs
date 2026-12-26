@@ -201,6 +201,8 @@ pub enum Continuation {
         previous: Box<Player>,
         resume_interrupt: bool,
     },
+    /// Work-phase gains have settled. Start returning home after the room decision.
+    AfterWorkPhaseRooms,
 }
 
 /// The kind of decision pending.
