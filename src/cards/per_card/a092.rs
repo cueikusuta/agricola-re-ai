@@ -242,6 +242,18 @@ mod tests {
         game.cards.undealt.retain(|id| id != CARD);
         game.public.start_player = 0;
         game.public.active_player = 0;
+        // The growth spaces only join the board once their round card is
+        // revealed (the D021 fixture pattern); reveal the room growth space
+        // so the placement is on the board in round 1.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::FamilyGrowthWithRoom)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::FamilyGrowthWithRoom);
+        }
         assert_eq!(game.public.round, 1, "with_cards already opened round 1");
         assert_eq!(game.public.active_player, 0, "seat 0 starts the work phase");
         let owner = &mut game.public.players[0];
