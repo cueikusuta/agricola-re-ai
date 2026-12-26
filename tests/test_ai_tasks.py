@@ -102,6 +102,26 @@ class TaskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "changed"):
             tasks.review(args)
 
+    def test_review_lists_both_paths_of_a_rename(self):
+        with tempfile.TemporaryDirectory() as root:
+            def git(*args):
+                return tasks.git("-c", "user.name=test", "-c", "user.email=test@example.org",
+                                 "-c", "commit.gpgsign=false", *args, cwd=root).strip()
+
+            git("init", "-q")
+            Path(root, "old name.txt").write_text("content", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD")
+            git("mv", "old name.txt", "new name.txt")
+            git("commit", "-qm", "rename")
+            head = git("rev-parse", "HEAD")
+            for setting in ("true", "false"):
+                with self.subTest(renames=setting):
+                    git("config", "diff.renames", setting)
+                    self.assertCountEqual(tasks.inspect(base, head, root)["files"],
+                                          ["old name.txt", "new name.txt"])
+
     def test_local_merge_preserves_worktree(self):
         with tempfile.TemporaryDirectory() as root:
             def git(*args):
