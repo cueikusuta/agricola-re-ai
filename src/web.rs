@@ -323,6 +323,9 @@ impl CubeCutterHarvest {
         self.phase() == Some("breeding")
             && (self.work.is_ordinary()
                 || matches!(self.work, HarvestWork::NightSchool(_))
+                || matches!(&self.work, HarvestWork::A073Sow {action,..}
+                    if action.space==Space::FarmExpansion
+                        && matches!(&action.detail, Detail::Build {rooms,stables} if rooms.is_empty() && stables.len()==2))
                 || matches!(&self.work, HarvestWork::Construction {action,choice,..}
                     if action.space == Space::TravelingPlayers && matches!(&action.detail,Detail::None)
                         && self.staged.public.players[0].played_cards.iter().any(|id| id=="A149")
