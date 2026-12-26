@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::breeding::BirthDestination;
-use crate::model::{Animal, Good, Player, Space, Tile};
+use crate::model::{Animal, Good, Player, Space};
 
 /// Per-player state holding active Issue #772 special mechanism rules.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,9 +136,9 @@ pub fn find_housing_destination(player: &Player, species: Animal) -> Option<Birt
     {
         return Some(BirthDestination::Pasture(pasture.id));
     }
-    if let Some(index) = player.farm.iter().position(|cell| {
-        cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-    }) {
+    if let Some(index) =
+        (0..player.farm.len()).find(|index| player.unfenced_stable_free_for(*index, species) > 0)
+    {
         return Some(BirthDestination::Stable(index));
     }
     if player.pet.is_none() {
@@ -172,14 +172,12 @@ fn place_newborn_in_destination(
             Ok(())
         }
         BirthDestination::Stable(index) => {
-            let cell = player
-                .farm
-                .get_mut(*index)
-                .ok_or_else(|| "invalid stable index for extra breed".to_string())?;
-            if !cell.stable || !matches!(cell.tile, Tile::Empty) || cell.stable_animal.is_some() {
-                return Err("unfenced stable is not empty".into());
+            if *index >= player.farm.len() {
+                return Err("invalid stable index for extra breed".into());
             }
-            cell.stable_animal = Some(species);
+            if !player.try_place_unfenced_stable(*index, species) {
+                return Err("unfenced stable has no compatible capacity".into());
+            }
             Ok(())
         }
         BirthDestination::Pet => {
