@@ -758,7 +758,7 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
         };
         let answer = PendingResolution::RoundSpace {
             entry,
-            detail: detail.clone(),
+            detail: Some(detail.clone()),
         };
         if game.clone().resolve_pending_and_resume(answer).is_ok() {
             options.push((id.clone(), detail));
