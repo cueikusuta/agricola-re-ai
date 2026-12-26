@@ -1766,18 +1766,33 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
 /// Quote the ordinary construction editor only when at least one simple
 /// actual room/stable plan succeeds. The submitted multi-site plan is
 /// independently validated by the real relocation transaction.
-fn d051_archway_build_hints(game: &Game, pending: &crate::pending::PendingDecision) -> Option<Value> {
-    if pending.player != 0 || !crate::returning_home::is_archway_offer(pending)
-        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()?
-            .iter().any(|space| *space == json!(Space::FarmExpansion))
+fn d051_archway_build_hints(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> Option<Value> {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()?
+            .iter()
+            .any(|space| *space == json!(Space::FarmExpansion))
     {
         return None;
     }
     let mut quote = game.search_clone();
     quote.public.active_player = 0;
     let hints = quote.detail_hints(Space::FarmExpansion);
-    let details = hints.room_cells.iter().map(|site| Detail::Build { rooms: vec![*site], stables: vec![] })
-        .chain(hints.stable_cells.iter().map(|site| Detail::Build { rooms: vec![], stables: vec![*site] }));
+    let details = hints
+        .room_cells
+        .iter()
+        .map(|site| Detail::Build {
+            rooms: vec![*site],
+            stables: vec![],
+        })
+        .chain(hints.stable_cells.iter().map(|site| Detail::Build {
+            rooms: vec![],
+            stables: vec![*site],
+        }));
     let payable = details.into_iter().any(|detail| {
         let mut probe = game.clone();
         probe.resolve_pending_and_resume(PendingResolution::Custom {
@@ -5299,9 +5314,10 @@ impl Session {
                 {
                     return Err("現在の門の建築選択ではありません。".into());
                 }
-                let detail: Detail = serde_json::from_value(raw.clone())
-                    .map_err(|e| e.to_string())?;
-                if !matches!(&detail, Detail::Build { rooms, stables } if !rooms.is_empty() || !stables.is_empty()) {
+                let detail: Detail =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Build { rooms, stables } if !rooms.is_empty() || !stables.is_empty())
+                {
                     return Err("建てる部屋または厩を指定してください。".into());
                 }
                 let mut next = self.clone();

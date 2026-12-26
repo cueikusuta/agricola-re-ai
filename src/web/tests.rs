@@ -6799,30 +6799,59 @@ fn d051_ordinary_web_archway_before_r4_manual_harvest_preserves_actual_worker() 
 
 #[test]
 fn d051_ordinary_web_archway_builds_two_stables_before_manual_harvest() {
-    let mut session=d051_real_r4_archway_web_session();
-    let offer=session.view()["decision"].clone();
-    let id=offer["decision_id"].as_u64().unwrap();
-    assert_eq!(offer["type"],"d051_archway");
-    let hints=offer["build_hints"]["stable_cells"].as_array().unwrap();
-    assert!(hints.contains(&json!(9))&&hints.contains(&json!(10)));
-    let before=session.game.public.clone();
-    let invalid=Detail::Build {rooms:vec![],stables:vec![9,9]};
-    assert!(session.resolve_decision(&json!({"decision_id":id,"d051_archway_build":invalid})).is_err());
-    let build=Detail::Build {rooms:vec![],stables:vec![9,10]};
-    assert!(session.resolve_decision(&json!({"decision_id":id+1,"d051_archway_build":build})).is_err());
-    assert!(session.resolve_decision(&json!({"decision_id":id,"d051_archway_build":build,"d051_archway":null})).is_err());
-    assert_eq!(session.game.public,before);
-    session.resolve_decision(&json!({"decision_id":id,"d051_archway_build":build})).unwrap();
-    assert_eq!(session.view()["harvest"]["phase"],"feeding");
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.game.public.players[0].supply.wood,before.players[0].supply.wood-4);
-    assert!(session.game.public.players[0].farm[9].stable&&session.game.public.players[0].farm[10].stable);
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    let mut session = d051_real_r4_archway_web_session();
+    let offer = session.view()["decision"].clone();
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert_eq!(offer["type"], "d051_archway");
+    let hints = offer["build_hints"]["stable_cells"].as_array().unwrap();
+    assert!(hints.contains(&json!(9)) && hints.contains(&json!(10)));
+    let before = session.game.public.clone();
+    let invalid = Detail::Build {
+        rooms: vec![],
+        stables: vec![9, 9],
+    };
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway_build":invalid}))
+        .is_err());
+    let build = Detail::Build {
+        rooms: vec![],
+        stables: vec![9, 10],
+    };
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id+1,"d051_archway_build":build}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway_build":build,"d051_archway":null}))
+        .is_err());
+    assert_eq!(session.game.public, before);
+    session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway_build":build}))
+        .unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(
+        session.game.public.players[0].supply.wood,
+        before.players[0].supply.wood - 4
+    );
+    assert!(
+        session.game.public.players[0].farm[9].stable
+            && session.game.public.players[0].farm[10].stable
+    );
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
     let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual breeding");
     };
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,5);
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
