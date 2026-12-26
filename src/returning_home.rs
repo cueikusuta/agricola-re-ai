@@ -1743,20 +1743,20 @@ pub(crate) fn finish_archway_b091_child(
     let purchase = match transition {
         Transition::Completed => None,
         Transition::Paused(mut offer)
-            if step==Some(crate::pending::ChainStep::FinishPlacement)
-                && offer.player==owner
+            if step == Some(crate::pending::ChainStep::FinishPlacement)
+                && offer.player == owner
                 && matches!(&offer.kind,PendingKind::SpendResource {source_card,optional:true,..} if source_card=="C080") =>
         {
             // The native FinishPlacement scan already produced the genuine
             // C080 quote; re-quoting it after the scan would reject the pause
             // or pay twice. Preserve the native tail's actual action.
-            offer.context["archway_c080_action"]=serde_json::to_value(&resume.action)
-                .map_err(|err|err.to_string())?;
-            offer.context["archway_c080_child"]=serde_json::Value::Bool(true);
-            offer.continuation=pending.continuation.clone();
+            offer.context["archway_c080_action"] =
+                serde_json::to_value(&resume.action).map_err(|err| err.to_string())?;
+            offer.context["archway_c080_child"] = serde_json::Value::Bool(true);
+            offer.continuation = pending.continuation.clone();
             Some(*offer)
         }
-        _=>return Err("Archway B091 requires an additional unsupported choice".into()),
+        _ => return Err("Archway B091 requires an additional unsupported choice".into()),
     };
     let newborn_delta = game.public.players[owner]
         .newborns
@@ -1770,20 +1770,32 @@ pub(crate) fn finish_archway_b091_child(
     Ok(purchase)
 }
 
-pub(crate) fn finish_archway_c080_child(game:&mut Game,pending:&PendingDecision)->Result<(),String>{
+pub(crate) fn finish_archway_c080_child(
+    game: &mut Game,
+    pending: &PendingDecision,
+) -> Result<(), String> {
     if !is_archway_c080_child(pending) || game.pending.is_some() {
         return Err("not a resolved Archway C080 child".into());
     }
-    let action:crate::engine::Action=serde_json::from_value(pending.context["archway_c080_action"].clone())
-        .map_err(|e|format!("invalid Archway C080 action: {e}"))?;
-    if action.space!=Space::DayLaborer
-        || !game.public.used_by_player.get(pending.player).is_some_and(|spaces|
-            spaces.contains(&action.space)&&!spaces.contains(&Space::Archway))
-        || !game.public.players[pending.player].played_cards.iter().any(|id|id=="C080")
+    let action: crate::engine::Action =
+        serde_json::from_value(pending.context["archway_c080_action"].clone())
+            .map_err(|e| format!("invalid Archway C080 action: {e}"))?;
+    if action.space != Space::DayLaborer
+        || !game
+            .public
+            .used_by_player
+            .get(pending.player)
+            .is_some_and(|spaces| {
+                spaces.contains(&action.space) && !spaces.contains(&Space::Archway)
+            })
+        || !game.public.players[pending.player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C080")
     {
         return Err("invalid Archway C080 field receipt".into());
     }
-    game.apply_post_worker_space_reactions(pending.player,&action);
+    game.apply_post_worker_space_reactions(pending.player, &action);
     Ok(())
 }
 

@@ -480,7 +480,9 @@ impl Game {
                                     test.apply_pending_with_field_gains(
                                         &purchase, &answer, &before,
                                     )?;
-                                    crate::returning_home::finish_archway_c080_child(&mut test,&purchase)?;
+                                    crate::returning_home::finish_archway_c080_child(
+                                        &mut test, &purchase,
+                                    )?;
                                 }
                             }
                             Ok(())
@@ -526,7 +528,7 @@ impl Game {
                         }
                     }
                     if archway_c080 {
-                        crate::returning_home::finish_archway_c080_child(self,&pending)?;
+                        crate::returning_home::finish_archway_c080_child(self, &pending)?;
                     }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {

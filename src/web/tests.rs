@@ -9671,10 +9671,7 @@ fn d051_actual_archway_b091_c080_preserves_paid_field_and_manual_harvest() {
         .unwrap();
     let child = session.view()["decision"].clone();
     assert_eq!(child["type"], "archway_b091_plow");
-    assert!(before.players[0]
-        .played_cards
-        .iter()
-        .any(|id| id == "C080"));
+    assert!(before.players[0].played_cards.iter().any(|id| id == "C080"));
     let sites = child["valid_sites"].as_array().unwrap();
     assert!(
         !sites.is_empty(),
