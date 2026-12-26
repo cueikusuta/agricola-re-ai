@@ -1196,6 +1196,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayChoiceGain { .. } => {
             row(TriggerPhase::Before, "on_play_choice_gain", &[CardPlayed])
         }
+        CardEffect::OnPlayChoiceAndBonusGain { .. } => row(
+            TriggerPhase::Before,
+            "on_play_choice_and_bonus_gain",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayEachPlayerChooseGain { .. } => row(
             TriggerPhase::Before,
             "on_play_each_player_choose_gain",

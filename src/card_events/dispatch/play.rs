@@ -357,6 +357,70 @@ pub fn dispatch_play_with_board_spaces<'a>(
             }
         }
     }
+    // E105 開拓者 (Pioneer): when played, the owner chooses 1 building
+    // resource from `options` (wood / clay / reed / stone, amount 1) and
+    // additionally gains `bonus_amount` of `bonus_good` (1 food) from the
+    // general supply. Grant the fixed bonus up-front and stamp the
+    // mandatory `PendingKind::ChooseGain` decision (or queue it behind an
+    // already-pending play decision such as B109 so neither is lost).
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        for (effect_index, effect) in new_card.effects.iter().enumerate() {
+            let CardEffect::OnPlayChoiceAndBonusGain {
+                options,
+                bonus_good,
+                bonus_amount,
+            } = effect
+            else {
+                continue;
+            };
+            let gain_options: Vec<crate::pending::GainOption> = options
+                .iter()
+                .filter(|opt| opt.per_animal.is_none())
+                .map(|opt| crate::pending::GainOption {
+                    good: opt.good,
+                    amount: opt.amount,
+                })
+                .collect();
+            if gain_options.is_empty() {
+                continue;
+            }
+            let total = players[player]
+                .supply
+                .get(*bonus_good)
+                .checked_add(*bonus_amount)
+                .ok_or("resource overflow")?;
+            players[player].supply.set(*bonus_good, total);
+            let card_index = players[player]
+                .played_cards
+                .iter()
+                .rposition(|id| id.as_str() == new_card_id)
+                .unwrap_or(0);
+            if let Some(existing) = pending.as_mut() {
+                existing.context["queued_on_play_choice"] = serde_json::json!({
+                    "source_card": new_card_id,
+                    "options": gain_options,
+                    "card_index": card_index,
+                    "effect_index": effect_index,
+                });
+            } else {
+                *pending = Some(PendingDecision::new(
+                    0,
+                    player,
+                    crate::pending::PendingKind::ChooseGain {
+                        source_card: new_card_id.to_owned(),
+                        options: gain_options,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": new_card_id,
+                        "phase": "OnPlay",
+                        "card_index": card_index,
+                        "effect_index": effect_index,
+                    }),
+                ));
+            }
+        }
+    }
     // B163 Pastor: on play, if the owner is the ONLY player with exactly
     // `rooms` rooms, immediately grant all listed goods.
     if let Some(new_card) = card_set.definition(new_card_id) {
