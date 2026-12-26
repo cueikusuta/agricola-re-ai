@@ -909,14 +909,26 @@ impl Game {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
-        let space=(!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
+        let space =
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
         if physical_placement {
             crate::card_events::grant_placement_income(
-                &self.card_set,&mut self.public,before.id,space,&mut self.event_budget,&self.card_use_limits,
+                &self.card_set,
+                &mut self.public,
+                before.id,
+                space,
+                &mut self.event_budget,
+                &self.card_use_limits,
             )?;
         } else {
             crate::card_events::grant_placement_income_with_origin(
-                &self.card_set,&mut self.public,before.id,space,&mut self.event_budget,&self.card_use_limits,false,
+                &self.card_set,
+                &mut self.public,
+                before.id,
+                space,
+                &mut self.event_budget,
+                &self.card_use_limits,
+                false,
             )?;
         }
         if delivery_nurse {
