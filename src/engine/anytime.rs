@@ -2334,7 +2334,10 @@ impl Game {
                         let before = p.farmyard_goods_count().1;
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
-                        if matches!(window, ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork) {
+                        if matches!(
+                            window,
+                            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                        ) {
                             // The card's pile is outside the physical farmyard.
                             // Only an actual kept animal from this successful
                             // purchase counts, never the adjacent stored food.
