@@ -25,8 +25,10 @@ def issue(args):
         labels.append("atelier:serial")
     if args.cards:
         ids = {card.upper() for card in args.cards}
-        if len(ids) < 2 or not all(re.fullmatch(r"[A-Z]\d{3}", card) for card in ids):
-            raise ValueError("group at least two distinct card IDs by mechanism")
+        if not all(re.fullmatch(r"[A-Z][0-9]{3}", card) for card in ids):
+            raise ValueError("expected card IDs such as A001")
+        if len(ids) != len(args.cards):
+            raise ValueError("duplicate card IDs")
     body = "\n\n".join([
         "### 完了条件\n" + "\n".join("- " + item for item in args.accept),
         "### 触る範囲・触ってはいけない範囲\n- 触る範囲: " + ", ".join(args.allow)
@@ -52,9 +54,9 @@ def queue(rows):
         if row.get("state", "").lower() != "open":
             continue
         number = int(row.get("number") or row["issue_number"])
-        body = row.get("body") or ""
+        body = re.sub(r"<!--.*?-->", " ", row.get("body") or "", flags=re.DOTALL)
         issues = sorted(set(map(int, re.findall(
-            r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?))\s+#(\d+)\b", body))))
+            r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?)):?\s+#(\d+)\b", body))))
         for target in issues:
             by_issue[target].append(number)
         for target in re.findall(r"(?im)^\s*supersedes\s+#(\d+)\b", body):
@@ -169,7 +171,7 @@ def main(argv=None):
     for name in ("accept", "allow", "deny", "check"):
         draft.add_argument("--" + name, type=nonempty, action="append", required=True)
     draft.add_argument("--tier", choices=("1", "2", "3"), required=True)
-    draft.add_argument("--cards", nargs="+", help="required for new card implementation batches")
+    draft.add_argument("--cards", nargs="+", help="one or more distinct card IDs, e.g. A001")
     draft.set_defaults(run=issue)
     listing = commands.add_parser("queue", help="find possible duplicate work across open PRs")
     listing.add_argument("--input", type=Path, help="offline JSON array of PRs")
