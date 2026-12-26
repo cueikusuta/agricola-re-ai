@@ -8368,44 +8368,80 @@ fn e134_actual_r4_reclamation_plow_preserves_harvest_crop_choice() {
     let mut game = (1..=256)
         .find_map(|seed| {
             let game = Game::with_cards_and_hands_with_start_player(
-                Config { players: 2, seed, additional_action_space_enabled: false },
-                set.clone(), hands.clone(), 0,
-            ).unwrap();
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
             let upcoming: Vec<_> = game.hidden_round_deck.iter().rev().take(2).collect();
             (upcoming.get(1).copied() == Some(&RoundCard::SheepMarket)
                 && (game.public.revealed.contains(&RoundCard::GrainUtilization)
                     || upcoming.contains(&&RoundCard::GrainUtilization)))
             .then_some(game)
-        }).expect("R3 one-sheep market, grain utilization available");
+        })
+        .expect("R3 one-sheep market, grain utilization available");
     let field = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
     for (space, detail) in [
         (Space::Forest, Detail::None),
         (Space::ClayPit, Detail::None),
-        (Space::Lessons, Detail::PlayOccupation {card_id:"E134".into()}),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E134".into(),
+            },
+        ),
         (Space::Fishing, Detail::None),
-        (Space::MeetingPlace, Detail::PlayMinor {card_id:"A017".into()}),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "A017".into(),
+            },
+        ),
         (Space::ClayPit, Detail::None),
-        (Space::Farmland, Detail::Plow {cell:field}),
+        (Space::Farmland, Detail::Plow { cell: field }),
         (Space::ReedBank, Detail::None),
         (Space::GrainSeeds, Detail::None),
         (Space::MeetingPlace, Detail::None),
-        (Space::GrainUtilization, Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}], bake:0}),
-        (Space::SheepMarket, Detail::Animals(AnimalPlan::discard_all(Animal::Sheep,1))),
+        (
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: field,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        ),
+        (
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
+        ),
         (Space::Forest, Detail::None),
         (Space::DayLaborer, Detail::None),
         (Space::Fishing, Detail::None),
     ] {
-        game.apply(Action {space,detail}).unwrap();
+        game.apply(Action { space, detail }).unwrap();
     }
-    assert_eq!(game.public.round,4);
-    assert_eq!(game.public.active_player,0);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
     assert!(game.will_harvest_after_work());
-    assert_eq!(game.public.animal_accumulations.get(&Space::SheepMarket),Some(&1));
-    let mut plan = AnimalPlan::discard_all(Animal::Sheep,0);
+    assert_eq!(
+        game.public.animal_accumulations.get(&Space::SheepMarket),
+        Some(&1)
+    );
+    let mut plan = AnimalPlan::discard_all(Animal::Sheep, 0);
     plan.pet = true;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::SheepMarket,"detail":Detail::Animals(plan)})).unwrap();
+    session
+        .play(&json!({"space":Space::SheepMarket,"detail":Detail::Animals(plan)}))
+        .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "additional_plow");
     assert_eq!(offer["source_card"], "A017");
