@@ -666,6 +666,10 @@ impl HarvestWork {
                 if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { card_id } if card_id == "D003"))
             || matches!(self, Self::A073Sow { action, .. }
                 if action.space == Space::Fencing && matches!(&action.detail, Detail::Fence { .. }))
+            || matches!(self, Self::A073Sow { action, .. }
+                if action.space == Space::FarmExpansion
+                    && matches!(&action.detail, Detail::Build { rooms, stables }
+                        if rooms.is_empty() && stables.len() == 2))
             || matches!(self, Self::Construction { action, choice, .. }
                 if matches!(action.space, Space::WesternQuarry | Space::EasternQuarry)
                     && matches!(&action.detail, Detail::None)

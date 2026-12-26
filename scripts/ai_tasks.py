@@ -102,7 +102,8 @@ def inspect(base, head, cwd=None):
     for sha in (base, head):
         if not re.fullmatch("[0-9a-f]{40}", sha):
             raise ValueError("full commit SHA required")
-    paths = git("diff", "--name-only", "-z", base + "..." + head, cwd=cwd)
+    # Include the deleted source path even when Git detects a rename.
+    paths = git("diff", "--no-renames", "--name-only", "-z", base + "..." + head, cwd=cwd)
     result = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "-z",
                              base, head], cwd=cwd, stdout=subprocess.PIPE)
     tree, _, rest = result.stdout.decode("utf-8").partition("\0")
