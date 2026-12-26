@@ -462,9 +462,57 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
+        if let Some(payment) = self.resolve_cost_with_substitutions_greedy(scope, base_costs, true) {
+            return Some(payment);
+        }
+        // Preserve all successful legacy automatic payments. If an ordinary
+        // one-for-one rule took the only resource which E060 could use to
+        // cover more food, try the actual one-resource reservation first.
+        if scope != CostSubstitutionScope::OccupationCost {
+            return None;
+        }
+        let food_cost = base_costs.get(&Good::Food).copied().unwrap_or(0);
+        let shortage = food_cost.saturating_sub(self.supply.food);
+        for rule in self.e060_gloves_rules() {
+            let covered = shortage.min(rule.food_covered_per_unit);
+            if covered == 0 {
+                continue;
+            }
+            for &good in &rule.allowed_resources {
+                if self.supply.get(good) == 0 {
+                    continue;
+                }
+                let mut payer = self.clone();
+                payer.supply.pay(good, 1).ok()?;
+                let mut remaining_costs = base_costs.clone();
+                if covered == food_cost {
+                    remaining_costs.remove(&Good::Food);
+                } else {
+                    remaining_costs.insert(Good::Food, food_cost - covered);
+                }
+                if let Some(mut payment) =
+                    payer.resolve_cost_with_substitutions_greedy(scope, &remaining_costs, false)
+                {
+                    let amount = payment.entry(good).or_default();
+                    *amount = amount.checked_add(1)?;
+                    return Some(payment);
+                }
+            }
+        }
+        None
+    }
+
+    fn resolve_cost_with_substitutions_greedy(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        allow_gloves: bool,
+    ) -> Option<BTreeMap<Good, u32>> {
         let wood_expert = self.wood_expert_discount(scope);
         let gloves_auto =
-            scope == CostSubstitutionScope::OccupationCost && !self.e060_gloves_rules().is_empty();
+            allow_gloves
+                && scope == CostSubstitutionScope::OccupationCost
+                && !self.e060_gloves_rules().is_empty();
         if self.cost_substitutions.is_empty() && !wood_expert && !gloves_auto {
             return base_costs
                 .iter()

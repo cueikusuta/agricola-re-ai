@@ -394,4 +394,32 @@ mod tests {
         assert_eq!(loaded.public, game.public);
     }
 
+    #[test]
+    fn e060_automatic_overlap_retries_the_one_resource_before_a028() {
+        use crate::model::CostSubstitutionScope;
+        let mut player = crate::model::Player::new(0, 0);
+        crate::alt_action_access::register_occupation_cost_substitution(
+            &mut player,
+            crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+        );
+        player.cost_substitutions.push(crate::model::CostSubstitutionRule {
+            scope: CostSubstitutionScope::OccupationCost,
+            material_from: Good::Food,
+            material_to: Good::Wood,
+            max_per_action: None,
+        });
+        player.supply.wood = 1;
+        let fee = BTreeMap::from([(Good::Food, 2)]);
+        let legacy_explicit = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+            material_from: Good::Food, material_to: Good::Wood, amount: 2,
+        }]);
+        assert!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, Some(&legacy_explicit)).is_err());
+        assert_eq!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, None).unwrap(), BTreeMap::from([(Good::Wood, 1)]));
+        player.supply.wood = 2;
+        // A successful old automatic payment remains byte-for-byte the same.
+        assert_eq!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, None).unwrap(), BTreeMap::from([(Good::Wood, 2)]));
+        player.supply.wood = 1;
+        assert!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &BTreeMap::from([(Good::Food, 3)]), None).is_err());
+    }
+
 }
