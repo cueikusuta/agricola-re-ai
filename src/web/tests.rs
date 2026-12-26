@@ -7744,3 +7744,65 @@ fn d051_actual_web_archway_bakes_with_owned_fireplace_before_r7_harvest() {
         session.game.public
     );
 }
+
+#[test]
+fn d051_actual_web_archway_growth_ordinary_minor_or_decline() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::RoundCard;
+    let set=card_set_for_game(2,true);
+    let featured=["D051","D066"];
+    let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new()];
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        let mut pool=set.definitions.iter().filter(|card|
+            card.kind==kind&&!featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have=hand.iter().filter(|id|
+                set.definition(id).is_some_and(|card|card.kind==kind)).count();
+            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+        }
+    }
+    let mut game=(1..=128).find_map(|seed| {
+        let game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0,
+        ).unwrap();
+        (game.hidden_round_deck.iter().rev().nth(3)==Some(&RoundCard::FamilyGrowthWithRoom)).then_some(game)
+    }).expect("R5 Family Growth");
+    let room=1; // same initial farm site as the existing genuine D051 growth regression
+    for (seat,space,detail) in [
+        (0,Space::Forest,Detail::None),(1,Space::Fishing,Detail::None),
+        (0,Space::ReedBank,Detail::None),(1,Space::DayLaborer,Detail::None),
+        (0,Space::ClayPit,Detail::None),(1,Space::Forest,Detail::None),
+        (0,Space::MeetingPlace,Detail::PlayMinor {card_id:"D051".into()}),(1,Space::Fishing,Detail::None),
+        (0,Space::Forest,Detail::None),(1,Space::Fishing,Detail::None),
+        (0,Space::ReedBank,Detail::None),(1,Space::DayLaborer,Detail::None),
+        (0,Space::FarmExpansion,Detail::Build {rooms:vec![room],stables:vec![]}),(1,Space::Forest,Detail::None),
+        (0,Space::DayLaborer,Detail::None),(1,Space::Fishing,Detail::None),
+        (0,Space::Archway,Detail::None),(1,Space::Forest,Detail::None),
+        (0,Space::DayLaborer,Detail::None),
+    ] {
+        assert_eq!(game.public.active_player,seat);
+        game.apply(Action {space,detail}).unwrap();
+    }
+    assert_eq!(game.public.round,5);
+    assert_eq!(game.public.players[0].rooms(),3);
+    let mut session=Session::new(game.config.clone()).unwrap();
+    session.game=game;
+    assert!(session.try_cpu_candidate(&Action {space:Space::Fishing,detail:Detail::None}));
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"d051_archway");
+    let id=offer["decision_id"].as_u64().unwrap();
+    let options=offer["options"].as_array().unwrap();
+    for bought in [false,true] {
+        let detail=if bought {Detail::GrowWithMinor {card_id:"D066".into()}} else {Detail::None};
+        let index=options.iter().position(|o|o["space"]==json!(Space::FamilyGrowthWithRoom)
+            &&o["detail"]==json!(detail)).expect("genuine growth option");
+        let mut branch=session.clone();
+        branch.resolve_decision(&json!({"decision_id":id,"d051_archway":index})).unwrap();
+        assert_eq!(branch.game.public.round,6);
+        assert_eq!(branch.game.public.players[0].family,3);
+        assert_eq!(branch.game.public.work_quota[0],3);
+        assert_eq!(branch.game.public.players[0].played_cards.iter().any(|id|id=="D066"),bought);
+        assert_eq!(branch.game.cards.hands[0].iter().any(|id|id=="D066"),!bought);
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}

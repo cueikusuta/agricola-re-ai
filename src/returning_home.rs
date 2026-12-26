@@ -2655,6 +2655,15 @@ pub fn apply_returning_home_resolution(
                         )
                     }
                 }
+            } else if target == Space::FamilyGrowthWithRoom {
+                match payload.get("detail") {
+                    None | Some(serde_json::Value::Null) => crate::engine::Detail::None,
+                    Some(value) => match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
+                        Ok(detail @ crate::engine::Detail::None)
+                        | Ok(detail @ crate::engine::Detail::GrowWithMinor { .. }) => detail,
+                        _ => return Err("Archway family growth requires an explicit minor or no minor".into()),
+                    },
+                }
             } else if target == Space::MajorImprovement {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(
