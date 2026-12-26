@@ -297,69 +297,175 @@ mod stable_rearrangement_tests {
         assert!(set.definition("E012").is_some());
         let mut hands = vec![vec!["E012".to_owned()], Vec::new(), Vec::new()];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut pool = set.definitions.iter().filter(|card| card.kind == kind && card.id != "E012");
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "E012");
             for hand in &mut hands {
-                let have = hand.iter().filter(|id| set.definition(id).is_some_and(|card| card.kind == kind)).count();
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
                 hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
             }
         }
-        let mut game = (1..=128).find_map(|seed| {
-            let g = Game::with_cards_and_hands_with_start_player(Config {players:3, seed, additional_action_space_enabled:false}, set.clone(), hands.clone(), 0).unwrap();
-            [RoundCard::GrainUtilization, RoundCard::SheepMarket].into_iter().all(|card| g.public.revealed.contains(&card) || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)).then_some(g)
-        }).expect("real first-three-round sow and sheep spaces");
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 3,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                [RoundCard::GrainUtilization, RoundCard::SheepMarket]
+                    .into_iter()
+                    .all(|card| {
+                        g.public.revealed.contains(&card)
+                            || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)
+                    })
+                    .then_some(g)
+            })
+            .expect("real first-three-round sow and sheep spaces");
         let work = |g: &mut Game, seat, space, detail| {
             assert_eq!(g.public.active_player, seat);
             let round = g.public.round;
-            g.apply(Action {space, detail}).unwrap_or_else(|err| panic!("round {round} seat {seat} {space:?}: {err}"));
+            g.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {round} seat {seat} {space:?}: {err}"));
         };
         let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
-            work(g,0,first.0,first.1);
-            work(g,1,Space::Fishing,Detail::None);
-            work(g,2,Space::ClayPit,Detail::None);
-            work(g,0,second.0,second.1);
-            work(g,1,Space::Grove,Detail::None);
-            work(g,2,Space::Hollow,Detail::None);
+            work(g, 0, first.0, first.1);
+            work(g, 1, Space::Fishing, Detail::None);
+            work(g, 2, Space::ClayPit, Detail::None);
+            work(g, 0, second.0, second.1);
+            work(g, 1, Space::Grove, Detail::None);
+            work(g, 2, Space::Hollow, Detail::None);
         };
-        round(&mut game,(Space::Farmland,Detail::Plow{cell:2}),(Space::GrainSeeds,Detail::None));
-        round(&mut game,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
-        round(&mut game,(Space::GrainUtilization,Detail::Sow{plantings:vec![Plant{cell:2,crop:Crop::Grain,extra:false}],bake:0}),(Space::Forest,Detail::None));
-        assert_eq!(game.public.round,4);
-        for owns_e012 in [false,true] {
-            let mut g=game.clone();
-            round(&mut g,(Space::MeetingPlace,if owns_e012 {Detail::PlayMinor{card_id:"E012".into()}} else {Detail::None}),(Space::DayLaborer,Detail::None));
-            assert_eq!(g.public.players[0].unfenced_stable_capacity(),if owns_e012 {2} else {1});
-            let sheep=g.public.animal_accumulations[&Space::SheepMarket];
-            assert!(sheep>=3);
-            let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-3);
-            plan.pet=true;
-            plan.to_stables=vec![3,4];
-            round(&mut g,(Space::FarmExpansion,Detail::Build{rooms:vec![],stables:vec![3,4]}),(Space::SheepMarket,Detail::Animals(plan)));
-            assert_eq!(g.public.round,6);
-            let legal=FreeAction::RearrangeAnimals{pasture:vec![],stables:vec![(3,Animal::Sheep)],pet:Some(Animal::Sheep),stable_extras:vec![(3,1)],cards:vec![]};
-            let overflow=FreeAction::RearrangeAnimals{pasture:vec![],stables:vec![(3,Animal::Sheep)],pet:None,stable_extras:vec![(3,2)],cards:vec![]};
-            let duplicate=FreeAction::RearrangeAnimals{pasture:vec![],stables:vec![(3,Animal::Sheep)],pet:Some(Animal::Sheep),stable_extras:vec![(3,1),(3,1)],cards:vec![]};
-            let missing=FreeAction::RearrangeAnimals{pasture:vec![],stables:vec![(3,Animal::Sheep)],pet:Some(Animal::Sheep),stable_extras:vec![(4,1)],cards:vec![]};
-            let before=g.save_json().unwrap();
-            for invalid in [overflow,duplicate,missing] {
-                assert!(g.apply_free(0,invalid).is_err());
-                assert_eq!(g.save_json().unwrap(),before);
+        round(
+            &mut game,
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+            (Space::GrainSeeds, Detail::None),
+        );
+        round(
+            &mut game,
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+        );
+        assert_eq!(game.public.round, 4);
+        for owns_e012 in [false, true] {
+            let mut g = game.clone();
+            round(
+                &mut g,
+                (
+                    Space::MeetingPlace,
+                    if owns_e012 {
+                        Detail::PlayMinor {
+                            card_id: "E012".into(),
+                        }
+                    } else {
+                        Detail::None
+                    },
+                ),
+                (Space::DayLaborer, Detail::None),
+            );
+            assert_eq!(
+                g.public.players[0].unfenced_stable_capacity(),
+                if owns_e012 { 2 } else { 1 }
+            );
+            let sheep = g.public.animal_accumulations[&Space::SheepMarket];
+            assert!(sheep >= 3);
+            let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
+            plan.pet = true;
+            plan.to_stables = vec![3, 4];
+            round(
+                &mut g,
+                (
+                    Space::FarmExpansion,
+                    Detail::Build {
+                        rooms: vec![],
+                        stables: vec![3, 4],
+                    },
+                ),
+                (Space::SheepMarket, Detail::Animals(plan)),
+            );
+            assert_eq!(g.public.round, 6);
+            let legal = FreeAction::RearrangeAnimals {
+                pasture: vec![],
+                stables: vec![(3, Animal::Sheep)],
+                pet: Some(Animal::Sheep),
+                stable_extras: vec![(3, 1)],
+                cards: vec![],
+            };
+            let overflow = FreeAction::RearrangeAnimals {
+                pasture: vec![],
+                stables: vec![(3, Animal::Sheep)],
+                pet: None,
+                stable_extras: vec![(3, 2)],
+                cards: vec![],
+            };
+            let duplicate = FreeAction::RearrangeAnimals {
+                pasture: vec![],
+                stables: vec![(3, Animal::Sheep)],
+                pet: Some(Animal::Sheep),
+                stable_extras: vec![(3, 1), (3, 1)],
+                cards: vec![],
+            };
+            let missing = FreeAction::RearrangeAnimals {
+                pasture: vec![],
+                stables: vec![(3, Animal::Sheep)],
+                pet: Some(Animal::Sheep),
+                stable_extras: vec![(4, 1)],
+                cards: vec![],
+            };
+            let before = g.save_json().unwrap();
+            for invalid in [overflow, duplicate, missing] {
+                assert!(g.apply_free(0, invalid).is_err());
+                assert_eq!(g.save_json().unwrap(), before);
             }
             if !owns_e012 {
-                assert!(g.apply_free(0,legal).is_err());
-                assert_eq!(g.save_json().unwrap(),before);
+                assert!(g.apply_free(0, legal).is_err());
+                assert_eq!(g.save_json().unwrap(), before);
                 continue;
             }
-            g.apply_free(0,legal).unwrap();
-            let p=&g.public.players[0];
-            assert_eq!(p.farm[3].stable_animal,Some(Animal::Sheep));
-            assert_eq!(p.farm[3].stable_extra,1);
-            assert_eq!(p.farm[4].stable_animal,None);
-            assert_eq!(p.animal_count(Animal::Sheep),3);
-            assert_eq!(g.public.active_player,0);
-            assert_eq!(Game::load_json(&g.save_json().unwrap()).unwrap().public,g.public);
-            let mut forged=p.clone();
-            forged.farm[3].stable_extra=2;
-            assert!(crate::model::validate_player_state(&g.public.work_quota,&g.public.workers_placed,0,&forged).is_err());
+            g.apply_free(0, legal).unwrap();
+            let p = &g.public.players[0];
+            assert_eq!(p.farm[3].stable_animal, Some(Animal::Sheep));
+            assert_eq!(p.farm[3].stable_extra, 1);
+            assert_eq!(p.farm[4].stable_animal, None);
+            assert_eq!(p.animal_count(Animal::Sheep), 3);
+            assert_eq!(g.public.active_player, 0);
+            assert_eq!(
+                Game::load_json(&g.save_json().unwrap()).unwrap().public,
+                g.public
+            );
+            let mut forged = p.clone();
+            forged.farm[3].stable_extra = 2;
+            assert!(crate::model::validate_player_state(
+                &g.public.work_quota,
+                &g.public.workers_placed,
+                0,
+                &forged
+            )
+            .is_err());
         }
     }
 }
