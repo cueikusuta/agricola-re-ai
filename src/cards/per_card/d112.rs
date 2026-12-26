@@ -197,7 +197,14 @@ mod tests {
             .take(7)
             .map(|c| c.id.clone())
             .collect();
-        hand1.extend(minors.iter().cloned());
+        hand1.extend(
+            set.definitions
+                .iter()
+                .filter(|c| c.kind == CardKind::MinorImprovement)
+                .skip(7)
+                .take(7)
+                .map(|c| c.id.clone()),
+        );
 
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
