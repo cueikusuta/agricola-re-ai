@@ -298,6 +298,159 @@ mod stable_rearrangement_tests {
     use crate::model::{Config, Game, RoundCard};
 
     #[test]
+    fn actual_e012_e083_start_empty_stable_then_birth_and_grant_share_it() {
+        let set = card_set_for_game(3, true);
+        assert!(set.definition("E012").is_some());
+        assert!(set.definition("E083").is_some());
+        let mut hands = vec![
+            vec!["E012".to_owned(), "E083".to_owned()],
+            Vec::new(),
+            Vec::new(),
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "E012" && card.id != "E083");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 3,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                [RoundCard::GrainUtilization, RoundCard::SheepMarket]
+                    .into_iter()
+                    .all(|card| {
+                        g.public.revealed.contains(&card)
+                            || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)
+                    })
+                    .then_some(g)
+            })
+            .expect("real first-three-round sow and sheep spaces");
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action { space, detail }).unwrap();
+        };
+        let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
+            work(g, 0, first.0, first.1);
+            work(g, 1, Space::Fishing, Detail::None);
+            work(g, 2, Space::ClayPit, Detail::None);
+            work(g, 0, second.0, second.1);
+            work(g, 1, Space::Grove, Detail::None);
+            work(g, 2, Space::Hollow, Detail::None);
+        };
+        round(
+            &mut game,
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+            (Space::GrainSeeds, Detail::None),
+        );
+        round(
+            &mut game,
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "E012".into(),
+                },
+            ),
+            (Space::DayLaborer, Detail::None),
+        );
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep >= 3);
+        let mut animals = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
+        animals.to_stables = vec![3, 3];
+        animals.pet = true;
+        round(
+            &mut game,
+            (
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![3, 4],
+                },
+            ),
+            (Space::SheepMarket, Detail::Animals(animals)),
+        );
+        assert_eq!(game.public.round, 6);
+        assert_eq!(game.public.players[0].farm[3].stable_extra, 1);
+        assert_eq!(game.public.players[0].farm[4].stable_animal, None);
+        for whistle in [false, true] {
+            let mut branch = game.clone();
+            round(
+                &mut branch,
+                (
+                    Space::MeetingPlace,
+                    if whistle {
+                        Detail::PlayMinor {
+                            card_id: "E083".into(),
+                        }
+                    } else {
+                        Detail::None
+                    },
+                ),
+                (Space::DayLaborer, Detail::None),
+            );
+            assert_eq!(branch.public.round, 7);
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.animal_count(Animal::Sheep), 3);
+            assert_eq!(owner.farm[4].stable_animal, None);
+            assert_eq!(
+                crate::breeding::BreedingPlan::simple(owner).births[0].destination,
+                crate::breeding::BirthDestination::Stable(4)
+            );
+            round(
+                &mut branch,
+                (Space::DayLaborer, Detail::None),
+                (Space::Forest, Detail::None),
+            );
+            assert_eq!(branch.public.round, 8);
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.farm[3].stable_extra, 1);
+            assert_eq!(owner.farm[4].stable_animal, Some(Animal::Sheep));
+            assert_eq!(owner.farm[4].stable_extra, u32::from(whistle));
+            assert_eq!(owner.animal_count(Animal::Sheep), 4 + u32::from(whistle));
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
+    #[test]
     fn actual_e012_two_sheep_in_one_stable_conserve_and_replay() {
         let set = card_set_for_game(3, true);
         assert!(set.definition("E012").is_some());

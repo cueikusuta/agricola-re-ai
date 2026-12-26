@@ -228,7 +228,7 @@ pub fn breeding_phase_start_grants(
 /// Applies the grants returned by [`breeding_phase_start_grants`] by placing
 /// each gained animal following normal animal-acquisition priority (the same
 /// order as a breeding birth: a pasture of the species with spare capacity,
-/// then an empty pasture with spare capacity, then an empty unfenced stable,
+/// then an empty pasture with spare capacity, then a legal unfenced stable slot,
 /// then the pet slot, then discard). Called by the engine's harvest step
 /// AFTER the breeding plan applies its births and BEFORE
 /// `award_animal_acquisition_bonuses`, so A153/B154 threshold bonuses see the
@@ -276,10 +276,11 @@ pub(super) fn place_gained_animal(player: &mut Player, animal: Animal) -> bool {
             return true;
         }
     }
-    // 3. An empty unfenced stable (a stable on an Empty cell with no animal).
-    for cell in player.farm.iter_mut() {
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
-            cell.stable_animal = Some(animal);
+    // 3. A legal unfenced stable slot, including E012's same-species extra.
+    // E083's genuine empty-stable trigger is judged before normal births;
+    // the gained animal is placed here against the actual post-birth farm.
+    for i in 0..player.farm.len() {
+        if player.try_place_unfenced_stable(i, animal) {
             return true;
         }
     }
