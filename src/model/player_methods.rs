@@ -219,9 +219,9 @@ impl Player {
                 });
                 let ratio_rule = (entry.material_from == Good::Food && !ordinary_pair)
                     .then(|| {
-                        gloves.iter().find(|rule| {
-                            rule.allowed_resources.contains(&entry.material_to)
-                        })
+                        gloves
+                            .iter()
+                            .find(|rule| rule.allowed_resources.contains(&entry.material_to))
                     })
                     .flatten();
                 let mut needed = entry.amount;
@@ -401,7 +401,10 @@ impl Player {
                 })
                 && ctx.player.supply.get(to) > 0
             {
-                let ratio_cap = ctx.player.e060_gloves_rules().iter()
+                let ratio_cap = ctx
+                    .player
+                    .e060_gloves_rules()
+                    .iter()
                     .filter(|rule| rule.allowed_resources.contains(&to))
                     .map(|rule| rule.food_covered_per_unit)
                     .max()
