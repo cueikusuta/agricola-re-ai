@@ -118,7 +118,7 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "implemented",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "D142-clay-pit-occupied-reed-free",
@@ -129,7 +129,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2779), and 2016 Appendix: triggers at after_work_phase (already canonical) before Returning Home; owner occupies Clay Pit while Reed Bank is unoccupied by any player, or vice versa (branches are mutually exclusive; occupying both or an opponent occupying the other yields 0). Implemented in Issue #3728 via EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone settled by dispatch_work_phase_owner_usage (owner occupancy + board-wide occupancy). Sources re-checked 2026-12-27: unofficial BGA wiki English list (https://agricola.cloudfree.jp/cardlist_en/) states the same trigger; official Lookout 2016 Appendix (https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf) defines Clay Pit / Reed Bank as accumulation spaces and the work-phase-end boundary. No official clarification for effects[0..1].conditions contradicting the ledger text was found in this pass."
   }
 }
