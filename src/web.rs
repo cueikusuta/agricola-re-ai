@@ -707,6 +707,11 @@ impl HarvestWork {
                     && work.is_single_exchange()
                     && !game.public.players[0].played_cards.iter().any(|id| id=="A164"))
             || matches!(self, Self::Construction {action,choice,frozen_fields:None,..}
+                if matches!(action.space,Space::WesternQuarry|Space::EasternQuarry)
+                    && matches!(&action.detail,Detail::None)
+                    && game.public.players[0].played_cards.iter().any(|id|id=="A023")
+                    && matches!(choice.as_ref(),PendingResolution::ImprovementAction {..}))
+            || matches!(self, Self::Construction {action,choice,frozen_fields:None,..}
                 if action.space == Space::TravelingPlayers
                     && matches!(&action.detail,Detail::None)
                     && game.public.players[0].played_cards.iter().any(|id| id=="A149")
