@@ -514,6 +514,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_sow_gain_per_stable",
             &[AfterSow],
         ),
+        CardEffect::AfterSowGainPerVegetableField { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_vegetable_field",
+            &[AfterSow],
+        ),
         CardEffect::AfterSowGainWithRoundAlternative { .. } => row(
             TriggerPhase::After,
             "after_sow_gain_with_round_alternative",
@@ -1006,6 +1011,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_unoccupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_owner_exactly_one_space_unoccupied_by_anyone",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
