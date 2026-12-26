@@ -8,7 +8,7 @@ use harness::Scenario;
 
 fn harmless(s: &Scenario) -> Space {
     let legal = s.game.legal_spaces();
-    [Space::Fishing, Space::DayLaborer, Space::GrainSeeds, Space::Hollow, Space::TravelingPlayers, Space::WesternQuarry, Space::ResourceMarket]
+    [Space::Fishing, Space::DayLaborer, Space::WesternQuarry, Space::Hollow, Space::TravelingPlayers, Space::Copse, Space::Forest, Space::Grove]
         .into_iter()
         .find(|space| legal.contains(space))
         .expect("a harmless legal space must exist")
