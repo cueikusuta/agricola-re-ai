@@ -1289,6 +1289,10 @@ fn card_priority(
                                 // E023 Apiary: the headless path declines the
                                 // optional sow, so it adds no value here.
                                 CardEffect::ReturningHomeApiarySowOneField => 0,
+                                // D051 Archway: the relocation offer is
+                                // declined on automatic/headless paths, so
+                                // this static projection adds no value.
+                                CardEffect::ReturningHomeRelocateArchwayWorker => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action

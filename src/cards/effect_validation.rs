@@ -135,6 +135,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                        | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

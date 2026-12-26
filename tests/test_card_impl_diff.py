@@ -191,11 +191,12 @@ class RealTreeTests(unittest.TestCase):
                 self.assertEqual(card["registered_pools"], ["verified_band_a_cards"] if returned else [])
 
     def test_high_risk_cards_are_located_not_merely_missing(self):
-        # D159 has no definition in the code, so it has no row. The report still
-        # has to say where it lives, or an absent card looks "clean".
+        # D159 (Issue #3729) now has a per-card definition, so it is located
+        # in-code instead of ledger-only. The report still has to say where
+        # each high-risk card lives, or an absent card looks "clean".
         high_risk = self.report["consistency"]["high_risk_cards"]
         self.assertEqual(high_risk["A005"], "in-code")
-        self.assertEqual(high_risk["D159"], "in-ledger-only")
+        self.assertEqual(high_risk["D159"], "in-code")
 
 
 class ReportHonestyTests(unittest.TestCase):
