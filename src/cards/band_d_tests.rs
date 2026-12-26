@@ -4869,6 +4869,16 @@ mod verified_band_d_tests {
             additional_action_space_enabled: false,
         };
         let mut game = Game::with_cards(config, set).expect("valid D138 game");
+        // with_cards draws the start player from the seed; seat 0 must be
+        // the active player here or the market action runs for another seat
+        // and D138 (owned by seat 0) never triggers.
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        // Keep the card partition valid: D138 starts in exactly one zone.
+        game.cards.hands.iter_mut().for_each(|hand| {
+            hand.retain(|id| id != "D138");
+        });
+        game.cards.undealt.retain(|id| id != "D138");
         game.public.players[0].played_cards.push("D138".to_string());
         for round_card in [
             crate::model::RoundCard::SheepMarket,
