@@ -114,6 +114,17 @@ fn payable_major_cost_with_plan(
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
 }
 
+#[allow(dead_code)]
+pub(crate) fn major_improvement_cost_on_space_for_e123(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    major_improvement_cost_on_space(defs, p, i, via_minor, active_space)
+}
+
 pub(crate) fn major_improvement_cost_on_space(
     defs: &[crate::cards::CardDefinition],
     p: &Player,

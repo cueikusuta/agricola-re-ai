@@ -44,6 +44,7 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
+    major_improvement_cost_on_space_for_e123,
     payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
 };
 use improvements::{
@@ -1070,6 +1071,10 @@ impl Game {
                         &self.card_set.definitions,
                         &payer,
                         &self.public.improvement_market,
+                    ) || crate::cards::per_card_generated::e123::can_buy_major_with_stack(
+                        &self.card_set.definitions,
+                        &payer,
+                        &self.public,
                     ) || minor_affordable(&payer)
                 }
                 Space::Lessons => own_cards.iter().any(|c| {

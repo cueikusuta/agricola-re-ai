@@ -142,6 +142,40 @@ pub fn apply_e123_stack_payment(
     Ok(spent)
 }
 
+/// Whether `player` can buy some market major improvement when the
+/// consecutive top goods that are due are counted as payment (read-only
+/// affordability probe used by `Game::legal_spaces`).
+ pub fn can_buy_major_with_stack(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &crate::model::PublicState,
+) -> bool {
+    if !owns_e123(player) {
+        return false;
+    }
+    let key = CardStackKey {
+        player: player.id,
+        card_id: CARD_ID.to_owned(),
+    };
+    let Some(stack) = public.card_stacks.get(&key) else {
+        return false;
+    };
+    public.improvement_market.iter().any(|&item| {
+        let Ok(costs) = crate::engine::major_improvement_cost_on_space_for_e123(
+            defs,
+            player,
+            item,
+            false,
+            None,
+        ) else {
+            return false;
+        };
+        let mut trial_stack = stack.clone();
+        let mut trial_supply = player.supply.clone();
+        apply_e123_stack_payment(&mut trial_stack, &mut trial_supply, &costs).is_ok()
+    })
+}
+
 /// Convenience used by the payment glue: apply E123's stack payment for
 /// `player` against `cost`, crediting the remainder to `supply`.
 /// Returns `true` when the player owns E123 and a stack entry exists (the
