@@ -456,8 +456,8 @@ pub(crate) fn special_breed_one(
         {
             return Some(BirthDestination::Pasture(pasture.id));
         }
-        if let Some(index) =
-            (0..player.farm.len()).find(|index| player.unfenced_stable_free_for(*index, species) > 0)
+        if let Some(index) = (0..player.farm.len())
+            .find(|index| player.unfenced_stable_free_for(*index, species) > 0)
         {
             return Some(BirthDestination::Stable(index));
         }
