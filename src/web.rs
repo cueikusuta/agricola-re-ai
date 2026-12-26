@@ -1785,13 +1785,22 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     instant_bake: 0,
                     pastures: vec![],
                 }];
-                choices.extend(game.public.improvement_market.iter().map(|improvement| {
-                    Detail::Renovate {
-                        bonus_improvement: Some(*improvement),
-                        instant_bake: 0,
-                        pastures: vec![],
+                for &improvement in &game.public.improvement_market {
+                    if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+                        choices.push(Detail::RenovateDetailed {
+                            bonus_improvement:Some(improvement),instant_baking:vec![],
+                            purchase_mode:crate::engine::PurchaseMode::Pay,pastures:vec![],occupancy:None,
+                        });
+                        choices.extend(game.public.players[0].improvements.iter().copied().filter(|owned|
+                            matches!(owned,Improvement::Fireplace2|Improvement::Fireplace3)
+                        ).map(|owned|Detail::RenovateDetailed {
+                            bonus_improvement:Some(improvement),instant_baking:vec![],
+                            purchase_mode:crate::engine::PurchaseMode::Exchange(owned),pastures:vec![],occupancy:None,
+                        }));
+                    } else {
+                        choices.push(Detail::Renovate {bonus_improvement:Some(improvement),instant_bake:0,pastures:vec![]});
                     }
-                }));
+                }
                 choices.extend(
                     game.cards.hands[0]
                         .iter()

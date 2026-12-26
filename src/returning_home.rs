@@ -2669,6 +2669,13 @@ pub fn apply_returning_home_resolution(
                     }
                     Ok(detail @ crate::engine::Detail::RenovateAndPlayMinor { .. })
                         if matches!(&detail, crate::engine::Detail::RenovateAndPlayMinor { pastures, .. } if pastures.is_empty()) => detail,
+                    Ok(detail @ crate::engine::Detail::RenovateDetailed { .. })
+                        if matches!(&detail, crate::engine::Detail::RenovateDetailed {
+                            bonus_improvement: Some(crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5),
+                            instant_baking,
+                            purchase_mode: crate::engine::PurchaseMode::Pay | crate::engine::PurchaseMode::Exchange(_),
+                            pastures, occupancy: None,
+                        } if instant_baking.is_empty() && pastures.is_empty()) => detail,
                     _ => return Err("Archway house redevelopment requires ordinary renovation and optional improvement".into()),
                 }
             } else if target == Space::FamilyGrowthWithRoom {
