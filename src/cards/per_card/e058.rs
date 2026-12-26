@@ -70,7 +70,7 @@ mod tests {
         PostPlayDestination,
     };
     use crate::harvest::FeedingPlan;
-    use crate::model::{Config, Crop, Game, Good, Tile};
+    use crate::model::{Config, Crop, Game, Tile};
     use crate::registry::build_default_registry;
 
     const ID: &str = "E058";
@@ -95,7 +95,7 @@ mod tests {
         let definition = card_definition();
         assert_eq!(definition.id, ID);
         assert_eq!(definition.kind, CardKind::MinorImprovement);
-        assert_eq!(definition.cost, Vec::<(Good, u32)>::new());
+        assert!(definition.cost.is_empty());
         assert_eq!(definition.points, 0);
         assert_eq!(definition.use_limit, None);
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
@@ -323,9 +323,7 @@ mod tests {
             crop: Some(Crop::Grain),
             remaining: 2,
         };
-        game.public.players[0]
-            .played_cards
-            .retain(|id| id != ID);
+        game.public.players[0].played_cards.retain(|id| id != ID);
         let before = game.public.clone();
         let mut plans = plan_for(&game);
         plans[0].e058_skip_field_and_breeding = true;
