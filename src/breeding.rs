@@ -127,12 +127,22 @@ impl BreedingPlan {
 
     /// Transfer the newborn from its actual committed destination. This is
     /// called only after apply has validated and placed every birth.
-    pub(crate) fn take_kept_newborn(&self, player: &mut Player, species: Animal) -> Result<(), String> {
-        let birth = self.births.iter().find(|birth| birth.species == species)
+    pub(crate) fn take_kept_newborn(
+        &self,
+        player: &mut Player,
+        species: Animal,
+    ) -> Result<(), String> {
+        let birth = self
+            .births
+            .iter()
+            .find(|birth| birth.species == species)
             .ok_or("no newborn of requested species")?;
         match &birth.destination {
             BirthDestination::Pasture(id) => {
-                let pasture = player.pastures.iter_mut().find(|p| p.id == *id)
+                let pasture = player
+                    .pastures
+                    .iter_mut()
+                    .find(|p| p.id == *id)
                     .ok_or("newborn pasture not found")?;
                 if pasture.animal != Some(species) || pasture.quantity == 0 {
                     return Err("newborn missing from pasture".into());
@@ -143,7 +153,10 @@ impl BreedingPlan {
                 }
             }
             BirthDestination::Stable(index) => {
-                let cell = player.farm.get_mut(*index).ok_or("newborn stable not found")?;
+                let cell = player
+                    .farm
+                    .get_mut(*index)
+                    .ok_or("newborn stable not found")?;
                 if cell.stable_animal != Some(species) {
                     return Err("newborn missing from stable".into());
                 }
@@ -158,7 +171,9 @@ impl BreedingPlan {
             BirthDestination::Card(card) => {
                 crate::card_animal_hold::remove_one(player, card, species)?;
             }
-            BirthDestination::Discard => return Err("discarded newborn cannot be transferred".into()),
+            BirthDestination::Discard => {
+                return Err("discarded newborn cannot be transferred".into())
+            }
         }
         Ok(())
     }
