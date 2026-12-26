@@ -1288,6 +1288,9 @@ impl PendingDecision {
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
         {
+            // D051 アーチ道: `is_pre_harvest_offer` now includes the Archway
+            // window, so the headless one-shot path declines the optional
+            // move exactly like the night-school / paid-farmland offers.
             return Some(crate::returning_home::night_school_decline());
         }
         if crate::returning_home::is_returning_home_optional_payment_offer(self) {

@@ -386,6 +386,10 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                // D051 アーチ道: the ReturningHomeStart window offer rides the
+                // same resume tail as the A151 copy offer (remaining stages,
+                // then the harvest / round-end flow).
+                let archway = crate::returning_home::is_archway_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 // D097 無心する学生 and C097 種子研究者 answer the same fee-0
                 // free-occupation op, so one predicate covers both.
@@ -537,10 +541,16 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || free_occ || paper_maker || follow_up)
+                    if (copy
+                        || archway
+                        || night_school
+                        || farmland
+                        || free_occ
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy {
+                        if copy || archway {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }
@@ -551,7 +561,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || free_occ || copy)
+                            if !(night_school || farmland || free_occ || copy || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

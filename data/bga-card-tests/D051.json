@@ -12,7 +12,117 @@
       "expected": {
         "can_play": true
       },
-      "notes": "Verify cost and prerequisite for D051"
+      "notes": "Verify cost (2 clay) and prerequisite (no occupations in front) for D051. Rust: d051_cost_and_no_occupation_prerequisite_gate_play (also covers the reject paths: 1+ occupations in front, and clay shortage)."
+    },
+    {
+      "id": "D051-shared-space-gain-food",
+      "scope": "effect_only",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ]
+      },
+      "action": {
+        "use_space": "archway"
+      },
+      "expected": {
+        "food_delta": 1,
+        "beneficiary": "acting_player"
+      },
+      "notes": "The card-defined action space is usable by every player; the USER immediately gains 1 food (the owner gains nothing). Rust: d051_shared_space_gains_food_for_the_user_only (also asserts the owner is untouched when an opponent uses it, and that a second use in the same round is rejected)."
+    },
+    {
+      "id": "D051-window-move-resolves-target-action",
+      "scope": "integration",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ],
+        "person_on_card": true,
+        "unoccupied_spaces": [
+          "day_laborer"
+        ]
+      },
+      "action": {
+        "resolve_window": "move to day_laborer"
+      },
+      "expected": {
+        "moved_person": true,
+        "target_action_resolved": true,
+        "food_delta": 2
+      },
+      "notes": "Immediately before the returning-home phase, the person on the card may move to one unoccupied action space and TAKES ITS ACTION (not a mere move). Rust: d051_window_move_resolves_the_target_action (asserts the round also completes)."
+    },
+    {
+      "id": "D051-window-decline",
+      "scope": "integration",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ],
+        "person_on_card": true
+      },
+      "action": {
+        "resolve_window": "decline"
+      },
+      "expected": {
+        "moved_person": false,
+        "round_completed": true
+      },
+      "notes": "The window move is optional. Declining leaves the person in place and the round still completes. Rust: d051_window_decline_leaves_the_person_and_completes_the_round."
+    },
+    {
+      "id": "D051-window-occupied-target-rejected",
+      "scope": "integration",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ],
+        "person_on_card": true
+      },
+      "action": {
+        "resolve_window": "move to occupied space"
+      },
+      "expected": {
+        "space_use_rejected": true
+      },
+      "notes": "A truly unoccupied space is required; an occupied target is refused atomically and the decision stays resolvable. Rust: d051_window_occupied_target_is_rejected_atomically."
+    },
+    {
+      "id": "D051-window-headless-default-decline",
+      "scope": "integration",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ],
+        "person_on_card": true
+      },
+      "action": {
+        "apply_without_decision_api": true
+      },
+      "expected": {
+        "moved_person": false,
+        "round_completed": true
+      },
+      "notes": "Headless one-shot apply declines the optional window through the engine default, so simulations never stall on it. Rust: d051_window_headless_default_declines."
+    },
+    {
+      "id": "D051-window-harvest-round-ordering",
+      "scope": "integration",
+      "setup": {
+        "played_cards": [
+          "D051"
+        ],
+        "person_on_card": true
+      },
+      "action": {
+        "resolve_window": "move to day_laborer"
+      },
+      "expected": {
+        "target_action_resolved": true,
+        "round_completed": true
+      },
+      "notes": "The window opens before returning home (and therefore before the harvest feeding) in every round; on a harvest round the ordinary harvest tail still runs afterwards. Rust: d051_window_harvest_round_ordering."
     }
   ]
 }

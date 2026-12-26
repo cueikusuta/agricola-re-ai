@@ -2705,6 +2705,21 @@ impl Session {
                     web_furrows_decision(pending.id, options)
                 }
                 PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_archway_offer(pending) =>
+                {
+                    // D051 アーチ道: the person standing on the Archway card
+                    // space may move to one unoccupied action space (accept
+                    // with {"space": ..., "detail": ...}) or decline. Targets
+                    // are recomputed here from the live board for the human's
+                    // own decision.
+                    json!({
+                        "type": "archway_move",
+                        "decision_id": pending.id,
+                        "source_card": "D051",
+                        "targets": self.game.archway_window_targets(0),
+                    })
+                },
+                PendingKind::Custom { .. }
                     if pending.player == 0 && pending.asset_value_options().is_some() =>
                 {
                     json!({"type":"asset_value_purchase", "decision_id":pending.id,

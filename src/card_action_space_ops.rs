@@ -737,6 +737,21 @@ impl CardActionSpaceRegistry {
         })
     }
 
+    /// Clears one space's round occupancy without touching the others.
+    /// D051 Archway uses this when its person moves off the card in the
+    /// pre-returning-home window; the remaining spaces keep their occupants
+    /// until the ordinary round-boundary clear. Returns `true` when the
+    /// expected occupant was recorded.
+    pub(crate) fn vacate_space(&mut self, card_id: &str, expected_occupant: usize) -> bool {
+        match self.spaces.get_mut(card_id) {
+            Some(space) if space.occupied_by == Some(expected_occupant) => {
+                space.occupied_by = None;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Marks a resolved typed space occupied during the worker commit.
     pub(crate) fn mark_space_occupied(
         &mut self,

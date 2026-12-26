@@ -1710,6 +1710,131 @@ impl Game {
         }
     }
 
+    /// D051 アーチ道 (Archway): the truly unoccupied action spaces the
+    /// person standing on the card may move to immediately before the
+    /// returning-home phase. Only spaces the mover could enter normally at
+    /// window time count (plus treat-as-unoccupied effects such as B151
+    /// 小百姓, which `available_spaces_for_resume` already honours through
+    /// `occupancy_ignore_allowed`); a place reachable only by sharing with
+    /// its occupant (B151 模倣者, A129, C023) does not. The mover's own
+    /// round bans still apply (the active-player hooks are re-run for the
+    /// mover, since the scheduled offer knows its owner), while the active
+    /// player at window time is the one who played last. `Space::Archway`
+    /// itself is never a target (it is occupied by the person anyway).
+    pub(crate) fn archway_window_targets(&self, mover: usize) -> Vec<Space> {
+        let mut list = self.available_spaces_for_resume();
+        list.retain(|&s| {
+            s != Space::Archway
+                && !self.round_action_space_forbidden(mover, s)
+                && self.lasso_allows(mover, Some(s))
+        });
+        list
+    }
+
+    /// D051 アーチ道 (Archway): resolve the pre-returning-home window move
+    /// for the person standing on the card. The mover's ordinary work
+    /// chain (pre-work forks, the action itself, typed/board commit and
+    /// post-work card hooks) runs exactly like a normal placement, except
+    /// that the placement counter is decremented back afterwards: the
+    /// same person was already counted when they used Archway, so the
+    /// round gains no extra turn. The WorkPhaseEnd dispatch has already
+    /// passed (it runs before this window opens), so a trigger such as
+    /// D130 never re-fires for the moved person (BGA bug #196177), and a
+    /// family member or card gained by the target action never gets a
+    /// second Archway move (the window froze to Archway occupants at
+    /// schedule time). Fails closed: any nested pause the target action
+    /// would need restores the pre-move game verbatim.
+    pub(crate) fn resolve_archway_move(
+        &mut self,
+        mover: usize,
+        space: Space,
+        detail: crate::engine::Detail,
+    ) -> Result<(), String> {
+        let action = crate::engine::Action { space, detail };
+        // Typed card spaces (another player's A039/B042/...) are ordinary
+        // unoccupied action spaces for the window; their commit goes
+        // through `commit_typed_card_action` below, exactly like the
+        // ordinary work chain. A choice payload that would pause still
+        // fails closed via the nested-decision checks.
+        let typed_action = self.typed_card_action(&action)?;
+        let original = self.clone();
+        let previous_player = self.public.players[mover].clone();
+        let previous_accumulations = self.public.accumulations.clone();
+        let previous_animal_accumulations = self.public.animal_accumulations.clone();
+        let run = (|| -> Result<(), String> {
+            // The move is its own action chain: start from the full event
+            // budget like `apply_work_with_pause_options` does.
+            self.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            // Before-work forks return a decision instead of storing it;
+            // the window cannot host a nested pause, so fail closed (the
+            // `original` restore below keeps the whole move atomic).
+            let before_decision = crate::card_events::dispatch_before_work_step(
+                &self.card_set,
+                mover,
+                &action,
+                &self.public.players,
+                &self.cards.hands,
+                &self.public.improvement_market,
+                self.public.round,
+                &mut self.event_budget,
+                &mut self.public.card_uses,
+                &mut self.public.card_uses_game,
+                &self.card_use_limits,
+                crate::pending::BeforeWorkStage::Actor,
+                0,
+                0,
+            )?;
+            if before_decision.is_some() || self.pending.is_some() {
+                return Err("target action requires a nested decision".into());
+            }
+            self.execute_growth_checked_worker(&previous_player, &action)?;
+            if self.pending.is_some() {
+                return Err("target action requires a nested decision".into());
+            }
+            // Same order as the ordinary work chain: the action runs, its
+            // post-work card hooks fire, and only then is the placement
+            // committed and recorded for the returning-home ledger.
+            let (transition, _step) = self.apply_post_work_card_effects(
+                mover,
+                &action,
+                &previous_player,
+                crate::engine::card_hooks::PostWorkMode::Commit(false),
+                &previous_accumulations,
+                &previous_animal_accumulations,
+            )?;
+            if matches!(transition, crate::pending::Transition::Paused(_))
+                || self.pending.is_some()
+            {
+                return Err("target action requires a nested decision".into());
+            }
+            if typed_action.is_some() {
+                let committed =
+                    self.commit_typed_card_action(mover, &action, &previous_player)?;
+                if !committed {
+                    return Err("target action requires a nested decision".into());
+                }
+            } else {
+                self.commit_work_action(mover, &action)?;
+                self.record_work_phase_commit(mover, space, &previous_player);
+            }
+            self.public.workers_placed[mover] =
+                self.public.workers_placed[mover].saturating_sub(1);
+            // The occupancy ledger still holds the mover's token under
+            // Space::Archway from the card use; the ordinary commit above
+            // recorded the target token. Drop the stale Archway token so
+            // the ledger matches the live board occupancy (the placement
+            // history intentionally keeps both placements).
+            self.public
+                .space_occupancy_ledger
+                .remove_latest_worker(Space::Archway, mover);
+            Ok(())
+        })();
+        if run.is_err() {
+            *self = original;
+        }
+        run
+    }
+
     /// The common boundary for committed work and feeding/breeding projections.
     /// WorkPhaseEnd stays before returning home; the existing round-end
     /// dispatcher remains after the harvest.
@@ -1746,6 +1871,11 @@ impl Game {
         {
             return Ok(None);
         }
+        // D051 アーチ道: the person standing on the Archway card space
+        // decides immediately before the returning-home phase, at every
+        // player count. The per-copy (one person per card per round)
+        // occupancy is already enforced by the typed card-space commit.
+        let archway_offer = !crate::returning_home::archway_effects(self).is_empty();
         // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
         // harvest-start free occupation are offered at every count.
         let four_player_offer = self.config.players == 4
@@ -1753,6 +1883,7 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         if !four_player_offer
+            && !archway_offer
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
@@ -1939,6 +2070,16 @@ impl Game {
             }
             let mut effects = crate::returning_home::scheduled_gains(self, stage);
             let four_players = self.config.players == 4;
+            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+                // D051 アーチ道: the person standing on the Archway card
+                // space decides immediately before the returning-home
+                // phase, at every player count. The slice is recomputed
+                // lazily later (the stage-completed guard above), so it is
+                // simply appended every time the start slice runs; the
+                // empty-target re-check in the executor skips a vacated
+                // window.
+                effects.extend(crate::returning_home::archway_effects(self));
+            }
             if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
             }

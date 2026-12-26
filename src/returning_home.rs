@@ -745,6 +745,14 @@ pub enum ReturningHomeOp {
     /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
     /// owner supplies the ordinary Farmland detail when accepting.
     PaidFarmlandUse { cost: BTreeMap<Good, u32> },
+    /// D051 アーチ道: the person standing on the Archway card space may
+    /// move to one truly unoccupied action space immediately before the
+    /// returning-home phase and take that space's action. `source` is the
+    /// Archway space the person vacates; the mover (the effect owner, who
+    /// need not own the card) supplies `space` and `detail` on acceptance.
+    /// Appended at the enum tail so existing `op`-tagged serde payloads
+    /// stay byte-identical.
+    ArchwayMoveToUnoccupiedSpace { source: Space },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -1416,6 +1424,57 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "copy_round_space"
 }
 
+/// D051 アーチ道 (Archway): the pre-returning-home window offers. The
+/// decision belongs to the PERSON standing on the Archway card space, not
+/// to the card's owner: the typed card-space registry records who used the
+/// space this round (`occupied_by`), and the placement history must still
+/// show that person actively on `Space::Archway` (a mid-round retrieval
+/// ends the claim). No unoccupied target means no offer at all. The window
+/// is scheduled at `ReturningHomeStart`, which the engine reaches only
+/// after the end-of-work-phase dispatch, matching the printed boundary
+/// (BGA bug #196177: a WorkPhaseEnd trigger has already passed).
+pub(crate) fn archway_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    if !game.card_set.enabled() {
+        return Vec::new();
+    }
+    let Some(space_state) = game.public.card_action_spaces.get("D051") else {
+        return Vec::new();
+    };
+    if game.public.card_action_spaces.space_for_card("D051") != Some(Space::Archway) {
+        return Vec::new();
+    }
+    let Some(occupant) = space_state.occupied_by else {
+        return Vec::new();
+    };
+    if !game
+        .public
+        .round_placement_history
+        .has_active_worker_on(occupant, Space::Archway)
+    {
+        return Vec::new();
+    }
+    if game.archway_window_targets(occupant).is_empty() {
+        return Vec::new();
+    }
+    vec![ScheduledHomeEffect {
+        stage: ReturningHomeStage::ReturningHomeStart,
+        owner: occupant,
+        card_id: "D051".into(),
+        effect_order: 0,
+        max_per_round: Some(1),
+        worker_index: None,
+        op: ReturningHomeOp::ArchwayMoveToUnoccupiedSpace {
+            source: Space::Archway,
+        },
+    }]
+}
+
+/// Whether `pending` is a D051 Archway window decision.
+pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "archway_move_to_unoccupied_space"
+}
+
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
 /// declinable `ReturningHomeOp::Choice` whose options are all
 /// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
@@ -1561,11 +1620,16 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
         || is_paid_farmland_offer(pending)
         || is_d097_free_occupation_offer(pending)
         || is_fee_zero_free_occupation_offer(pending)
+        // D051 アーチ道: the window sits at the start of the returning-home
+        // boundary, before every harvest decision, and rides the same
+        // pause/resume chain (headless decline, live manual harvest entry).
+        || is_archway_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !paid_farmland_effects(game).is_empty()
+    !archway_effects(game).is_empty()
+        || !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
         || !seed_pair_free_occupation_effects(game).is_empty()
         || game
@@ -2085,7 +2149,20 @@ fn execute_sorted_queue(
                 return Ok(Transition::Paused(Box::new(decision)));
             }
             ReturningHomeOp::CopyRoundSpace { .. }
-            | ReturningHomeOp::NightSchoolOccupation { .. } => {
+            | ReturningHomeOp::NightSchoolOccupation { .. }
+            // D051 Archway: the person-standing-on-the-card window. The
+            // target list is frozen at schedule time; re-checking it at
+            // slice time keeps the offer from opening when no unoccupied
+            // space exists (an earlier stage could, in principle, fill the
+            // last one before this slice runs).
+            | ReturningHomeOp::ArchwayMoveToUnoccupiedSpace { .. } => {
+                if matches!(
+                    effect.op,
+                    ReturningHomeOp::ArchwayMoveToUnoccupiedSpace { .. }
+                ) && game.archway_window_targets(effect.owner).is_empty()
+                {
+                    continue;
+                }
                 let decision = build_returning_home_pending(
                     game,
                     effect,
@@ -2202,6 +2279,40 @@ pub fn apply_returning_home_resolution(
             if game.pending.is_some() {
                 return Err("copied action requires a nested decision".into());
             }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (
+            ReturningHomeOp::ArchwayMoveToUnoccupiedSpace { .. },
+            ReturningHomeResolution::Decline,
+        ) => Ok(()),
+        (
+            ReturningHomeOp::ArchwayMoveToUnoccupiedSpace { source: _ },
+            ReturningHomeResolution::Accept,
+        ) => {
+            let space: Space = serde_json::from_value(payload["space"].clone())
+                .map_err(|e| format!("invalid Archway target space: {e}"))?;
+            if !game.archway_window_targets(effect.owner).contains(&space) {
+                return Err("target is not an unoccupied action space".into());
+            }
+            let detail: crate::engine::Detail =
+                serde_json::from_value(payload["detail"].clone())
+                    .map_err(|e| format!("invalid target action detail: {e}"))?;
+            // The person vacates the Archway card space and really places
+            // on the target through the ordinary work chain (see
+            // `Game::resolve_archway_move`). The `source` field of the op
+            // is the vacated Archway space; the registry record must still
+            // name this person when the move resolves.
+            if !game
+                .public
+                .card_action_spaces
+                .vacate_space(&effect.card_id, effect.owner)
+            {
+                return Err("the Archway space no longer holds this person".into());
+            }
+            game.resolve_archway_move(effect.owner, space, detail)?;
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);

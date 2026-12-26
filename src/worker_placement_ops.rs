@@ -78,6 +78,26 @@ impl SpaceOccupancyLedger {
         self.record_validated_worker(to, player, token.kind);
     }
 
+    /// Removes the latest token of `player` recorded under `space`, if any.
+    /// D051 アーチ道 uses this to drop the stale Archway ledger token after
+    /// the mover's ordinary commit recorded the target placement.
+    pub(crate) fn remove_latest_worker(&mut self, space: Space, player: usize) -> bool {
+        let Some(tokens) = self.occupants.get_mut(&space) else {
+            return false;
+        };
+        let Some(position) = tokens
+            .iter()
+            .rposition(|token| token.player == player)
+        else {
+            return false;
+        };
+        tokens.remove(position);
+        if tokens.is_empty() {
+            self.occupants.remove(&space);
+        }
+        true
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }
