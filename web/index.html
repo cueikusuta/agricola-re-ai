@@ -2170,6 +2170,10 @@ const bh=state.breeding_hints;
 const eligible=bh?.eligible.map(entry=>entry.species)||[];
 if(bh){const note=document.createElement("p");note.className="minor";const name=d=>{if(typeof d==="string")return d==="Discard"?"返す":d==="Pet"?"家":d;const k=Object.keys(d)[0];return k==="Pasture"?"牧場"+d.Pasture:k==="Stable"?"厩"+d.Stable:k;};note.textContent="収容先: "+(bh.eligible.map(e=>animals[e.species]+" → "+e.destinations.map(d=>name(d.destination)+"(空き"+(d.free_space===4294967295?"∞":d.free_space)+")").join(", ")).join(" / ")||"なし");$("fields").append(note);}
 for(const species of eligible){const destinations=[["Discard","返す"],["Pet","家"]];for(const pasture of p.pastures)destinations.push(["Pasture:"+pasture.id,"牧場"+pasture.id]);for(let i=0;i<p.farm.length;i++)if(p.farm[i].stable)destinations.push(["Stable:"+i,"厩"+i]);select(animals[species]+"の子の置き場","birth_"+species,destinations);}
+const e134=state.harvest.e134_newborn_options??[];
+if(e134.length){
+ select("総合農家：合法な収容先に置く子1匹を保管","e134StoreNewborn",[["","辞退"],...e134.map(a=>[a,animals[a]])]);
+}
 $("fields").dataset.eligible=eligible.join(",");add("繁殖前の家畜配置換えも指定する","arrange","checkbox",false);arrangeFields();
 }
 function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feeding"?"収穫：給餌・加工":"収穫：繁殖","今回の収穫に使う指定はログにも残り、再演時に同じ結果になります。",phase,null);if(phase==="feeding")feedingFields();else breedingFields();}
@@ -2189,7 +2193,9 @@ const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species
   }
   return {species,destination};
 });
-return {...stage,breeding:{births,before_birth:checked("arrange")?getArrangement():null}};
+const storeNewborn=$("e134StoreNewborn");
+if(storeNewborn?.value&&births.find(b=>b.species===storeNewborn.value)?.destination==="Discard")throw Error("総合農家で保管する子は、収容先を選んでください。");
+return {...stage,breeding:{births,before_birth:checked("arrange")?getArrangement():null},...(storeNewborn?{e134_store_newborn:storeNewborn.value||null}:{})};
 }
 let previewController=null;
 function invalidateActionPreview(){

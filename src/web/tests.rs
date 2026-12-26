@@ -3520,6 +3520,80 @@ fn e112_before_r4_web_harvest(second_occupation: Option<&str>, human_last: bool)
 }
 
 #[test]
+fn e134_ordinary_web_selects_newborn_at_breeding_and_preserves_parents() {
+    use crate::breeding::{BirthChoice, BirthDestination};
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let mut set = card_set_for_game(2, true);
+    set.definitions.sort_by_key(|card| card.id != "E134");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {players:2,seed:3735,additional_action_space_enabled:false},set,hands,0,
+    ).unwrap();
+    for (space,detail) in [
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+        (Space::ClayPit,Detail::None),
+        (Space::Forest,Detail::None),
+        (Space::Fishing,Detail::None),
+        (Space::Forest,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::FarmExpansion,Detail::Build {rooms:vec![],stables:vec![9,10,11]}),
+        (Space::Fishing,Detail::None),
+    ] {
+        game.apply(Action {space,detail}).unwrap();
+    }
+    for _ in 3..=4 {
+        for space in [Space::DayLaborer,Space::Forest,Space::Fishing,Space::ClayPit] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+    }
+    let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+    assert!(sheep>=2);
+    let mut placement = AnimalPlan::discard_all(Animal::Sheep,sheep-2);
+    placement.to_stables = vec![9,10];
+    game.apply(Action {space:Space::SheepMarket,detail:Detail::Animals(placement)}).unwrap();
+    for space in [Space::Forest,Space::DayLaborer,Space::ClayPit,Space::DayLaborer,Space::Forest,Space::Fishing,Space::ClayPit,Space::DayLaborer,Space::Forest,Space::Fishing] {
+        game.apply(Action {space,detail:Detail::None}).unwrap();
+    }
+    assert_eq!(game.public.round,7);
+    assert_eq!(game.public.active_player,1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {space:Space::ClayPit,detail:Detail::None}));
+    assert!(session.view()["harvest"]["e134_newborn_options"].is_null());
+    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    assert_eq!(session.view()["harvest"]["e134_newborn_options"],json!([Animal::Sheep]));
+    let birth = |destination| BreedingPlan {births:vec![BirthChoice {species:Animal::Sheep,destination}],before_birth:None,e090_plows:0};
+    let before = session.game.public.clone();
+    assert!(session.harvest(&json!({"breeding":birth(BirthDestination::Discard),"e134_store_newborn":Animal::Sheep})).is_err());
+    assert_eq!(session.game.public,before);
+    assert_eq!(session.view()["harvest"]["phase"],"breeding");
+    assert!(session.harvest(&json!({"breeding":birth(BirthDestination::Stable(11)),"e134_store_newborn":Animal::Boar})).is_err());
+    for accepted in [false,true] {
+        let mut branch = session.clone();
+        branch.harvest(&json!({"breeding":birth(BirthDestination::Stable(11)),
+            "e134_store_newborn":accepted.then_some(Animal::Sheep)})).unwrap();
+        assert_eq!(branch.game.public.round,8);
+        let owner = &branch.game.public.players[0];
+        assert_eq!(owner.farm[9].stable_animal,Some(Animal::Sheep));
+        assert_eq!(owner.farm[10].stable_animal,Some(Animal::Sheep));
+        assert_eq!(owner.farm[11].stable_animal,(!accepted).then_some(Animal::Sheep));
+        let stored = branch.game.public.card_storage(0,"E134").map(|s|s.stack.len()).unwrap_or(0);
+        assert_eq!(stored,usize::from(accepted));
+        let save = branch.export_save().unwrap();
+        let actual = branch.game.public.clone();
+        branch.import_save(&save).unwrap();
+        assert_eq!(branch.game.public,actual);
+    }
+}
+
+#[test]
 fn e134_ordinary_web_quotes_actual_crop_storage_and_replays() {
     let session = e112_before_r4_web_harvest(Some("E134"), false);
     assert_eq!(
