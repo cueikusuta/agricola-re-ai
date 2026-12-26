@@ -11,8 +11,8 @@ pub(crate) use construction::{
     can_renovate_with_cost, check_wood_sites, default_room_build_sites,
     free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
     renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_renovation_decision_with_e123_stack, stable_site_available,
-    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
+    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
+    work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;

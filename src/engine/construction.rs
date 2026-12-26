@@ -1307,10 +1307,11 @@ pub(crate) fn action_renovation_payment_with_e123_stack(
     let default_payment =
         renovation_payment_with_e123_stack(p, Normal, None, selected, stacks.as_deref_mut());
     default_payment.or_else(|| {
-        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone).then(|| {
-            renovation_payment_with_e123_stack(p, Normal, Some(House::Clay), selected, stacks)
-        })
-        .flatten()
+        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
+            .then(|| {
+                renovation_payment_with_e123_stack(p, Normal, Some(House::Clay), selected, stacks)
+            })
+            .flatten()
     })
 }
 
