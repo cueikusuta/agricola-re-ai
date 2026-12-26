@@ -1183,6 +1183,14 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="apiary_sow"){
+  $("notice").textContent="養蜂場：畑1枚に作物を1つまくか、辞退できます。";
+  for(const apiary_sow of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=apiary_sow===null?"辞退する":`マス${apiary_sow.cell}：${apiary_sow.crop==="grain"?"小麦":"野菜"}をまく`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,apiary_sow});
+   $("actions").append(b);
+  }
  }else if(decision.type==="steam_plow"){
   $("notice").textContent="蒸気鋤：木材2と食料1を払うと、人物を置かずに「農地」を使えます。";
   for(const steam_plow of [...decision.options,null]){
