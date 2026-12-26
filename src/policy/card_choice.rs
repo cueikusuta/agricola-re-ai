@@ -228,6 +228,12 @@ fn card_priority(
                                                                 CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
                                                                     card_good_value(Good::Food) * horizon / 4
                                                                 }
+                                                                // A092 養父母: paying 1 food lets the newborn act in the same
+                                                                // round (a real extra placement); value it about half a
+                                                                // placement-equivalent net of the food.
+                                                                CardEffect::AdoptNewbornPayToActSameRound { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
@@ -426,6 +432,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                 | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -473,6 +480,12 @@ fn card_priority(
                         * i64::from((*amount).max(*round14_amount))
                         * horizon
                         / 2
+                }
+                // E168: animals per unoccupied room \u2014 a rough animal value
+                // once per round, same horizon shape as the other
+                // round-start gains.
+                CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => {
+                    card_good_value(Good::Food) * 2 * horizon / 2
                 }
                 CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {

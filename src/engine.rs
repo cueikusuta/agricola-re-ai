@@ -22,7 +22,7 @@ pub use fencing::{
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
     build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, fence_edges, free_single_cell_pasture_candidates,
+    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;
@@ -805,6 +805,15 @@ impl Game {
     /// while the decision is still stored, so it needs the revealed/unused/
     /// mutual-exclusion filter on its own (Issue #268 R2-P1-1).
     pub(crate) fn available_spaces_for_resume(&self) -> Vec<Space> {
+        self.available_spaces_with_sharing(|_| false)
+    }
+
+    /// Additional sharing permissions only affect the occupancy gate. Keep the
+    /// board, per-player restrictions and card-space access checks in one place.
+    pub(crate) fn available_spaces_with_sharing(
+        &self,
+        may_share: impl Fn(Space) -> bool,
+    ) -> Vec<Space> {
         if self.public.finished {
             return vec![];
         }
@@ -819,6 +828,7 @@ impl Game {
                 return self.card_space_available_for(s, self.public.active_player);
             }
             (!self.public.used.contains(&s)
+                || may_share(s)
                 || (s == Space::ForestClayGap
                     && self.a162_bassinet_share_allowed(self.public.active_player))
                 // D024: while the 4th person of a declared simultaneous
@@ -1434,7 +1444,11 @@ impl Game {
     }
 
     // Regular, resumed and preview placements all operate on a speculative copy.
-    fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_growth_checked_worker(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         if matches!(
             action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
@@ -2717,7 +2731,7 @@ impl Game {
     }
 
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
-        use crate::hints::{FenceHints, FenceProposal};
+        use crate::hints::FenceHints;
         let owner = &self.public.players[self.public.active_player];
         let payer =
             checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
@@ -2731,7 +2745,11 @@ impl Game {
                 proposals: Vec::new(),
             };
         };
-        let p = payer.as_ref();
+        Self::fence_hints_for_payer(&payer)
+    }
+
+    pub(crate) fn fence_hints_for_payer(p: &Player) -> crate::hints::FenceHints {
+        use crate::hints::{FenceHints, FenceProposal};
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());

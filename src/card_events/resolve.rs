@@ -149,6 +149,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -293,6 +294,9 @@ pub(super) fn resolve_effect(
         // D093 羊調査員: resolved by the engine's inline post-work offer in
         // `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        // A092 養父母: resolved by the engine's inline post-work offer in
+        // `apply_post_work_card_effects`; never by `resolve_after_worker`.
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
         // in `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
@@ -335,6 +339,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }

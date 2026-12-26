@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -173,6 +174,9 @@ pub(crate) fn has_invalid_card_structure(
                             sheep_cost,
                             food_cost,
                         } => (*sheep_cost).max(*food_cost),
+                        // A092 養父母: an optional 1-food payment that grants no
+                        // good; the printed cost bounds the sanity check.
+                        CardEffect::AdoptNewbornPayToActSameRound { food_cost } => *food_cost,
                         // C081: the dedicated after-worker scan grants at most
                         // one token per good per action, so the per-kind
                         // threshold list bounds the ceiling.
@@ -723,6 +727,10 @@ pub(crate) fn has_invalid_card_structure(
                         // E097: the follow-up plays pay through the canonical
                         // play helpers; this variant itself grants no good.
                         CardEffect::OnPlayBeneficiaryPlay => 1,
+                        // E168: one animal per unoccupied room (at most 5
+                        // rooms minus family), bounded by the neutral
+                        // sanity unit like other count-scaled grants.
+                        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

@@ -31,10 +31,10 @@
 // `unknown` at 2/3/4 players, so the registry projects the card as eligible
 // at every count (only a ledger `no` excludes).
 //
-// Spec: data/bga-card-specs/E156.json (review.status `needs_resolution` /
-// implementation_status `not_started`, both kept — the JSON also records the
-// vocabulary-gap that this card-specific implementation closes; the ledger
-// is untouched). Test contract: data/bga-card-tests/E156.json
+// Spec: data/bga-card-specs/E156.json (review.status `needs_resolution` kept;
+// implementation_status `in_progress` is machine-synced to this partial
+// per-card implementation — the JSON also records the vocabulary-gap that
+// this implementation closes). Test contract: data/bga-card-tests/E156.json
 // (E156-clay-improvement / E156-no-clay / E156-owner). The printed text is
 // unambiguous and matches the third-party BGA wiki card page
 // (https://agricola.cloudfree.jp/?p=2597, language ja, checked 2026-11-14);
