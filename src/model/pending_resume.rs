@@ -4686,7 +4686,6 @@ impl Game {
         Ok(())
     }
 
-
     /// A092 養父母 (Adoptive Parents): answers the optional
     /// 「食料1を払えば、このラウンドで増えた新しい家族1人もアクションを行える」
     /// offer opened by `Game::a092_adopt_newborn_offer`.
@@ -4735,7 +4734,9 @@ impl Game {
         }
         // Pay first, then clear the flag and expand the quota: every check
         // above re-reads the live state, so the payment can never strand.
-        self.public.players[player].supply.pay(crate::model::Good::Food, food_cost)?;
+        self.public.players[player]
+            .supply
+            .pay(crate::model::Good::Food, food_cost)?;
         let owner = &mut self.public.players[player];
         owner.newborns = owner.newborns.saturating_sub(1);
         if let Some(quota) = self.public.work_quota.get_mut(player) {

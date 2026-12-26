@@ -74,24 +74,27 @@
           }
         },
         {
-          "operation": "allow_family_member_to_act_same_round",
+          "operation": "grant_action",
           "target": "owner",
           "params": {
-            "counts_as_newborn": false
+            "counts_as_newborn": false,
+            "action": "family_member_same_round"
           }
         }
       ],
       "optional": true,
       "frequency": "every_family_growth_this_round",
       "duration": "permanent",
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "snapshot": "after_event",
+      "order": 1
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "tested",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "A092-normal",

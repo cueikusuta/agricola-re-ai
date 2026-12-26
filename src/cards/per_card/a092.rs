@@ -127,7 +127,7 @@ mod tests {
             effect["steps"][0]["params"],
             serde_json::json!({ "good": "food", "amount": 1 })
         );
-        assert_eq!(effect["steps"][1]["operation"], "allow_family_member_to_act_same_round");
+        assert_eq!(effect["steps"][1]["operation"], "grant_action");
         assert_eq!(effect["steps"][1]["params"]["counts_as_newborn"], false);
         assert_eq!(effect["optional"], true);
         assert_eq!(effect["frequency"], "every_family_growth_this_round");
