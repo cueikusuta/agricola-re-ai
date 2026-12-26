@@ -127,6 +127,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
     "implementation_status": "in_progress",
-    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA #110169 / BGA forum t=48901）: プレイ時に一般供給から下から石・レンガ・石・葦・木・レンガの順でカード上に積む。部屋建設・進歩のプレイ/建設・改築の支払い時に、上から順であれば1回で複数個を連続して使用できる（割引カードと併用可、BGA #110169）。カード上の資材は個人ストック扱いではない。実装: src/cards/per_card/E123.rs（CardEffect::CardStackLoad）＋支払い接続（src/engine/construction.rs の construction_charge、src/engine/improvements.rs の buy_improvement_impl、src/cards/play_cost.rs の play_validate_pay_with_plan）。任意で使わない選択は明示UIにせず、全額支払いに必要な最上段品物のみを原子的に消費する貪欲ポップで表現する。2/3/4人eligibilityはunknownのまま。"
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA #110169 / BGA forum t=48901）: プレイ時に一般供給から下から石・レンガ・石・葦・木・レンガの順でカード上に積む。部屋建設・進歩のプレイ/建設・改築の支払い時に、上から順であれば1回で複数個を連続して使用できる（割引カードと併用可、BGA #110169）。カード上の資材は個人ストック扱いではない。実装: src/cards/per_card/e123.rs（CardEffect::CardStackLoad）＋支払い接続（src/engine/construction.rs の construction_charge、src/engine/improvements.rs の buy_improvement_impl、src/cards/play_cost.rs の play_validate_pay_with_plan）。任意で使わない選択は明示UIにせず、全額支払いに必要な最上段品物のみを原子的に消費する貪欲ポップで表現する。2/3/4人eligibilityはunknownのまま。"
   }
 }

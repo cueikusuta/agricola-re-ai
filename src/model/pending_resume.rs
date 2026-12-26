@@ -3949,12 +3949,13 @@ impl Game {
                         choice,
                     );
                 }
-                crate::engine::settle_renovation_decision(
+                crate::engine::settle_renovation_decision_with_e123_stack(
                     &mut self.public.players[pending.player],
                     &self.card_set,
                     *cost,
                     *target_house,
                     choice,
+                    &mut self.public.card_stacks,
                 )
                 .map_err(|e| format!("card renovation failed: {e}"))
             }

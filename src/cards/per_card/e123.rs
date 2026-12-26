@@ -34,8 +34,9 @@
 //   carrier A102/D126/E040 use); goods stay outside `Player::supply`.
 // - Payment use is engine glue in `src/engine/improvements.rs`
 //   (`buy_improvement_on_space`) and `src/engine/construction.rs`
-//   (`construction_charge_with_a123_preference`, shared by room building and
-//   renovation): for an E123 owner the consecutive top goods that match the
+//   (`construction_charge_with_a123_preference` for rooms, and the
+//   trial-cloned `renovation_payment_with_e123_stack` for renovations):
+//   for an E123 owner the consecutive top goods that match the
 //   (already-discounted) amount due are popped from the LIFO stack and the
 //   remainder is paid from personal supply, atomically \u2014 either the whole
 //   payment succeeds (stack popped, remainder paid) or nothing changes.
@@ -519,6 +520,107 @@ mod tests {
             },
         });
         assert!(result.is_err(), "cannot afford the wooden room");
+        assert_eq!(game.public, before.public);
+    }
+
+    // ---------------- normal play path: renovation spends the stack ----------------
+
+    #[test]
+    fn e123_renovation_pays_top_clay_from_the_card() {
+        let mut game = e123_game();
+        play_e123(&mut game).expect("E123 playable");
+        seat0_turn(&mut game);
+        // Wooden house with 2 starting rooms renovates to clay for
+        // rooms=2 clay + 1 reed. The pile top is clay, so set supply to
+        // clay 1 + reed 1: the card pays the second clay and the house
+        // becomes clay.
+        let p = &mut game.public.players[0];
+        assert_eq!(p.house, crate::model::House::Wood);
+        assert_eq!(p.rooms(), 2);
+        p.supply.gain(Good::Clay, 1);
+        p.supply.gain(Good::Reed, 1);
+        game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        })
+        .expect("renovation affordable with supply + top clay");
+        assert_eq!(game.public.players[0].house, crate::model::House::Clay);
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 0);
+        assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
+        assert_eq!
+            stack_goods(&game, 0),
+            vec![Good::Stone, Good::Clay, Good::Stone, Good::Reed, Good::Wood],
+            "top clay was spent on the renovation, wood now on top"
+        );
+    }
+
+    #[test]
+    fn e123_renovation_without_stack_goods_fails_unchanged() {
+        // Condition not met on the card: renovating needs 2 clay + 1 reed,
+        // the top clay covers only 1 clay, and supply is empty, so the
+        // action is rejected and the whole game state is unchanged.
+        let mut game = e123_game();
+        play_e123(&mut game).expect("E123 playable");
+        seat0_turn(&mut game);
+        let before = game.clone();
+        let result = game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            },
+        });
+        assert!(result.is_err(), "cannot afford the renovation");
+        assert_eq!(game.public, before.public);
+    }
+
+    // ---------------- normal play path: improvement purchase spends the stack ----------------
+
+    #[test]
+    fn e123_major_improvement_purchase_pays_top_goods_from_the_card() {
+        let mut game = e123_game();
+        play_e123(&mut game).expect("E123 playable");
+        seat0_turn(&mut game);
+        // Fireplace2 costs 2 clay. The pile top is clay, so supply clay 1
+        // plus the card top clay buys it on the Major Improvement space.
+        let p = &mut game.public.players[0];
+        p.supply.gain(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: crate::model::Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .expect("major improvement affordable with supply + top clay");
+        assert!(game.public.players[0].improvements.contains(&crate::model::Improvement::Fireplace2));
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 0);
+        assert_eq!
+            stack_goods(&game, 0),
+            vec![Good::Stone, Good::Clay, Good::Stone, Good::Reed, Good::Wood],
+            "top clay was spent on the improvement, wood now on top"
+        );
+    }
+
+    #[test]
+    fn e123_major_improvement_without_stack_goods_fails_unchanged() {
+        let mut game = e123_game();
+        play_e123(&mut game).expect("E123 playable");
+        seat0_turn(&mut game);
+        let before = game.clone();
+        let result = game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: crate::model::Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        });
+        assert!(result.is_err(), "cannot afford the improvement");
         assert_eq!(game.public, before.public);
     }
 }

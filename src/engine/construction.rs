@@ -277,6 +277,16 @@ fn renovation_payment(
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Option<(House, Supply)> {
+    renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, None)
+}
+
+fn renovation_payment_with_e123_stack(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return None;
@@ -309,27 +319,56 @@ fn renovation_payment(
     } else {
         renovation_reed_cost(p)
     };
-    let quote = |amount, due| {
-        construction_charge(
+    let variants: Vec<(u32, u32)> = match cost_mode {
+        FreeBuildingResources => vec![(0, 0)],
+        Normal => vec![(material, reed)],
+        DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
+        DiscountOneBuildingResource => [
+            material.checked_sub(1).map(|m| (m, reed)),
+            reed.checked_sub(1).map(|r| (material, r)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    };
+    // E123 資材ためこみ屋: quote each discounted variant against a cloned
+    // trial registry so a failed variant (or a rejected follow-up choice
+    // in the caller, which snapshots/restores) never spends pile goods.
+    // The trial registry is committed only for the variant that actually
+    // pays, matching the atomic stack payment in the charge itself.
+    let key = crate::card_stack::CardStackKey {
+        player: p.id,
+        card_id: "E123".to_owned(),
+    };
+    let mut stacks = stacks;
+    for (amount, due) in variants {
+        let mut trial: Option<crate::card_stack::CardStackRegistry> =
+            stacks.as_ref().map(|registry| (**registry).clone());
+        let (stacks_key, stacks_mut): (
+            Option<&crate::card_stack::CardStackKey>,
+            Option<&mut crate::card_stack::CardStackRegistry>,
+        ) = match trial.as_mut() {
+            Some(registry) if registry.get(&key).is_some() => (Some(&key), Some(registry)),
+            _ => (None, None),
+        };
+        if let Ok(supply) = construction_charge_with_a123_preference(
+            stacks_key,
+            stacks_mut,
             p,
             g,
             amount,
             due,
             crate::field_sow_occ_ops::FlexibleCostScope::Renovation,
             selected,
-        )
-        .ok()
-        .map(|s| (new, s))
-    };
-    match cost_mode {
-        FreeBuildingResources => quote(0, 0),
-        Normal => quote(material, reed),
-        DiscountOneBuildingResource if material == 0 && reed == 0 => quote(0, 0),
-        DiscountOneBuildingResource => material
-            .checked_sub(1)
-            .and_then(|m| quote(m, reed))
-            .or_else(|| reed.checked_sub(1).and_then(|r| quote(material, r))),
+            false,
+        ) {
+            if let (Some(original), Some(trial_registry)) = (stacks.as_mut(), trial) {
+                **original = trial_registry;
+            }
+            return Some((new, supply));
+        }
     }
+    None
 }
 
 pub(crate) fn renovation_offer(
@@ -1131,14 +1170,32 @@ pub(crate) fn settle_renovation_decision(
     target_house: Option<House>,
     choice: &crate::pending::PendingResolution,
 ) -> Result<()> {
+    settle_renovation_decision_with_e123_stack(
+        p,
+        set,
+        cost,
+        target_house,
+        choice,
+        &mut Default::default(),
+    )
+}
+
+pub(crate) fn settle_renovation_decision_with_e123_stack(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    cost: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    choice: &crate::pending::PendingResolution,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     use crate::pending::PendingResolution;
     match choice {
         PendingResolution::Renovate { confirmed: false } => Ok(()),
         PendingResolution::Renovate { confirmed: true } => {
-            renovate_with_cost(p, cost, target_house)
+            renovate_with_payment_with_e123_stack(p, cost, target_house, None, stacks)
         }
         PendingResolution::RenovateWithWood => {
-            renovate_with_payment(p, cost, target_house, Some(set))
+            renovate_with_payment_with_e123_stack(p, cost, target_house, Some(set), stacks)
         }
         _ => Err("not a renovation decision".into()),
     }
@@ -1158,14 +1215,35 @@ pub(crate) fn renovate_with_payment(
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<()> {
+    renovate_with_payment_impl(p, cost_mode, target_house, selected, &mut Default::default())
+}
+
+pub(crate) fn renovate_with_payment_with_e123_stack(
+    p: &mut Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    renovate_with_payment_impl(p, cost_mode, target_house, selected, stacks)
+}
+
+fn renovate_with_payment_impl(
+    p: &mut Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     if p.renovation_forbidden {
         return Err("renovation is forbidden by a played card".into());
     }
     if renovation_target_for(p, target_house).is_none() {
         return Err("stone is final house".into());
     }
-    let (new, supply) = renovation_payment(p, cost_mode, target_house, selected)
-        .ok_or("not enough resources to renovate")?;
+    let (new, supply) =
+        renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, Some(stacks))
+            .ok_or("not enough resources to renovate")?;
     finish_renovation(p, new, supply);
     Ok(())
 }
@@ -1198,14 +1276,39 @@ pub(crate) fn action_renovation_payment(
     requested: Option<super::RenovationTarget>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Option<(House, Supply)> {
+    action_renovation_payment_with_e123_stack(p, requested, selected, None)
+}
+
+pub(crate) fn action_renovation_payment_with_e123_stack(
+    p: &Player,
+    requested: Option<super::RenovationTarget>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::Normal;
     if let Some(target) = requested {
-        return renovation_payment(p, Normal, Some(target.house()), selected);
+        return renovation_payment_with_e123_stack(
+            p,
+            Normal,
+            Some(target.house()),
+            selected,
+            stacks,
+        );
     }
-    renovation_payment(p, Normal, None, selected).or_else(|| {
-        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone)
-            .then(|| renovation_payment(p, Normal, Some(House::Clay), selected))
-            .flatten()
+    // Try the default target on a cloned trial registry so the clay
+    // fallback below can still spend from the original pile.
+    let mut stacks = stacks;
+    let default_payment = renovation_payment_with_e123_stack(
+        p,
+        Normal,
+        None,
+        selected,
+        stacks.as_deref_mut(),
+    );
+    default_payment.or_else(|| {
+        (p.house == House::Wood && renovation_target(p)?.0 == House::Stone).then(|| {
+            renovation_payment_with_e123_stack(p, Normal, Some(House::Clay), selected, stacks)
+        })
     })
 }
 
@@ -1215,12 +1318,33 @@ pub(crate) fn renovate_for_action(
     with_wood: bool,
     requested: Option<super::RenovationTarget>,
 ) -> Result<()> {
+    renovate_for_action_with_e123_stack(
+        p,
+        set,
+        with_wood,
+        requested,
+        &mut Default::default(),
+    )
+}
+
+pub(crate) fn renovate_for_action_with_e123_stack(
+    p: &mut Player,
+    set: &crate::cards::CardSet,
+    with_wood: bool,
+    requested: Option<super::RenovationTarget>,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return Err("renovation is forbidden by a played card".into());
     }
-    let (house, supply) = action_renovation_payment(p, requested, with_wood.then_some(set))
-        .filter(|(_, after)| requested.is_none() || !with_wood || after.wood < p.supply.wood)
-        .ok_or("not enough resources for this renovation target or payment")?;
+    let (house, supply) = action_renovation_payment_with_e123_stack(
+        p,
+        requested,
+        with_wood.then_some(set),
+        Some(stacks),
+    )
+    .filter(|(_, after)| requested.is_none() || !with_wood || after.wood < p.supply.wood)
+    .ok_or("not enough resources for this renovation target or payment")?;
     finish_renovation(p, house, supply);
     Ok(())
 }
