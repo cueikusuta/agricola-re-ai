@@ -263,8 +263,8 @@ jobs:
       - name: Surface unit failures as annotations (temporary debug)
         if: failure()
         run: |
-          grep -E "FAIL|panicked" -A 3 /tmp/unitout.txt | head -160 | while IFS= read -r line; do echo "::error::$line"; done || true
-          grep -n "Summary" -A 40 /tmp/unitout.txt | head -120 | while IFS= read -r line; do echo "::error::$line"; done || true
+          awk '/panicked at/{getline; print "PANICMSG: "$0} /reload:/{print} /saved game/{print} /hash mismatch/{print} /differs from logged/{print} /left:|right:|assertion/{print}' /tmp/unitout.txt | head -30 | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -E "FAIL \[" /tmp/unitout.txt | head -20 | while IFS= read -r line; do echo "::error::$line"; done || true
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
