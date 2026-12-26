@@ -211,6 +211,9 @@ mod tests {
     /// places one kept newborn of each species.
     fn owner_ready(owner: &mut Player) {
         owner.played_cards.push(CARD.to_owned());
+        // Feed the family from stored food so the Grain source is never
+        // consumed and both breeding pairs survive to breed.
+        owner.supply.food = 4;
         owner.supply.grain = 1;
         owner.farm[1].tile = Tile::Field {
             crop: None,
