@@ -697,6 +697,7 @@ impl HarvestWork {
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
                             || c147_animal_options(&projected, p).is_some()
+                            || cpu_c147_work_default(&projected, p).is_some()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1114,10 +1115,9 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
-    if game
-        .pending()
-        .is_some_and(|p| c147_animal_options(game, p).is_some())
-    {
+    if game.pending().is_some_and(|p| {
+        c147_animal_options(game, p).is_some() || cpu_c147_work_default(game, p).is_some()
+    }) {
         return game.preview_resume_c147_animal(choice, space);
     }
     if game
@@ -1156,11 +1156,54 @@ fn cpu_paper_knife_work_default(
     }
 }
 
+// A CPU C147 answer is exactly the native mandatory market-placement default.
+fn cpu_c147_work_default(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Option<PendingResolution> {
+    if pending.player == 0 {
+        return None;
+    }
+    let PendingKind::ChooseAnimalPlacement {
+        source_card,
+        animal,
+        amount: 1,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation else {
+        return None;
+    };
+    let expected = match completion.action.space {
+        Space::SheepMarket => Animal::Sheep,
+        Space::PigMarket => Animal::Boar,
+        Space::CattleMarket => Animal::Cattle,
+        _ => return None,
+    };
+    let owner = game.public.players.get(pending.player)?;
+    if source_card != "C147"
+        || *animal != expected
+        || !owner.played_cards.iter().any(|id| id == source_card)
+    {
+        return None;
+    }
+    let answer = pending.headless_default_resolution()?;
+    let PendingResolution::ChooseAnimalPlacement { plan } = &answer else {
+        return None;
+    };
+    if *plan != crate::card_events::auto_animal_plan(owner, *animal, 1) {
+        return None;
+    }
+    Some(answer)
+}
+
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
     post_work_sequence_offer(game, 0).is_some()
         || game.pending().is_some_and(|pending| {
             crate::paper_knife::fishing_sibling_default(pending).as_ref() == Some(answer)
                 || cpu_paper_knife_work_default(game, pending).as_ref() == Some(answer)
+                || cpu_c147_work_default(game, pending).as_ref() == Some(answer)
         })
 }
 
@@ -2106,6 +2149,36 @@ impl Session {
                 }
             }
             let worker = self.game.public.active_player;
+            if worker != 0
+                && matches!(
+                    action.space,
+                    Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+                )
+                && self.game.public.players[worker]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "C147")
+            {
+                let (step, mut projected) = self.game.probe_action(&action)?;
+                if let Transition::Paused(offer) = &step {
+                    if let Some(answer) = cpu_c147_work_default(&projected, offer) {
+                        let step = preview_resume_post_work_sequence(
+                            &mut projected,
+                            action.space,
+                            answer.clone(),
+                        )?;
+                        if !matches!(step, Transition::Completed) {
+                            return Err(
+                                "CPU C147 continuation needs another choice before harvest".into()
+                            );
+                        }
+                        return self.queue_harvest(HarvestWork::PostWorkSequence {
+                            action,
+                            answers: vec![answer],
+                        });
+                    }
+                }
+            }
             if worker != 0 && self.game.cards.hands[worker].iter().any(|id| id == "A003") {
                 // The ordinary final-work preview dispatches older optional
                 // effects without a pause. A real Paper Knife purchase needs
@@ -2361,6 +2434,10 @@ impl Session {
                 continue;
             }
             if let Some(pending) = self.game.pending() {
+                if let Some(answer) = cpu_c147_work_default(&self.game, pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && crate::paper_knife::web_offer(pending).is_some() {
                     let answer = pending
                         .headless_default_resolution()

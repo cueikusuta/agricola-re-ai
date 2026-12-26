@@ -7150,6 +7150,17 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
     let Some(PendingHarvest::Feeding(work)) = &session.pending else {
         panic!("CPU final market must offer manual feeding");
     };
+    let HarvestWork::PostWorkSequence { action, answers } = work else {
+        panic!("CPU final C147 must record its native answer");
+    };
+    assert_eq!(answers.len(), 1);
+    let forged = HarvestWork::PostWorkSequence {
+        action: action.clone(),
+        answers: vec![PendingResolution::ChooseAnimalPlacement {
+            plan: AnimalPlan::discard_all(Animal::Cattle, 1),
+        }],
+    };
+    assert!(forged.preview(&session.game, None).is_err());
     let projected = work.preview(&session.game, None).unwrap();
     assert_eq!(projected.players[3].pet, Some(Animal::Cattle));
     assert_eq!(projected.players[3].animal_count(Animal::Cattle), 1);
