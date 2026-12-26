@@ -350,51 +350,8 @@ pub(crate) fn resolve_decision_with_clock(
     // the automatic generator cannot produce. As with the two spaces above,
     // the declined space must stay out of the automatic choice instead of
     // failing the game; the space itself remains legal for explicit details.
-    let drop_pioneering_spirit = declined(Space::PioneeringSpirit);
-    // The same undecidable-space shape on the occupation-play and
-    // renovation channels: the engine lists these spaces from a broader
-    // legality reading (the acting player's own hand, any affordable
-    // renovation quote) than the automatic detail generators use (the
-    // placement payer's playable cards, their own quote search), so a
-    // listed space can have no generatable detail under either policy.
-    // Expose it to neither: drop it from the automatic choice only when
-    // both the fallback generator and the caller's detail policy decline
-    // it, which keeps spaces a smarter detail policy can still detail.
-    let undecidable = |space: Space| {
-        legal.contains(&space)
-            && fallback_detail(obs, space).is_none()
-            && detail_policy.produce(obs, space).is_none()
-    };
-    let drop_lessons = undecidable(Space::Lessons);
-    let drop_extra_lessons = undecidable(Space::ExtraLessons);
-    let drop_major_improvement = undecidable(Space::MajorImprovement);
-    let drop_house_redevelopment = undecidable(Space::HouseRedevelopment);
-    let drop_farm_redevelopment = undecidable(Space::FarmRedevelopment);
 
     let filtered;
-    let legal = if drop_grain_utilization
-        || drop_cultivation
-        || drop_pioneering_spirit
-        || drop_lessons
-        || drop_extra_lessons
-        || drop_major_improvement
-        || drop_house_redevelopment
-        || drop_farm_redevelopment
-    {
-        filtered = legal
-            .iter()
-            .copied()
-            .filter(|space| {
-                !(*space == Space::GrainUtilization && drop_grain_utilization)
-                    && !(*space == Space::Cultivation && drop_cultivation)
-                    && !(*space == Space::PioneeringSpirit && drop_pioneering_spirit)
-                    && !(*space == Space::Lessons && drop_lessons)
-                    && !(*space == Space::ExtraLessons && drop_extra_lessons)
-                    && !(*space == Space::MajorImprovement && drop_major_improvement)
-                    && !(*space == Space::HouseRedevelopment && drop_house_redevelopment)
-                    && !(*space == Space::FarmRedevelopment && drop_farm_redevelopment)
-            })
-            .collect::<Vec<_>>();
     let legal = if producible.len() < legal.len() {
         filtered = producible;
         filtered.as_slice()
