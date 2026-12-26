@@ -3948,6 +3948,16 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// D051 Archway (Issue #3724): just before the returning-home phase,
+    /// the person standing on this card's action space may be moved onto
+    /// one unoccupied action space instead of returning home from Archway.
+    /// Offered at the ReturningHomeStart stage through
+    /// ReturningHomeOp::RelocateArchwayWorker; accepting runs
+    /// relocate_worker(MoveAndVacate, ignore_occupancy=false) and executes
+    /// the target space once, declining leaves the worker on Archway.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unaffected.
+    ReturningHomeRelocateArchwayWorker,
     /// E020 Iron Hoe: at the end of each work phase, if the OWNER's own
     /// people are on both `first` and `second` (printed: Grain Seeds and
     /// Vegetable Seeds), the owner may plow 1 field. Scheduled and resolved
@@ -4336,6 +4346,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+            | CardEffect::ReturningHomeRelocateArchwayWorker
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

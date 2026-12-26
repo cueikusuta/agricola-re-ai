@@ -1307,6 +1307,7 @@ impl PendingDecision {
         }
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
+            || crate::returning_home::is_archway_offer(self)
         {
             return Some(crate::returning_home::night_school_decline());
         }

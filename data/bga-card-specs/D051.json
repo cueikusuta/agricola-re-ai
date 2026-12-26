@@ -56,7 +56,81 @@
     ],
     "printed_points": 4
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [
+        {
+          "predicate": "space_is",
+          "params": { "space": "archway" }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": { "kind": "grant_public_action_space", "space": "archway", "access": "all_players" }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "This card becomes an action space usable by all players (Issue #3724: CardEffect::CardActionSpace with Space::Archway)."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": { "space": "archway" }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "selected_player",
+          "params": { "good": "food", "amount": 1 }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "A player who uses Archway immediately gains 1 food; no non-owner toll is printed."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "worker_on_space",
+          "params": { "space": "archway" }
+        },
+        {
+          "predicate": "exists_unoccupied_action_space",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "selected_player",
+          "params": { "kind": "relocate_worker_before_return_home", "from": "archway", "target_rule": "unoccupied_action_space" }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "affected_player",
+      "notes": "Immediately before the returning-home phase (ReturningHomeStart) the person on Archway may use an unoccupied action space (Issue #3724: ReturningHomeOp::RelocateArchwayWorker; decline leaves the worker on Archway; headless path declines)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
@@ -64,14 +138,14 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 全員使用可能なカード上アクションスペース生成（public_action_space）および帰宅フェイズ直前の未使用スペースへの再配置アクション（relocate_worker_before_return_home）が語彙・エンジンに未定義"
+      "effects D130 timing: end-of-work-phase effects (e.g. D130) vs the Archway relocation — unofficial BGA wiki/Compendium note they do not fire for a moved worker because the move happens after the work phase ends; no official Lookout ruling text was found (checked 2026-12-26). Implementation runs the moved action at ReturningHomeStart after the work-phase-end dispatch, so the ordering follows naturally; left unresolved rather than asserted beyond secondary sources (see docs/rule-decisions.md D130 entry, BGA bug #196177)."
     ],
     "test_case_ids": [
       "D051-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / BGA #140636）: 全プレイヤーが使用できる永続アクションスペース。使用者は即座に食料1を得て、帰宅フェイズ直前にこのカード上の人物で空いているアクションスペースを1つ使用できる。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }
