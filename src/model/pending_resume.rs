@@ -349,7 +349,7 @@ impl Game {
                 == crate::registry::EventKind::ClayConstruction
                 && match &pending.kind {
                     PendingKind::ChooseTriggerOrder { triggers, .. } => {
-                        triggers.iter().any(|(card, _, _)| card == "A037")
+                        triggers.iter().any(|(card, _, _)| self.card_set.definition(card).is_some_and(|def| def.effects.iter().any(|effect| matches!(effect, crate::cards::CardEffect::AfterRenovationOptionalExchange { .. }))))
                     }
                     PendingKind::RenovationExchange { .. }
                     | PendingKind::AfterRenovationBuildStable { .. } => true,

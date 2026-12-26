@@ -1538,6 +1538,21 @@ impl Session {
                 }
             }
             Transition::Paused(_) => {
+                // A renovation chain that ends a non-harvest round resumes into
+                // the ReturningHome stage (e.g. A029 Ale Benches). That decision
+                // is rendered from the live game pending, so promote the trial
+                // to the session game instead of rejecting it as unsupported.
+                if !harvesting
+                    && trial
+                        .pending()
+                        .is_some_and(crate::returning_home::is_ale_benches_offer)
+                {
+                    next.game = trial;
+                    next.pending = None;
+                    next.advance_cpu()?;
+                    *self = next;
+                    return Ok(());
+                }
                 if post_work_sequence_offer(&trial, 0).is_none() {
                     return Err("未対応の追加選択です。この手を取り消せます。".into());
                 }
