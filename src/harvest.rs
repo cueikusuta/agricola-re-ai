@@ -2051,6 +2051,7 @@ impl Game {
             let e134_plans: Vec<Option<crate::model::Animal>> =
                 feeding.iter().map(|pp| pp.e134_store_newborn).collect();
             let e133_in_play = self.card_set.definition("E133").is_some();
+            let mut e134_pending_storage: Vec<(usize, crate::model::Animal)> = Vec::new();
             for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate()
             {
                 if player.c108_next_harvest_skip.armed {
@@ -2064,9 +2065,12 @@ impl Game {
                 }
                 if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
                     let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
-                    let st = self.public.card_storage_mut(seat_i, "E134");
-                    st.push_stack(crate::card_storage::CardStorageItem::Animal(animal));
+                    e134_pending_storage.push((seat_i, animal));
                 }
+            }
+            for (seat_i, animal) in e134_pending_storage {
+                let st = self.public.card_storage_mut(seat_i, "E134");
+                st.push_stack(crate::card_storage::CardStorageItem::Animal(animal));
             }
             // E083 牧人の笛: place the granted animals after births, following
             // normal animal-acquisition priority. Done before

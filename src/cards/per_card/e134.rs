@@ -45,7 +45,7 @@ mod tests {
     use crate::cards::{all_per_card_definitions, card_set_for_game, verified_band_a_cards, AnytimeActionKind, AnytimeFrequency, CardEffect, CardKind, CardSet, PostPlayDestination};
     use crate::engine::{AnytimePayload, FreeAction};
     use crate::harvest::FeedingPlan;
-    use crate::model::{Animal, Config, Game, Good, Player, Tile};
+    use crate::model::{Animal, Config, Game, Good, Tile};
     use crate::pending::Transition;
     use crate::registry::{build_default_registry, EventKind};
 
