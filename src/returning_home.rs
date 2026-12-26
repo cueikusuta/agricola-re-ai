@@ -745,6 +745,14 @@ pub enum ReturningHomeOp {
     /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
     /// owner supplies the ordinary Farmland detail when accepting.
     PaidFarmlandUse { cost: BTreeMap<Good, u32> },
+    /// D051 Archway (Issue #3724): the person standing on Archway may
+    /// move onto one of the currently unoccupied action spaces just
+    /// before the returning-home phase. The effect owner is the D051
+    /// card owner; the occupant (ScheduledHomeEffect owner of the
+    /// pause) is the player deciding/moving. Declining leaves the
+    /// worker on Archway. Appended at the enum tail so existing
+    /// `op`-tagged serde payloads stay byte-identical.
+    RelocateArchwayWorker { candidate_spaces: Vec<Space> },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -1416,6 +1424,68 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "copy_round_space"
 }
 
+/// D051 Archway (Issue #3724): for each played D051 whose action space
+/// currently has an occupant, offer that occupant the choice of the
+/// currently unoccupied action spaces (or decline) at
+/// ReturningHomeStart. The effect owner is the occupant (not the card
+/// owner): the card says "the person on this card" may use an
+/// unoccupied space, whoever they are. Virtual/card spaces (including
+/// Archway itself) are never candidates. No occupant or no candidate
+/// means no offer. Unlike the four-player copy offers this is offered
+/// at every player count.
+pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut offers = Vec::new();
+    let free_spaces: Vec<Space> = game
+        .available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| !space.is_virtual_action_space())
+        .collect();
+    for (card_owner, player) in game.public.players.iter().enumerate() {
+        for id in &player.played_cards {
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeRelocateArchwayWorker = effect else {
+                    continue;
+                };
+                let Some(space) = game.public.card_action_spaces.get(id) else {
+                    continue;
+                };
+                let Some(occupant) = space.occupied_by else {
+                    continue;
+                };
+                let candidates: Vec<Space> = free_spaces
+                    .iter()
+                    .copied()
+                    .filter(|space| *space != Space::Archway)
+                    .collect();
+                if candidates.is_empty() || occupant >= game.public.players.len() {
+                    continue;
+                }
+                let _ = card_owner;
+                offers.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::ReturningHomeStart,
+                    owner: occupant,
+                    card_id: id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::RelocateArchwayWorker {
+                        candidate_spaces: candidates,
+                    },
+                });
+            }
+        }
+    }
+    offers
+}
+
+pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
+}
+
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
 /// declinable `ReturningHomeOp::Choice` whose options are all
 /// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
@@ -1499,6 +1569,7 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
     is_pre_harvest_offer(pending)
         || is_copy_offer(pending)
+        || is_archway_offer(pending)
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
@@ -2084,6 +2155,26 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::RelocateArchwayWorker { .. } => {
+                let decision = build_returning_home_pending(
+                    game,
+                    effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                // D051: expose the relocation candidates on the pending
+                // payload so the deciding player (and tests) can read them.
+                let mut decision = decision;
+                if let PendingKind::Custom { payload, .. } = &mut decision.kind {
+                    if let ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } = &effect.op {
+                        payload["candidate_spaces"] = serde_json::to_value(candidate_spaces)
+                            .unwrap_or(serde_json::Value::Null);
+                    }
+                }
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::CopyRoundSpace { .. }
             | ReturningHomeOp::NightSchoolOccupation { .. } => {
                 let decision = build_returning_home_pending(
@@ -2201,6 +2292,76 @@ pub fn apply_returning_home_resolution(
             game.execute_work(effect.owner, &action)?;
             if game.pending.is_some() {
                 return Err("copied action requires a nested decision".into());
+            }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (ReturningHomeOp::RelocateArchwayWorker { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::RelocateArchwayWorker { candidate_spaces },
+            ReturningHomeResolution::Accept,
+        ) => {
+            // D051 Archway (Issue #3724): the occupant moves from Archway
+            // onto the chosen unoccupied space and uses it once. The
+            // target must still be in the offered candidate list; the
+            // relocation itself refuses an occupied target, keeping the
+            // whole resolution atomic on the caller's transaction clone.
+            let target: Space = serde_json::from_value(payload["space"].clone())
+                .map_err(|e| format!("invalid Archway relocation target: {e}"))?;
+            if !candidate_spaces.contains(&target) {
+                return Err("Archway relocation target was not offered".into());
+            }
+            let occupant = effect.owner;
+            let second = crate::engine::Action {
+                space: target,
+                detail: crate::engine::Detail::None,
+            };
+            // Validate the target before mutating anything so a refused
+            // move leaves the live game (and pending) untouched.
+            {
+                let probe = game.public.clone();
+                let mut probe_game_public = probe;
+                crate::worker_relocation::relocate_worker(
+                    &mut probe_game_public,
+                    occupant,
+                    Space::Archway,
+                    target,
+                    crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                        ignore_occupancy: false,
+                    },
+                )?;
+            }
+            crate::worker_relocation::relocate_worker(
+                &mut game.public,
+                occupant,
+                Space::Archway,
+                target,
+                crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                    ignore_occupancy: false,
+                },
+            )?;
+            game.public
+                .space_occupancy_ledger
+                .move_latest_worker(Space::Archway, target, occupant);
+            game.public
+                .card_action_spaces
+                .clear_occupied_by(&effect.card_id);
+            let before = game.public.players[occupant].clone();
+            let goods = game.public.accumulations.clone();
+            let animals = game.public.animal_accumulations.clone();
+            game.execute_worker_with_field_gains(&before, &second)?;
+            let (transition, _) = game.apply_post_work_card_effects(
+                occupant,
+                &second,
+                &before,
+                crate::engine::PostWorkMode::Commit(false),
+                &goods,
+                &animals,
+            )?;
+            if !matches!(transition, Transition::Completed) {
+                return Err("unresolved Archway relocation follow-up choice".into());
             }
             game.public
                 .returning_home

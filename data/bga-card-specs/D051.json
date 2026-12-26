@@ -56,7 +56,22 @@
     ],
     "printed_points": 4
   },
-  "effects": null,
+  "effects": [
+    {
+      "kind": "public_action_space",
+      "space": "Archway",
+      "access": "all_players",
+      "on_use": { "gain": [{ "good": "food", "amount": 1 }] },
+      "note": "Implemented as CardEffect::CardActionSpace (Space::Archway, AllPlayers, FixedResources food x1) in src/cards/per_card/d051.rs (Issue #3724). Non-owner toll: none (no printed toll)."
+    },
+    {
+      "kind": "relocate_worker_before_return_home",
+      "timing": "immediately before the returning-home phase (ReturningHomeStart)",
+      "person": "the person standing on Archway (any player who used the space)",
+      "target_rule": "an unoccupied action space (virtual/card spaces excluded)",
+      "note": "Implemented as CardEffect::ReturningHomeRelocateArchwayWorker + ReturningHomeOp::RelocateArchwayWorker (Issue #3724): accept moves the same person with relocate_worker(MoveAndVacate, ignore_occupancy=false) and executes the target once without consuming a second worker; decline leaves the worker on Archway. Headless path declines."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
@@ -67,11 +82,22 @@
       "effects: 語彙・基盤不足 — 全員使用可能なカード上アクションスペース生成（public_action_space）および帰宅フェイズ直前の未使用スペースへの再配置アクション（relocate_worker_before_return_home）が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
-      "D051-cost-prereq"
+      "D051-cost-prereq",
+      "d051_definition_matches_the_printed_card",
+      "d051_archway_use_grants_food_and_occupies_until_round_reset",
+      "d051_owner_archway_use_also_grants_food_without_toll",
+      "d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker",
+      "d051_relocation_declined_leaves_the_worker_on_archway",
+      "d051_no_relocation_offer_when_no_worker_stands_on_archway",
+      "d051_no_relocation_offer_when_every_space_is_occupied",
+      "d051_relocation_rejects_an_occupied_target_atomically"
+    ],
+    "remaining_unresolved_after_issue_3724": [
+      "D130 end-of-work-phase timing: unofficial BGA wiki / Compendium note that end-of-work-phase timed effects (e.g. D130) do not fire for a worker moved by Archway because the move happens after the work phase ends. The implementation runs the moved action at ReturningHomeStart, after the ordinary work-phase-end dispatch, so this ordering falls out naturally; no official Lookout ruling text was found (checked 2026-12-26) and the interaction is also tracked in docs/rule-decisions.md (D130 entry) and BGA bug #196177 via the D130 spec. Left unresolved here rather than asserted beyond secondary sources."
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / BGA #140636）: 全プレイヤーが使用できる永続アクションスペース。使用者は即座に食料1を得て、帰宅フェイズ直前にこのカード上の人物で空いているアクションスペースを1つ使用できる。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
   }
 }

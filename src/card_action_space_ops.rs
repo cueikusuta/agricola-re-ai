@@ -463,6 +463,14 @@ impl CardActionSpaceRegistry {
         self.spaces.get(card_id)
     }
 
+    /// Clears the occupant of one registered card space (D051 Archway
+    /// relocation vacates Archway when its person moves elsewhere).
+    pub fn clear_occupied_by(&mut self, card_id: &str) {
+        if let Some(space) = self.spaces.get_mut(card_id) {
+            space.occupied_by = None;
+        }
+    }
+
     /// Refills all personal accumulation card spaces at the start of a round.
     pub fn refill_round_accumulations(&mut self) {
         for space in self.spaces.values_mut() {

@@ -106,6 +106,7 @@ pub(super) fn resolve_misc_effects(
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.

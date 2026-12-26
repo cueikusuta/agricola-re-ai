@@ -1008,6 +1008,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeCopyEffect { .. } => {
             row(TriggerPhase::After, "returning_home_copy_effect", &[])
         }
+        CardEffect::ReturningHomeRelocateArchwayWorker => row(
+            TriggerPhase::After,
+            "returning_home_relocate_archway_worker",
+            &[],
+        ),
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => row(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",
