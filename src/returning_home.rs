@@ -1238,12 +1238,13 @@ pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHom
 
 /// Whether `owner` personally placed a person on every space in `spaces` this round.
 fn owner_occupied_all_spaces(game: &Game, owner: usize, spaces: &[Space]) -> bool {
+    // The returning-home receipt tracks the original work action. A129 can
+    // vacate that action space and occupy its destination within the same
+    // turn. Only the person's active location satisfies this printed rule.
     spaces.iter().all(|space| {
         game.public
-            .returning_home
-            .placements
-            .iter()
-            .any(|rec| !rec.is_newborn && rec.owner == owner && rec.space == *space)
+            .round_placement_history
+            .has_active_worker_on(owner, *space)
     })
 }
 
@@ -1610,17 +1611,33 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
         || is_fee_zero_free_occupation_offer(pending)
 }
 
-/// Whether a played card can open an [`is_pre_harvest_offer`] decision.
+/// Whether a genuine final-work projection could open a pre-harvest
+/// decision. In the pre-work state, the last worker may not yet occupy
+/// the second seed space or may still be carrying the card in hand.
+/// Do not evaluate completed-round trigger requirements until the actual
+/// final action has been replayed. This is only a conservative probe
+/// gate, never a grant or choices list.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !paid_farmland_effects(game).is_empty()
-        || !free_farmland_effects(game).is_empty()
-        || !harvest_start_free_occupation_effects(game).is_empty()
-        || !seed_pair_free_occupation_effects(game).is_empty()
-        || game
-            .public
-            .players
+    game.public.players.iter().enumerate().any(|(owner, player)| {
+        player
+            .played_cards
             .iter()
-            .any(|player| player.played_cards.iter().any(|card| card == "A152"))
+            .chain(game.cards.hands.get(owner).into_iter().flatten())
+            .any(|card_id| {
+                card_id == "A152"
+                    || game.card_set.definition(card_id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                CardEffect::ReturningHomePaidFarmlandUse { .. }
+                                    | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
+                                    | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+                                    | CardEffect::HarvestStartFreeOccupation
+                            )
+                        })
+                    })
+            })
+    })
 }
 
 pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
@@ -2414,3 +2431,81 @@ pub fn resume_returning_home_continuation(
 
 #[cfg(test)]
 mod tests;
+
+
+#[cfg(test)]
+mod e020_active_occupancy_regressions {
+    use super::*;
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, ConstructionPayment, Detail};
+    use crate::model::Config;
+    use crate::pending::PendingResolution;
+
+    #[test]
+    fn e020_checks_actual_swagman_destination_not_original_work_space() {
+        for source in [Space::GrainSeeds, Space::FarmExpansion] {
+            let set = card_set_for_game(3, true);
+            let named = ["A129", "E020"];
+            let mut hands = vec![named.map(str::to_owned).to_vec(), Vec::new(), Vec::new()];
+            for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+                let mut pool = set.definitions.iter()
+                    .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()))
+                    .map(|card| card.id.clone());
+                hands[0].extend(pool.by_ref().take(6));
+                hands[1].extend(pool.by_ref().take(7));
+                hands[2].extend(pool.take(7));
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config { players:3, seed:1, additional_action_space_enabled:false },
+                set,
+                hands,
+                0,
+            ).unwrap();
+            for round in 1..=8 {
+                let first = match round {
+                    1 => (Space::Lessons, Detail::PlayOccupation {card_id:"A129".into()}),
+                    2 => (Space::MeetingPlace, Detail::PlayMinor {card_id:"E020".into()}),
+                    _ => (Space::DayLaborer, Detail::None),
+                };
+                let last = if round < 3 {Space::DayLaborer} else {Space::GrainSeeds};
+                for (space, detail) in [
+                    first,
+                    (Space::Fishing,Detail::None),
+                    (Space::ClayPit,Detail::None),
+                    (Space::Forest,Detail::None),
+                    (Space::ReedBank,Detail::None),
+                    (last,Detail::None),
+                ] {
+                    game.apply(Action {space,detail}).unwrap();
+                }
+            }
+            assert_eq!(game.public.round,9);
+            assert_eq!(game.public.active_player,0);
+            game.apply(Action {
+                space:source,
+                detail:Detail::WithConstructionPayment {
+                    detail:Box::new(Detail::Build {rooms:vec![], stables:vec![4]}),
+                    payment:ConstructionPayment::SwagmanBuild,
+                },
+            }).unwrap();
+            for space in [Space::Fishing, Space::ClayPit, Space::VegetableSeeds] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            let at_grain = source == Space::FarmExpansion;
+            assert_eq!(game.public.round_placement_history.has_active_worker_on(0,Space::GrainSeeds),at_grain);
+            assert!(game.public.round_placement_history.has_active_worker_on(0,Space::VegetableSeeds));
+            assert_eq!(free_farmland_effects(&game).iter().filter(|e| e.card_id=="E020" && e.owner==0).count(),usize::from(at_grain));
+            game.apply(Action {space:Space::ReedBank,detail:Detail::None}).unwrap();
+            let transition=game.apply_with_decisions(Action {space:Space::DayLaborer,detail:Detail::None}).unwrap();
+            if at_grain {
+                assert!(matches!(&transition,Transition::Paused(pending)
+                    if is_paid_farmland_offer(pending) && pending.player==0));
+                game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+            } else {
+                assert!(matches!(transition,Transition::Completed));
+            }
+            assert_eq!(game.public.round,10);
+            assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        }
+    }
+}
