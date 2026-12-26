@@ -180,7 +180,8 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::Swagman
                 | crate::cards::PassiveRule::BassinetFirstOccupied
                 | crate::cards::PassiveRule::LargeScaleFarmer
-                | crate::cards::PassiveRule::JobContract => {}
+                | crate::cards::PassiveRule::JobContract
+                | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -188,6 +189,7 @@ pub fn apply_on_play_effects_legacy(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
                 // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                 // flags are set here so Path 3 matches Path 1 and the engine path.
                 crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -348,6 +350,8 @@ pub fn apply_on_play_effects_legacy(
             // A043: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // E108: post-fence-build scheduling, never an on-play grant.
+            CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => {}
             // A074: post-worker scheduling effect like A043, just with a
             // good parameter; the legacy play projection does nothing too.
             CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
@@ -491,6 +495,11 @@ pub fn apply_on_play_effects_legacy(
             // on-play projection. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            // E143 炭鉱夫: the work-phase-end gain belongs to the
+            // EventKind::WorkPhaseEnd dispatcher, never to the on-play
+            // projection. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             _ => {}
         }
     }

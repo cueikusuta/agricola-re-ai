@@ -364,6 +364,35 @@ pub(super) fn resolve_build_and_card_hooks(
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             handle_after_fence_build_stable(ctx, card_id, *amount, *wood_cost, trigger_data)?
         }
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
+            if *amount > 0 && trigger_data.site == EventKind::WorkerPlaced {
+                if let Some(previous) = trigger_data.previous_player.as_ref() {
+                    if previous.played_cards.iter().any(|id| id == card_id) {
+                        let built = ctx
+                            .player
+                            .fences
+                            .len()
+                            .saturating_sub(previous.fences.len())
+                            .min(14);
+                        let payload = crate::model::RoundSpacePayload::Good {
+                            good: crate::model::Good::Food,
+                            amount: *amount,
+                        };
+                        for offset in 1..=built {
+                            let Some(target) = ctx.round.checked_add(offset as u8) else {
+                                break;
+                            };
+                            if target <= ctx.round || target > 14 {
+                                break;
+                            }
+                            ctx.player
+                                .schedule_round_space_delivery(target, card_id, payload);
+                        }
+                    }
+                }
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterFenceBuildExchange {
             wood_amount,
             fence_amount,
