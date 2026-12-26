@@ -1577,6 +1577,11 @@ fn card_priority(
                                 CardEffect::AfterStableBuiltGainFood { amount, .. } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * 2
                                 }
+                                // E108: 1 food per fence built on upcoming
+                                // round spaces (typically ~1-4 spaces, delayed).
+                                CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
                                 // A043 堆肥: food placed on future round
                                 // spaces, gated on building a stable on the
                                 // owner's own turn; value the covered rounds

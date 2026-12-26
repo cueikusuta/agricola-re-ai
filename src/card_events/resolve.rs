@@ -487,6 +487,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
         | CardEffect::AfterFenceNewPastureGain { .. }

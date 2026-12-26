@@ -137,6 +137,11 @@
       "tag": "after_fence_build_exchange"
     },
     {
+      "variant": "AfterFenceBuildPlaceFoodOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_fence_build_place_food_on_round_spaces"
+    },
+    {
       "variant": "AfterFenceBuildStable",
       "phase": "after",
       "tag": "after_fence_build_stable"
