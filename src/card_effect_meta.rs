@@ -1609,6 +1609,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainFromCard { .. } => {
             row(TriggerPhase::After, "start_round_gain_from_card", &[])
         }
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_more_building_resources_than_all",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_accumulation_at_least",

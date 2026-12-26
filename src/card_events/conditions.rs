@@ -341,6 +341,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1430,6 +1431,12 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        // C157 資源分析者: the cross-player stock comparison is judged in the
+        // handler against the round-start all-players snapshot, so the
+        // condition scan only gates the round-start event.
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {

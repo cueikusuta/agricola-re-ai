@@ -11,7 +11,7 @@ pub(super) fn resolve_start_round(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     _player_count: usize,
-    _all_players: &[Player],
+    all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
@@ -67,6 +67,20 @@ pub(super) fn resolve_start_round(
             amount,
         } => handle_start_round_gain_if_accumulation_at_least(
             ctx, player, *space, *min, good, *amount,
+        )?,
+        // C157 資源分析者: strictly more than every other player in at least
+        // `min_kinds` building-resource kinds -> gain `amount` of `good`.
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll {
+            min_kinds,
+            good,
+            amount,
+        } => handle_start_round_gain_if_more_building_resources_than_all(
+            ctx,
+            player,
+            all_players,
+            *min_kinds,
+            good,
+            *amount,
         )?,
         // C067 ミネラルフィーダー: non-harvest round + pasture animals.
         CardEffect::StartRoundGainIfNoHarvestAndAnimals {
