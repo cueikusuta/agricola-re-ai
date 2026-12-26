@@ -203,20 +203,38 @@ pub(crate) fn major_oven_without_immediate_bake(
     let item = match (action.space, detail) {
         (
             Space::MajorImprovement,
-            Detail::Buy { improvement, instant_bake },
+            Detail::Buy {
+                improvement,
+                instant_bake,
+            },
         ) if *instant_bake == 0 => *improvement,
         (
             Space::MajorImprovement,
-            Detail::BuyDetailed { improvement, instant_baking }
-            | Detail::BuyWithMode { improvement, instant_baking, .. },
+            Detail::BuyDetailed {
+                improvement,
+                instant_baking,
+            }
+            | Detail::BuyWithMode {
+                improvement,
+                instant_baking,
+                ..
+            },
         ) if instant_baking.is_empty() => *improvement,
         (
             Space::HouseRedevelopment,
-            Detail::Renovate { bonus_improvement: Some(improvement), instant_bake, .. },
+            Detail::Renovate {
+                bonus_improvement: Some(improvement),
+                instant_bake,
+                ..
+            },
         ) if *instant_bake == 0 => *improvement,
         (
             Space::HouseRedevelopment,
-            Detail::RenovateDetailed { bonus_improvement: Some(improvement), instant_baking, .. },
+            Detail::RenovateDetailed {
+                bonus_improvement: Some(improvement),
+                instant_baking,
+                ..
+            },
         ) if instant_baking.is_empty() => *improvement,
         _ => return None,
     };

@@ -7308,7 +7308,14 @@ fn final_major_oven_with_registered_minor_game(renovation: bool) -> Game {
         (Space::Fishing, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Forest, Detail::None),
-        (if renovation { Space::ReedBank } else { Space::DayLaborer }, Detail::None),
+        (
+            if renovation {
+                Space::ReedBank
+            } else {
+                Space::DayLaborer
+            },
+            Detail::None,
+        ),
         (Space::Fishing, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Forest, Detail::None),
@@ -7414,42 +7421,73 @@ fn last_human_renovation_oven_purchase_offers_registered_sources_once() {
     assert!(before.players[0].supply.reed >= 1);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space": Space::HouseRedevelopment,
-        "detail": Detail::RenovateDetailed {
-            bonus_improvement: Some(Improvement::ClayOven),
-            instant_baking: vec![],
-            purchase_mode: crate::engine::PurchaseMode::Auto,
-            pastures: vec![],
-            occupancy: None,
-        }
-    })).unwrap();
+    session
+        .play(&json!({"space": Space::HouseRedevelopment,
+            "detail": Detail::RenovateDetailed {
+                bonus_improvement: Some(Improvement::ClayOven),
+                instant_baking: vec![],
+                purchase_mode: crate::engine::PurchaseMode::Auto,
+                pastures: vec![],
+                occupancy: None,
+            }
+        }))
+        .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "registered_bake_grant");
     assert_eq!(offer["source_card"], "ClayOven");
     assert_eq!(offer["major_oven"], true);
     let id = offer["decision_id"].as_u64().unwrap();
-    for source in [None, Some(BakingSource::Minor(MinorBakingSlot::SimpleOven)), Some(BakingSource::Major(Improvement::ClayOven))] {
+    for source in [
+        None,
+        Some(BakingSource::Minor(MinorBakingSlot::SimpleOven)),
+        Some(BakingSource::Major(Improvement::ClayOven)),
+    ] {
         let mut branch = session.clone();
         let baking = source.map(|source| vec![BakingSourceAllocation { source, grain: 1 }]);
-        branch.resolve_decision(&json!({"decision_id":id, "baking_sources":baking})).unwrap();
+        branch
+            .resolve_decision(&json!({"decision_id":id, "baking_sources":baking}))
+            .unwrap();
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("renovation oven grant preserves the manual harvest");
         };
         let projected = work.preview(&branch.game, None).unwrap();
         assert_eq!(projected.players[0].house, crate::model::House::Clay);
-        assert!(projected.players[0].improvements.contains(&Improvement::ClayOven));
-        assert_eq!(projected.players[0].supply.clay, before.players[0].supply.clay - 5);
-        assert_eq!(projected.players[0].supply.reed, before.players[0].supply.reed - 1);
-        assert_eq!(projected.players[0].supply.stone, before.players[0].supply.stone - 1);
-        assert_eq!(projected.players[0].supply.grain, 1 - u32::from(source.is_some()));
+        assert!(projected.players[0]
+            .improvements
+            .contains(&Improvement::ClayOven));
+        assert_eq!(
+            projected.players[0].supply.clay,
+            before.players[0].supply.clay - 5
+        );
+        assert_eq!(
+            projected.players[0].supply.reed,
+            before.players[0].supply.reed - 1
+        );
+        assert_eq!(
+            projected.players[0].supply.stone,
+            before.players[0].supply.stone - 1
+        );
+        assert_eq!(
+            projected.players[0].supply.grain,
+            1 - u32::from(source.is_some())
+        );
         assert_eq!(projected.workers_placed, vec![2, 2]);
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
         let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
             panic!("renovation oven grant preserves breeding");
         };
         let fed = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
     let mut legacy = Session::new(session.game.config.clone()).unwrap();
     legacy.game = final_major_oven_with_registered_minor_game(true);
