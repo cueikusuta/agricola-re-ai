@@ -217,6 +217,20 @@ impl Game {
         )
     }
 
+    pub(crate) fn preview_resume_renovation_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+            return Err("expected a renovation worker space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -242,7 +256,7 @@ impl Game {
     /// form a valid replay chain. For a resumed work action that means AFTER the
     /// continuation, so the logged order is
     /// `work.before -> work.after == paused -> pending_resolution.after`.
-    fn apply_bake_bread_optional_exchange(
+    fn apply_optional_resource_exchange(
         player: &mut Player,
         give: Good,
         give_amount: u32,
@@ -328,7 +342,19 @@ impl Game {
             pause_permitted: matches!(
                 &pending.continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
-            ),
+            ) || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { .. }
+            ) && order.trigger_data.site
+                == crate::registry::EventKind::ClayConstruction
+                && match &pending.kind {
+                    PendingKind::ChooseTriggerOrder { triggers, .. } => {
+                        triggers.iter().any(|(card, _, _)| self.card_set.definition(card).is_some_and(|def| def.effects.iter().any(|effect| matches!(effect, crate::cards::CardEffect::AfterRenovationOptionalExchange { .. }))))
+                    }
+                    PendingKind::RenovationExchange { .. }
+                    | PendingKind::AfterRenovationBuildStable { .. } => true,
+                    _ => false,
+                }),
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
@@ -359,7 +385,11 @@ impl Game {
             || (matches!(
                 &pending.continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
-            ) && !matches!(&child.kind, PendingKind::AfterRenovationBuildStable { .. }))
+            ) && !matches!(
+                &child.kind,
+                PendingKind::AfterRenovationBuildStable { .. }
+                    | PendingKind::RenovationExchange { .. }
+            ))
         {
             return Err("unexpected ordered effect continuation".into());
         }
@@ -1379,7 +1409,7 @@ impl Game {
                 PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
             ) => {
                 let recipient = &mut self.public.players[pending.player];
-                Self::apply_bake_bread_optional_exchange(
+                Self::apply_optional_resource_exchange(
                     recipient,
                     *give,
                     *give_amount,
@@ -3563,6 +3593,40 @@ impl Game {
                 // trigger `after_animal_acquisition` evaluates after every
                 // acquisition route.
                 crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                Ok(())
+            }
+            (
+                PendingKind::RenovationExchange {
+                    source_card,
+                    give,
+                    give_amount,
+                    receive,
+                    receive_amount,
+                    bonus_points,
+                },
+                PendingResolution::RenovationExchange { confirmed },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                if !player.played_cards.contains(source_card) {
+                    return Err("renovation exchange requires its played card".into());
+                }
+                Self::apply_optional_resource_exchange(
+                    player,
+                    *give,
+                    *give_amount,
+                    *receive,
+                    *receive_amount,
+                    *bonus_points,
+                    *confirmed,
+                )?;
+                if *confirmed && *receive == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
                 Ok(())
             }
             (

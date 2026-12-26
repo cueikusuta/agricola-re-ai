@@ -334,6 +334,14 @@ pub enum PendingKind {
     /// cells that were legal stable sites when the renovation resolved; the
     /// player answers with one cell or declines. Appended at the enum tail so
     /// pre-B016 saves keep loading.
+    RenovationExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     AfterRenovationBuildStable {
         /// Source card ID that triggered this decision.
         source_card: String,
@@ -885,6 +893,9 @@ pub enum PendingResolution {
     /// `None` to decline the optional (printed "may") construction.
     AfterRenovationBuildStable {
         cell: Option<usize>,
+    },
+    RenovationExchange {
+        confirmed: bool,
     },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
@@ -1680,6 +1691,9 @@ impl PendingKind {
             // `pause_permitted = false` dispatcher behavior. The decline
             // travels as a real `pending_resolution` event, so replay and the
             // re-run hash stay exact.
+            Self::RenovationExchange { .. } => {
+                Some(PendingResolution::RenovationExchange { confirmed: false })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -2221,6 +2235,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::RenovationExchange { .. },
+                PendingResolution::RenovationExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

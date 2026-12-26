@@ -1023,6 +1023,17 @@ pub enum CardEffect {
         optional: bool,
         cap: Option<u32>,
     },
+    /// A037 Bucksaw: after each renovation the owner may pay `give` to
+    /// gain `receive` and bonus points. Pauses on
+    /// `PendingKind::RenovationExchange` when the dispatch can pause;
+    /// the headless one-shot path declines via `default_resolution`.
+    AfterRenovationOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// D081 屋根梯子 (Roof Ladder): at the end of each renovation (the clay
     /// construction trigger whose pre-action house differs in material from
     /// the house after it), gain `amount` of `good` (printed card: 1 stone).
