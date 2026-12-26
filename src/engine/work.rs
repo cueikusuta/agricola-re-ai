@@ -1513,6 +1513,7 @@ impl Game {
             extra_food,
             substitution_plan,
             cost_option,
+            e123_stacks: Some(&mut self.public.card_stacks),
         })
     }
 
@@ -2174,7 +2175,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2189,6 +2190,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2219,7 +2222,7 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2234,6 +2237,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2265,7 +2270,7 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2280,6 +2285,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2407,7 +2414,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2422,6 +2429,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2535,12 +2544,13 @@ impl Game {
                                     Some(self.public.round),
                                 )?;
                             } else {
-                                build_room_for_batch(
+                                build_room_for_batch_with_e123_stack(
                                     p,
                                     i,
                                     rooms.len() - idx,
                                     reserved_wood,
                                     Some(self.public.round),
+                                    &mut self.public.card_stacks,
                                 )?;
                             }
                         }
@@ -3072,7 +3082,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3087,6 +3097,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3112,7 +3124,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3127,6 +3139,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3153,7 +3167,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3168,6 +3182,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3209,7 +3225,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement_on_space(
+                        buy_improvement_on_space_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -3225,6 +3241,7 @@ impl Game {
                                 via_minor: false,
                             },
                             Some(Space::HouseRedevelopment),
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -3275,7 +3292,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement_on_space(
+                        buy_improvement_on_space_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -3291,6 +3308,7 @@ impl Game {
                                 via_minor: false,
                             },
                             Some(Space::HouseRedevelopment),
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,

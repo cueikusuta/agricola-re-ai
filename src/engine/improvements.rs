@@ -372,16 +372,21 @@ pub(super) fn buy_improvement(
     item: Improvement,
     options: PurchaseArgs<'_>,
 ) -> Result<()> {
-    buy_improvement_on_space(
-        p,
-        market,
-        delayed_well,
-        well_food_schedule,
-        round,
-        item,
-        options,
-        None,
-    )
+    buy_improvement_with_e123_stack(p, market, delayed_well, well_food_schedule, round, item, options, None, &mut Default::default())
+}
+
+pub(super) fn buy_improvement_with_e123_stack(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, e123_stacks)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -394,6 +399,35 @@ pub(super) fn buy_improvement_on_space(
     item: Improvement,
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
+) -> Result<()> {
+    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, &mut Default::default())
+}
+
+pub(super) fn buy_improvement_on_space_with_e123_stack(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(p, market, delayed_well, well_food_schedule, round, item, options, active_space, e123_stacks)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buy_improvement_impl(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
@@ -438,8 +472,21 @@ pub(super) fn buy_improvement_on_space(
                 substitution_plan,
                 active_space,
             )?;
-            for (good, n) in &costs {
-                supply.pay(*good, *n)?;
+            // E123 Resource Hoarder: popped top goods pay into the
+            // already-discounted cost first; the remainder comes from the
+            // personal supply. `try_pay_with_e123` is a no-op (returns
+            // false) for owners without the card or a live stack.
+            let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                e123_stacks,
+                p,
+                &mut supply,
+                &costs,
+            )
+            .map_err(|e: String| e)?;
+            if !paid_from_card {
+                for (good, n) in &costs {
+                    supply.pay(*good, *n)?;
+                }
             }
             costs
         } else {
