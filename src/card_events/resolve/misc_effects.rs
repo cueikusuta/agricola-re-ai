@@ -138,6 +138,9 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => EffectResult::Resolved,
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { good, amount } => {
+            handle_end_of_work_phase_gain_if_farmyard_good_placed(ctx, good, *amount)?
+        }
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,
