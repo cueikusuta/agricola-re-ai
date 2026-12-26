@@ -5521,7 +5521,7 @@ mod animal_placement_offer_tests {
     fn actual_c147_offer_rejects_wrong_species_excess_and_overflow_atomically() {
         let set = card_set_for_game(4, true);
         assert!(set.definition("C147").is_some());
-        let mut hands = vec![vec!["C147".into()], Vec::new(), Vec::new(), Vec::new()];
+        let mut hands = vec![vec![String::from("C147")], Vec::new(), Vec::new(), Vec::new()];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut pool = set
                 .definitions
