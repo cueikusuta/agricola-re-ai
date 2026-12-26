@@ -2255,8 +2255,8 @@ pub(crate) fn pass_left(mut definition: CardDefinition) -> CardDefinition {
 /// Static text-attribute list for B100 散らかし屋 (Clutterer): the cards whose
 /// card text contains 「累積スペース」. B100 scores 1 point per card in this
 /// list played after it. Derived from the card texts quoted in each spec's
-/// review section; confirm against the official wording when the BGA/wiki
-/// cross-check is re-run (see docs/bga-card-specification.md).
+/// review section. A116's Japanese printing explicitly contains the term;
+/// this partial list is not a full text classification (see issue #2400).
 pub const CUMULATIVE_SPACE_CARDS: &[&str] = &[
-    "B004", "B048", "C051", "C154", "C156", "C158", "C159", "C163", "C164", "E066",
+    "A116", "B004", "B048", "C051", "C154", "C156", "C158", "C159", "C163", "C164", "E066",
 ];
