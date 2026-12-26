@@ -764,9 +764,7 @@ impl SimpleDetails {
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten()
-                    .filter(|_| {
-                        p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2)
-                    });
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     Detail::PlowTwo { cells }
                 } else {
@@ -909,9 +907,7 @@ impl SimpleDetails {
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten()
-                    .filter(|_| {
-                        p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2)
-                    });
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {

@@ -405,8 +405,7 @@ pub(super) fn handle_passive(
         // the player-only placement primitives can charge/gate without the
         // card definitions (the E017 pattern above).
         crate::cards::PassiveRule::FieldTileFoodCost(n) => {
-            p.field_tile_food_cost_per_tile =
-                p.field_tile_food_cost_per_tile.saturating_add(*n);
+            p.field_tile_food_cost_per_tile = p.field_tile_food_cost_per_tile.saturating_add(*n);
         }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
