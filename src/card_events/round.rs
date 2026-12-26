@@ -416,7 +416,7 @@ pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
     clay_animal: Animal,
     stone_animal: Animal,
 ) -> Result<EffectResult, String> {
-    let player = ctx.player;
+    let player = &mut *ctx.player;
     let unoccupied = player.rooms().saturating_sub(usize::from(player.family)) as u32;
     if unoccupied == 0 {
         return Ok(EffectResult::Resolved);
