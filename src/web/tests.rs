@@ -8960,51 +8960,101 @@ fn d051_actual_web_archway_sows_and_bakes_in_one_relocated_action() {
 #[test]
 fn d051_actual_cpu_archway_uses_profitable_native_resource_action() {
     use crate::cards::{card_set_for_game, CardKind};
-    let set = card_set_for_game(2,true);
-    let mut hands=vec![Vec::new(),vec!["D051".to_owned()]];
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![Vec::new(), vec!["D051".to_owned()]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&card.id!="D051");
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D051");
         for hand in &mut hands {
-            let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
-            hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
         }
     }
-    let mut game=Game::with_cards_and_hands_with_start_player(
-        Config {players:2,seed:3724,additional_action_space_enabled:false},set,hands,1,
-    ).unwrap();
-    let work=|g:&mut Game,space,detail|g.apply(Action {space,detail}).unwrap();
-    for (space,detail) in [
-        (Space::Forest,Detail::None),(Space::Fishing,Detail::None),
-        (Space::DayLaborer,Detail::None),(Space::ReedBank,Detail::None),
-        (Space::ClayPit,Detail::None),(Space::Forest,Detail::None),
-        (Space::MeetingPlace,Detail::PlayMinor {card_id:"D051".into()}),(Space::Fishing,Detail::None),
-        (Space::DayLaborer,Detail::None),(Space::Forest,Detail::None),
-        (Space::GrainSeeds,Detail::None),(Space::Fishing,Detail::None),
-    ] {work(&mut game,space,detail);}
-    assert_eq!(game.public.round,4);
-    for space in [Space::Archway,Space::Forest,Space::DayLaborer] {
-        work(&mut game,space,Detail::None);
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3724,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        1,
+    )
+    .unwrap();
+    let work = |g: &mut Game, space, detail| g.apply(Action { space, detail }).unwrap();
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D051".into(),
+            },
+        ),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::Fishing, Detail::None),
+    ] {
+        work(&mut game, space, detail);
     }
-    assert_eq!(game.public.active_player,0);
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
-    session.queue_or_apply(Action {space:Space::Fishing,detail:Detail::None}).unwrap();
-    let pending=session.game.pending().expect("real CPU Archway");
-    assert_eq!(pending.player,1);
-    let before=session.game.public.clone();
-    let PendingResolution::Custom {payload}=cpu_d051_archway_choice(&session.game,pending).unwrap() else {panic!("CPU answer")};
-    assert_eq!(payload["action"],"accept");
-    assert_eq!(payload["space"],json!(Space::ReedBank));
-    let reeds=before.accumulations[&Space::ReedBank];
-    assert!(reeds>0);
+    assert_eq!(game.public.round, 4);
+    for space in [Space::Archway, Space::Forest, Space::DayLaborer] {
+        work(&mut game, space, Detail::None);
+    }
+    assert_eq!(game.public.active_player, 0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+    let pending = session.game.pending().expect("real CPU Archway");
+    assert_eq!(pending.player, 1);
+    let before = session.game.public.clone();
+    let PendingResolution::Custom { payload } =
+        cpu_d051_archway_choice(&session.game, pending).unwrap()
+    else {
+        panic!("CPU answer")
+    };
+    assert_eq!(payload["action"], "accept");
+    assert_eq!(payload["space"], json!(Space::ReedBank));
+    let reeds = before.accumulations[&Space::ReedBank];
+    assert!(reeds > 0);
     session.advance_cpu().unwrap();
-    assert_eq!(session.game.public.players[1].supply.reed,before.players[1].supply.reed+reeds);
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.view()["harvest"]["phase"],"feeding");
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else {panic!("manual breeding");};
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,5);
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+    assert_eq!(
+        session.game.public.players[1].supply.reed,
+        before.players[1].supply.reed + reeds
+    );
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }

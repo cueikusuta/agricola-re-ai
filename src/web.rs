@@ -1679,7 +1679,10 @@ fn resolve_web_construction(
 /// CPU Archway: compare only simple native resource actions against a
 /// genuine decline. A disposable canonical resolution validates each move;
 /// this never consumes a later human decision or guesses a compound plan.
-fn cpu_d051_archway_choice(game: &Game, pending: &PendingDecision) -> Result<PendingResolution, String> {
+fn cpu_d051_archway_choice(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
     if pending.player == 0 || !crate::returning_home::is_archway_offer(pending) {
         return Err("not a CPU Archway offer".into());
     }
@@ -1688,8 +1691,18 @@ fn cpu_d051_archway_choice(game: &Game, pending: &PendingDecision) -> Result<Pen
     };
     let owner = pending.player;
     let score = |g: &Game| -> u64 {
-        [Good::Wood,Good::Clay,Good::Reed,Good::Stone,Good::Food,Good::Grain,Good::Vegetable]
-            .into_iter().map(|good| u64::from(g.public.players[owner].supply.get(good))).sum()
+        [
+            Good::Wood,
+            Good::Clay,
+            Good::Reed,
+            Good::Stone,
+            Good::Food,
+            Good::Grain,
+            Good::Vegetable,
+        ]
+        .into_iter()
+        .map(|good| u64::from(g.public.players[owner].supply.get(good)))
+        .sum()
     };
     let mut baseline = game.clone();
     baseline.resolve_pending_and_resume(decline.clone())?;
@@ -1698,23 +1711,44 @@ fn cpu_d051_archway_choice(game: &Game, pending: &PendingDecision) -> Result<Pen
         return Ok(best.1);
     };
     for raw in spaces {
-        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {continue};
+        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {
+            continue;
+        };
         let details = match space {
-            Space::Forest | Space::ClayPit | Space::ReedBank | Space::Fishing
-            | Space::Copse | Space::Grove | Space::Hollow | Space::WesternQuarry
-            | Space::EasternQuarry | Space::TravelingPlayers | Space::GrainSeeds
+            Space::Forest
+            | Space::ClayPit
+            | Space::ReedBank
+            | Space::Fishing
+            | Space::Copse
+            | Space::Grove
+            | Space::Hollow
+            | Space::WesternQuarry
+            | Space::EasternQuarry
+            | Space::TravelingPlayers
+            | Space::GrainSeeds
             | Space::VegetableSeeds => vec![Detail::None],
-            Space::ResourceMarket if game.config.players == 3 =>
-                vec![Detail::MarketChoice(Good::Reed),Detail::MarketChoice(Good::Stone)],
+            Space::ResourceMarket if game.config.players == 3 => vec![
+                Detail::MarketChoice(Good::Reed),
+                Detail::MarketChoice(Good::Stone),
+            ],
             Space::ResourceMarket => vec![Detail::None],
-            Space::DayLaborer if game.public.players[owner].played_cards.iter().any(|id| id=="A114") =>
-                vec![Detail::DayLaborerGain(Good::Grain),Detail::DayLaborerGain(Good::Vegetable)],
+            Space::DayLaborer
+                if game.public.players[owner]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "A114") =>
+            {
+                vec![
+                    Detail::DayLaborerGain(Good::Grain),
+                    Detail::DayLaborerGain(Good::Vegetable),
+                ]
+            }
             Space::DayLaborer => vec![Detail::None],
             _ => continue,
         };
         for detail in details {
             let choice = PendingResolution::Custom {
-                payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+                payload: json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
             };
             let mut trial = game.clone();
             if trial.resolve_pending_and_resume(choice.clone()).is_ok()
