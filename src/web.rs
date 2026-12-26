@@ -2820,7 +2820,9 @@ impl Session {
                 view
             }
             Some(PendingHarvest::Breeding(action, feeding)) => {
-                let preview = action.preview(&self.game, Some(feeding)).expect("validated plans");
+                let preview = action
+                    .preview(&self.game, Some(feeding))
+                    .expect("validated plans");
                 let owner = &preview.players[0];
                 let mut view = json!({"phase":"breeding","preview": &preview});
                 if matches!(action, HarvestWork::Ordinary(_))
@@ -2829,14 +2831,17 @@ impl Session {
                     && !owner.c108_next_harvest_skip.armed
                     && feeding[0].e134_store_crop.is_none()
                 {
-                    let species: Vec<_> = crate::hints::breeding_hints(owner).eligible
-                        .into_iter().map(|hint| hint.species).collect();
+                    let species: Vec<_> = crate::hints::breeding_hints(owner)
+                        .eligible
+                        .into_iter()
+                        .map(|hint| hint.species)
+                        .collect();
                     if !species.is_empty() {
                         view["e134_newborn_options"] = json!(species);
                     }
                 }
                 view
-            },
+            }
         };
         let detail_hints = if human_turn {
             let mut map = serde_json::Map::new();
@@ -4411,7 +4416,12 @@ impl Session {
         if !matching_kind {
             return Err("現在の収穫の選択ではありません。画面を再表示してください。".into());
         }
-        if input.get("e134_store_newborn").is_some() && !matches!(&pending, PendingHarvest::Breeding(HarvestWork::Ordinary(_), _)) {
+        if input.get("e134_store_newborn").is_some()
+            && !matches!(
+                &pending,
+                PendingHarvest::Breeding(HarvestWork::Ordinary(_), _)
+            )
+        {
             return Err("E134 newborn selection is not available in this harvest stage".into());
         }
         match pending {
@@ -4519,18 +4529,25 @@ impl Session {
                     if !matches!(action, HarvestWork::Ordinary(_)) {
                         return Err("E134 newborn selection requires an ordinary harvest".into());
                     }
-                    let selected: Option<Animal> = serde_json::from_value(raw.clone())
-                        .map_err(|e| e.to_string())?;
+                    let selected: Option<Animal> =
+                        serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
                     if let Some(species) = selected {
                         let owner = &preview.players[0];
                         if next.game.card_set.definition("E134").is_none()
                             || !owner.played_cards.iter().any(|id| id == "E134")
                             || owner.c108_next_harvest_skip.armed
                             || feeding[0].e134_store_crop.is_some()
-                            || !choice.births.iter().any(|b| b.species == species
-                                && !matches!(b.destination, crate::breeding::BirthDestination::Discard))
+                            || !choice.births.iter().any(|b| {
+                                b.species == species
+                                    && !matches!(
+                                        b.destination,
+                                        crate::breeding::BirthDestination::Discard
+                                    )
+                            })
                         {
-                            return Err("E134 requires an actual kept newborn and no crop storage".into());
+                            return Err(
+                                "E134 requires an actual kept newborn and no crop storage".into()
+                            );
                         }
                     }
                     // No field/feeding input changes at this point. The
