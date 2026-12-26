@@ -1145,6 +1145,15 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
+ }else if(decision.type==="c147_animal_placement"){
+  $("notice").textContent=cardLabel(decision.source_card)+"："+animals[decision.animal]+"1頭の置き先を選んでください。";
+  for(const [index,plan] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.id="c147Animal"+index;
+   const destination=plan.discard?"返す":plan.cook?"その場で調理":plan.pet?"家に置く":plan.to_cards.length?cardLabel(plan.to_cards[0].card_id)+"に置く":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）に置く`:`牧場${plan.to_pastures[0][0]}に置く`;
+   b.textContent=destination;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c147_animal_option:index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a168_animal_purchase"){
   const animals={sheep:"羊",boar:"猪",cattle:"牛"};
   $("notice").textContent="動物訓練士：家畜1頭を買い、置き先を選ぶか辞退してください。";

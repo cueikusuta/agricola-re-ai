@@ -1860,6 +1860,48 @@ fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     Ok(PendingResolution::GrantedAction { detail })
 }
 
+// Native C147 offers exactly one animal of the market species. Generate
+// choices from the actual owner farm at the pause, not from caller quantities.
+fn c147_animal_options(game: &Game, pending: &PendingDecision) -> Option<Vec<crate::engine::AnimalPlan>> {
+    use crate::engine::{AnimalPlan, CardAnimalMove};
+    let PendingKind::ChooseAnimalPlacement {source_card,animal,amount:1} = &pending.kind else {return None};
+    if pending.player != 0 || source_card != "C147" {return None;}
+    let p = &game.public.players[0];
+    if !p.played_cards.iter().any(|id| id==source_card) {return None;}
+    let empty = AnimalPlan::discard_all(*animal,0);
+    let mut plans = Vec::new();
+    let mut offer = |plan: AnimalPlan| {
+        if crate::engine::place_animals(&mut p.clone(),&plan,1,&game.card_set.definitions).is_ok() {
+            plans.push(plan);
+        }
+    };
+    let mut pet=empty.clone();
+    pet.pet=true;
+    offer(pet);
+    for pasture in &p.pastures {
+        let mut plan=empty.clone();
+        plan.to_pastures.push((pasture.id,1));
+        offer(plan);
+    }
+    for (index,cell) in p.farm.iter().enumerate() {
+        if cell.stable {
+            let mut plan=empty.clone();
+            plan.to_stables.push(index);
+            offer(plan);
+        }
+    }
+    for holding in &p.card_animal_holdings {
+        let mut plan=empty.clone();
+        plan.to_cards.push(CardAnimalMove{card_id:holding.card_id.clone(),quantity:1});
+        offer(plan);
+    }
+    let mut cooked=empty;
+    cooked.cook=1;
+    offer(cooked);
+    offer(AnimalPlan::discard_all(*animal,1));
+    Some(plans)
+}
+
 fn a073_sow(pending: &crate::pending::PendingDecision, player: usize) -> bool {
     pending.player == player
         && matches!(&pending.kind, PendingKind::GrantedAction {
@@ -2795,6 +2837,13 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::ChooseAnimalPlacement {animal,amount,source_card} if
+                    c147_animal_options(&self.game,pending).is_some() =>
+                {
+                    json!({"type":"c147_animal_placement","decision_id":pending.id,
+                        "source_card":source_card,"animal":animal,"amount":amount,
+                        "options":c147_animal_options(&self.game,pending).unwrap_or_default()})
+                }
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
             _ if a073_sow(pending, 0) => a073_view(pending.id),
                 _ => json!({"type": "unsupported"}),
@@ -4069,6 +4118,14 @@ impl Session {
             }
             return Ok(());
         }
+        if !self.game.will_harvest_after_work()
+            && projection.pending().is_some_and(|p| c147_animal_options(&projection,p).is_some())
+        {
+            let Transition::Paused(_) = self.game.apply_with_decisions(action)? else {
+                return Err("家畜追加の選択を再現できません。".into());
+            };
+            return Ok(());
+        }
         if projection.pending().is_some_and(|p| a073_sow(p, 0)) {
             if self.game.will_harvest_after_work() {
                 self.pending = Some(PendingHarvest::A073Sow { action, id: None });
@@ -4739,6 +4796,19 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(value)=input.get("c147_animal_option") {
+            if self.pending.is_some() {return Err("現在の家畜追加選択ではありません。".into());}
+            let pending=self.game.pending().filter(|p| input["decision_id"].as_u64()==Some(p.id))
+                .ok_or("現在の家畜追加選択ではありません。")?;
+            let plans=c147_animal_options(&self.game,pending).ok_or("現在の家畜追加選択ではありません。")?;
+            let plan=value.as_u64().and_then(|index|usize::try_from(index).ok())
+                .and_then(|index|plans.get(index)).cloned().ok_or("家畜の置き先を指定してください。")?;
+            let mut next=self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement{plan})?;
+            next.advance_cpu()?;
+            *self=next;
+            return Ok(());
+        }
         if let Some(value) = input.get("wares_salesman_option") {
             let staged = match &self.pending {
                 Some(PendingHarvest::WaresSalesmanHarvest {
