@@ -304,7 +304,7 @@ mod tests {
         assert!(matches!(transition, Transition::Paused(_)));
         let food_before = game.public.players[1].supply.get(Good::Food);
         game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({"confirmed": false}),
+            payload: serde_json::json!({"action": "decline"}),
         })
         .unwrap();
         assert!(!game.has_pending());
@@ -354,10 +354,13 @@ mod tests {
         // Occupy the remaining plausible targets by hand so the offer has
         // no legal destination; the wind-up uses Fishing so the round can
         // still close through the ordinary path.
-        game.public.used.insert(Space::Fishing);
-        game.public.used.insert(Space::ClayPit);
-        game.public.used.insert(Space::ReedBank);
-        game.public.used.insert(Space::MeetingPlace);
+        for space in [Space::Forest, Space::Fishing, Space::ClayPit, Space::ReedBank, Space::MeetingPlace] {
+            game.public.used.insert(space);
+        }
+        game.public.space_occupants.clear();
+        game.public.space_occupants.insert(Space::Archway, 1);
+        game.public.workers_placed[0] = 1;
+        game.public.workers_placed[1] = 1;
         let transition = game
             .apply_with_decisions(Action {
                 space: Space::DayLaborer,
