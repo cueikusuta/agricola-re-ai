@@ -680,6 +680,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_buy_animal_from_table",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_choice",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",

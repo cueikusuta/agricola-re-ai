@@ -266,6 +266,20 @@ pub(super) fn resolve_after_worker(
             *cattle_food,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerDayLaborerChoice {
+            sheep_amount,
+            grain_amount,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_day_laborer_choice(
+            ctx,
+            card_id,
+            *sheep_amount,
+            *grain_amount,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }

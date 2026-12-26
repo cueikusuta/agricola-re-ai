@@ -680,6 +680,61 @@ pub(super) fn handle_after_worker_optional_buy_animal_from_table(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// C138 家畜餌やり (Animal Feeder): after the owner uses the Day Laborer
+// space, the owner chooses exactly one printed option: gain sheep, gain
+// grain, pay food for a boar, or pay food for a cattle. Only options the
+// owner can actually complete right now are stamped as available: the
+// animal options need a legal home on the farm (auto_animal_plan without
+// discard), and the purchases also need the printed food cost. The choice
+// pauses the after-worker chain as a Custom pending; resolution lives in
+// `model::pending_resume::apply_c138_day_laborer_choice`.
+pub(super) fn handle_after_worker_day_laborer_choice(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    sheep_amount: u32,
+    grain_amount: u32,
+    boar_food: u32,
+    cattle_food: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(Space::DayLaborer) {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let player: &Player = ctx.player;
+    let can_sheep = sheep_amount > 0
+        && crate::card_events::auto_animal_plan(player, Animal::Sheep, sheep_amount).discard == 0;
+    let can_grain = grain_amount > 0;
+    let can_boar = boar_food > 0
+        && player.supply.get(Good::Food) >= boar_food
+        && crate::card_events::auto_animal_plan(player, Animal::Boar, 1).discard == 0;
+    let can_cattle = cattle_food > 0
+        && player.supply.get(Good::Food) >= cattle_food
+        && crate::card_events::auto_animal_plan(player, Animal::Cattle, 1).discard == 0;
+    if !(can_sheep || can_grain || can_boar || can_cattle) {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "day_laborer_choice",
+        "card": card_id,
+        "sheep_amount": sheep_amount,
+        "grain_amount": grain_amount,
+        "boar_food": boar_food,
+        "cattle_food": cattle_food,
+        "can_sheep": can_sheep,
+        "can_grain": can_grain,
+        "can_boar": can_boar,
+        "can_cattle": can_cattle,
+        "owner": owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // B147 緑衣の狩人: after the owner uses `space` (a wood accumulation space —
 // Forest / Copse / Grove), the owner MAY pay `pay_amount` of `pay_good` (1
 // grain) to gain `amount` of `animal` (1 boar).

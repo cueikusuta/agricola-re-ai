@@ -524,7 +524,8 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
@@ -1065,6 +1066,9 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
+        }
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::DayLaborer)
         }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

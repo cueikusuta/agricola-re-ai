@@ -507,6 +507,11 @@
       "tag": "after_worker_choice_gain"
     },
     {
+      "variant": "AfterWorkerDayLaborerChoice",
+      "phase": "after",
+      "tag": "after_worker_day_laborer_choice"
+    },
+    {
       "variant": "AfterWorkerForestReturnToPlayFreeOcc",
       "phase": "after",
       "tag": "after_worker_forest_return_to_play_free_occ"
