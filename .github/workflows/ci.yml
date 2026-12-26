@@ -256,15 +256,7 @@ jobs:
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run Rust unit tests (--lib)
-        run: |
-          set +e
-          cargo nextest run --cargo-profile ci-test-unit --locked --lib 2>&1 | tee /tmp/unitout.txt
-          test "${PIPESTATUS[0]}" = "0"
-      - name: Surface unit failures as annotations (temporary debug)
-        if: failure()
-        run: |
-          awk '/panicked at/{getline; print "PANICMSG: "$0} /reload:/{print} /saved game/{print} /hash mismatch/{print} /differs from logged/{print} /left:|right:|assertion/{print}' /tmp/unitout.txt | head -30 | while IFS= read -r line; do echo "::error::$line"; done || true
-          grep -E "FAIL \[" /tmp/unitout.txt | head -20 | while IFS= read -r line; do echo "::error::$line"; done || true
+        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
