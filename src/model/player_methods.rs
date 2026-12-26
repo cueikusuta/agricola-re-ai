@@ -462,7 +462,8 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
-        if let Some(payment) = self.resolve_cost_with_substitutions_greedy(scope, base_costs, true) {
+        if let Some(payment) = self.resolve_cost_with_substitutions_greedy(scope, base_costs, true)
+        {
             return Some(payment);
         }
         // Preserve all successful legacy automatic payments. If an ordinary
@@ -509,10 +510,9 @@ impl Player {
         allow_gloves: bool,
     ) -> Option<BTreeMap<Good, u32>> {
         let wood_expert = self.wood_expert_discount(scope);
-        let gloves_auto =
-            allow_gloves
-                && scope == CostSubstitutionScope::OccupationCost
-                && !self.e060_gloves_rules().is_empty();
+        let gloves_auto = allow_gloves
+            && scope == CostSubstitutionScope::OccupationCost
+            && !self.e060_gloves_rules().is_empty();
         if self.cost_substitutions.is_empty() && !wood_expert && !gloves_auto {
             return base_costs
                 .iter()
