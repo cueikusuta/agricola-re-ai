@@ -63,5 +63,29 @@ test("stable board labels and market picker show and emit the additional stable 
  await page.locator('#farmPicker [data-cell="3"]').click();
  assert.match(await page.locator("#pickerPreview").textContent(),/空き頭数/);
  assert.equal(await page.locator("#animalStables").inputValue(),"");
+ await page.evaluate(()=>Object.assign(state.public.players[0].farm[3],{
+  stable_animal:"sheep",stable_extra:0
+ }));
+ await page.locator("#pickerAnimalCount").fill("1");
+ await page.locator('#farmPicker [data-cell="3"]').click();
+ assert.equal(await page.locator("#animalStables").inputValue(),"3");
+ assert.deepEqual(await page.evaluate(()=>editorPayload().detail.Animals.to_stables),[3]);
+ await page.locator('#farmPicker [data-cell="3"]').click();
+ await page.evaluate(()=>Object.assign(state.public.players[0].farm[3],{stable_extra:1}));
+ await page.locator('#farmPicker [data-cell="3"]').click();
+ assert.match(await page.locator("#pickerPreview").textContent(),/空き頭数/);
+ assert.equal(await page.locator("#animalStables").inputValue(),"");
+ await page.evaluate(()=>{
+  const player=state.public.players[0];
+  Object.assign(player.farm[3],{stable_animal:null,stable_extra:0});
+  player.unfenced_stable_bonus=0;
+ });
+ await page.locator("#pickerAnimalCount").fill("2");
+ await page.locator('#farmPicker [data-cell="3"]').click();
+ assert.match(await page.locator("#pickerPreview").textContent(),/空き頭数/);
+ assert.equal(await page.locator("#animalStables").inputValue(),"");
+ await page.locator("#pickerAnimalCount").fill("1");
+ await page.locator('#farmPicker [data-cell="3"]').click();
+ assert.equal(await page.locator("#animalStables").inputValue(),"3");
  await page.locator("#cancel").click();
 });
