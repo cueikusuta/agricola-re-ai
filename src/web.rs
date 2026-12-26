@@ -2259,6 +2259,16 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
+                if pending.player != 0
+                    && (crate::returning_home::is_d102_return_stable_offer(pending)
+                        || crate::returning_home::is_d102_minor_child(pending))
+                {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing D102 default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
@@ -2516,6 +2526,31 @@ impl Session {
                     if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
                 {
                     json!({"type":"ale_benches", "decision_id":pending.id})
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0
+                        && crate::returning_home::is_d102_return_stable_offer(pending) =>
+                {
+                    // D102 厩の見本作り: expose the frozen empty-stable cells so
+                    // a client can answer choose_option(index) / decline.
+                    let cells: Vec<usize> = pending.context["effect"]["op"]["options"]
+                        .as_array()
+                        .map(|options| {
+                            options
+                                .iter()
+                                .filter_map(|option| {
+                                    option["extra_action"]["cell"].as_u64().and_then(|cell| {
+                                        usize::try_from(cell).ok()
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    json!({
+                        "type": "return_stable_for_minor",
+                        "decision_id": pending.id,
+                        "cells": cells,
+                    })
                 },
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
@@ -5022,6 +5057,44 @@ impl Session {
                 ReturningHomeResolution::Accept
             } else {
                 ReturningHomeResolution::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_d102_return_stable_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の厩返却の選択ではありません。".into());
+            }
+            use crate::returning_home::ReturningHomeResolution;
+            let choice = match input.get("return_stable_cell") {
+                Some(cell) => {
+                    let cell = cell.as_u64().ok_or("返却する厩を選んでください。")?;
+                    let cells: Vec<usize> = pending.context["effect"]["op"]["options"]
+                        .as_array()
+                        .map(|options| {
+                            options
+                                .iter()
+                                .filter_map(|option| {
+                                    option["extra_action"]["cell"]
+                                        .as_u64()
+                                        .and_then(|c| usize::try_from(c).ok())
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let index = cells
+                        .iter()
+                        .position(|&c| c as u64 == cell)
+                        .ok_or("その厩は返却できません。")?;
+                    ReturningHomeResolution::ChooseOption { index }
+                }
+                None => ReturningHomeResolution::Decline,
             };
             let mut next = self.clone();
             next.game

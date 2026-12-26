@@ -992,6 +992,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "returning_home_discard_all_clay_choice",
             &[],
         ),
+        CardEffect::ReturningHomeReturnStableForMinorAction { .. } => row(
+            TriggerPhase::After,
+            "returning_home_return_stable_for_minor_action",
+            &[],
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             row(TriggerPhase::After, "returning_home_copy_effect", &[])
         }
@@ -1717,6 +1722,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. } => row(
             TriggerPhase::After,
             "after_worker_move_same_person_to_choice_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_extra_placement_any_space",
             &[WorkerPlaced],
         ),
         CardEffect::WorkPhaseStartGain { .. } => row(

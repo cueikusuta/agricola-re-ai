@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Printed text and the BGA wiki JA condition column / compendium confirm the round-8-or-later prerequisite (encoded as round_number min=8) and the full effect: each wood accumulation space use, with at least 1 wild boar, may pay 1 food for 1 bonus point. effects was previously null. post_play corrected to played_area because the printed text has no transfer clause (Issue #715). Vocabulary: predicate round_number(min) for play prerequisites, worker_space_used(spaces), animal_count_at_least, spend_resource + gain_points, decision_owner=owner."
   }
 }

@@ -129,7 +129,7 @@ pub struct D102ReturnStableOutcome {
 /// recorded in the spec.
 pub fn d102_return_stable_for_bundle(player: &mut Player) -> Option<D102ReturnStableOutcome> {
     for cell in &mut player.farm {
-        if cell.stable {
+        if cell.stable && cell.stable_animal.is_none() {
             cell.stable = false;
             player
                 .supply

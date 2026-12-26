@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Another player uses the Fishing (漁) or Reed Bank (葦原) accumulation space: the owner may hand that player 1 of their own wood and then takes 2 (Fishing) / 3 (Reed Bank) food from the common stock. Spaces corrected from fishing/clay_pit to fishing/reed_bank; the wood moves owner -> acting player (not the reverse, and not to the bank) and the food comes from the common stock to the owner. Wired as CardEffect::OtherPlayerInterruptCard { A159JoinerOfTheSea }: the owner's accept/decline decision is opened from worker-placement dispatch (dispatch_a159_joiner_offer)."
   }
 }

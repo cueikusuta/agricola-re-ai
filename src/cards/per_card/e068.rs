@@ -103,7 +103,7 @@ mod tests {
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         assert_eq!(
-            spec["review"]["implementation_status"], "not_started",
+            spec["review"]["implementation_status"], "in_progress",
             "ledger CSV is untouched in this wave; the batch sync promotes it"
         );
 
