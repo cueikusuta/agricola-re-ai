@@ -778,6 +778,112 @@ impl Game {
         Ok(())
     }
 
+    /// D151 Spin Doctor, confirmed follow-up: place a second unplaced
+    /// person on the chosen action space (even an already-occupied one,
+    /// per the printed text), execute that space's core action with the
+    /// given detail (default Detail::None), run its post-work card
+    /// effects, and commit the placement. The trigger space itself and
+    /// the Meeting Place are never legal targets (no recursion onto the
+    /// taken accumulation; one person per round there). The placement
+    /// counts against the normal worker quota, mirroring
+    /// apply_c042_extra_accumulation_placement. A decline changes
+    /// nothing. Level-1 scope (C125/C042 precedent): the extra placement
+    /// is a rules placement resolved inside the pending resume, so other
+    /// cards' after-worker triggers do not fire on it. Runs inside the
+    /// caller's snapshot transaction, so any failure restores the paused
+    /// state unchanged.
+    fn apply_d151_spin_doctor_placement(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "D151")
+        {
+            return Err("stale D151 decision".into());
+        }
+        let triggering_uncommitted = match &pending.continuation {
+            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
+            _ => false,
+        };
+        let reserved = if triggering_uncommitted { 1 } else { 0 };
+        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
+            return Err("D151 requires an unplaced person".into());
+        }
+        let players = self.config.players;
+        let target_space: Space = match payload.get("space") {
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|e| format!("invalid D151 target space: {e}"))?,
+            None => {
+                let PendingKind::Custom {
+                    payload: kind_payload,
+                    ..
+                } = &pending.kind
+                else {
+                    return Err("D151 decision is not a custom placement offer".into());
+                };
+                let candidates: Vec<Space> = kind_payload
+                    .get("candidate_spaces")
+                    .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    .unwrap_or_default();
+                candidates
+                    .into_iter()
+                    .next()
+                    .ok_or("D151 has no candidate action space")?
+            }
+        };
+        if target_space == Space::TravelingPlayers || target_space == Space::MeetingPlace {
+            return Err("D151 target excludes the trigger space and Meeting Place".into());
+        }
+        let on_board = Space::regular_for(players).contains(&target_space)
+            || self
+                .public
+                .revealed
+                .iter()
+                .any(|round_card| Space::from(*round_card) == target_space);
+        if !on_board {
+            return Err("D151 target is not an action space on this board".into());
+        }
+        let detail: crate::engine::Detail = match payload.get("detail") {
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|e| format!("D151 target detail is invalid: {e}"))?,
+            None => crate::engine::Detail::None,
+        };
+        let before = self.public.players[owner].clone();
+        let second = crate::engine::Action {
+            space: target_space,
+            detail,
+        };
+        self.execute_worker_with_field_gains(&before, &second)?;
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        let (transition, _) = self.apply_post_work_card_effects(
+            owner,
+            &second,
+            &before,
+            crate::engine::PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        if !matches!(transition, crate::pending::Transition::Completed) {
+            return Err("unresolved D151 follow-up choice".into());
+        }
+        self.commit_worker_placement(owner, target_space);
+        self.record_work_phase_commit(owner, target_space, &before);
+        Ok(())
+    }
+
     /// E097 受益者 (Beneficiary): resolve the 3rd-occupation follow-up offer.
     /// The resolution payload names at most one occupation
     /// (`{"card_id": ..., "option": ...?}`) and at most one minor
@@ -1645,6 +1751,15 @@ impl Game {
                                 == Some("c042_extra_accumulation_placement")
                 ) {
                     return self.apply_c042_extra_accumulation_placement(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "D151"
+                            && p.get("action").and_then(|v| v.as_str())
+                                == Some("d151_extra_placement_any_space")
+                ) {
+                    return self.apply_d151_spin_doctor_placement(pending, payload);
                 }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
