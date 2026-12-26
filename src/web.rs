@@ -2736,6 +2736,11 @@ impl Session {
                     "type": "build_rooms", "player": pending.player, "decision_id": pending.id,
                     "source_card": source_card, "valid_sites": valid_sites,
                     "default_sites": default_sites, "trigger_space": trigger_space,
+                    "payment": crate::engine::room_quote(
+                        &self.game.public.players[pending.player],
+                        *reed_discount_per_room,
+                        &self.game.card_set,
+                    ),
                     "reed_discount_per_room": reed_discount_per_room,
                 }),
                 PendingKind::BuildRooms {
