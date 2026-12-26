@@ -7,6 +7,7 @@ mod harvest_and_bake;
 mod play;
 
 pub(crate) use after_worker::cord_maker_offer;
+pub(crate) use after_worker::dispatch_after_worker_with_board_spaces_and_accumulations_and_history;
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,

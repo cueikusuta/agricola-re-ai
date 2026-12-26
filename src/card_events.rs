@@ -66,6 +66,7 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
+pub(crate) use dispatch::dispatch_after_worker_with_board_spaces_and_accumulations_and_history;
 pub(crate) use dispatch::dispatch_clay_construction_phases;
 pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
@@ -128,7 +129,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 /// Position evidence supplied by a card-play caller. Old dispatcher-only
 /// callers can still provide just the set; live play also knows worker counts.
 pub struct CardPlaySpaces<'a> {
-    spaces: &'a std::collections::BTreeSet<Space>,
+    spaces: std::borrow::Cow<'a, std::collections::BTreeSet<Space>>,
     accumulation_people: Option<u32>,
     granted_paper_knife: bool,
 }
@@ -136,7 +137,7 @@ pub struct CardPlaySpaces<'a> {
 impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
     fn from(spaces: &'a std::collections::BTreeSet<Space>) -> Self {
         Self {
-            spaces,
+            spaces: std::borrow::Cow::Borrowed(spaces),
             accumulation_people: None,
             granted_paper_knife: false,
         }
@@ -149,16 +150,125 @@ impl<'a> CardPlaySpaces<'a> {
         accumulation_people: u32,
     ) -> Self {
         Self {
-            spaces,
+            spaces: std::borrow::Cow::Borrowed(spaces),
             accumulation_people: Some(accumulation_people),
             granted_paper_knife: false,
         }
+    }
+
+    /// Include a worker whose placement has not yet been committed. The owned
+    /// set is local to this play dispatch; public placement history is unchanged.
+    pub(crate) fn with_in_flight_space(mut self, space: Space) -> Self {
+        self.spaces.to_mut().insert(space);
+        self
     }
 
     pub(crate) fn with_granted_paper_knife(mut self) -> Self {
         self.granted_paper_knife = true;
         self
     }
+
+    /// Detach the transient play context from the game's borrowed state.
+    pub(crate) fn into_owned<'b>(self) -> CardPlaySpaces<'b> {
+        let Self {
+            spaces,
+            accumulation_people,
+            granted_paper_knife,
+        } = self;
+        CardPlaySpaces {
+            spaces: std::borrow::Cow::Owned(spaces.into_owned()),
+            accumulation_people,
+            granted_paper_knife,
+        }
+    }
+}
+
+/// Return the owner's current round-scoped spaces for E131, or `None` when the
+/// saved evidence is incomplete or contradictory.
+///
+/// `used_by_player` is the canonical card-play projection. The chronological
+/// ledger is consistency evidence, not a reason to resurrect a retrieved or
+/// relocated space: when records exist, its active spaces must agree with the
+/// saved projection. A card-hosted placement has no board record, so an empty
+/// board projection is accepted only when the hosted-worker count explains the
+/// ordinal and the current placement is still in flight. Dispatcher-only legacy
+/// callers have no ledger and retain only the first-placement compatibility
+/// case. The in-flight space is an overlay and is never written to public state.
+pub(crate) fn e131_owner_spaces(
+    used_by_player: &[BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player: usize,
+    in_flight_space: Option<Space>,
+    placement_ordinal: u8,
+) -> Option<BTreeSet<Space>> {
+    if placement_ordinal == 0 {
+        return None;
+    }
+    let saved_spaces = used_by_player.get(player).cloned().unwrap_or_default();
+    let mut spaces = match round_history {
+        None => {
+            if placement_ordinal != 1 {
+                return None;
+            }
+            saved_spaces
+        }
+        Some(history) => {
+            let mut has_records = false;
+            let mut active_spaces = BTreeSet::new();
+            for record in history.player_records(player) {
+                has_records = true;
+                active_spaces.extend(record.occupied_spaces());
+            }
+            if has_records {
+                // Retrieval and relocation update both the ledger status and
+                // this projection. Any other mismatch is not safe to guess at.
+                if active_spaces != saved_spaces {
+                    return None;
+                }
+                saved_spaces
+            } else {
+                let prior_placed = placement_ordinal - 1;
+                if !saved_spaces.is_empty()
+                    || (prior_placed != 0
+                        && (in_flight_space.is_none()
+                            || prior_placed != history.hosted_worker_count_for_player(player)))
+                {
+                    return None;
+                }
+                saved_spaces
+            }
+        }
+    };
+    if let Some(space) = in_flight_space {
+        spaces.insert(space);
+    }
+    Some(spaces)
+}
+
+/// Compatibility transport for the existing dispatcher scan. All callers pass
+/// a clone of the players; the snapshot is never committed to game state.
+pub(crate) fn set_e131_owner_history_snapshot(
+    all_players: &mut [Player],
+    used_by_player: &[BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player: usize,
+    in_flight_space: Option<Space>,
+    placement_ordinal: u8,
+) -> bool {
+    let Some(spaces) = e131_owner_spaces(
+        used_by_player,
+        round_history,
+        player,
+        in_flight_space,
+        placement_ordinal,
+    ) else {
+        return false;
+    };
+    let Some(snapshot) = all_players.get_mut(player) else {
+        return false;
+    };
+    snapshot.work_phase_used_spaces = spaces;
+    true
 }
 
 // Context passed to effect handlers during dispatch.
@@ -822,6 +932,8 @@ fn resolve_phase_scan(
                     all_players.len(),
                     std::iter::once(&triggerable_public[idx]),
                     card_play_accumulation_people,
+                    all_players,
+                    false,
                 )? {
                     *exec_ctx.pending = Some(child);
                     paused_at = Some(idx);
@@ -1188,6 +1300,35 @@ pub(crate) fn execute_ordered_effects<'a>(
         player_count,
         effects,
         None,
+        &[],
+        false,
+    )
+}
+
+/// Execute a saved chosen-order group with its runtime player snapshot.
+/// Only E131 consumes that snapshot for owner-scoped worker history; all other
+/// effects retain the legacy empty chosen-order snapshot.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn execute_ordered_effects_with_players<'a>(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    phase: TriggerPhase,
+    trigger_data: &PhaseTriggerData,
+    player_count: usize,
+    effects: impl Iterator<Item = &'a TriggerableEffect>,
+    all_players: &[Player],
+    allow_e131_pause: bool,
+) -> Result<Option<(usize, PendingDecision)>, String> {
+    execute_ordered_effects_with_card_play(
+        ctx,
+        player,
+        phase,
+        trigger_data,
+        player_count,
+        effects,
+        None,
+        all_players,
+        allow_e131_pause,
     )
 }
 
@@ -1204,6 +1345,7 @@ fn card_play_position_gain(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_ordered_effects_with_card_play<'a>(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -1212,6 +1354,8 @@ fn execute_ordered_effects_with_card_play<'a>(
     player_count: usize,
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
+    all_players: &[Player],
+    allow_e131_pause: bool,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
     // Respect the caller's pause policy. Legacy workers expect an immediate
     // scan, while E013's saved ordered suffix can resume a typed B016 child.
@@ -1264,6 +1408,21 @@ fn execute_ordered_effects_with_card_play<'a>(
         ctx.card_owner = player;
         ctx.beneficiary = player;
         let counted_play_effect = card_play_position_gain(effect, card_play_accumulation_people);
+        // The ordinary chosen-order path has no player snapshot. E131 is the
+        // sole consumer of the runtime owner-history snapshot; passing it for
+        // any other effect would change legacy chosen-order behavior.
+        let effect_all_players = if trigger.card_id == "E131" {
+            all_players
+        } else {
+            &[]
+        };
+        let previous_pause_permitted = ctx.pause_permitted;
+        if allow_e131_pause && trigger.card_id == "E131" {
+            // A saved post-work order can attach E131's typed child to its
+            // parent continuation. Do not enable this for legacy fallbacks or
+            // for any other card's optional decisions.
+            ctx.pause_permitted = true;
+        }
         let result = resolve_effect(
             ctx,
             player,
@@ -1271,9 +1430,11 @@ fn execute_ordered_effects_with_card_play<'a>(
             counted_play_effect.as_ref().unwrap_or(effect),
             trigger_data,
             player_count,
-            &[],
+            effect_all_players,
             ResolutionRoute::ChosenOrder,
-        )?;
+        );
+        ctx.pause_permitted = previous_pause_permitted;
+        let result = result?;
 
         // Handle pending interrupt: pause with the resume position.
         // The handler's context (e.g. C142's optional-bundle payload) is

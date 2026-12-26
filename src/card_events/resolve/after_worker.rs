@@ -11,9 +11,14 @@ pub(super) fn resolve_after_worker(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     _player_count: usize,
-    _all_players: &[Player],
+    all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
+    // E131 needs the acting owner's own history, not the round-global set.
+    // Other after-worker handlers do not consume this snapshot field.
+    let owner_used_spaces = all_players
+        .get(ctx.card_owner)
+        .map(|owner| &owner.work_phase_used_spaces);
     // Read before the match: the handler arms re-borrow ctx mutably, so a
     // copy of the round number is needed for round-conditioned effects.
     let round_now = ctx.round;
@@ -488,6 +493,7 @@ pub(super) fn resolve_after_worker(
                 card_id,
                 spaces,
                 trigger_data,
+                owner_used_spaces,
             )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.

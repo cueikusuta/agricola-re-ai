@@ -1058,6 +1058,10 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     )
 }
 
+/// Public entry point kept for backward compatibility: no round-history
+/// plumbing. E131 therefore suppresses its history-dependent offer; callers
+/// that can supply the real owner history use
+/// `dispatch_after_worker_with_board_spaces_and_accumulations_and_history`.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     card_set: &CardSet,
@@ -1092,13 +1096,98 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     all_accumulated_animals_accommodated: bool,
     worker_is_last: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<Transition, String> {
+    dispatch_after_worker_with_board_spaces_and_accumulations_and_history(
+        card_set,
+        player,
+        space,
+        worker_detail,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player,
+        used_spaces,
+        used_by_player,
+        None,
+        player_count,
+        additional_enabled,
+        accumulations,
+        animal_accumulations,
+        space_extra_goods,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        allow_choose_trigger_order_pause,
+        well_food_schedule,
+        previous_player,
+        previous_accumulations,
+        previous_animal_accumulations,
+        worker_ordinal,
+        all_accumulated_animals_accommodated,
+        worker_is_last,
+        revealed_round_cards,
+        card_stacks,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_after_worker_with_board_spaces_and_accumulations_and_history(
+    card_set: &CardSet,
+    player: usize,
+    space: Space,
+    worker_detail: Option<Detail>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    start_player: usize,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    used_by_player: &[std::collections::BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
+    player_count: usize,
+    additional_enabled: bool,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    animal_accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    previous_player: Option<Player>,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    worker_ordinal: u8,
+    all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
+    revealed_round_cards: Vec<crate::model::RoundCard>,
     // C081 資源拠点: the on-card multiset registry, threaded read-write so
     // the dedicated after-worker scan can move a marker from the played card
     // to its owner.
     card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
-    // Clone players for all_players parameter to avoid borrow checker issues
-    let all_players = players.to_vec();
+    // Clone players for all_players parameter to avoid borrow checker issues.
+    // E131 reads a runtime owner-history snapshot; the actual players and their
+    // saved history are not changed before the placement commit.
+    let mut all_players = players.to_vec();
+    let owner_history_available = crate::card_events::set_e131_owner_history_snapshot(
+        &mut all_players,
+        used_by_player,
+        round_history,
+        player,
+        Some(space),
+        worker_ordinal,
+    );
     let animal_accumulations_snapshot = animal_accumulations.clone();
     let (sow_detail, worker_gain) = match worker_detail {
         Some(Detail::DayLaborerGain(good)) => (None, Some(good)),
@@ -1118,7 +1207,9 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
-        worker_is_last,
+        // This predicate is consumed only by E131. Missing owner history
+        // suppresses the offer instead of falling back to the global set.
+        worker_is_last: worker_is_last && owner_history_available,
     };
 
     if matches!(
