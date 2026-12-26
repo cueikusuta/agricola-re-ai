@@ -1180,6 +1180,41 @@ impl Game {
         Ok(())
     }
 
+    /// E053 ボアスピア (Boar Spear), confirmed conversion: convert `count` of
+    /// the wild boars gained by the current work action into 4 food each.
+    /// `count == 0` is the printed decline and changes nothing. The converted
+    /// boars are removed from the owner's livestock directly, so the
+    /// conversion never needs pasture/house capacity (the printed bypass).
+    fn apply_e053_boar_spear_convert(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("E053 requires a custom offer".into());
+        };
+        let max_boars = offer
+            .get("max_boars")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("E053 offer missing max_boars")?;
+        let count = payload
+            .get("count")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("E053 resolution missing count")?;
+        if count > max_boars {
+            return Err("E053 cannot convert more boars than were gained".into());
+        }
+        if count == 0 {
+            return Ok(());
+        }
+        crate::cards::per_card_generated::e053::convert_boars_to_food(
+            &mut self.public.players[pending.player],
+            count,
+        )
+    }
+
     /// B152 駆け出し画家 (Junior Artist), confirmed follow-up: pay the
     /// printed food, execute the chosen empty target space's core action
     /// with the same person (Traveling Players takes its accumulation with
@@ -1743,6 +1778,9 @@ impl Game {
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
+                }
+                if pending.is_e053_boar_spear_offer() {
+                    return self.apply_e053_boar_spear_convert(pending, payload);
                 }
                 if matches!(
                     &pending.kind,

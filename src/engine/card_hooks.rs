@@ -1283,6 +1283,19 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) = self.e053_boar_spear_offer(player) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B130 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.junior_artist_offer(player, action.space) {
                 if !order_is_interactive {
                     // Same FinishPlacement contract as the B094/B130 offers
@@ -1524,6 +1537,43 @@ impl Game {
                     "other_space": other_space,
                     "cost_good": cost_good,
                     "cost_amount": cost_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// E053 ボアスピア (Boar Spear): when the owner gained wild boars during
+    /// this work action — outside the harvest breeding phase, since breeding
+    /// births never reach `engine::place_animals` — offer the optional
+    /// conversion of any subset (0..=gained) of the newly gained boars at
+    /// 4 food each. The counter behind the offer is cleared at the start of
+    /// every work action, so it only ever holds boars gained by the action
+    /// currently executing.
+    pub(crate) fn e053_boar_spear_offer(
+        &self,
+        player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E053")
+        {
+            return None;
+        }
+        let gained = self.public.players[player].boars_gained_pending_convert;
+        if gained == 0 {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E053".into(),
+                payload: serde_json::json!({
+                    "type": "boar_spear_convert",
+                    "max_boars": gained,
                 }),
             },
             String::new(),
