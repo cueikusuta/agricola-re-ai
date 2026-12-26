@@ -1310,6 +1310,7 @@ pub(crate) fn action_renovation_payment_with_e123_stack(
         (p.house == House::Wood && renovation_target(p)?.0 == House::Stone).then(|| {
             renovation_payment_with_e123_stack(p, Normal, Some(House::Clay), selected, stacks)
         })
+        .flatten()
     })
 }
 
