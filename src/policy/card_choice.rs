@@ -1015,6 +1015,13 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // C048 農園: 1 food after each own turn that
+                                // uses a previously unused farmyard space;
+                                // valued at the printed grant discounted
+                                // for the turns that qualify.
+                                CardEffect::AfterTurnUnusedFarmSpaceGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
                                 // D027 再教育: an optional facility exchange
                                 // (Joinery→Pottery or Pottery→Basketry) —
                                 // valued like a granted workshop action.
