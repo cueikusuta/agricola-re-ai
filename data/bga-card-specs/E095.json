@@ -92,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "When played, may build a baking improvement paying normal cost. When other players use Grain Seeds action, gain Bake Bread action. Stays in played area."
   }
 }
