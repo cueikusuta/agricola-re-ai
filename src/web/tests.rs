@@ -12034,7 +12034,6 @@ fn e134_actual_r7_stone_company_minor_c098_late_newborn() {
     }
 }
 
-
 fn e134_a073_web_before_real_r4_stables() -> Session {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::RoundCard;
