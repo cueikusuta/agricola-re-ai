@@ -319,7 +319,13 @@ impl CubeCutterHarvest {
 
     fn permits_e134_late_breeding(&self) -> bool {
         self.phase() == Some("breeding")
-            && (self.work.is_ordinary() || matches!(self.work, HarvestWork::NightSchool(_)))
+            && (self.work.is_ordinary()
+                || matches!(self.work, HarvestWork::NightSchool(_))
+                || matches!(&self.work, HarvestWork::Mushroom(work)
+                    if work.action.space == Space::Forest && matches!(&work.action.detail, Detail::None)
+                        && work.is_single_exchange()
+                        && self.staged.public.players[0].played_cards.iter().any(|id| id == "A108")
+                        && !self.staged.public.players[0].played_cards.iter().any(|id| id == "A164")))
             && self.staged.pending().is_some_and(|pending| {
                 pending.player == 0
                     && matches!(
