@@ -2698,6 +2698,15 @@ impl Session {
                     })
                 },
                 PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_apiary_sow_offer(pending) =>
+                {
+                    json!({
+                        "type": "apiary_sow",
+                        "decision_id": pending.id,
+                        "options": crate::returning_home::apiary_sow_offer_options(pending),
+                    })
+                },
+                PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
                 {
                     json!({"type":"ale_benches", "decision_id":pending.id})
@@ -5267,6 +5276,31 @@ impl Session {
                         _ => return Err("このマスは選べません。".into()),
                     };
                     json!({"action":"accept", "detail":detail, "manual_harvest":true})
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_apiary_sow_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("apiary sow is not the current decision".into());
+            }
+            let planting: Option<crate::engine::Plant> = serde_json::from_value(
+                input
+                    .get("apiary_sow")
+                    .cloned()
+                    .ok_or("choose a field to sow or decline")?,
+            )
+            .map_err(|_| "this field cannot be chosen")?;
+            let payload = match planting {
+                None => json!({"action":"decline", "manual_harvest":true}),
+                Some(plant) => {
+                    json!({"action":"accept", "detail":plant, "manual_harvest":true})
                 }
             };
             let mut next = self.clone();
