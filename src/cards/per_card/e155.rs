@@ -256,6 +256,21 @@ mod tests {
             )
             .expect("game");
             game.public.round = round;
+            // Housing for the two boars: one empty unfenced stable plus
+            // the pet slot would keep only one, so build a fenced
+            // two-cell pasture (capacity 2) like E053's fixture.
+            {
+                let owner = &mut game.public.players[0];
+                owner.farm[1].tile = crate::model::Tile::Pasture { id: 0 };
+                owner.farm[2].tile = crate::model::Tile::Pasture { id: 0 };
+                owner.pastures.push(crate::model::Pasture {
+                    id: 0,
+                    cells: vec![1, 2],
+                    animal: None,
+                    quantity: 0,
+                });
+                owner.fences.extend(crate::model::pasture_border(&[1, 2]));
+            }
             let before = (
                 game.public.players[0].supply.stone,
                 game.public.players[0].supply.vegetable,
