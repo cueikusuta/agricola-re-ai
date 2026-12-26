@@ -729,7 +729,11 @@ pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
         return Ok(EffectResult::Resolved);
     }
     let p = &mut ctx.player;
-    let next = p.supply.get(*good).checked_add(gain).ok_or("resource overflow")?;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(gain)
+        .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }

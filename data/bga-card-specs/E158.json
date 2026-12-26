@@ -92,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Rules PDF + BGA wiki): at the end of each work phase, gain 1 food per revealed stone accumulation space with at least 1 stone on it (0/1/2 spaces depending on whether Western Quarry [Stage 2] and Eastern Quarry [Stage 4] have been revealed; both round cards exist in all 1-4 player games, correcting the earlier inaccurate 2p/3-4p note). Implemented (Issue #3738): the V02/V03 count source stone_accumulation_spaces_with_stone is registered in the core engine as CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood (WesternQuarry/EasternQuarry, food, 1), fired from EventKind::WorkPhaseEnd with the live public.accumulations snapshot."
   }
 }

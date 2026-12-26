@@ -110,7 +110,7 @@ pub(super) fn resolve_misc_effects(
             amount,
         } => handle_end_of_work_phase_gain_per_accumulation_space_with_good(
             ctx, spaces, good, *amount,
-        )?, 
+        )?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         // A035 水泳教室: the per-newborn bonus is applied by the
