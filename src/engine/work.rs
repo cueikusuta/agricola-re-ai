@@ -1832,7 +1832,11 @@ impl Game {
         }
         let p = &mut self.public.players[id];
         match space {
-            Space::Chapel | Space::ForestInn | Space::Archway | Space::ForestOwner => {
+            Space::Chapel
+            | Space::ForestInn
+            | Space::Archway
+            | Space::AlchemistsLab
+            | Space::ForestOwner => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
             Space::PioneeringSpirit => {
