@@ -1399,7 +1399,10 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => PendingResolution::AfterTurnBuildWorkshop {
                 option: serde_json::from_value(
-                    input.get("option").cloned().ok_or("工房を選んでください。")?,
+                    input
+                        .get("option")
+                        .cloned()
+                        .ok_or("工房を選んでください。")?,
                 )
                 .map_err(|_| "工房の選択が不正です。")?,
             },
