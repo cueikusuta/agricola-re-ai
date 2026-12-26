@@ -11,7 +11,7 @@
 //! Game::apply path (worker placement -> after-worker hooks ->
 //! collect_other_player_reaction_rules), not only the reaction evaluator.
 
-use agricola_re_ai::cards::{card_set_for_game, verified_band_e_cards, CardEffect, CardKind};
+use agricola_re_ai::cards::{card_set_full_catalog, verified_band_e_cards, CardEffect, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Space};
 use agricola_re_ai::other_player_reactions::OtherPlayerReactionCardKind;
@@ -28,7 +28,7 @@ fn collect(space: Space) -> Action {
 /// After the occupation play it is seat 1's turn.
 fn opened() -> Game {
     let players = 2usize;
-    let set = card_set_for_game(players, true);
+    let set = card_set_full_catalog();
     let mut hands = vec![vec![]; players];
     for (kind, card, owner) in [
         (CardKind::Occupation, "E160", 0usize),
@@ -85,8 +85,9 @@ fn e160_definition_matches_ledger_identity_and_reaction_kind() {
             kind: OtherPlayerReactionCardKind::E160KelpGatherer,
         }]
     );
-    // Registry reachability for the experimental deck used by opened().
-    assert!(card_set_for_game(2, true).definition("E160").is_some());
+    // E160's ledger eligibility is unknown, so it is not in the deal pool
+    // (CardPool requires Eligibility::Yes); it is reachable in the full catalog.
+    assert!(card_set_full_catalog().definition("E160").is_some());
 }
 
 #[test]
