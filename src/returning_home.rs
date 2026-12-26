@@ -2432,7 +2432,6 @@ pub fn resume_returning_home_continuation(
 #[cfg(test)]
 mod tests;
 
-
 #[cfg(test)]
 mod e020_active_occupancy_regressions {
     use super::*;
@@ -2448,7 +2447,9 @@ mod e020_active_occupancy_regressions {
             let named = ["A129", "E020"];
             let mut hands = vec![named.map(str::to_owned).to_vec(), Vec::new(), Vec::new()];
             for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-                let mut pool = set.definitions.iter()
+                let mut pool = set
+                    .definitions
+                    .iter()
                     .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()))
                     .map(|card| card.id.clone());
                 hands[0].extend(pool.by_ref().take(6));
@@ -2456,56 +2457,112 @@ mod e020_active_occupancy_regressions {
                 hands[2].extend(pool.take(7));
             }
             let mut game = Game::with_cards_and_hands_with_start_player(
-                Config { players:3, seed:1, additional_action_space_enabled:false },
+                Config {
+                    players: 3,
+                    seed: 1,
+                    additional_action_space_enabled: false,
+                },
                 set,
                 hands,
                 0,
-            ).unwrap();
+            )
+            .unwrap();
             for round in 1..=8 {
                 let first = match round {
-                    1 => (Space::Lessons, Detail::PlayOccupation {card_id:"A129".into()}),
-                    2 => (Space::MeetingPlace, Detail::PlayMinor {card_id:"E020".into()}),
+                    1 => (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "A129".into(),
+                        },
+                    ),
+                    2 => (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "E020".into(),
+                        },
+                    ),
                     _ => (Space::DayLaborer, Detail::None),
                 };
-                let last = if round < 3 {Space::DayLaborer} else {Space::GrainSeeds};
+                let last = if round < 3 {
+                    Space::DayLaborer
+                } else {
+                    Space::GrainSeeds
+                };
                 for (space, detail) in [
                     first,
-                    (Space::Fishing,Detail::None),
-                    (Space::ClayPit,Detail::None),
-                    (Space::Forest,Detail::None),
-                    (Space::ReedBank,Detail::None),
-                    (last,Detail::None),
+                    (Space::Fishing, Detail::None),
+                    (Space::ClayPit, Detail::None),
+                    (Space::Forest, Detail::None),
+                    (Space::ReedBank, Detail::None),
+                    (last, Detail::None),
                 ] {
-                    game.apply(Action {space,detail}).unwrap();
+                    game.apply(Action { space, detail }).unwrap();
                 }
             }
-            assert_eq!(game.public.round,9);
-            assert_eq!(game.public.active_player,0);
+            assert_eq!(game.public.round, 9);
+            assert_eq!(game.public.active_player, 0);
             game.apply(Action {
-                space:source,
-                detail:Detail::WithConstructionPayment {
-                    detail:Box::new(Detail::Build {rooms:vec![], stables:vec![4]}),
-                    payment:ConstructionPayment::SwagmanBuild,
+                space: source,
+                detail: Detail::WithConstructionPayment {
+                    detail: Box::new(Detail::Build {
+                        rooms: vec![],
+                        stables: vec![4],
+                    }),
+                    payment: ConstructionPayment::SwagmanBuild,
                 },
-            }).unwrap();
+            })
+            .unwrap();
             for space in [Space::Fishing, Space::ClayPit, Space::VegetableSeeds] {
-                game.apply(Action {space,detail:Detail::None}).unwrap();
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
             let at_grain = source == Space::FarmExpansion;
-            assert_eq!(game.public.round_placement_history.has_active_worker_on(0,Space::GrainSeeds),at_grain);
-            assert!(game.public.round_placement_history.has_active_worker_on(0,Space::VegetableSeeds));
-            assert_eq!(free_farmland_effects(&game).iter().filter(|e| e.card_id=="E020" && e.owner==0).count(),usize::from(at_grain));
-            game.apply(Action {space:Space::ReedBank,detail:Detail::None}).unwrap();
-            let transition=game.apply_with_decisions(Action {space:Space::DayLaborer,detail:Detail::None}).unwrap();
+            assert_eq!(
+                game.public
+                    .round_placement_history
+                    .has_active_worker_on(0, Space::GrainSeeds),
+                at_grain
+            );
+            assert!(game
+                .public
+                .round_placement_history
+                .has_active_worker_on(0, Space::VegetableSeeds));
+            assert_eq!(
+                free_farmland_effects(&game)
+                    .iter()
+                    .filter(|e| e.card_id == "E020" && e.owner == 0)
+                    .count(),
+                usize::from(at_grain)
+            );
+            game.apply(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap();
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                })
+                .unwrap();
             if at_grain {
                 assert!(matches!(&transition,Transition::Paused(pending)
                     if is_paid_farmland_offer(pending) && pending.player==0));
-                game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"action":"decline"}),
+                })
+                .unwrap();
             } else {
-                assert!(matches!(transition,Transition::Completed));
+                assert!(matches!(transition, Transition::Completed));
             }
-            assert_eq!(game.public.round,10);
-            assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+            assert_eq!(game.public.round, 10);
+            assert_eq!(
+                Game::load_json(&game.save_json().unwrap()).unwrap().public,
+                game.public
+            );
         }
     }
 }
