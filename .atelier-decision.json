@@ -1,0 +1,6 @@
+{
+  "kind": "structural_conflict",
+  "reason": "PR #3820（単独カードのIssue下書き許可・重複ID検出）は origin/main に既に取り込み済み（superseded）。origin/main の tip 78aff8949（Allow single-card Issue drafts in ai_tasks (#3815) (#3818)）が同一の機能（単一カード下書き許可・小文字正規化・重複ID検出・英字1字＋半角数字3桁形式検査）を実装済み。git diff --stat origin/main...HEAD は scripts/ai_tasks.py と tests/test_ai_tasks.py の2ファイル、5 insertions/5 deletions のみで、本PR固有の変更はエラーメッセージ・ヘルプテキストの文言差異とテスト改名（test_single_card_draft → test_single_card_is_normalized）＋終端一致アサーションのみで、main版（test_single_card_issue / assertIn）と同じ目的のテスト。merge --abort 済み（マージは中止）。競合は scripts/ai_tasks.py と tests/test_ai_tasks.py の2ファイルのみで、保護パス（.github/workflows/, Cargo.toml）には触れない。main側（78aff8949）には queue/checks 系の行も追加されており、本PRの差分は main 側の新しい変更と衝突しても移植すべき残余差分が存在しない。",
+  "action": "fresh_branch",
+  "summary": "superseded 判定のため本ランでは origin/main のマージを開始せず中止し（git merge --abort）、マージコミットは作成していない。updated main から fresh branch を切り直すよう請求。push 無し・PR #3820 は OPEN のまま維持・クローズしない。supervisor が fresh branch で再起票するか、PR #3820 のクローズ/close 判断を行うこと。"
+}
