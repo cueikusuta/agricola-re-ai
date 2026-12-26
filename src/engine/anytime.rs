@@ -2689,47 +2689,92 @@ mod raw_crop_conversion_tests {
 
     #[test]
     fn raw_crop_is_one_food_even_with_fireplace_and_during_other_seats_work() {
-        let mut game=Game::new(Config {seed:61,players:2,additional_action_space_enabled:false});
-        let owner=game.public.active_player;
-        let mut fireplace=false;
+        let mut game = Game::new(Config {
+            seed: 61,
+            players: 2,
+            additional_action_space_enabled: false,
+        });
+        let owner = game.public.active_player;
+        let mut fireplace = false;
         loop {
             if fireplace && game.legal_spaces().contains(&Space::VegetableSeeds) {
                 break;
             }
-            let first=if !fireplace && game.legal_spaces().contains(&Space::MajorImprovement)
+            let first = if !fireplace
+                && game.legal_spaces().contains(&Space::MajorImprovement)
                 && game.public.players[owner].supply.clay >= 2
             {
-                fireplace=true;
-                Action {space:Space::MajorImprovement,detail:Detail::Buy {
-                    improvement:Improvement::Fireplace2,instant_bake:0,
-                }}
+                fireplace = true;
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                }
             } else {
-                Action {space:Space::ClayPit,detail:Detail::None}
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                }
             };
             game.apply(first).unwrap();
-            for space in [Space::Forest,Space::GrainSeeds,Space::Fishing] {
-                game.apply(Action {space,detail:Detail::None}).unwrap();
+            for space in [Space::Forest, Space::GrainSeeds, Space::Fishing] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
             assert!(game.public.round <= 10);
         }
-        game.apply(Action {space:Space::VegetableSeeds,detail:Detail::None}).unwrap();
-        assert_ne!(game.public.active_player,owner);
-        let before=game.public.players[owner].supply.clone();
-        let active=game.public.active_player;
-        let workers=game.public.workers_placed.clone();
-        let raw=FreeAction::ConvertRawCrop {good:Good::Vegetable,quantity:1};
-        let mut cooked=game.clone();
-        cooked.apply_free(owner,FreeAction::ConvertCrop {good:Good::Vegetable,quantity:1}).unwrap();
-        assert_eq!(cooked.public.players[owner].supply.food,before.food+2);
-        assert!(game.validate_free(owner,&raw).is_ok());
-        game.apply_free(owner,raw).unwrap();
-        assert_eq!(game.public.players[owner].supply.food,before.food+1);
-        assert_eq!(game.public.players[owner].supply.vegetable,before.vegetable-1);
-        assert_eq!(game.public.active_player,active);
-        assert_eq!(game.public.workers_placed,workers);
-        let saved=game.save_json().unwrap();
-        assert!(game.apply_free(owner,FreeAction::ConvertRawCrop {good:Good::Wood,quantity:1}).is_err());
-        assert_eq!(game.save_json().unwrap(),saved);
-        assert_eq!(Game::load_json(&saved).unwrap().state_hash(),game.state_hash());
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_ne!(game.public.active_player, owner);
+        let before = game.public.players[owner].supply.clone();
+        let active = game.public.active_player;
+        let workers = game.public.workers_placed.clone();
+        let raw = FreeAction::ConvertRawCrop {
+            good: Good::Vegetable,
+            quantity: 1,
+        };
+        let mut cooked = game.clone();
+        cooked
+            .apply_free(
+                owner,
+                FreeAction::ConvertCrop {
+                    good: Good::Vegetable,
+                    quantity: 1,
+                },
+            )
+            .unwrap();
+        assert_eq!(cooked.public.players[owner].supply.food, before.food + 2);
+        assert!(game.validate_free(owner, &raw).is_ok());
+        game.apply_free(owner, raw).unwrap();
+        assert_eq!(game.public.players[owner].supply.food, before.food + 1);
+        assert_eq!(
+            game.public.players[owner].supply.vegetable,
+            before.vegetable - 1
+        );
+        assert_eq!(game.public.active_player, active);
+        assert_eq!(game.public.workers_placed, workers);
+        let saved = game.save_json().unwrap();
+        assert!(game
+            .apply_free(
+                owner,
+                FreeAction::ConvertRawCrop {
+                    good: Good::Wood,
+                    quantity: 1
+                }
+            )
+            .is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+        assert_eq!(
+            Game::load_json(&saved).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }
