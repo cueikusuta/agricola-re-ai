@@ -645,7 +645,7 @@ impl Game {
                     else {
                         if let Some(decision) = crate::on_play_real_actions::post_play_offer(
                             card,
-                            &self.public.players[player],
+                            &mut self.public.players[player],
                             action.space,
                             card_index,
                             effect_index,
@@ -1256,6 +1256,20 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) = self.a092_adopt_newborn_offer(player, previous) {
+                if !order_is_interactive {
+                    // A092 follows the entire After phase like the D093 offer
+                    // below: keep the headless marker so the one-shot `apply`
+                    // path resolves the printed optional with its decline
+                    // default instead of erroring on an unrepresentable pause.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.d093_return_placed_person_home_offer(player) {
                 if !order_is_interactive {
                     // D093 follows the entire After phase like the two offers
@@ -1273,6 +1287,19 @@ impl Game {
             if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
                 if !order_is_interactive {
                     // Same FinishPlacement contract as the B094 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.e053_boar_spear_offer(player) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B130 offer above:
                     // preserve the After phase's bypass mode so the one-shot
                     // path records the decline default faithfully.
                     offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
@@ -1471,6 +1498,62 @@ impl Game {
         ))
     }
 
+    /// A092 養父母 (Adoptive Parents): when the owner has just grown their
+    /// family during this placement, offer paying the printed food so the
+    /// newborn gained this round can act in the same round. Opened at the
+    /// tail of the `PostWorkMode::Commit` block of
+    /// [`Self::apply_post_work_card_effects`], exactly like the D093 offer,
+    /// so the answer lands after the growth resolved and before the
+    /// placement commits (`ChainStep::FinishPlacement`). `previous` is the
+    /// pre-action player snapshot, so the newborn-delta test names only the
+    /// member gained by THIS placement (a newborn retained from an earlier
+    /// growth this round is not re-offered). Accepting pays the food and
+    /// clears one newborn flag in `model::pending_resume`, which also
+    /// expands this round's quota by one and queues an immediate repeat
+    /// turn for the owner, so the adopted member places again this round
+    /// and requires the adult 2-food rate at harvest feeding.
+    pub(crate) fn a092_adopt_newborn_offer(
+        &self,
+        player: usize,
+        previous: &crate::model::Player,
+    ) -> Option<crate::pending::PendingDecision> {
+        let owner = self.public.players.get(player)?;
+        let (card_id, food_cost) = owner.played_cards.iter().find_map(|id| {
+            let card = self.card_set.definition(id)?;
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::AdoptNewbornPayToActSameRound { food_cost } => {
+                    Some((id.clone(), *food_cost))
+                }
+                _ => None,
+            })
+        })?;
+        // The growth must have happened on this very placement.
+        if owner.newborns <= previous.newborns {
+            return None;
+        }
+        if owner.supply.get(crate::model::Good::Food) < food_cost {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id,
+                payload: serde_json::json!({
+                    "type": "a092_adopt_newborn",
+                    "food_cost": food_cost,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "phase": "After",
+                "card_index": 0,
+                "effect_index": 0,
+                "type": "a092_adopt_newborn",
+            }),
+        ))
+    }
+
     /// B130 汎農 (Full Peasant): after the owner used one space of the
     /// printed pair, offer paying the printed food to move the SAME person
     /// to the other space — only while that other space is still empty and
@@ -1524,6 +1607,43 @@ impl Game {
                     "other_space": other_space,
                     "cost_good": cost_good,
                     "cost_amount": cost_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// E053 ボアスピア (Boar Spear): when the owner gained wild boars during
+    /// this work action — outside the harvest breeding phase, since breeding
+    /// births never reach `engine::place_animals` — offer the optional
+    /// conversion of any subset (0..=gained) of the newly gained boars at
+    /// 4 food each. The counter behind the offer is cleared at the start of
+    /// every work action, so it only ever holds boars gained by the action
+    /// currently executing.
+    pub(crate) fn e053_boar_spear_offer(
+        &self,
+        player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E053")
+        {
+            return None;
+        }
+        let gained = self.public.players[player].boars_gained_pending_convert;
+        if gained == 0 {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E053".into(),
+                payload: serde_json::json!({
+                    "type": "boar_spear_convert",
+                    "max_boars": gained,
                 }),
             },
             String::new(),

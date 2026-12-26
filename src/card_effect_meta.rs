@@ -733,6 +733,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_return_placed_person_home",
             &[WorkerPlaced],
         ),
+        // A092 養父母: resolved by the engine's inline post-work offer;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::AdoptNewbornPayToActSameRound { .. } => row(
+            TriggerPhase::After,
+            "adopt_newborn_pay_to_act_same_round",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_building_resource",
@@ -1715,6 +1723,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. } => row(
             TriggerPhase::After,
             "after_worker_move_same_person_to_choice_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_extra_placement_any_space",
             &[WorkerPlaced],
         ),
         CardEffect::WorkPhaseStartGain { .. } => row(

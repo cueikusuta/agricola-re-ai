@@ -4747,6 +4747,58 @@ pub(super) fn handle_after_worker_space_place_person_on_card_for_resources(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// D151 Spin Doctor: after the owner uses one of the trigger spaces
+/// (printed: Traveling Players / small-theater accumulation space), offer
+/// the printed "may place another person on any action space (even
+/// occupied)" as an after_worker_optional decision. Candidates are every
+/// action space on the board except the trigger space itself (no recursion
+/// onto the taken accumulation) and the Meeting Place (one person per
+/// round; Unofficial Compendium v4.1 errata reading in
+/// data/bga-card-specs/D151.json). Occupied spaces stay candidates: the
+/// printed text explicitly allows them. Confirmation (with an optional
+/// chosen "space" in the resolution payload) places the second person and
+/// executes that space in model::pending_resume
+/// (apply_d151_spin_doctor_placement), which re-validates against the live
+/// board. Like C042, the one-shot headless path declines the offer through
+/// PendingDecision::default_resolution.
+pub(super) fn handle_after_worker_space_extra_placement_any_space(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || ctx.player_count < 4 {
+        return Ok(EffectResult::Resolved);
+    }
+    let candidate_spaces: Vec<Space> = Space::regular_for(ctx.player_count)
+        .into_iter()
+        .filter(|candidate| *candidate != space && *candidate != Space::MeetingPlace)
+        .collect();
+    if candidate_spaces.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "d151_extra_placement_any_space",
+                "space": space,
+                "candidate_spaces": candidate_spaces,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 pub(super) fn handle_after_worker_space_place_and_build_fences(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,

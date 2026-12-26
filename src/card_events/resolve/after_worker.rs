@@ -543,6 +543,7 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.

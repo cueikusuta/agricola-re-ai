@@ -299,6 +299,12 @@ class IntegrationTargetsTests(unittest.TestCase):
             self.assertIn(("--bin", "paired_eval"), p_full)
             self.assertIn(("--test", "m1_final_acceptance"), p1)
             self.assertIn(("--test", "eval_harness_smoke"), p2)
+            # Rebalanced bundle pairing (2026-12-26): shard 1 takes bundle 0+3,
+            # shard 2 takes bundle 1+2 so test CPU and compile time match.
+            self.assertIn(("--test", "tests_bundle_0"), p1)
+            self.assertIn(("--test", "tests_bundle_3"), p1)
+            self.assertIn(("--test", "tests_bundle_1"), p2)
+            self.assertIn(("--test", "tests_bundle_2"), p2)
 
 
 if __name__ == "__main__":

@@ -263,7 +263,7 @@ impl Game {
                                 if card_index >= prev_len {
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
-                                        &players[player],
+                                        &mut players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,
@@ -987,6 +987,19 @@ impl Game {
                 &completion.previous_player,
                 &completion.action,
             ) {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+            // E053 ボアスピア: the conversion offer rides the same
+            // FinishPlacement tail as the wares salesman offer above, so an
+            // action that paused at an earlier chain step still offers the
+            // optional conversion of the boars gained by this action.
+            if let Some(offer) = next.e053_boar_spear_offer(player) {
                 return self.commit_second_pause(
                     next,
                     &offer,

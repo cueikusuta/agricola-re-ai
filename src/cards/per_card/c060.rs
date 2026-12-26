@@ -282,6 +282,6 @@ mod tests {
         assert!(mentions("return_improvement"), "the oven return stays open");
         assert!(mentions("before_bake_bread"), "the before-bake build stays open");
         assert!(mentions("oven"), "the oven card tag stays open");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
     }
 }

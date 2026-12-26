@@ -1902,6 +1902,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // definition for the basic preset, and the registry merge folds the
     // identical variants by player count.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
+    // Since Issue #3460 (D053) the chain also drops D053 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1915,6 +1916,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"
+                    && card.id != "D053"
                     && card.id != "D056"
                     && card.id != "A039"
                     && card.id != "D114"

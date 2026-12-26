@@ -7,6 +7,82 @@ pub(crate) fn can_fence(p: &Player) -> bool {
         || general_split_candidate(p).is_some()
 }
 
+/// C016's field edges can make a plan payable even when the ordinary raw
+/// material budget is too small. Validate the ordinary split and single-cell
+/// candidates, then enumerate connected empty subsets only when a field exists
+/// and those candidates were not affordable. The farm has 15 cells, so this
+/// is bounded and only runs for this one-shot offer.
+pub(crate) fn can_fence_with_field_discount(p: &Player) -> bool {
+    if !p.free_field_fences_once {
+        return false;
+    }
+    let legal = |regions: &[Vec<usize>], occupancy: Option<&[PastureOccupancy]>| {
+        let mut trial = p.clone();
+        build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).is_ok()
+    };
+    if let Some(regions) = split_candidate(p) {
+        if legal(&regions, None) {
+            return true;
+        }
+    }
+    if let Some((regions, occupancy)) = split_occupied_candidate(p) {
+        if legal(&regions, Some(&occupancy)) {
+            return true;
+        }
+    }
+    if let Some((regions, occupancy)) = general_split_candidate(p) {
+        if legal(&regions, Some(&occupancy)) {
+            return true;
+        }
+    }
+    let empty = (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty) && !crate::cards::future_site_locked(p, i)
+        })
+        .collect::<Vec<_>>();
+    if empty.iter().any(|&i| legal(&[vec![i]], None)) {
+        return true;
+    }
+    if !p
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, Tile::Field { .. }))
+        || !empty.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        })
+    {
+        return false;
+    }
+    for mask in 1usize..(1usize << empty.len()) {
+        let region = empty
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &i)| (mask & (1usize << index) != 0).then_some(i))
+            .collect::<Vec<_>>();
+        if region.len() < 2 || !connected(&region) {
+            continue;
+        }
+        if !region.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        }) {
+            continue;
+        }
+        let edges = boundary(&region);
+        if !p.fence_layout_fits(p.fences.union(&edges).count()) {
+            continue;
+        }
+        let mut trial = p.clone();
+        if build_pastures_inner(&mut trial, &[region], None, None, Some(Space::Fencing)).is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether a fence edge borders at least one field tile (C016 畑の柵).
 fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
     (0..FARM_CELLS).any(|i| {
@@ -116,8 +192,16 @@ pub(super) fn fence_proposal(
     kind: &str,
 ) -> Option<crate::hints::FenceProposal> {
     let edges = fence_edges(p, &regions)?;
-    let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || cost > budget || p.fence_budget_used() + cost as usize > 15 {
+    let new = edges.difference(&p.fences).copied().collect::<Vec<_>>();
+    let cost = new
+        .iter()
+        .filter(|&&edge| !p.free_field_fences_once || !edge_touches_field(p, edge))
+        .count() as u32;
+    if new.is_empty()
+        || (!p.free_field_fences_once && cost == 0)
+        || cost > budget
+        || p.fence_budget_used() + new.len() > 15
+    {
         return None;
     }
     Some(crate::hints::FenceProposal {
@@ -226,6 +310,31 @@ pub(crate) fn build_pastures_with_plan(
 }
 
 pub(crate) fn build_pastures_with_plan_on_space(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<crate::model::Space>,
+) -> Result<()> {
+    // C016's one-shot discount must survive a rejected fencing choice. The
+    // ordinary builder can fail after payment/occupancy checks, so discard
+    // all trial changes when that card's discount is active.
+    if p.free_field_fences_once {
+        let mut trial = p.clone();
+        build_pastures_inner(
+            &mut trial,
+            regions,
+            occupancy,
+            substitution_plan,
+            active_space,
+        )?;
+        *p = trial;
+        return Ok(());
+    }
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space)
+}
+
+fn build_pastures_inner(
     p: &mut Player,
     regions: &[Vec<usize>],
     occupancy: Option<&[PastureOccupancy]>,
@@ -370,7 +479,6 @@ pub(crate) fn build_pastures_with_plan_on_space(
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
     let field_free = p.free_field_fences_once;
-    p.free_field_fences_once = false;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
     let mut perimeter_edges = Vec::new();
@@ -530,6 +638,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     }
     // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
     take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
+    p.free_field_fences_once = false;
     Ok(())
 }
 

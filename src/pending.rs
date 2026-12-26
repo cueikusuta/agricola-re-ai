@@ -1178,6 +1178,19 @@ impl PendingDecision {
         )
     }
 
+    /// A092 養父母 (Adoptive Parents): true for the engine's optional
+    /// 「食料1を払えば、このラウンドで増えた新しい家族1人もアクションを行える」
+    /// offer (the A092 post-work hook in `src/engine/card_hooks.rs`).
+    pub(crate) fn is_a092_adopt_newborn_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "A092"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("a092_adopt_newborn")
+        )
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1202,6 +1215,15 @@ impl PendingDecision {
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
+    }
+
+    /// E053 ボアスピア (Boar Spear): true for the engine's optional
+    /// 「新たに得た猪を1頭につき食料4に変換」 offer (the E053 post-work hook
+    /// in `src/engine/card_hooks.rs`). The payload carries the number of
+    /// newly gained boars the owner may convert (`max_boars`).
+    pub(crate) fn is_e053_boar_spear_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "E053" && payload["type"] == "boar_spear_convert")
     }
 
     pub(crate) fn is_junior_artist_offer(&self) -> bool {
@@ -1343,6 +1365,15 @@ impl PendingDecision {
         // (the A029 「never spend without a decision」 precedent). The decline
         // travels as a real `pending_resolution` event, so replay stays exact;
         // interactive callers still receive the accept/decline choice.
+        // A092 養父母: the printed 1-food adoption is optional, so the
+        // one-shot headless path DECLINES it (the D093 precedent). The decline
+        // travels as a real `pending_resolution` event, so replay stays exact;
+        // interactive callers still receive the accept/decline choice.
+        if self.is_a092_adopt_newborn_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
         if self.is_d093_return_placed_person_home_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "space": null }),
@@ -1358,6 +1389,16 @@ impl PendingDecision {
                 payload: serde_json::json!({"confirmed":false}),
             });
         }
+        // E053 ボアスピア: the printed 「〜してもよい」 conversion is DECLINED
+        // (count 0) on the one-shot headless path (the B130 precedent), so
+        // simulations never convert boars to food without a decision.
+        // Interactive callers still receive the offer and may pick a count.
+        if self.is_e053_boar_spear_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"count":0}),
+            });
+        }
+
         // B152 駆け出し画家: same one-shot decline default as B130 — the
         // printed 「〜できる」 move must never spend the food without a
         // decision, and the Lessons target would need an explicit
@@ -2151,11 +2192,23 @@ impl PendingDecision {
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (
-                PendingKind::GrantedAction { optional, .. },
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    optional,
+                    ..
+                },
                 PendingResolution::GrantedAction { detail },
             ) => {
                 if detail.is_none() && !*optional {
                     Err("mandatory granted action cannot be declined".into())
+                } else if source_card == "C016"
+                    && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
+                    && detail.as_ref().is_some_and(|detail| {
+                        !crate::cards::per_card_generated::c016::is_fencing_detail(detail)
+                    })
+                {
+                    Err("C016 resolution must be a Build Fences detail".into())
                 } else {
                     Ok(())
                 }
