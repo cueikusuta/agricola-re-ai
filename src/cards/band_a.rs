@@ -643,27 +643,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A115 森林官 (Chief Forester): cost none, no prerequisites, 0 points.
-        // After using EACH wood accumulation space (Forest / Copse / Grove,
-        // the same set A015/A052 enumerate), the owner gets ONE additional
-        // "Sow" action for exactly 1 field (printed: 木材の累積スペースを使う
-        // たびに、その後に追加で、畑1つにだけ「種をまく」アクションを得る).
-        // Spec `optional: false` makes the granted action mandatory, but it
-        // is still a normal sow: the handler offers only payable (field,
-        // crop) plantings and resolves without pausing when none exist. The
-        // spec's `every_use` frequency means no once-per-game/per-round
-        // counter: every wood-space placement offers the sow again.
-        CardDefinition {
-            use_limit: None,
-            id: "A115".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerSpaceSowOneField {
-                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A066 餌皿 (Feeding Dish): cost 1 wood, no prerequisites, 0 points.
         // After using a sheep/pig/cattle market while already keeping that
         // animal type, gain 1 grain. Snapshot is after_event: animals taken
@@ -1924,6 +1903,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D145"
                     && card.id != "D125"
                     && card.id != "D022"
+                    && card.id != "D112"
             }),
     )
     .collect()

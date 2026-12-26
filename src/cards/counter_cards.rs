@@ -5,27 +5,13 @@ use crate::model::{Good, Space};
 pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     vec![
-        // B019 突き鋤 (Moldboard Plow): place 2 field tiles on card; twice per game
-        // when using Farmland action, may plow 1 additional field from here.
-        CardDefinition {
-            post_play: PostPlayDestination::PlayedArea,
-            // The two field tiles are the lifetime limit, spent on placement only.
-            use_limit: None,
-            id: "B019".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Wood, 2)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: super::CardRequirement::MinimumOccupations(1),
-                },
-                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Farmland,
-                    max: 1,
-                },
-            ],
-        },
+        // B019 突き鋤 (Moldboard Plow) moved to src/cards/per_card/b019.rs
+        // (Issue #2760): a second `id: "B019"` literal here would be a
+        // duplicate definition site. build.rs collects the per-card file
+        // into all_per_card_definitions(), which verified_band_a_cards()
+        // chains for non-C ids, so the default registry keeps registering
+        // B019 exactly once. The extra-plow handler and pending-resume
+        // vocabulary stay in card_events / model for the same behaviour.
         // B021 干し草小屋 (Hayloft Barn): place 4 food on card; each time you store
         // 1+ grain, gain 1 food from card; when food reaches 0, gain
         // "Family Growth without room" action (CardEmptyTrigger).

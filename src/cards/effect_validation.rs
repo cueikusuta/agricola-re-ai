@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -233,6 +234,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -414,6 +416,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => *amount,
                         CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
@@ -663,7 +666,9 @@ pub(crate) fn has_invalid_card_structure(
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
-                        // B028: the printed return is exactly 2 wood.
+                        // B028 林学教育 returns 2 wood; C028 教師机 (same
+                        // variant, same decision shape) pays 1 food. The
+                        // larger printed amount bounds the sanity check.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
@@ -727,6 +732,10 @@ pub(crate) fn has_invalid_card_structure(
                         // E097: the follow-up plays pay through the canonical
                         // play helpers; this variant itself grants no good.
                         CardEffect::OnPlayBeneficiaryPlay => 1,
+                        // E168: one animal per unoccupied room (at most 5
+                        // rooms minus family), bounded by the neutral
+                        // sanity unit like other count-scaled grants.
+                        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

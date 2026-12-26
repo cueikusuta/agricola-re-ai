@@ -99,7 +99,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
     "StartRoundGain", "StartRoundGainFromCard", "StartRoundGainIfAccumulationAtLeast", "StartRoundGainIfAccumulationGrew", "StartRoundGainIfFamilyAndRooms", "StartRoundGainIfFoodAtLeastRound",
-    "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundFamilyGrowthIfStoneSpaceRevealed", "StartRoundGainIfStoneSpaceRevealed",
+    "StartRoundGainAnimalPerUnoccupiedRoomByHouse", "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundFamilyGrowthIfStoneSpaceRevealed", "StartRoundGainIfStoneSpaceRevealed",
     "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     # Returning Home is resolved by the dedicated work-phase-end dispatcher, not on-play.

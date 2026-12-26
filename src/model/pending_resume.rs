@@ -646,6 +646,83 @@ impl Game {
         Ok(())
     }
 
+    /// D103 運河の船頭 (Canal Boatman), confirmed follow-up: pay the printed
+    /// food, place another unplaced person from the owner's home on this
+    /// card through `worker_relocation::place_worker_on_card` (it counts
+    /// against the work quota and returns home at the Returning Home phase),
+    /// and grant the reward the owner chose (`"stone_3"` or
+    /// `"grain_1_vegetable_1"`). A decline changes nothing. Runs inside the
+    /// caller's snapshot transaction, so a failure restores the paused
+    /// state. Where the person comes from and the card's person limit are
+    /// unresolved (U8); see `data/bga-card-specs/D103.json`.
+    fn apply_d103_place_person_on_card(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::model::Good;
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "D103")
+        {
+            return Err("stale D103 decision".into());
+        }
+        let crate::pending::PendingKind::Custom {
+            payload: kind_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("D103 decision is not a custom placement offer".into());
+        };
+        let food_cost = kind_payload
+            .get("cost_food")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("D103 decision lacks its food cost")?;
+        let gains: Vec<(Good, u32)> =
+            match payload.get("reward").and_then(serde_json::Value::as_str) {
+                Some("stone_3") => vec![(Good::Stone, 3)],
+                Some("grain_1_vegetable_1") => vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                Some(other) => return Err(format!("invalid D103 reward: {other}")),
+                None => return Err("D103 requires a reward choice".into()),
+            };
+        // The triggering placement may still be uncommitted at this pause
+        // and then consumes one quota slot before this person is placed
+        // (the C042 reservation rule).
+        let triggering_uncommitted = match &pending.continuation {
+            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
+            _ => false,
+        };
+        let reserved = if triggering_uncommitted { 1 } else { 0 };
+        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
+            return Err("D103 requires an unplaced person".into());
+        }
+        if self.public.players[owner].supply.get(Good::Food) < food_cost {
+            return Err("D103 requires food for the placement".into());
+        }
+        crate::worker_relocation::place_worker_on_card(&mut self.public, owner, "D103")?;
+        let supply = &mut self.public.players[owner].supply;
+        supply.pay(Good::Food, food_cost)?;
+        for (good, amount) in gains {
+            let next = supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            supply.set(good, next);
+        }
+        Ok(())
+    }
+
     /// C042 激しい空腹 (Ravenous Hunger), confirmed follow-up: place another
     /// unplaced person on the chosen unoccupied accumulation space, take
     /// that space's whole accumulation, and additionally gain 1 good (or
@@ -797,20 +874,8 @@ impl Game {
         Ok(())
     }
 
-    /// D151 Spin Doctor, confirmed follow-up: place a second unplaced
-    /// person on the chosen action space (even an already-occupied one,
-    /// per the printed text), execute that space's core action with the
-    /// given detail (default Detail::None), run its post-work card
-    /// effects, and commit the placement. The trigger space itself and
-    /// the Meeting Place are never legal targets (no recursion onto the
-    /// taken accumulation; one person per round there). The placement
-    /// counts against the normal worker quota, mirroring
-    /// apply_c042_extra_accumulation_placement. A decline changes
-    /// nothing. Level-1 scope (C125/C042 precedent): the extra placement
-    /// is a rules placement resolved inside the pending resume, so other
-    /// cards' after-worker triggers do not fire on it. Runs inside the
-    /// caller's snapshot transaction, so any failure restores the paused
-    /// state unchanged.
+    /// D151 executes the second action inside the pending transaction. A
+    /// rejected target, invalid detail or nested choice restores the offer.
     fn apply_d151_spin_doctor_placement(
         &mut self,
         pending: &PendingDecision,
@@ -840,7 +905,6 @@ impl Game {
         if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
             return Err("D151 requires an unplaced person".into());
         }
-        let players = self.config.players;
         let target_space: Space = match payload.get("space") {
             Some(value) => serde_json::from_value(value.clone())
                 .map_err(|e| format!("invalid D151 target space: {e}"))?,
@@ -862,17 +926,8 @@ impl Game {
                     .ok_or("D151 has no candidate action space")?
             }
         };
-        if target_space == Space::TravelingPlayers || target_space == Space::MeetingPlace {
-            return Err("D151 target excludes the trigger space and Meeting Place".into());
-        }
-        let on_board = Space::regular_for(players).contains(&target_space)
-            || self
-                .public
-                .revealed
-                .iter()
-                .any(|round_card| Space::from(*round_card) == target_space);
-        if !on_board {
-            return Err("D151 target is not an action space on this board".into());
+        if !crate::cards::per_card_generated::d151::targets(self).contains(&target_space) {
+            return Err("D151 target is not available on this board".into());
         }
         let detail: crate::engine::Detail = match payload.get("detail") {
             Some(value) => serde_json::from_value(value.clone())
@@ -884,9 +939,20 @@ impl Game {
             space: target_space,
             detail,
         };
-        self.execute_worker_with_field_gains(&before, &second)?;
+        // A legacy card action can redirect a board space to a different
+        // destination. Require typed card targets to keep the selection exact.
+        if matches!(
+            second.detail,
+            crate::engine::Detail::UseCardActionSpace { .. }
+        ) {
+            return Err("D151 requires the card space as its target".into());
+        }
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
+        self.execute_growth_checked_worker(&before, &second)?;
+        if self.pending.is_some() {
+            return Err("unresolved D151 action detail".into());
+        }
         let (transition, _) = self.apply_post_work_card_effects(
             owner,
             &second,
@@ -898,8 +964,10 @@ impl Game {
         if !matches!(transition, crate::pending::Transition::Completed) {
             return Err("unresolved D151 follow-up choice".into());
         }
-        self.commit_worker_placement(owner, target_space);
-        self.record_work_phase_commit(owner, target_space, &before);
+        if !self.commit_typed_card_action(owner, &second, &before)? {
+            self.commit_work_action(owner, &second)?;
+            self.record_work_phase_commit(owner, target_space, &before);
+        }
         Ok(())
     }
 
@@ -1816,6 +1884,15 @@ impl Game {
                                 == Some("c042_extra_accumulation_placement")
                 ) {
                     return self.apply_c042_extra_accumulation_placement(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "D103"
+                            && p.get("action").and_then(|v| v.as_str())
+                                == Some("place_person_on_card_for_resources")
+                ) {
+                    return self.apply_d103_place_person_on_card(pending, payload);
                 }
                 if matches!(
                     &pending.kind,
@@ -3976,6 +4053,17 @@ impl Game {
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow { choice, sites, .. },
             ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::BreedingPhase
+                && payload.offer.card_id == "C071"
+                && payload.offer.follow_up.as_ref()
+                    == Some(&crate::harvest_window_and_adjacency::HarvestFollowUpAction::Sow) =>
+            {
+                self.apply_c071_sow_offer(pending, payload, *choice, sites)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.stage
                 == crate::harvest_window_and_adjacency::HarvestSubStage::EndOfHarvest
                 && payload.offer.follow_up.as_ref()
                     == Some(
@@ -4244,6 +4332,69 @@ impl Game {
                     if self.pending.is_some() {
                         return Err(
                             "nested decision from the E131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                }
+                result
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "C028" => {
+                let Some(detail) = detail else {
+                    // C028 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("C028 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("C028 owner no longer holds the card".into());
+                }
+                let trigger_ok =
+                    crate::space_use_extra_action_ops::is_major_or_renovation_space(*trigger_space);
+                if !trigger_ok {
+                    return Err(
+                        "C028 trigger is not the Major Improvement or House Redevelopment space"
+                            .into(),
+                    );
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("C028 resolution must be an occupation-play detail".into()),
+                };
+
+                // C028's food 1 is additive: the canonical helper pays the
+                // selected occupation's printed/special costs plus this fee
+                // (the E131 市場長 shape, whose printed wording is the same).
+                // As with B028/D028/A131, a nested decision is refused and the
+                // complete snapshot is restored rather than half-applying it.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::C028_OCCUPATION_FOOD_COST,
+                        None,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the C028 occupation play is not supported".into(),
                         );
                     }
                     Ok(())

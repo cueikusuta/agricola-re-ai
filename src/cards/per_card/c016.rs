@@ -75,6 +75,21 @@ pub(crate) fn post_play_offer(
     ))
 }
 
+/// A reservation (including E152) bypasses the post-work scan. Only a
+/// newly armed discount belongs to the minor played by this reservation.
+pub(crate) fn reserved_offer(
+    set: &crate::cards::CardSet,
+    before: &Player,
+    owner: &mut Player,
+) -> Option<PendingDecision> {
+    if !owner.free_field_fences_once || before.free_field_fences_once {
+        return None;
+    }
+    let card = set.definition("C016")?;
+    let index = owner.played_cards.iter().position(|id| id == "C016")?;
+    post_play_offer(card, owner, Space::MajorImprovement, index, 0)
+}
+
 pub(crate) fn is_fencing_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Fence { .. } | Detail::FenceDetailed { .. } => true,
@@ -623,6 +638,43 @@ mod tests {
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(game.public.players[0].fences.len(), 4);
         assert!(!game.public.players[0].free_field_fences_once);
+    }
+
+    #[test]
+    fn c016_offers_the_free_thirteenth_fence_when_only_a_split_fits() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.wood = 12;
+        owner.supply.food = 2;
+        for cell in &mut owner.farm[6..=9] {
+            cell.tile = Tile::Field {
+                crop: None,
+                remaining: 0,
+            };
+        }
+        let row = vec![10, 11, 12, 13, 14];
+        build_pastures_with_plan(&mut owner, &[row], None, None).unwrap();
+        assert_eq!(owner.fences.len(), 12);
+        assert_eq!(owner.supply.wood, 0);
+        play_c016(&mut owner).unwrap();
+        assert!(!can_fence_with_field_discount(&owner));
+        owner.played_cards.push("C088".into());
+        let card = card_definition();
+        let offer = post_play_offer(&card, &mut owner, Space::MeetingPlace, 0, 0);
+        assert!(offer.is_some());
+        let proposal = Game::fence_hints_for_payer(&owner)
+            .proposals
+            .into_iter()
+            .find(|p| p.kind == "split" && p.cost_wood == 0)
+            .expect("C088 pays for the split");
+        let detail = Detail::FenceDetailed {
+            pastures: proposal.pastures,
+            occupancy: proposal.occupancy.unwrap(),
+        };
+        resolve_fences(&mut owner, Some(&detail)).unwrap();
+        assert_eq!(owner.fences.len(), 13);
+        assert_eq!(owner.pastures.len(), 2);
+        assert_eq!(owner.supply.wood, 0);
+        assert!(!owner.free_field_fences_once);
     }
 
     #[test]

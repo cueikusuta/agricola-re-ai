@@ -3448,7 +3448,11 @@ pub enum CardEffect {
     /// `return_to: accumulation_space`, data/bga-card-specs/B028.json) and
     /// play 1 occupation from hand without paying its occupation cost
     /// (spec `grant_action play_occupation`, `free: true`, `optional: true`,
-    /// frequency `every_use`). Mirrors the E015 釘入れかご shape:
+    /// frequency `every_use`). C028 教師机 (Teacher's Desk) reuses the same
+    /// decision shape for its own printed trigger: after Major Improvement or
+    /// House Redevelopment, pay 1 food to play 1 occupation from hand
+    /// (`card_events::worker` and `model::pending_resume` dispatch on the
+    /// `source_card`). Mirrors the E015 釘入れかご shape:
     /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
     /// accept/decline decision after the worker placement, and the wood
     /// payment plus the free occupation play both happen when the owner
@@ -3825,6 +3829,21 @@ pub enum CardEffect {
         first: Space,
         second: Space,
     },
+    /// E154 辺境伯 (Margrave), reaction half: while the owner lives in a stone
+    /// house, each completed renovation by ANY player (the owner included)
+    /// gives the owner `amount` of `good`. Fired from
+    /// `dispatch_other_player_renovation` over every seat, so it shares the
+    /// clay-construction award site with the other renovation rewards. The
+    /// owner's house is read after the renovation: a renovation that ends in
+    /// stone counts, and renovations made before the owner reaches stone do
+    /// not. The owner's own renovation counts only when the card was already
+    /// in play before it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterAnyPlayerRenovationGainWhileStoneHouse {
+        good: Good,
+        amount: u32,
+    },
     /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
     /// (counted after this card's own hand→played zone move), the owner may
     /// immediately play one more occupation from hand for an occupation cost
@@ -3859,20 +3878,26 @@ pub enum CardEffect {
     /// `engine/card_hooks.rs`; the generic after-worker dispatch never fires
     /// it. Appended at the enum tail.
     ReturnFirstPersonOnSecondBuildRoom,
+    /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
+    /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
+    /// measured against `previous_player.fences`), place `amount` food on
+    /// each of the next remaining round spaces, up to the number of fences
+    /// just built (rounds past 14 are dropped). Each fence-building event
+    /// schedules independently and stacks in `round_space_deliveries`.
+    /// Paired with `StartRoundCollectOwnRoundSpace`. Appended at the enum
+    /// tail so existing variants' serialized representation is unaffected.
+    AfterFenceBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+    },
     /// D151 Spin Doctor (Issue #3456): each time the owner uses one of spaces
     /// (printed: Traveling Players / Small Theater accumulation space, 4-player
     /// board only), they MAY immediately place another unplaced person on ANY
     /// action space, explicitly even an already-occupied one, and execute that
     /// space. Unlike B152 (same person move) and C042 (unused accumulation
-    /// spaces only), the follow-up person is a second person and occupancy never
-    /// gates the target; the only exclusions are the trigger space itself (no
-    /// recursion on the taken accumulation) and the Meeting Place (one person per
-    /// round; Unofficial Compendium v4.1 errata reading in
-    /// data/bga-card-specs/D151.json). The after-worker handler offers the
-    /// placement as an after_worker_optional pending decision; confirming
-    /// executes the chosen space core action with a second person and commits in
-    /// Game::apply_d151_spin_doctor_placement (C042 direct-placement shape: a
-    /// rules placement, so other after-worker triggers do not fire on it).
+    /// spaces only), the follow-up uses a second person. Exclude the trigger
+    /// space itself and the occupied Meeting Place pending clarification
+    /// (data/bga-card-specs/D151.json). Post-work effects use the original
+    /// pile sizes. Nested interactive choices are not supported.
     /// Counts against the normal worker quota (requires a person left).
     /// Headless one-shot path declines. Appended at enum tail so serde variants,
     /// saved-game bytes and CardSet content_hash stay byte-identical for
@@ -3923,6 +3948,32 @@ pub enum CardEffect {
     AdoptNewbornPayToActSameRound {
         /// Food paid from supply (printed: 1).
         food_cost: u32,
+    },
+    /// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`,
+    /// offer the optional payment of `food_cost` food to place another
+    /// unplaced person from home on this card, and grant the reward the
+    /// owner chooses (3 stone, or 1 grain + 1 vegetable). The after-worker
+    /// handler offers it as an `after_worker_optional` pending decision;
+    /// confirmation runs `model::pending_resume` (the C042 shape). The
+    /// headless one-shot path declines. Appended at the enum tail.
+    AfterWorkerSpacePlacePersonOnCardForResources {
+        card_id: String,
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
+    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
     },
 }
 
@@ -4177,7 +4228,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // drops them deliberately rather than by catch-all.
             CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
             | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
-            | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
+            | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+            | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. } => {}
             CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
                 crate::field_sow_occ_ops::register_board_space_occupation_payment(
                     player,
@@ -4191,6 +4243,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+            | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -4517,6 +4570,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C150 Parrot Breeder: shared-space gate read live by engine.
+                PassiveRule::ReuseRightNeighborLastSpace => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -4524,7 +4579,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::Swagman
                 | PassiveRule::BassinetFirstOccupied
                 | PassiveRule::LargeScaleFarmer
-                | PassiveRule::JobContract => {
+                | PassiveRule::JobContract
+                | PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                     // B150/C023: the two-space use is read live by the engine commit path.
                 }
@@ -4658,8 +4714,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Plain play declines the optional purchase or exchange.
-                if matches!(id, "B113" | "B141") {
+                // Plain play declines the optional purchase or exchange
+                // (B113/B141) or the optional housing payment (C085).
+                if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
                 if let Some(opt) = options.first() {

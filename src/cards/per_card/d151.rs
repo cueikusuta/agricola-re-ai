@@ -21,8 +21,8 @@
 // execute it. Rides the new tail variant
 // AfterWorkerSpaceExtraPlacementAnySpace (C042 direct-placement shape):
 // the after-worker handler offers the placement as an after_worker_optional
-// pending decision naming every board space except the trigger space
-// itself (no recursion onto the taken accumulation) and the Meeting Place
+// pending decision naming available spaces except the trigger space
+// itself (no recursion onto the taken accumulation) and occupied Meeting Place
 // (one person per round; the Unofficial Compendium v4.1 errata reading
 // recorded in the spec). Confirming places the second person and executes
 // the chosen space in Game::apply_d151_spin_doctor_placement; the placement
@@ -43,14 +43,9 @@
 // The two spec-unresolved points (occupied Meeting Place, recursion onto
 // the trigger space) are the level-1 fidelity gaps below.
 //
-// Honest level-1 boundary (same shape as C042): the extra placement is a
-// rules placement resolved inside the pending resume, so other cards'
-// after-worker triggers do not fire on it, and the web presentation does
-// not yet offer a target-space picker (the engine resolution accepts a
-// "space" and a "detail" in the payload and otherwise falls back to the
-// first candidate recorded in the decision). Both gaps are recorded in
-// data/bga-card-specs/D151.json review.unresolved_fields and stay
-// fail-closed there.
+// The second action dispatches post-work effects using the original
+// accumulations. The direct-placement path cannot open nested choices,
+// and the web client still lacks a target picker.
 //
 // Registration: build.rs auto-collects this file into
 // all_per_card_definitions(); verified_band_a_cards chains every per-card
@@ -85,6 +80,37 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
+/// Recompute the same menu when confirming, so an out-of-date or
+/// externally supplied target cannot bypass the live board restrictions.
+pub(crate) fn targets(game: &crate::model::Game) -> Vec<Space> {
+    let mut spaces = game.available_spaces_with_sharing(|space| {
+        !space.is_virtual_action_space()
+            && !matches!(space, Space::MeetingPlace | Space::ForestClayGap)
+    });
+    spaces.retain(|&space| {
+        space != Space::TravelingPlayers
+            && !(space == Space::MeetingPlace && game.public.used.contains(&space))
+    });
+    spaces
+}
+
+/// Both first and resumed post-work pauses have access to the complete
+/// board here, including optional spaces and the revealed round cards.
+pub(crate) fn populate_targets(
+    game: &crate::model::Game,
+    offer: &mut crate::pending::PendingDecision,
+) {
+    if let crate::pending::PendingKind::Custom {
+        source_card,
+        payload,
+    } = &mut offer.kind
+    {
+        if source_card == "D151" && payload["action"] == "d151_extra_placement_any_space" {
+            payload["candidate_spaces"] = serde_json::json!(targets(game));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::card_definition;
@@ -93,7 +119,7 @@ mod tests {
         CardRequirement, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Space};
+    use crate::model::{Config, Game, RoundCard, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
 
     const CARD: &str = "D151";
@@ -121,14 +147,18 @@ mod tests {
     /// Four-player game where seat 0 owns D151 and still has a second
     /// person to place this round (work quota 2 by hand, like d150.rs).
     fn d151_game(seed: u64) -> Game {
-        let mut definitions = vec![card_definition()];
+        let corf = crate::cards::verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B079")
+            .expect("B079 Corf definition");
+        let mut definitions = vec![card_definition(), corf];
         for index in 0..27 {
             definitions.push(plain_card(
                 format!("D151_SCEN_OCC_{index}"),
                 CardKind::Occupation,
             ));
         }
-        for index in 0..28 {
+        for index in 0..27 {
             definitions.push(plain_card(
                 format!("D151_SCEN_MINOR_{index}"),
                 CardKind::MinorImprovement,
@@ -147,9 +177,10 @@ mod tests {
         )
         .expect("D151 scenario game setup");
         for hand in &mut game.cards.hands {
-            hand.retain(|id| id != CARD);
+            hand.retain(|id| id != CARD && id != "B079");
         }
-        game.cards.undealt.retain(|id| id != CARD);
+        game.cards.undealt.retain(|id| id != CARD && id != "B079");
+        game.public.players[1].played_cards.push("B079".to_owned());
         game.public.players[0].played_cards.push(CARD.to_owned());
         game.public.players[0].family = 2;
         game.public.work_quota[0] = 2;
@@ -263,7 +294,7 @@ mod tests {
 
     /// Contract D151-small-theater-place-on-occupied: using Traveling
     /// Players pauses on the D151 offer naming every board space except
-    /// the trigger space itself and the Meeting Place (occupied spaces
+    /// the trigger space itself and an occupied Meeting Place (other spaces
     /// stay candidates); confirming an occupied space (Day Laborer,
     /// occupied by seat 1) places the second person there.
     #[test]
@@ -271,10 +302,7 @@ mod tests {
         let mut game = d151_game(3456);
         // Seat 1 occupies Day Laborer this round (the D151 follow-up may
         // still place a second person there: occupancy never gates it).
-        game.public.used.insert(Space::DayLaborer);
-        game.public
-            .space_occupants
-            .insert(Space::DayLaborer, 1);
+        game.commit_worker_placement(1, Space::DayLaborer);
         let transition = use_traveling_players(&mut game);
         assert!(matches!(transition, Transition::Paused(_)));
         let candidates = offer_candidates(&game);
@@ -290,10 +318,7 @@ mod tests {
             !candidates.contains(&Space::TravelingPlayers),
             "the trigger space itself is excluded (no recursion)"
         );
-        assert!(
-            !candidates.contains(&Space::MeetingPlace),
-            "the Meeting Place is excluded (one person per round)"
-        );
+        assert!(candidates.contains(&Space::MeetingPlace));
 
         let transition = game
             .resolve_pending_and_resume(PendingResolution::Custom {
@@ -311,6 +336,83 @@ mod tests {
             game.public.workers_placed[0], 2,
             "both persons are consumed (working quota 2)"
         );
+    }
+
+    fn confirm(game: &mut Game, space: Space, detail: Detail) -> Result<Transition, String> {
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "space": space, "detail": detail}),
+        })
+    }
+
+    #[test]
+    fn d151_last_worker_cannot_offer_another_placement() {
+        let mut game = d151_game(3465);
+        game.commit_worker_placement(0, Space::DayLaborer);
+        assert!(matches!(
+            use_traveling_players(&mut game),
+            Transition::Completed
+        ));
+        assert_eq!(game.public.workers_placed[0], 2);
+    }
+
+    #[test]
+    fn d151_unused_meeting_place_transfers_start_player() {
+        let mut game = d151_game(3461);
+        game.public.start_player = 1;
+        use_traveling_players(&mut game);
+        assert!(offer_candidates(&game).contains(&Space::MeetingPlace));
+        confirm(&mut game, Space::MeetingPlace, Detail::None).unwrap();
+        assert_eq!(game.public.start_player, 0);
+        assert_eq!(game.public.workers_placed[0], 2);
+    }
+
+    #[test]
+    fn d151_occupied_meeting_place_stays_excluded() {
+        let mut game = d151_game(3462);
+        game.commit_worker_placement(1, Space::MeetingPlace);
+        use_traveling_players(&mut game);
+        assert!(!offer_candidates(&game).contains(&Space::MeetingPlace));
+        let before = game.state_hash();
+        assert!(confirm(&mut game, Space::MeetingPlace, Detail::None).is_err());
+        assert_eq!(game.state_hash(), before);
+        assert!(game.has_pending());
+    }
+
+    #[test]
+    fn d151_both_lessons_spaces_accept_an_occupation() {
+        for space in [Space::Lessons, Space::ExtraLessons] {
+            let mut game = d151_game(3463);
+            let id = game.cards.hands[0]
+                .iter()
+                .find(|id| id.starts_with("D151_SCEN_OCC_"))
+                .unwrap()
+                .clone();
+            game.public.players[0].supply.food = 3;
+            use_traveling_players(&mut game);
+            assert!(offer_candidates(&game).contains(&space));
+            let detail = Detail::PlayOccupation { card_id: id.clone() };
+            confirm(&mut game, space, detail).unwrap();
+            assert!(game.public.players[0].played_cards.contains(&id));
+            assert!(game.public.used.contains(&space));
+        }
+    }
+
+    #[test]
+    fn d151_revealed_quarry_pays_corf_from_the_original_pile() {
+        let mut game = d151_game(3464);
+        game.public.revealed = RoundCard::ALL[..7].to_vec();
+        game.hidden_round_deck = RoundCard::ALL[7..].to_vec();
+        game.public.round = 7;
+        game.public.accumulations.insert(Space::WesternQuarry, 3);
+        use_traveling_players(&mut game);
+        let candidates = offer_candidates(&game);
+        assert!(candidates.contains(&Space::WesternQuarry));
+        assert!(!candidates.contains(&Space::EasternQuarry));
+        assert!(confirm(&mut game, Space::EasternQuarry, Detail::None).is_err());
+        confirm(&mut game, Space::WesternQuarry, Detail::None).unwrap();
+        assert_eq!(game.public.players[0].supply.stone, 3);
+        assert_eq!(game.public.players[1].supply.stone, 1);
+        assert_eq!(game.public.workers_placed[0], 2);
     }
 
     /// Contract D151-small-theater-place-on-free: confirming a free
