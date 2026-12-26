@@ -1985,8 +1985,7 @@ impl Game {
             // Another owner decision follows; the last one carries the plans.
             return Ok(crate::returning_home::night_school_decline());
         }
-        if (crate::returning_home::is_copy_offer(pending)
-            || crate::returning_home::is_archway_offer(pending))
+        if crate::returning_home::is_copy_offer(pending)
             && projected.pause_at_night_school()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
@@ -3512,8 +3511,7 @@ impl Game {
                 return Ok(step);
             }
             let default = if (crate::returning_home::is_pre_harvest_offer(pending)
-                || crate::returning_home::is_copy_offer(pending)
-                || crate::returning_home::is_archway_offer(pending))
+                || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
