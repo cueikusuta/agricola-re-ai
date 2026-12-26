@@ -232,4 +232,86 @@ mod tests {
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
 
+
+    #[test]
+    fn b140_receives_actual_c164_sheep_on_rival_pig_market() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::model::RoundCard;
+        let mut set=card_set_for_game(4,true);
+        if set.definition("B140").is_none() {
+            set.definitions.push(card_definition());
+        }
+        assert!(set.definition("C164").is_some());
+        let featured=["B140","C164"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,space,detail| g.apply(Action {space,detail}).unwrap();
+        for round in 1..=9 {
+            assert_eq!(game.public.round,round);
+            assert_eq!(game.public.active_player,0);
+            let target=game.public.revealed.contains(&RoundCard::PigMarket);
+            let food=game.public.players[0].supply.food;
+            assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+            if target {
+                // The same owner using Pig Market is accounted for by the
+                // normal work commit, not a second cross-seat receipt.
+                let mut own=game.clone();
+                let pigs=own.public.animal_accumulations[&Space::PigMarket];
+                work(&mut own,Space::PigMarket,Detail::Animals(AnimalPlan::discard_all(Animal::Boar,pigs)));
+                assert_eq!(own.public.players[0].pet,Some(Animal::Sheep));
+                assert_eq!(own.public.players[0].work_phase_farmyard_goods_placed,1);
+                assert_eq!(Game::load_json(&own.save_json().unwrap()).unwrap().public,own.public);
+            }
+            if round==1 {
+                work(&mut game,Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()});
+            } else {
+                work(&mut game,Space::DayLaborer,Detail::None);
+            }
+            if target {
+                assert_eq!(game.public.active_player,1);
+                assert!(game.public.players[0].pet.is_none());
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+                let pigs=game.public.animal_accumulations[&Space::PigMarket];
+                assert!(pigs>0);
+                work(&mut game,Space::PigMarket,Detail::Animals(AnimalPlan::discard_all(Animal::Boar,pigs)));
+                assert_eq!(game.public.players[0].pet,Some(Animal::Sheep));
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,1);
+                assert_eq!(game.public.players[1].work_phase_farmyard_goods_placed,0);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+            } else {
+                work(&mut game,Space::Forest,Detail::None);
+            }
+            for space in [Space::Grove,Space::Copse] {
+                work(&mut game,space,Detail::None);
+            }
+            let (space,detail)=match round {
+                1=>(Space::DayLaborer,Detail::None),
+                2=>(Space::Lessons,Detail::PlayOccupation {card_id:"C164".into()}),
+                _=>(Space::GrainSeeds,Detail::None),
+            };
+            work(&mut game,space,detail);
+            for space in [Space::Fishing,Space::Hollow,Space::ClayPit] {
+                work(&mut game,space,Detail::None);
+            }
+            if target {
+                assert_eq!(game.public.round,round+1);
+                let charge=if crate::model::HARVEST_ROUNDS.contains(&round) {4} else {0};
+                assert_eq!(game.public.players[0].supply.food,food+2+2-charge);
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+                return;
+            }
+        }
+        panic!("Pig Market must be revealed by round 9");
+    }
 }
