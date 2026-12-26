@@ -46,6 +46,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://db.agricolajp.dev/AG2/card/D060/",
+        "language": "ja",
+        "checked_on": "2026-12-25",
+        "note": "非公式 AgricolaDB card page (updated 2024-08-05; checked 2026-12-25); lists prerequisite Return Pottery, cost 1 clay 1 stone, 3 VP and the same anytime/scoring text. Its kind classification (minor improvement only) differs from the BGA wiki / Farmers RE dual minor+major reading recorded above, so it corroborates the numbers and text only, not identity.kind"
       }
     ]
   },
@@ -102,9 +108,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost_expr: V08 all_of(return_improvement(pottery), clay:1, stone:1) を構造化記録済みだが、エンジン側の返却実行・市場ボード復帰処理が未実装",
-      "identity.kind: 公式出典（Farmers of the Moor RE Rules / Compendium v4.1）で小進歩デッキ配布・小進歩または大進歩アクションでプレイ可・場では小進歩1枚または大進歩1枚（2枚同時不可）と確定済みだが、multi_type のエンジン表現が未実装",
-      "effects: 語彙・基盤不足（V10+採点時資源支払い） — いつでも無制限変換（レンガ1→食料2）および終了時の段階的資源支払いボーナス点（レンガ3/5/6/7消費→1/2/3/4点、他工房と二重消費不可）が語彙・エンジンに未定義"
+      "identity.kind: multi_type のエンジン表現は部分実装にとどまる（大進歩アクションからのプレイ・大進歩としての汎用カウント未実装）。レジストリは D060 を小進歩裏面として小進歩チャネルで配布・プレイ可とし（registry deal_kind）、製陶所返却はプレイディスパッチで実行する（cost_expr の return_improvement(pottery) に対応し、エンジン経由プレイで回帰テスト済み）。"
     ],
     "test_case_ids": [
       "D060-cost-prereq",
@@ -112,8 +116,8 @@
       "D060-endgame-spend-clay-bonus"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-12-25",
     "implementation_status": "in_progress",
-    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、BGA Bug #126647 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションで製陶所を返却＋レンガ1・石材1を支払ってプレイ（3VP）。いつでも回数制限なくレンガ1→食料2に変換でき、終了時にストックからレンガ3/5/6/7個を支払って1/2/3/4ボーナス点を得る（支払ったレンガは通常製陶所等と共有不可）。残課題は multi_type・V08返却・V10変換・採点時支払いのエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
+    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、BGA Bug #126647 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションで製陶所を返却＋レンガ1・石材1を支払ってプレイ（3VP）。いつでも回数制限なくレンガ1→食料2に変換でき、終了時にストックからレンガ3/5/6/7個を支払って1/2/3/4ボーナス点を得る（支払ったレンガは通常製陶所等と共有不可）。残課題は multi_type・V08返却・V10変換・採点時支払いのエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。2026-12-25 (Issue #3547): Rust 定義・いつでも変換・得点計算時支払い・製陶所返却実行は main 実装済み（PR #3167 / #3429）であることを再照合し、エンジン経由プレイ（レンガ1・石材1支払い、製陶所の供給ボード返却、印刷3点、製陶所なしでの拒否と状態不変）と、製陶所を買い戻して両製陶所を所有する場合のレンガ分割採点（10レンガ→大4点＋通常1点）を固定する回帰テストを追加。返却実行と effects の未実装記録は解消したため unresolved_fields から除き、残る identity.kind の multi_type 基盤不足（大進歩アクションからのプレイ・大進歩としての汎用カウント）だけを記録する。review.status=needs_resolution は据え置き（2026-12-26 マージで main 側の implementation_status=in_progress 更新を採用）（同期は台帳同期工程の保有。D059 / E030 の前例）。docs/card-catalog-ae-audit.csv は unverified 維持。"
   }
 }
