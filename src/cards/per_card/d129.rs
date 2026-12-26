@@ -170,8 +170,6 @@ mod tests {
             })
             .into(),
         );
-        // Round 4 is the first harvest round.
-        game.public.round = 4;
         game
     }
 
