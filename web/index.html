@@ -1220,6 +1220,15 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
    $("actions").append(b);
   }
+ }else if(decision.type==="d051_archway"){
+  $("notice").textContent="門：人物を空いているアクションスペースに移して、そのアクションを使えます。";
+  for(const [index,option] of (decision.options??[]).entries()){
+   const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell;
+   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:index});$("actions").append(b);
+  }
+  const b=document.createElement("button");b.type="button";b.textContent="辞退する";
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:null});$("actions").append(b);
  }else if(decision.type==="asset_value_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材"};
   $("notice").textContent="資産価値：収穫後、資材を1つ買うか辞退できます。";
