@@ -29,6 +29,16 @@ class TaskTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.draft(*args)
 
+    def test_queue_colon_keywords_match_plain_references(self):
+        first = dict(number=1, state="open", title="first", body="Closes #42")
+        second = dict(first, number=2, body="CLOSES: #42\nFixes: #43\nResolved: #44\nFixes:: #45")
+        with patch.object(tasks, "gh", return_value=[[first, second]]):
+            rows = self.listing("--issue", "42")
+        self.assertEqual([row["pr"] for row in rows], [1, 2])
+        self.assertEqual(rows[1]["issues"], [42, 43, 44])
+        self.assertEqual(rows[0]["same_issue"], [2])
+        self.assertEqual(rows[1]["next"], "check_overlap")
+
     def test_queue_across_pages(self):
         old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)
         new = dict(old, number=2, body="Supersedes #1\nCloses #42", draft=True)

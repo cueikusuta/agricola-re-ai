@@ -53,7 +53,7 @@ def queue(rows):
         number = int(row.get("number") or row["issue_number"])
         body = row.get("body") or ""
         issues = sorted(set(map(int, re.findall(
-            r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?))\s+#(\d+)\b", body))))
+            r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?)):?\s+#(\d+)\b", body))))
         for target in issues:
             by_issue[target].append(number)
         for target in re.findall(r"(?im)^\s*supersedes\s+#(\d+)\b", body):
