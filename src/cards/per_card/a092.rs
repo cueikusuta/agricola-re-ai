@@ -243,17 +243,27 @@ mod tests {
         game.public.start_player = 0;
         game.public.active_player = 0;
         // The growth spaces only join the board once their round card is
-        // revealed (the D021 fixture pattern); reveal the room growth space
-        // so the placement is on the board in round 1.
-        if !game
-            .public
-            .revealed
-            .contains(&crate::model::RoundCard::FamilyGrowthWithRoom)
-        {
-            game.public
-                .revealed
-                .push(crate::model::RoundCard::FamilyGrowthWithRoom);
+        // revealed (`space_pool` extends the revealed cards). Reveal the
+        // stage-order prefix through FamilyGrowthWithRoom (the D150 fixture
+        // pattern) so `revealed.len() == round` and the revealed/hidden
+        // partition stay exact: `Game::validate` rejects any mismatch with
+        // "round/revealed count mismatch".
+        for round_card in crate::model::RoundCard::ALL {
+            if !game.public.revealed.contains(&round_card) {
+                game.public.revealed.push(round_card);
+            }
+            if round_card == crate::model::RoundCard::FamilyGrowthWithRoom {
+                break;
+            }
         }
+        game.hidden_round_deck
+            .retain(|card| !game.public.revealed.contains(card));
+        game.public.round = game.public.revealed.len() as u8;
+        assert_eq!(
+            game.public.revealed.len(),
+            usize::from(game.public.round),
+            "the fixture keeps revealed.len() == round"
+        );
         assert_eq!(game.public.round, 1, "with_cards already opened round 1");
         assert_eq!(game.public.active_player, 0, "seat 0 starts the work phase");
         let owner = &mut game.public.players[0];
