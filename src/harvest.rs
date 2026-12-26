@@ -2490,7 +2490,13 @@ fn animal_food(p: &Player, animal: Animal) -> Option<u32> {
         None
     }
 }
-fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) {
+fn feed_animals(
+    p: &mut Player,
+    owed: &mut u32,
+    species: Animal,
+    preserve_pair: bool,
+    c062_used: &mut u32,
+) {
     if *owed == 0 {
         return;
     }
@@ -2519,6 +2525,17 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         p.animal_count(species)
             .saturating_sub(if preserve_pair { 2 } else { 0 });
     let mut removable = initially_removable;
+    // C062 調理場の拡張: the first animal cooked through each cooking
+    // improvement this harvest yields its base rate a second time. The
+    // extra joins the yield before the owed split, like the D056 bonus.
+    // E085 still reserves 1 food from the base yield only, so the C062
+    // extra is paid after the base loop from the converted-animal count.
+    // Precomputed before the mutable loops borrow p: per-conversion
+    // C062 doubling below cannot re-read played_cards/improvements.
+    let c062_slots = crate::c_cooking_and_bundle_ops::c062_doubling_slots(p);
+    let c062_base_food = food;
+    // Slots are consumed immediately per conversion below (no
+    // post-loop batch), so the extra yield can stop later conversions.
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
             break;
@@ -2537,6 +2554,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
     }
     for pasture in &mut p.pastures {
@@ -2555,6 +2581,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
                 let spent = (*owed).min(yield_food);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
+                // C062: consume an unused slot immediately for this
+                // conversion, so the extra base yield joins this yield
+                // before the next conversion is considered.
+                if *c062_used < c062_slots {
+                    *c062_used += 1;
+                    let spent_extra = (*owed).min(c062_base_food);
+                    *owed -= spent_extra;
+                    p.supply.food += c062_base_food - spent_extra;
+                }
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -2569,6 +2604,12 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
         use_food(p, owed, food - e085_placed);
+        if *c062_used < c062_slots {
+            *c062_used += 1;
+            let spent_extra = (*owed).min(c062_base_food);
+            *owed -= spent_extra;
+            p.supply.food += c062_base_food - spent_extra;
+        }
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2585,6 +2626,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
     }
     // D036 counts an actual feeding conversion, not a skipped priority or discard.
@@ -2619,6 +2669,9 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     let sheep_at_feed_start = p.animal_count(Animal::Sheep);
     let boar_at_feed_start = p.animal_count(Animal::Boar);
     let cattle_at_feed_start = p.animal_count(Animal::Cattle);
+    // C062 調理場の拡張: improvement slots already doubled this feeding
+    // phase, shared between the vegetable pass and every animal pass.
+    let mut c062_used: u32 = 0;
 
     for source in &plan.priorities {
         if owed == 0 {
@@ -2661,6 +2714,19 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
                     use_food(p, &mut owed, value);
+                    // C062 調理場の拡張: the first vegetable converted through
+                    // each cooking improvement this harvest yields its base
+                    // rate a second time. Only a cooking rate (>1) counts, so
+                    // a raw 1:1 vegetable conversion never doubles.
+                    if value > 1 {
+                        let extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                            p, 1, c062_used, value,
+                        );
+                        if extra > 0 {
+                            c062_used += extra / value;
+                        }
+                        use_food(p, &mut owed, extra);
+                    }
                 }
             }
             FeedSource::Grain => {
@@ -2669,22 +2735,40 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                     owed -= 1;
                 }
             }
-            FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
-            }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
-            FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
-            }
+            FeedSource::Sheep => feed_animals(
+                p,
+                &mut owed,
+                Animal::Sheep,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Boar => feed_animals(
+                p,
+                &mut owed,
+                Animal::Boar,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Cattle => feed_animals(
+                p,
+                &mut owed,
+                Animal::Cattle,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
         }
     }
     if owed > 0 && plan.preserve_pairs_first {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    feed_animals(p, &mut owed, Animal::Sheep, false, &mut c062_used)
+                }
+                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false, &mut c062_used),
+                FeedSource::Cattle => {
+                    feed_animals(p, &mut owed, Animal::Cattle, false, &mut c062_used)
+                }
                 _ => (),
             }
         }
