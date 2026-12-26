@@ -467,6 +467,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or returns anyone. Listed explicitly so the
             // legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // A092 養父母: the optional 1-food same-round adoption belongs to
+            // the owner's after-worker offer (`engine/card_hooks.rs`); playing
+            // the card never pays or clears a newborn. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

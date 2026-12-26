@@ -55,24 +55,53 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "family_grown_this_round",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "allow_family_member_to_act_same_round",
+          "target": "owner",
+          "params": {
+            "counts_as_newborn": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_family_growth_this_round",
+      "duration": "permanent",
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "engine_foundation: allow_family_member_to_act lacks a formal per-member action-window, 1-food payment timing, and newborn-flag clearing contract in the engine (rule semantics resolved in docs/rule-decisions.md)"
-    ],
+    "status": "tested",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A092-normal",
       "A092-not-triggered",
       "A092-boundary",
-      "A092-timing-contract-pending"
+      "A092-decline"
     ],
     "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Kept needs_resolution because the engine lacks the per-member same-round activation and payment-window foundation. See docs/rule-decisions.md."
+    "checked_on": "2026-12-26",
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Implemented (Issue #3339) through the engine post-work offer: the newborn delta is read against the pre-action snapshot, accepting pays the food, clears the newborn flag, expands the round quota by one and queues an immediate repeat turn; declining keeps the newborn rate. The former engine-foundation gap is closed by this wiring."
   }
 }

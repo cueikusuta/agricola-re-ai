@@ -1612,6 +1612,14 @@ impl Game {
             ) if pending.is_d093_return_placed_person_home_offer() => {
                 self.apply_d093_return_placed_person_home(pending, offers, payload)
             }
+            (
+                PendingKind::Custom {
+                    payload: offers, ..
+                },
+                PendingResolution::Custom { payload },
+            ) if pending.is_a092_adopt_newborn_offer() => {
+                self.apply_a092_adopt_newborn(pending, offers, payload)
+            }
             // E097 受益者 (Beneficiary): the owner's answer to the 3rd-
             // occupation follow-up offer. The resolution names at most one
             // occupation and at most one minor; each half is independently
@@ -4675,6 +4683,65 @@ impl Game {
             before: pending.state_hash_before.clone(),
             after: self.state_hash(),
         });
+        Ok(())
+    }
+
+
+    /// A092 養父母 (Adoptive Parents): answers the optional
+    /// 「食料1を払えば、このラウンドで増えた新しい家族1人もアクションを行える」
+    /// offer opened by `Game::a092_adopt_newborn_offer`.
+    /// `payload.confirmed` is `true` to adopt or `false` to decline the
+    /// printed 「払えば〜できる」.
+    ///
+    /// Accepting pays the printed food, clears one newborn flag (the
+    /// printed 「新生児に含めない」: the member requires the adult 2-food
+    /// rate at this round's harvest feeding instead of the newborn rate),
+    /// expands this round's work quota by one and queues an immediate
+    /// repeat turn for the owner (`immediate_extra_worker_player`), so the
+    /// adopted member places again this round inside the same work phase.
+    /// The quota expansion is the `PublicState::granted_persons` shape
+    /// (quota <= family + granted), so every validator bound stays exact.
+    /// Every check runs before any mutation, so a stale or tampered answer
+    /// leaves the game untouched and returns an error.
+    fn apply_a092_adopt_newborn(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        offers: &serde_json::Value,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let player = pending.player;
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A092 resolution requires a `confirmed` field (false declines)")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let food_cost = offers
+            .get("food_cost")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("A092 decision is missing food_cost")?;
+        let owner = self
+            .public
+            .players
+            .get(player)
+            .ok_or("A092 names no player")?;
+        if owner.newborns == 0 {
+            return Err("A092 requires a newborn gained this round".into());
+        }
+        if owner.supply.get(crate::model::Good::Food) < food_cost {
+            return Err(format!("A092 needs {food_cost} food in supply"));
+        }
+        // Pay first, then clear the flag and expand the quota: every check
+        // above re-reads the live state, so the payment can never strand.
+        self.public.players[player].supply.pay(crate::model::Good::Food, food_cost)?;
+        let owner = &mut self.public.players[player];
+        owner.newborns = owner.newborns.saturating_sub(1);
+        if let Some(quota) = self.public.work_quota.get_mut(player) {
+            *quota = quota.saturating_add(1);
+        }
+        self.immediate_extra_worker_player = Some(player);
         Ok(())
     }
 

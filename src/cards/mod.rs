@@ -3871,6 +3871,24 @@ pub enum CardEffect {
         grain: u32,
         food: u32,
     },
+    /// A092 養父母 (Adoptive Parents): when a NEW family member joins the
+    /// owner this round, the owner MAY pay `food_cost` food (printed: 1) so
+    /// that member can take an action this same round. The member does not
+    /// count as a newborn for this round's harvest (the printed 「新生児に
+    /// 含めない」) and therefore requires 2 food at harvest feeding. The
+    /// offer pauses in the post-work chain (`PostWorkMode::Commit`,
+    /// `FinishPlacement` step) exactly like the D093 inline offer:
+    /// accepting pays the food, clears the newborn flag and grants one
+    /// extra placement in the current round's quota via an
+    /// `immediate_extra_worker_player` immediate repeat turn; declining
+    /// keeps the newborn flag (1 food at harvest). The one-shot headless
+    /// path declines. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AdoptNewbornPayToActSameRound {
+        /// Food paid from supply (printed: 1).
+        food_cost: u32,
+    },
 }
 
 impl CardEffect {
@@ -4873,6 +4891,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // after the owner's own worker placement
             // (`engine/card_hooks.rs`), never while playing the card.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // A092 養父母: the optional 1-food same-round adoption is offered
+            // after the owner's own family-growth placement
+            // (`engine/card_hooks.rs`), never while playing the card.
+            CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

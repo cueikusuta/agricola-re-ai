@@ -172,6 +172,9 @@ pub(crate) fn has_invalid_card_structure(
                             sheep_cost,
                             food_cost,
                         } => (*sheep_cost).max(*food_cost),
+                        // A092 養父母: an optional 1-food payment that grants no
+                        // good; the printed cost bounds the sanity check.
+                        CardEffect::AdoptNewbornPayToActSameRound { food_cost } => *food_cost,
                         // C081: the dedicated after-worker scan grants at most
                         // one token per good per action, so the per-kind
                         // threshold list bounds the ceiling.
