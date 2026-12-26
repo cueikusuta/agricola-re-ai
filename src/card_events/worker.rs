@@ -2083,7 +2083,8 @@ pub(super) fn handle_after_worker_space_grant_renovation(
     }
     let cost = crate::cards::RenovateCost::MaterialDiscount { amount: discount };
     let set = ctx.card_set;
-    let Some(kind) = crate::engine::renovation_offer(&*ctx.player, set, card_id, cost, None) else {
+    let player = &*ctx.player;
+    let Some(kind) = crate::engine::renovation_offer(player, set, card_id, cost, None) else {
         return Ok(EffectResult::Resolved);
     };
     let decision = PendingDecision::new(

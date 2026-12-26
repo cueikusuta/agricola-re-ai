@@ -306,12 +306,13 @@ mod tests {
 
         let set = b128_set();
         let mut owner = players[0].clone();
-        crate::engine::settle_renovation_decision(
+        crate::engine::settle_renovation_decision_with_e123_stack(
             &mut owner,
             &set,
             cost,
             None,
             &PendingResolution::Renovate { confirmed: true },
+            &mut Default::default(),
         )
         .expect("the discounted renovation pays");
         assert_eq!(owner.house, House::Clay);
@@ -326,12 +327,13 @@ mod tests {
         let mut owner = Player::new(0, 0);
         owner.supply.clay = 2;
         owner.supply.reed = 1;
-        crate::engine::settle_renovation_decision(
+        crate::engine::settle_renovation_decision_with_e123_stack(
             &mut owner,
             &set,
             RenovateCost::MaterialDiscount { amount: 2 },
             None,
             &PendingResolution::Renovate { confirmed: false },
+            &mut Default::default(),
         )
         .expect("declining is a no-op");
         assert_eq!(owner.house, House::Wood);
@@ -339,12 +341,13 @@ mod tests {
 
         // The ordinary renovation of the same house pays the full material.
         let mut ordinary = owner.clone();
-        crate::engine::settle_renovation_decision(
+        crate::engine::settle_renovation_decision_with_e123_stack(
             &mut ordinary,
             &set,
             RenovateCost::Normal,
             None,
             &PendingResolution::Renovate { confirmed: true },
+            &mut Default::default(),
         )
         .expect("the ordinary renovation pays");
         assert_eq!(ordinary.house, House::Clay);
@@ -369,12 +372,13 @@ mod tests {
         let (_, cost, _) = renovation_decision(&pending);
         assert_eq!(cost, RenovateCost::MaterialDiscount { amount: 2 });
         let mut owner = players[0].clone();
-        crate::engine::settle_renovation_decision(
+        crate::engine::settle_renovation_decision_with_e123_stack(
             &mut owner,
             &set,
             cost,
             None,
             &PendingResolution::Renovate { confirmed: true },
+            &mut Default::default(),
         )
         .expect("the discounted stone renovation pays");
         assert_eq!(owner.house, House::Stone);
@@ -445,12 +449,13 @@ mod tests {
         let mut owner = Player::new(0, 0);
         owner.supply.clay = 2;
         owner.supply.reed = 2;
-        crate::engine::settle_renovation_decision(
+        crate::engine::settle_renovation_decision_with_e123_stack(
             &mut owner,
             &set,
             RenovateCost::MaterialDiscount { amount: 2 },
             None,
             &PendingResolution::Renovate { confirmed: true },
+            &mut Default::default(),
         )
         .expect("the discounted wooden renovation pays");
         assert_eq!(owner.house, House::Clay);
