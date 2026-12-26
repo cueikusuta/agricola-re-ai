@@ -4580,6 +4580,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
+                | PassiveRule::MinorBakingSlot(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: the permission is read live from the played

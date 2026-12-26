@@ -329,6 +329,8 @@ impl Game {
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.

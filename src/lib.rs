@@ -7,6 +7,7 @@ pub mod alt_action_access;
 pub mod anytime_free_action_ops;
 pub mod api;
 pub mod b137_wholesaler_ops;
+pub mod baking_capability;
 pub mod benchmark;
 pub mod bonus_category_ops;
 pub mod bonus_point_decision_ops;

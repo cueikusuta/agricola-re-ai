@@ -1472,6 +1472,9 @@ pub enum PassiveRule {
     /// Registration copies OccupationCostSubstitution::e060_working_gloves().
     /// Appended at enum tail for serde stability.
     WorkingGloves,
+    /// An immutable minor-card oven capability, read from the actual played
+    /// card definition; never converted into a physical market piece.
+    MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

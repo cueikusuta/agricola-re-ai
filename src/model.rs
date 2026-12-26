@@ -3075,6 +3075,40 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        // A genuine Bake Bread grant may accept either physical or minor
+        // typed allocations. Never allow saved data to substitute its source
+        // or continuation, regardless of whether minor ovens are registered.
+        let bake_grant = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::GrantedAction {
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        ..
+                    }
+                ) || ((matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::BakeBread { .. }
+                ) || matches!(&decision.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B130"))
+                    && result.card_set.definitions.iter().any(|definition| {
+                        definition.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Passive {
+                                    rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                                }
+                            )
+                        })
+                    }))
+            })
+        };
+        if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved typed baking grant differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(

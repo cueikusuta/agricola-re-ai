@@ -2855,6 +2855,17 @@ impl Game {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
+                Detail::BakeWithSources { baking } => {
+                    if baking.is_empty() {
+                        return Err("must bake at least one grain".into());
+                    }
+                    self.apply_before_bake_gains_for(id)?;
+                    baking::bake_registered_sources(
+                        self.card_set.card_set(),
+                        &mut self.public.players[id],
+                        baking,
+                    )?;
+                }
                 _ => return Err("sow/bake details required".into()),
             },
             Space::Cultivation => {

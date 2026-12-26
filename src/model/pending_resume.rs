@@ -89,6 +89,42 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
+    /// Resolve an oven/E115 choice on the disposable final-worker projection.
+    pub(crate) fn preview_resume_typed_bake_grant(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let sibling = self.pending().and_then(|pending| {
+            crate::baking_capability::registered_b130_sibling_destination(self, pending)
+        });
+        if let Some(destination) = sibling {
+            let stop_space = if matches!(&resolution, PendingResolution::Custom { payload }
+                if payload["confirmed"] == true)
+            {
+                destination
+            } else {
+                space
+            };
+            return self.resume_pending_with_room_event(
+                resolution,
+                RoomEventSource::PostWorkBeforeHarvest(stop_space),
+            );
+        }
+        if !self.pending().is_some_and(|pending| {
+            crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                || crate::baking_capability::registered_legacy_bake_pending(self, pending)
+                || crate::baking_capability::oven_cottar_pending(pending)
+                || crate::baking_capability::site_manager_registered_parent(self, pending)
+        }) {
+            return Err("expected typed bake grant or preceding oven choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Preview an A073 answer without starting feeding on the discarded clone.
     pub(crate) fn preview_resume_a073_sow(
         &mut self,
@@ -1336,10 +1372,28 @@ impl Game {
                 crate::engine::Detail::Sow { .. }
                     | crate::engine::Detail::SowDetailed { .. }
                     | crate::engine::Detail::AgrarianFences { .. }
+                    | crate::engine::Detail::BakeWithSources { .. }
             ),
         };
         if !detail_ok {
             return Err("B130 detail does not match the sibling space".into());
+        }
+        if let crate::engine::Detail::BakeWithSources { baking } = &detail {
+            // The ordinary typed bake route is not itself a work placement
+            // here. Reuse only its actual registered-source kernel, holding
+            // nested optional pre/post-bake exchanges until the continuation
+            // can represent their decisions.
+            if !baking.iter().any(|entry| {
+                matches!(
+                    entry.source,
+                    crate::baking_capability::BakingSource::Minor(_)
+                )
+            }) || !crate::baking_capability::can_open_typed_bake_grant(
+                self.card_set.card_set(),
+                &self.public.players[player],
+            ) {
+                return Err("B130 registered bake requires a legal explicit source quote".into());
+            }
         }
         self.public.players[player]
             .supply
@@ -3858,14 +3912,45 @@ impl Game {
                     option_index,
                     baking,
                 },
-            ) => self.resolve_site_manager_purchase(pending.player, options, *option_index, baking),
+            ) => {
+                let typed_parent =
+                    crate::baking_capability::site_manager_registered_parent(self, pending);
+                let item = options
+                    .get(*option_index)
+                    .ok_or("invalid Site Manager option")?
+                    .improvement;
+                self.resolve_site_manager_purchase(pending.player, options, *option_index, baking)?;
+                if typed_parent && baking.is_empty() {
+                    if let Some(mut child) =
+                        crate::baking_capability::site_manager_registered_oven_offer(
+                            self, pending, item,
+                        )
+                    {
+                        child.id = self.next_decision_id;
+                        self.next_decision_id =
+                            child.id.checked_add(1).ok_or("decision ID overflow")?;
+                        child.continuation = pending.continuation.clone();
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child);
+                    }
+                }
+                Ok(())
+            }
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { confirmed }) => {
                 if *confirmed {
                     // Execute the granted Bake Bread action with the engine's
                     // canonical baking (oven capacity/rate table), so the
                     // granted action and the space action can never disagree.
-                    crate::engine::bake_bread_max(&mut self.public.players[pending.player])
-                        .map(|_| ())
+                    let owner = &mut self.public.players[pending.player];
+                    if crate::baking_capability::can_open_typed_bake_grant(
+                        self.card_set.card_set(),
+                        owner,
+                    ) {
+                        crate::engine::bake_registered_max(self.card_set.card_set(), owner)
+                            .map(|_| ())
+                    } else {
+                        crate::engine::bake_bread_max(owner).map(|_| ())
+                    }
                 } else {
                     Ok(())
                 }
@@ -3888,7 +3973,24 @@ impl Game {
             (
                 PendingKind::GrantedAction { action, .. },
                 PendingResolution::GrantedAction { detail },
-            ) => self.execute_granted_action(pending.player, *action, detail.as_ref()),
+            ) => {
+                if matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
+                    && !crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                {
+                    return Err("typed bake requires a genuine granted action".into());
+                }
+                // The oven's printed grant has only this explicit route;
+                // legacy physical-only formats cannot bypass ownership.
+                if (pending.context["minor_oven_on_play"] == true
+                    || pending.context.get("major_oven_on_purchase").is_some()
+                    || pending.context.get("site_manager_oven_purchase").is_some())
+                    && detail.is_some()
+                    && !matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
+                {
+                    return Err("oven on-play baking requires typed allocation".into());
+                }
+                self.execute_granted_action(pending.player, *action, detail.as_ref())
+            }
             (
                 PendingKind::BuildRooms {
                     valid_sites,
