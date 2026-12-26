@@ -58,11 +58,20 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, CardEffect, CardKind};
+    use crate::cards::{all_per_card_definitions, verified_basic_card_set, CardEffect, CardKind};
     use crate::engine::{Action, Detail, Plant};
     use crate::harvest::SimpleHarvestDetails;
     use crate::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
     use crate::registry::{build_default_registry, EventKind};
+
+    /// The B140 test set: the verified 2-player set plus B140. B140 is not in
+    /// the deal pool (its review is `needs_resolution`, so it is not eligible),
+    /// so it is added explicitly, as the B081 scenario tests do.
+    fn b140_set() -> crate::cards::CardSet {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        set.definitions.push(card_definition());
+        set
+    }
 
     /// Grain Utilization is a round-card space, so it is only a legal action
     /// when the round deck reveals it. Pick the first seed whose round 1
@@ -75,7 +84,7 @@ mod tests {
                     seed,
                     additional_action_space_enabled: false,
                 },
-                card_set_for_game(2, true),
+                b140_set(),
             )
             .expect("B140 scenario game setup");
             game.start_round().expect("round 1 start");
@@ -138,7 +147,6 @@ mod tests {
         assert!(all_per_card_definitions()
             .iter()
             .any(|card| card.id == "B140"));
-        assert!(card_set_for_game(2, true).definition("B140").is_some());
         let registry = build_default_registry().expect("default registry must build");
         let card_id = registry
             .card_id("B140")
