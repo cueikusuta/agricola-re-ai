@@ -3030,3 +3030,17 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **既知の制約**: Web UI にはこの提示専用の画面が無く、Web／ヘッドレスはいずれも既定で辞退する（A095 の「大小進歩アクション」付与と C112 の before-work 提示も同じ状態で、人間の操作画面は未整備）。
 - **検証**: `src/cards/per_card/E130.rs` の `#[cfg(test)]` が、定義・仕様・契約ケースIDの一致、重複定義の無さ、配布、共有タイミング適用器が本効果を解決しないこと、契約ケース `E130-normal` / `E130-timing-before-grow`（配置直後は家族がまだ増えておらず、2粘土の大進歩が1粘土で買え、その後に家族増員が走る）、`E130-urgent-wish`、辞退、候補ゼロ、カード無しの各ケースを固定する。
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E130.json`・`data/bga-card-tests/E130.json`（2026-12-14 作成、2026-12-25 更新）、Lookout 公式 Appendix PDF（公式、`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`、§5 resources・§6 Wish for Children。2026-12-14 に台帳 source として確認済み）、BGA アグリコラカード情報 wiki `?p=2623`（非公式）、Agricola (Revised Edition) Unofficial Compendium v4.1（非公式）、BGA Bug `#188362`（非公式の開発者裁定、2026-07-31、2026-12-14 確認）。
+
+## 2026-12-26 C051 漁網（Fishing Net）— 実装記録（Issue #3718）
+
+- **実装方針**: `src/cards/per_card/c051.rs` に B138 と同じ形で、カード専用の live rule を置く（新しい `CardEffect` バリアントは追加しない）。課税は `player_targeting::SpaceUseTax`（`if_cannot_pay: Illegal`）を使う。
+  1. 他プレイヤーは「漁」を使う前に所有者へ食料 1 を払う。払えない場合は「漁」を使用不可。所有者本人の使用は無課税。
+  2. 課税が成立したラウンドは、ラウンド内台帳 `PublicState::card_uses` のキー `C051:fishing_toll_paid` を立てる（ラウンド開始で消える既存台帳。シリアライズ項目は追加しない）。
+  3. 帰宅フェイズ（`run_returning_home_stages` の先頭）で、フラグがあれば一般サプライから食料 2 を「漁」へ置き、フラグを消費する（1 ラウンド 1 回、再入しても二重にならない）。
+- **出典と裁定**:
+  - 課税の順序（使用前に 1 食料、払えなければ使用不可）: 台帳 `card_text`（正）、Unofficial Compendium v4.1（非公式）、BGA wiki `https://agricola.cloudfree.jp/?p=3038`（非公式・第三者カードページ）。
+  - 補充の供給元（一般サプライから）: BGA Bug `#55062` の開発者 Tisaac の回答（非公式フォーラム回答）`https://br.boardgamearena.com/bug?id=55062`（2026-12-26 確認）。
+  - **未確定の解釈**: 同じラウンドで複数の他プレイヤーが課税を払った場合も補充は 1 回とした（「そうした場合」の単数表現と仕様の `once_per_round` に従う）。この場合の一次出典は確認できていないため、仕様JSONの解決待ち扱いのまま残す。
+- **既知の未配線経路**: 他カード経由で「漁」を取得する経路（例: C042 の累積スペース選択、E166 の漁・小劇場の選択）は B138 と同様に課税を通していない。対象は本実装の範囲外。
+- **仕様・台帳**: `data/bga-card-specs/C051.json`（`needs_resolution`）・台帳 CSV・仕様生成スクリプトは本 PR では変更しない（生成物の同期は台帳同期 PR が行う）。
+- **検証**: `src/cards/per_card/c051.rs` の `#[cfg(test)]` が定義・仕様 JSON 照合、課税の対象（他者・所有者・他スペース・支払不能）、実際の `apply` での課税と記録、所有者の無課税・補充なし、支払不能の拒否、帰宅フェイズ補充の 1 回性を固定する。
