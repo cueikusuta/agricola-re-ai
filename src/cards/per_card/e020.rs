@@ -35,9 +35,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
-    use crate::engine::action_grant_tests::{draft, take};
     use crate::engine::{Action, Detail};
-    use crate::model::{Game, Good, Space, Tile};
+    use crate::model::{Game, Good, RoundCard, Space, Tile};
     use crate::pending::{PendingResolution, Transition};
     use crate::returning_home::is_paid_farmland_offer;
     use serde_json::json;
@@ -59,9 +58,46 @@ mod tests {
         }
     }
 
-    fn play(game: &mut Game) {
+    fn start_game() -> Game {
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids = set.definitions.iter().filter(|d| d.kind == kind).map(|d| d.id.clone()).collect::<Vec<_>>();
+            if let Some(index) = ids.iter().position(|v| v == CARD) { ids.swap(0, index); }
+            for (seat, hand) in hands.iter_mut().enumerate() { hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]); }
+        }
+        let seed = (0..100).find(|&seed| Game::new(crate::model::Config { players: 2, seed, ..Default::default() }).public.revealed == [RoundCard::MajorImprovement]).unwrap();
+        let mut game = Game::with_cards_and_hands_with_start_player(crate::model::Config { players: 2, seed, ..Default::default() }, set, hands, 0).unwrap();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game
+    }
+
+    fn work(game: &mut Game, space: Space) {
+        game.apply(Action { space, detail: Detail::None }).unwrap_or_else(|err| panic!("{space:?}: {err}"));
+    }
+
+    fn work_decisions(game: &mut Game, space: Space) -> Transition {
+        game.apply_with_decisions(Action { space, detail: Detail::None }).unwrap_or_else(|err| panic!("{space:?}: {err}"))
+    }
+
+    fn play_e020(game: &mut Game) {
         game.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } }).unwrap();
         assert!(game.public.players[0].played_cards.iter().any(|id| id == CARD));
+    }
+
+    fn reveal_vegetable_seeds_next(game: &mut Game) {
+        // Move VegetableSeeds to the position popped at round 3 (third from end).
+        let deck = &mut game.hidden_round_deck;
+        let pos = deck.iter().position(|c| *c == RoundCard::VegetableSeeds).expect("VegetableSeeds in deck");
+        let target = deck.len() - 3;
+        deck.swap(pos, target);
+    }
+
+    fn advance_to_round3(game: &mut Game) {
+        reveal_vegetable_seeds_next(game);
+        game.start_round().expect("advance to round 2");
+        game.start_round().expect("advance to round 3");
+        assert!(game.public.revealed.contains(&RoundCard::VegetableSeeds));
     }
 
     fn accept(cell: usize) -> PendingResolution {
@@ -76,17 +112,14 @@ mod tests {
 
     #[test]
     fn e020_normal_both_seed_spaces_offer_and_plow() {
-        let mut game = draft(CARD, 2);
-        game.public.players[0].supply.set(Good::Wood, 5);
-        play(&mut game);
-        // seat1 filler then seat0 takes GrainSeeds; seat1 filler; seat0 takes VegetableSeeds as second worker
-        take(&mut game, Space::Fishing);
-        take(&mut game, Space::GrainSeeds);
-        take(&mut game, Space::Forest);
-        // now seat0 second worker
-        let action = Action { space: Space::VegetableSeeds, detail: Detail::None };
-        let step = game.apply_with_decisions(action).expect("last work");
-        assert!(matches!(step, Transition::Paused(_)), "E020 must pause: {:?}", step);
+        let mut game = start_game();
+        play_e020(&mut game);
+        advance_to_round3(&mut game);
+        work(&mut game, Space::Fishing);
+        work(&mut game, Space::GrainSeeds);
+        work(&mut game, Space::Forest);
+        let step = work_decisions(&mut game, Space::VegetableSeeds);
+        assert!(matches!(step, Transition::Paused(_)), "E020 must pause");
         let pending = game.pending().expect("pending");
         assert!(is_paid_farmland_offer(pending));
         assert_eq!(pending.player, 0);
@@ -99,13 +132,13 @@ mod tests {
 
     #[test]
     fn e020_partial_only_one_seed_space_never_offers() {
-        let mut game = draft(CARD, 2);
-        game.public.players[0].supply.set(Good::Wood, 5);
-        play(&mut game);
-        take(&mut game, Space::Fishing);
-        take(&mut game, Space::GrainSeeds);
-        take(&mut game, Space::Forest);
-        let step = game.apply_with_decisions(Action { space: Space::ReedBank, detail: Detail::None });
+        let mut game = start_game();
+        play_e020(&mut game);
+        advance_to_round3(&mut game);
+        work(&mut game, Space::Fishing);
+        work(&mut game, Space::GrainSeeds);
+        work(&mut game, Space::Forest);
+        let step = work_decisions(&mut game, Space::ReedBank);
         assert!(matches!(step, Ok(Transition::Completed)));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
@@ -113,13 +146,13 @@ mod tests {
 
     #[test]
     fn e020_other_player_both_spaces_does_not_trigger_owner() {
-        let mut game = draft(CARD, 2);
-        game.public.players[0].supply.set(Good::Wood, 5);
-        play(&mut game);
-        take(&mut game, Space::GrainSeeds);
-        take(&mut game, Space::Fishing);
-        take(&mut game, Space::VegetableSeeds);
-        let step = game.apply_with_decisions(Action { space: Space::Forest, detail: Detail::None });
+        let mut game = start_game();
+        play_e020(&mut game);
+        advance_to_round3(&mut game);
+        work(&mut game, Space::GrainSeeds);
+        work(&mut game, Space::Fishing);
+        work(&mut game, Space::VegetableSeeds);
+        let step = work_decisions(&mut game, Space::Forest);
         assert!(matches!(step, Ok(Transition::Completed)));
         assert!(game.pending().is_none());
         assert_eq!(game.public.players[0].farm_fields(), 0);
@@ -127,22 +160,22 @@ mod tests {
 
     #[test]
     fn e020_decline_and_headless_keep_field_unplowed() {
-        let mut game = draft(CARD, 2);
-        game.public.players[0].supply.set(Good::Wood, 5);
-        play(&mut game);
-        take(&mut game, Space::Fishing);
-        take(&mut game, Space::GrainSeeds);
-        take(&mut game, Space::Forest);
-        game.apply_with_decisions(Action { space: Space::VegetableSeeds, detail: Detail::None }).expect("last");
+        let mut game = start_game();
+        play_e020(&mut game);
+        advance_to_round3(&mut game);
+        work(&mut game, Space::Fishing);
+        work(&mut game, Space::GrainSeeds);
+        work(&mut game, Space::Forest);
+        work_decisions(&mut game, Space::VegetableSeeds);
         assert!(game.pending().is_some_and(is_paid_farmland_offer));
         game.resolve_pending_and_resume(decline()).expect("decline");
         assert_eq!(game.public.players[0].farm_fields(), 0);
-        let mut headless = draft(CARD, 2);
-        headless.public.players[0].supply.set(Good::Wood, 5);
-        play(&mut headless);
-        take(&mut headless, Space::Fishing);
-        take(&mut headless, Space::GrainSeeds);
-        take(&mut headless, Space::Forest);
+        let mut headless = start_game();
+        play_e020(&mut headless);
+        advance_to_round3(&mut headless);
+        work(&mut headless, Space::Fishing);
+        work(&mut headless, Space::GrainSeeds);
+        work(&mut headless, Space::Forest);
         headless.apply(Action { space: Space::VegetableSeeds, detail: Detail::None }).expect("headless last");
         assert!(headless.pending().is_none());
         assert_eq!(headless.public.players[0].farm_fields(), 0);
