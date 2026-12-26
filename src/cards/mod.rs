@@ -3927,6 +3927,20 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E168 見習い調教師 (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner's house — sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
+    },
 }
 
 impl CardEffect {
@@ -4662,8 +4676,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Plain play declines the optional purchase or exchange.
-                if matches!(id, "B113" | "B141") {
+                // Plain play declines the optional purchase or exchange
+                // (B113/B141) or the optional housing payment (C085).
+                if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
                 if let Some(opt) = options.first() {

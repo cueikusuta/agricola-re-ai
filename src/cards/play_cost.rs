@@ -140,6 +140,9 @@ pub fn expand_play_cost_expr(expr: &PlayCostExpr, round: u8) -> Vec<ResolvedPlay
                 PlayCostAtom::ReturnStable { amount } => {
                     opt.return_stables = amount;
                 }
+                PlayCostAtom::ReturnSupplyStable { amount } => {
+                    opt.return_supply_stables = amount;
+                }
             }
             vec![opt]
         }
@@ -209,6 +212,9 @@ fn merge_cost_options(
         *entry = entry.checked_add(amount)?;
     }
     out.return_stables = out.return_stables.checked_add(b.return_stables)?;
+    out.return_supply_stables = out
+        .return_supply_stables
+        .checked_add(b.return_supply_stables)?;
     Some(out)
 }
 
@@ -399,10 +405,16 @@ fn resolve_single_option_for_player(
     {
         return None;
     }
+    if raw.return_supply_stables > 0
+        && player.stables_remaining_in_stock() < raw.return_supply_stables as usize
+    {
+        return None;
+    }
     Some(ResolvedPlayCostOption {
         goods: resolved_goods,
         animals: raw.animals.clone(),
         return_stables: raw.return_stables,
+        return_supply_stables: raw.return_supply_stables,
     })
 }
 
@@ -502,6 +514,9 @@ fn pay_resolved_cost_option(
         pay_animals_from_farm(player, animal, amount)?;
     }
     return_stables_from_farm(player, opt.return_stables)?;
+    if opt.return_supply_stables > 0 {
+        player.remove_stables_from_stock(opt.return_supply_stables as usize)?;
+    }
     Ok(())
 }
 
