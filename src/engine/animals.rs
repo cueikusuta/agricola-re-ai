@@ -136,16 +136,10 @@ pub fn place_animals(
         past.quantity += n;
     }
     for i in &plan.to_stables {
-        if p.unfenced_stable_free_for(*i, plan.animal) == 0 {
-            return Err("invalid stable assignment".into());
-        }
         // Each entry places one animal, including an extra on the same
         // physical stable only when its live printed capacity permits it.
-        let stable = &mut p.farm[*i];
-        if stable.stable_animal.is_some() {
-            stable.stable_extra += 1;
-        } else {
-            stable.stable_animal = Some(plan.animal);
+        if !p.try_place_unfenced_stable(*i, plan.animal) {
+            return Err("invalid stable assignment".into());
         }
     }
     if plan.pet {
@@ -482,6 +476,28 @@ mod stable_rearrangement_tests {
                         .public,
                     direct.public
                 );
+                // With one sheep in the stable and one as the pet, the
+                // actual R7 birth must prefer the already occupied stable's
+                // free E012 slot rather than the next empty stable.
+                let owner = &direct.public.players[0];
+                let hints = crate::hints::breeding_hints(owner);
+                assert!(hints.eligible.iter().any(|s| s.species == Animal::Sheep && s.destinations.iter().any(|d| d.destination == crate::breeding::BirthDestination::Stable(3) && d.free_space == 1)));
+                let planned = crate::breeding::BreedingPlan::simple(owner);
+                assert_eq!(planned.births[0].destination, crate::breeding::BirthDestination::Stable(3));
+                let acquired = owner.sheep_gained_excluding_breeding;
+                for _ in 6..=7 {
+                    round(&mut direct, (Space::DayLaborer,Detail::None),(Space::Forest,Detail::None));
+                }
+                assert_eq!(direct.public.round,8);
+                let owner = &direct.public.players[0];
+                assert_eq!(owner.farm[3].stable_extra,1);
+                assert_eq!(owner.farm[4].stable_animal,None);
+                assert_eq!(owner.animal_count(Animal::Sheep),3);
+                assert_eq!(owner.sheep_gained_excluding_breeding,acquired);
+                assert_eq!(Game::load_json(&direct.save_json().unwrap()).unwrap().public,direct.public);
+                let mut full=owner.clone();
+                assert!(planned.apply(&mut full).is_err());
+                assert_eq!(&full,owner);
             } else {
                 assert!(direct
                     .apply(Action {
@@ -542,6 +558,14 @@ mod stable_rearrangement_tests {
             if !owns_e012 {
                 assert!(g.apply_free(0, legal).is_err());
                 assert_eq!(g.save_json().unwrap(), before);
+                let owner=&g.public.players[0];
+                let mut unchanged=owner.clone();
+                let illegal_birth=crate::breeding::BreedingPlan {
+                    births:vec![crate::breeding::BirthChoice { species:Animal::Sheep,destination:crate::breeding::BirthDestination::Stable(3)}],
+                    before_birth:None,e090_plows:0,
+                };
+                assert!(illegal_birth.apply(&mut unchanged).is_err());
+                assert_eq!(&unchanged,owner);
                 continue;
             }
             g.apply_free(0, legal).unwrap();

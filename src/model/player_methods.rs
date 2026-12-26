@@ -1357,6 +1357,20 @@ impl Player {
             u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
         self.unfenced_stable_capacity().saturating_sub(occupied)
     }
+    /// House one animal without treating the placement as an acquisition.
+    /// Initial stock gains and newborns share physical capacity, not receipts.
+    pub(crate) fn try_place_unfenced_stable(&mut self, cell: usize, animal: Animal) -> bool {
+        if self.unfenced_stable_free_for(cell, animal) == 0 {
+            return false;
+        }
+        let stable = &mut self.farm[cell];
+        if stable.stable_animal.is_some() {
+            stable.stable_extra += 1;
+        } else {
+            stable.stable_animal = Some(animal);
+        }
+        true
+    }
     /// Sheep required for one sheep birth in the breeding phase: 2 by the
     /// base rule, 1 while E084 ドリーの母 is played.
     pub fn sheep_breeding_threshold(&self) -> u32 {

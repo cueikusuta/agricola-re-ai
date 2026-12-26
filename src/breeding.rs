@@ -94,14 +94,8 @@ impl BreedingPlan {
                 })
                 .map(|pasture| BirthDestination::Pasture(pasture.id))
                 .or_else(|| {
-                    preview
-                        .farm
-                        .iter()
-                        .position(|cell| {
-                            cell.stable
-                                && matches!(cell.tile, Tile::Empty)
-                                && cell.stable_animal.is_none()
-                        })
+                    (0..preview.farm.len())
+                        .find(|index| preview.unfenced_stable_free_for(*index, species) > 0)
                         .map(BirthDestination::Stable)
                 })
                 .unwrap_or_else(|| {
@@ -212,11 +206,12 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
             target.animal = Some(birth.species);
         }
         BirthDestination::Stable(index) => {
-            let cell = player.farm.get_mut(index).ok_or("invalid stable index")?;
-            if !cell.stable || !matches!(cell.tile, Tile::Empty) || cell.stable_animal.is_some() {
-                return Err("unfenced stable is not empty".into());
+            if index >= player.farm.len() {
+                return Err("invalid stable index".into());
             }
-            cell.stable_animal = Some(birth.species);
+            if !player.try_place_unfenced_stable(index, birth.species) {
+                return Err("unfenced stable has no compatible capacity".into());
+            }
         }
         BirthDestination::Pet => {
             if player.pet.is_some() {
@@ -461,9 +456,9 @@ pub(crate) fn special_breed_one(
         {
             return Some(BirthDestination::Pasture(pasture.id));
         }
-        if let Some(index) = player.farm.iter().position(|cell| {
-            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-        }) {
+        if let Some(index) =
+            (0..player.farm.len()).find(|index| player.unfenced_stable_free_for(*index, species) > 0)
+        {
             return Some(BirthDestination::Stable(index));
         }
         if player.pet.is_none() {
