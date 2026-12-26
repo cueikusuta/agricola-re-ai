@@ -629,6 +629,7 @@ pub(super) fn effect_condition_holds(
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainPerVegetableField { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
         | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
@@ -1832,6 +1833,16 @@ fn farm_and_other_condition_holds(
                     .last_sow_payload
                     .as_ref()
                     .is_none_or(|sow| sow.is_unconditional && sow.sown_field_count > 0)
+        }
+        // D058: fires only when this action sowed at least one vegetable
+        // field; the handler then counts every vegetable field standing
+        // after the sow (including the new ones).
+        CardEffect::AfterSowGainPerVegetableField { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.sown_vegetable_fields >= 1)
         }
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { good, than, .. } => {
             trigger.site == EventKind::WorkPhaseEnd

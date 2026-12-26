@@ -2420,6 +2420,15 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// D058 (Gritter): at the end of an action in which the owner sowed
+    /// vegetables, gain `amount` of `good` per vegetable field the owner
+    /// then has (farm tiles and card fields with a vegetable planted,
+    /// including fields sown by that very action). Appended at the enum
+    /// tail region so existing serde variants stay unchanged.
+    AfterSowGainPerVegetableField {
+        good: Good,
+        amount: u32,
+    },
     /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
     /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
     /// respectively (non-cumulative).

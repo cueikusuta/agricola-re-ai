@@ -1166,6 +1166,42 @@ impl Player {
         let animals = pasture_animals + stable_animals + u32::from(self.pet.is_some());
         (crops, animals)
     }
+    /// Number of fields holding at least one planted vegetable standing
+    /// after a sow resolves: farmyard field tiles plus virtual card
+    /// fields (counted per sown slot). Used by D058 Gritter, which pays
+    /// per vegetable field including ones sown by the triggering action.
+    pub fn vegetable_field_count(&self) -> usize {
+        let farm = self
+            .farm
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining: 1..
+                    }
+                )
+            })
+            .count();
+        let card = self
+            .card_fields
+            .iter()
+            .map(|field| {
+                field
+                    .slots
+                    .iter()
+                    .filter(|slot| {
+                        slot.is_some_and(|p| {
+                            p.crop == crate::card_field::CardFieldCrop::Vegetable
+                                && p.remaining >= 1
+                        })
+                    })
+                    .count()
+            })
+            .sum::<usize>();
+        farm + card
+    }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
             .pastures
