@@ -163,7 +163,11 @@ mod tests {
         };
         run_harvest(&mut game, vec![plan]).expect("harvest");
         assert_eq!(stored(&game, 0), vec![CardStorageItem::Animal(Animal::Sheep)]);
-        assert_eq!(game.public.players[0].supply.grain, 1);
+        // The choice stores the newborn instead of the crop: no crop is
+        // placed on the card, and the harvested grain stays in normal
+        // supply (the default feeding plan spends it as food).
+        assert_eq!(stored(&game, 0).iter().filter(|it| matches!(it, CardStorageItem::Good(_))).count(), 0, "crop choice not taken");
+        assert_eq!(game.public.players[0].supply.grain, 0, "grain spent feeding the family, not stored");
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2, "stored newborn not counted on farm");
     }
 
