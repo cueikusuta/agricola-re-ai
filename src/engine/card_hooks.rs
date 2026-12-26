@@ -1324,6 +1324,29 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
+            // (a field tile or a card that gives one) they may buy 1 stone for
+            // 1 food. The typed vocabulary has no paid field/plow trigger, so
+            // the per-card file owns the offer and this hook supplies only the
+            // plow count of this action (`c080::plowed_fields`). It stays the
+            // LAST FinishPlacement offer so every offer above keeps its
+            // existing priority.
+            {
+                use crate::cards::per_card_generated::c080;
+                let owner = &self.public.players[player];
+                if let Some(mut offer) = c080::plow_purchase_offer(owner, previous) {
+                    if !order_is_interactive {
+                        // Same FinishPlacement contract as the offers above:
+                        // the one-shot path records the printed decline.
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
+            }
         }
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions

@@ -244,6 +244,16 @@ ENGINE_WIRED_EFFECTS = {
         "feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
     ),
+    "C080": (
+        "c080::plow_purchase_offer opens the printed optional 1-food/1-stone "
+        "purchase at the post-work FinishPlacement window of the owner's "
+        "action that plowed, counted by c080::plowed_fields (new field tiles "
+        "plus new virtual card fields) and answered through "
+        "PendingKind::SpendResource (src/cards/per_card/c080.rs; "
+        "src/engine/card_hooks.rs apply_post_work_card_effects). The current "
+        "scope covers plows inside the owner's work action; the round-start "
+        "paid plows (A090/D091) are recorded as a remaining gap in the file."
+    ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
