@@ -1751,7 +1751,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         let mut e123_handled = false;
         let mut e123_supply = player.supply.clone();
         if kind == CardKind::MinorImprovement {
-            if let Some(stacks) = e123_stacks.as_deref_mut() {
+            if let Some(stacks) = e123_stacks.as_mut() {
                 if crate::cards::per_card_generated::e123::owns_e123(player) {
                     let costs = payable_costs_with_plan(
                         card,

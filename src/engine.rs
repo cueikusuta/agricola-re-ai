@@ -46,7 +46,7 @@ pub(crate) use improvements::{
     payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
 };
 use improvements::{
-    buy_improvement, buy_improvement_on_space, buy_improvement_on_space_with_e123_stack,
+    buy_improvement, buy_improvement_on_space_with_e123_stack,
     buy_improvement_with_e123_stack, can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;

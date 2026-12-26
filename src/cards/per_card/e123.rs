@@ -170,35 +170,15 @@ pub fn try_pay_with_e123(
     Ok(true)
 }
 
-/// Combined-supply payment used during playability checks, where the
-/// engine has no `card_stacks` access yet: the player's personal supply
-/// plus the E123 pile goods that a top-down pop would spend. Returns the
-/// full effective supply (personal + card) on success - the caller then
-/// pays the cost from it and only the personal remainder is kept - or the
-/// ordinary error when even the card cannot cover the cost.
-pub fn combined_supply_with_e123(player: &Player, stack: Option<&CardStack>) -> crate::model::Supply {
-    let mut combined = player.supply.clone();
-    if owns_e123(player) {
-        if let Some(stack) = stack {
-            for token in &stack.items {
-                if let CardStackToken::Good(good) = token {
-                    combined.gain(*good, 1);
-                }
-            }
-        }
-    }
-    combined
-}
 
 #[cfg(test)]
 mod tests {
     use super::{
         apply_e123_stack_payment, card_definition, owns_e123, pile_bottom_to_top, pop_top_for_payment,
-        CARD_ID,
     };
     use crate::card_stack::{get_stack, CardStack, CardStackToken};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, verified_band_a_cards, CardDefinition,
+        all_per_card_definitions, card_set_for_game, verified_band_a_cards,
         CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
@@ -532,7 +512,6 @@ mod tests {
             .next()
             .expect("legal room site");
         let result = game.apply(Action {
-            player: 0,
             space: Space::FarmExpansion,
             detail: Detail::Build {
                 rooms: vec![site],

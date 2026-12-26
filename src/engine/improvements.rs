@@ -385,6 +385,7 @@ pub(super) fn buy_improvement(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn buy_improvement_with_e123_stack(
     p: &mut Player,
     market: &mut Vec<Improvement>,
@@ -409,30 +410,8 @@ pub(super) fn buy_improvement_with_e123_stack(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn buy_improvement_on_space(
-    p: &mut Player,
-    market: &mut Vec<Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    item: Improvement,
-    options: PurchaseArgs<'_>,
-    active_space: Option<Space>,
-) -> Result<()> {
-    buy_improvement_impl(
-        p,
-        market,
-        delayed_well,
-        well_food_schedule,
-        round,
-        item,
-        options,
-        active_space,
-        &mut Default::default(),
-    )
-}
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn buy_improvement_on_space_with_e123_stack(
     p: &mut Player,
     market: &mut Vec<Improvement>,
