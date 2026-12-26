@@ -365,15 +365,15 @@ mod tests {
         let mut player = Player::new(0, 0);
         player.field_tile_food_cost_per_tile = 1;
         player.supply.food = 1;
-        crate::engine::plow_at(&mut player, 0, true).expect("first tile is affordable");
+        crate::engine::plow_at(&mut player, 6, true).expect("first tile is affordable");
         assert_eq!(player.supply.food, 0);
-        assert!(matches!(player.farm[0].tile, Tile::Field { .. }));
+        assert!(matches!(player.farm[6].tile, Tile::Field { .. }));
         assert!(
-            crate::engine::plow_at(&mut player, 1, true).is_err(),
+            crate::engine::plow_at(&mut player, 7, true).is_err(),
             "the unpaid second tile must be refused"
         );
         assert_eq!(player.supply.food, 0, "a refused placement never charges");
-        assert!(matches!(player.farm[1].tile, Tile::Empty));
+        assert!(matches!(player.farm[7].tile, Tile::Empty));
 
         // Up-to auto-plow places only as many tiles as the food stock pays
         // for, instead of failing the whole "up to 2" effect.
@@ -401,7 +401,7 @@ mod tests {
 
         // Without the card in play nothing is charged or gated.
         let mut free = Player::new(0, 0);
-        crate::engine::plow_at(&mut free, 0, true).expect("no C037, no cost");
+        crate::engine::plow_at(&mut free, 6, true).expect("no C037, no cost");
         assert_eq!(free.supply.food, 0);
         assert_eq!(free.farm_fields(), 1);
     }
