@@ -3086,10 +3086,13 @@ impl Game {
                         action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
                         ..
                     }
-                ) || (matches!(
+                ) || ((matches!(
                     &decision.kind,
                     crate::pending::PendingKind::BakeBread { .. }
-                ) && result.card_set.definitions.iter().any(|definition| {
+                ) || matches!(&decision.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B130"))
+                    && result.card_set.definitions.iter().any(|definition| {
                     definition.effects.iter().any(|effect| {
                         matches!(
                             effect,

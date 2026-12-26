@@ -1355,10 +1355,26 @@ impl Game {
                 crate::engine::Detail::Sow { .. }
                     | crate::engine::Detail::SowDetailed { .. }
                     | crate::engine::Detail::AgrarianFences { .. }
+                    | crate::engine::Detail::BakeWithSources { .. }
             ),
         };
         if !detail_ok {
             return Err("B130 detail does not match the sibling space".into());
+        }
+        if let crate::engine::Detail::BakeWithSources { baking } = &detail {
+            // The ordinary typed bake route is not itself a work placement
+            // here. Reuse only its actual registered-source kernel, holding
+            // nested optional pre/post-bake exchanges until the continuation
+            // can represent their decisions.
+            if !baking.iter().any(|entry| {
+                matches!(entry.source, crate::baking_capability::BakingSource::Minor(_))
+            }) || !crate::baking_capability::can_open_typed_bake_grant(
+                    self.card_set.card_set(),
+                    &self.public.players[player],
+                )
+            {
+                return Err("B130 registered bake requires a legal explicit source quote".into());
+            }
         }
         self.public.players[player]
             .supply

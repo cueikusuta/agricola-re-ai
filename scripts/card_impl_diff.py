@@ -241,8 +241,18 @@ ENGINE_WIRED_EFFECTS = {
         "play-cost cooking and cooking-improvement baking "
         "(src/engine/anytime.rs; src/engine/animals.rs; "
         "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
-        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "harvest feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
+    "C080": (
+        "c080::plow_purchase_offer opens the printed optional 1-food/1-stone "
+        "purchase at the post-work FinishPlacement window of the owner's "
+        "action that plows, counted by c080::plowed_fields (new field tiles "
+        "plus new virtual card fields) and answered through "
+        "PendingKind::SpendResource (src/cards/per_card/c080.rs; "
+        "src/engine/card_hooks.rs apply_post_work_card_effects). The current "
+        "scope covers plows inside the owner's work action; the round-start "
+        "paid plows (A090/D091) are recorded as a remaining gap in the file."
     ),
     "C051": (
         "c051::collect_toll_before_using runs at the Fishing worker placement "

@@ -1391,4 +1391,90 @@ pub(crate) mod tests {
             restored.public
         );
     }
+
+    #[test]
+    fn b130_actual_sibling_bake_uses_registered_minor_source_once() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut set=card_set_for_game(3,true);
+        set.definitions.push(crate::cards::card_definition("E064").unwrap());
+        let featured=["B130","E064"];
+        set.definitions.sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        let mut hands=vec![Vec::new();3];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut definitions=set.definitions.iter().filter(|card|card.kind==kind);
+            for hand in &mut hands {
+                hand.extend(definitions.by_ref().take(7).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:3,seed:3600,additional_action_space_enabled:false},
+            set,hands,0).unwrap();
+        for (space,detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"B130".into()}),
+            (Space::Fishing,Detail::None),
+            (Space::DayLaborer,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::ReedBank,Detail::None),
+            (Space::GrainSeeds,Detail::None),
+            (Space::ClayPit,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::GrainSeeds,Detail::None),
+            (Space::ReedBank,Detail::None),
+            (Space::DayLaborer,Detail::None),
+            (Space::Forest,Detail::None),
+            (Space::Fishing,Detail::None),
+            (Space::ClayPit,Detail::None),
+            (Space::DayLaborer,Detail::None),
+            (Space::ReedBank,Detail::None),
+            (Space::GrainSeeds,Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        assert_eq!(game.public.round,4);
+        game.apply(Action {space:Space::MajorImprovement,
+            detail:Detail::PlayMinor {card_id:"E064".into()}}).unwrap();
+        for space in [Space::Fishing,Space::ClayPit] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        assert_eq!(game.public.active_player,0);
+        assert_eq!(game.public.players[0].supply.grain,1);
+        assert!(game.public.players[0].improvements.is_empty());
+        let cell=crate::engine::single_cell_pasture(&game.public.players[0]).unwrap();
+        let step=game.apply_with_decisions(Action {space:Space::Fencing,
+            detail:Detail::Fence {pastures:vec![vec![cell]]}}).unwrap();
+        assert!(matches!(&step,Transition::Paused(p)
+            if matches!(&p.kind,PendingKind::Custom {source_card,..} if source_card=="B130")));
+        let saved=game.save_json().unwrap();
+        let mut forged=game.clone();
+        if let PendingKind::Custom {source_card,..}=&mut forged.pending_mut().unwrap().kind {
+            *source_card="E064".into();
+        }
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+        let mut game=Game::load_json(&saved).unwrap();
+        let food=game.public.players[0].supply.food;
+        let entry=BakingSourceAllocation {source:BakingSource::Minor(MinorBakingSlot::SimpleOven),grain:1};
+        let answer=|baking| PendingResolution::Custom {payload:serde_json::json!({
+            "confirmed":true,"detail":Detail::BakeWithSources {baking}
+        })};
+        assert!(game.resolve_pending_and_resume(answer(vec![entry,entry])).is_err());
+        assert_eq!(game.save_json().unwrap(),saved);
+        let mut declined=game.clone();
+        declined.resolve_pending_and_resume(PendingResolution::Custom {
+            payload:serde_json::json!({"confirmed":false})
+        }).unwrap();
+        assert!(declined.public.used.contains(&Space::Fencing));
+        game.resolve_pending_and_resume(answer(vec![entry])).unwrap();
+        assert_eq!(game.public.players[0].supply.food,food+2);
+        assert_eq!(game.public.players[0].supply.grain,0);
+        assert_eq!(game.public.workers_placed[0],2);
+        assert!(game.public.used.contains(&Space::GrainUtilization));
+        assert!(!game.public.used.contains(&Space::Fencing));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
