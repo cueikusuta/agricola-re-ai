@@ -1215,7 +1215,13 @@ pub(crate) fn renovate_with_payment(
     target_house: Option<House>,
     selected: Option<&crate::cards::CardSet>,
 ) -> Result<()> {
-    renovate_with_payment_impl(p, cost_mode, target_house, selected, &mut Default::default())
+    renovate_with_payment_impl(
+        p,
+        cost_mode,
+        target_house,
+        selected,
+        &mut Default::default(),
+    )
 }
 
 pub(crate) fn renovate_with_payment_with_e123_stack(
@@ -1298,13 +1304,8 @@ pub(crate) fn action_renovation_payment_with_e123_stack(
     // Try the default target on a cloned trial registry so the clay
     // fallback below can still spend from the original pile.
     let mut stacks = stacks;
-    let default_payment = renovation_payment_with_e123_stack(
-        p,
-        Normal,
-        None,
-        selected,
-        stacks.as_deref_mut(),
-    );
+    let default_payment =
+        renovation_payment_with_e123_stack(p, Normal, None, selected, stacks.as_deref_mut());
     default_payment.or_else(|| {
         (p.house == House::Wood && renovation_target(p)?.0 == House::Stone).then(|| {
             renovation_payment_with_e123_stack(p, Normal, Some(House::Clay), selected, stacks)
@@ -1318,13 +1319,7 @@ pub(crate) fn renovate_for_action(
     with_wood: bool,
     requested: Option<super::RenovationTarget>,
 ) -> Result<()> {
-    renovate_for_action_with_e123_stack(
-        p,
-        set,
-        with_wood,
-        requested,
-        &mut Default::default(),
-    )
+    renovate_for_action_with_e123_stack(p, set, with_wood, requested, &mut Default::default())
 }
 
 pub(crate) fn renovate_for_action_with_e123_stack(

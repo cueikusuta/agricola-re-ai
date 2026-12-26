@@ -1834,7 +1834,13 @@ impl Game {
                         // Shared Renovation path: normal material cost, card
                         // discounts, and downstream renovation triggers all
                         // apply identically to the House Redevelopment action.
-                        renovate_for_action_with_e123_stack(p, &self.card_set, with_wood, requested, &mut self.public.card_stacks)?;
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            with_wood,
+                            requested,
+                            &mut self.public.card_stacks,
+                        )?;
                     }
                     gain @ (PioneeringSpiritEffect::Vegetable
                     | PioneeringSpiritEffect::Animal(_)) => {
@@ -3219,7 +3225,13 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(p, &self.card_set, wood_renovation, renovation_target, &mut self.public.card_stacks)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
@@ -3266,7 +3278,13 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(p, &self.card_set, wood_renovation, renovation_target, &mut self.public.card_stacks)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     // Playing a hand minor after the renovation is a "Major or
                     // Minor Improvement" action, so A109 fires (Issue #390).
                     self.play_minor_after_renovation(
@@ -3286,7 +3304,13 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(p, &self.card_set, wood_renovation, renovation_target, &mut self.public.card_stacks)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
@@ -3342,7 +3366,13 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(p, &self.card_set, wood_renovation, renovation_target, &mut self.public.card_stacks)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -3367,7 +3397,13 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action_with_e123_stack(p, &self.card_set, wood_renovation, renovation_target, &mut self.public.card_stacks)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
