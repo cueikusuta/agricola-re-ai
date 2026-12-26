@@ -82,6 +82,7 @@
     "space_scoped_discounts",
     "flexible_cost_substitutions",
     "sow_yield_delta",
+    "field_tile_food_cost_per_tile",
     "c108_next_harvest_skip",
     "c024_next_harvest_family_growth",
     "round_gated_gain_rules",

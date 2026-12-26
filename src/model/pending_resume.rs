@@ -3373,6 +3373,21 @@ impl Game {
                         return Err("cannot plow where stable exists".into());
                     }
                 }
+                // C037 Dwelling Mound: the mandatory per-tile food cost is
+                // charged for these tiles on top of the offer's own cost,
+                // and the whole resolution is refused when the owner cannot
+                // cover both (checked before anything is paid or consumed).
+                let field_food_cost = player
+                    .field_tile_food_cost_per_tile
+                    .saturating_mul(site_indices.len() as u32);
+                let food_cost_total = field_food_cost
+                    + match cost {
+                        Some((crate::model::Good::Food, amt)) => *amt,
+                        _ => 0,
+                    };
+                if player.supply.food < food_cost_total {
+                    return Err("field tile requires food payment (C037)".into());
+                }
                 if source_card == "B019" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
                     if *trigger_space != Space::Farmland
@@ -3390,6 +3405,9 @@ impl Game {
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
+                }
+                if field_food_cost > 0 {
+                    player.supply.food -= field_food_cost;
                 }
                 for &idx in site_indices {
                     let site = valid_sites[idx];

@@ -46,6 +46,11 @@ pub fn is_cell_adjacent_to_pasture(player: &Player, cell: usize) -> bool {
 /// All farm indices where `player` may legally plow a field (empty, no stable,
 /// and orthogonally adjacent to an existing field if the player already owns one).
 pub fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
+    // C037 Dwelling Mound: with no food for the mandatory per-tile cost,
+    // no field tile may be placed, so no plow offer may be made.
+    if player.supply.food < player.field_tile_food_cost_per_tile {
+        return Vec::new();
+    }
     let mut valid_sites = Vec::new();
     let has_fields = player
         .farm
