@@ -113,6 +113,7 @@ pub(super) fn resolve_misc_effects(
         )?,
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
@@ -135,7 +136,8 @@ pub(super) fn resolve_misc_effects(
         // fee-0 occupation play), never by the generic dispatcher.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
-        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,
@@ -291,6 +293,11 @@ pub(super) fn resolve_misc_effects(
         // an optional decision (the B026/E015 decision-creation shape).
         CardEffect::AfterTurnBuildWorkshopGrant => {
             handle_after_turn_build_workshop_grant(ctx, card_id, trigger_data)?
+        }
+        // C048 農園 (Farmstead): the mandatory per-turn food grant when the
+        // owner's turn used a previously unused farmyard space.
+        CardEffect::AfterTurnUnusedFarmSpaceGain { good, amount } => {
+            handle_after_turn_unused_farm_space_gain(ctx, card_id, good, *amount, trigger_data)?
         }
         // D027 再教育 (Retraining): the post-renovation-turn swap offer
         // opens as an optional decision (the B027 decision-creation shape).
