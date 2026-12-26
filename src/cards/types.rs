@@ -1452,6 +1452,10 @@ pub enum PassiveRule {
     /// the played area by the engine shared-space gates; no Player state.
     /// Appended at the enum tail for serde stability.
     ReuseRightNeighborLastSpace,
+    /// E155 Visionary: family growth blocked through `until_round` unless all others grew (family > 2). Read live from played definitions. Appended at tail for serde stability.
+    BlockedFamilyGrowthUntilRound11 {
+        until_round: u8,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
