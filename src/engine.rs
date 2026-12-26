@@ -4782,7 +4782,7 @@ mod p1_tests {
 }
 
 #[cfg(test)]
-mod renovation_followup_tests {
+pub(crate) mod renovation_followup_tests {
     include!("renovation_followup_tests.rs");
 }
 

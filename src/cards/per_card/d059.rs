@@ -623,6 +623,6 @@ mod tests {
         assert!(mentions("return_improvement"), "the Fireplace return stays open");
         assert!(mentions("multi_type"), "the multi-type rule stays open");
         assert!(mentions("パン焼き"), "the Bake Bread rate stays open");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
     }
 }

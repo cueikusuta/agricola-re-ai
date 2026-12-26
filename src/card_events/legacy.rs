@@ -480,6 +480,12 @@ pub fn apply_on_play_effects_legacy(
             // projection. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
+            // D102 厩の見本作り: the optional return-stable choice belongs
+            // to the RoundEnd returning-home machinery
+            // (`returning_home::scheduled_round_end_effects`), never to the
+            // on-play projection. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             _ => {}
         }
     }

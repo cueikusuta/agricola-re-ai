@@ -423,6 +423,7 @@ fn card_priority(
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
@@ -559,6 +560,7 @@ fn card_priority(
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
+                CardEffect::AfterRenovationOptionalExchange { .. } => horizon,
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 // E136 all-player "most pastures" comparison — the
@@ -1038,9 +1040,12 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
+                                // E097: the follow-up occupation/minor plays are player
+                                // choices whose value depends on hand and supply; neutral.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
-                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                | CardEffect::OnPlayReturnStablesForGood { .. }
+                                | CardEffect::OnPlayBeneficiaryPlay => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;
                                 // the other seats' choices are not the
@@ -1245,6 +1250,12 @@ fn card_priority(
                                 // stock would overstate it, so like D018 it
                                 // adds no value here.
                                 CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
+                                // D102 厩の見本作り: returning a stable is a
+                                // state-dependent optional exchange (a built
+                                // stable for 1 wood/1 grain/1 food plus a minor
+                                // action) that the automatic paths decline; like
+                                // D107 it adds no simulated value here.
+                                CardEffect::ReturningHomeReturnStableForMinorAction { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1797,6 +1808,21 @@ fn preferred_card(
             {
                 return None;
             }
+            // `can_play_in_context` alone is not sufficient: the caller next
+            // builds the action detail with `card_play_detail`, which can
+            // still decline (e.g. a round-space placement whose minimum
+            // count the projected supply cannot fund, or a choice option
+            // with no affordable tier). Selecting such a card here would
+            // make the whole detail policy decline for the chosen space
+            // ("detail policy declined") even though another playable card
+            // in hand has a producible detail. Require the detail too.
+            card_play_detail(
+                obs,
+                space,
+                id.clone(),
+                kind == crate::cards::CardKind::Occupation,
+                fee,
+            )?;
             Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))

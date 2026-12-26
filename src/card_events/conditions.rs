@@ -305,6 +305,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -375,6 +376,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
+        | CardEffect::AfterRenovationOptionalExchange { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
@@ -641,6 +643,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home machinery owns the offer;
         // the generic phase scan never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -803,6 +806,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E097: the follow-up offer is created by `dispatch_play`'s dedicated
+        // E097 branch, not by the generic condition scan.
+        CardEffect::OnPlayBeneficiaryPlay => false,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -947,6 +953,7 @@ fn worker_condition_holds(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -1374,6 +1381,7 @@ fn on_play_condition_holds(
         }
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => false,
+        CardEffect::OnPlayBeneficiaryPlay => false,
         _ => unreachable!("unexpected effect variant in on_play_condition_holds"),
     }
 }
@@ -1461,6 +1469,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home phase machinery owns the
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -1625,6 +1634,9 @@ fn farm_and_other_condition_holds(
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
         }
+        CardEffect::AfterRenovationOptionalExchange {
+            give, give_amount, ..
+        } => renovation_qualifies(player, trigger) && player.supply.get(*give) >= *give_amount,
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationBuildStable { .. } => renovation_qualifies(player, trigger),
