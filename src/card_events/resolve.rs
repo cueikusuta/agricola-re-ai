@@ -294,6 +294,9 @@ pub(super) fn resolve_effect(
         // D093 羊調査員: resolved by the engine's inline post-work offer in
         // `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        // A092 養父母: resolved by the engine's inline post-work offer in
+        // `apply_post_work_card_effects`; never by `resolve_after_worker`.
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
         // in `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth

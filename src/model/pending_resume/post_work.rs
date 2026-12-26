@@ -263,7 +263,7 @@ impl Game {
                                 if card_index >= prev_len {
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
-                                        &players[player],
+                                        &mut players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,
@@ -1171,6 +1171,7 @@ impl Game {
         // Match commit_pause_decision: the resume contract re-derives trigger
         // order, so the bypass marker does not survive this boundary.
         let mut p = p.clone();
+        crate::cards::per_card_generated::d151::populate_targets(&next, &mut p);
         if let Some(context) = p.context.as_object_mut() {
             context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
         }

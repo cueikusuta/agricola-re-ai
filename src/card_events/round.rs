@@ -742,16 +742,52 @@ pub(super) fn handle_start_round_copy_unused_round_space(
 // cost to play a minor improvement from hand. Optional; two distinct choices.
 // ENGINE LIMITATION: dormant — needs a hand-card choice channel.
 pub(super) fn handle_start_round_play_card_if_stone_house(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _occupation_food_cost: u32,
-    _trigger_data: &PhaseTriggerData,
+    occupation_food_cost: u32,
+    trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: either choice plays a hand card (occupation for 1
-    // food, or a minor for its normal cost), a card-selection decision the
-    // round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    use crate::cards::CardKind;
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+    if trigger_data.site != crate::registry::EventKind::RoundStart
+        || ctx.player.house != House::Stone
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let hand = ctx.cards.hands.get(owner).map(Vec::as_slice).unwrap_or(&[]);
+    let occupation_playable = ctx.player.supply.get(Good::Food) >= occupation_food_cost
+        && hand.iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.kind == CardKind::Occupation
+                    && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+            })
+        });
+    let minor_playable = hand.iter().any(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            card.kind == CardKind::MinorImprovement
+                && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        })
+    });
+    if !occupation_playable && !minor_playable {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut options = Vec::new();
+    if occupation_playable {
+        options.push(RoundSpaceGrantedAction::FreeOccupation);
+    }
+    if minor_playable {
+        options.push(RoundSpaceGrantedAction::MinorImprovement);
+    }
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(RoundSpaceDelivery {
+            card_id: "B097".to_owned(),
+            payload: RoundSpacePayload::Marker,
+            action: Some(RoundSpaceAction::ChooseAction { options }),
+        });
     Ok(EffectResult::Resolved)
 }
 
