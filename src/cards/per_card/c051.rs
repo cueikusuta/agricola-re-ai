@@ -272,6 +272,9 @@ mod tests {
         game.public.players[owner]
             .played_cards
             .push(CARD_ID.to_owned());
+        // The card is now in the played area, so its printed points must be
+        // reflected in the cached card score to satisfy validate_card_points.
+        game.public.players[owner].card_points += 1;
         game
     }
 
