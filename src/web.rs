@@ -1691,7 +1691,9 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
         } else if pending.c071_sow_options().is_some() {
             // CPU default remains a genuine logged decline. Never consume a
             // human's sow choice while draining another player's harvest.
-            PendingResolution::Custom {payload:json!({"plantings":null})}
+            PendingResolution::Custom {
+                payload: json!({"plantings":null}),
+            }
         } else if pending.is_d132_exemption_offer() {
             pending
                 .headless_default_resolution()
@@ -5030,20 +5032,24 @@ impl Session {
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
         if pending.c071_sow_options().is_some() {
-            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id)
-                || !input.as_object().is_some_and(|object| object.len()==2 && object.contains_key("plantings"))
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || !input
+                    .as_object()
+                    .is_some_and(|object| object.len() == 2 && object.contains_key("plantings"))
             {
                 return Err("現在の液体肥料の種まき選択ではありません。".into());
             }
-            let plantings: Option<Vec<Plant>> = serde_json::from_value(input["plantings"].clone())
-                .map_err(|e| e.to_string())?;
+            let plantings: Option<Vec<Plant>> =
+                serde_json::from_value(input["plantings"].clone()).map_err(|e| e.to_string())?;
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom {
-                payload:json!({"plantings":plantings}),
-            })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"plantings":plantings}),
+                })?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if pending.is_d132_exemption_offer() {

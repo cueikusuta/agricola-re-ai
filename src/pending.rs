@@ -1517,7 +1517,9 @@ impl PendingDecision {
                     && payload.offer.player == self.player
                     && payload.offer.stage == HarvestSubStage::BreedingPhase
                     && payload.offer.follow_up == Some(HarvestFollowUpAction::Sow) =>
-                Some(&payload.valid_sow_plantings),
+            {
+                Some(&payload.valid_sow_plantings)
+            }
             _ => None,
         }
     }

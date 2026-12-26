@@ -4175,17 +4175,18 @@ impl Game {
             {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
             }
-            (
-                PendingKind::HarvestDecisionWindow(_),
-                PendingResolution::Custom { payload },
-            ) if pending.c071_sow_options().is_some() => {
-                if !payload.as_object().is_some_and(|object|
-                    object.len() == 1 && object.contains_key("plantings"))
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if pending.c071_sow_options().is_some() =>
+            {
+                if !payload
+                    .as_object()
+                    .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
                 {
                     return Err("C071 requires an explicit planting list or decline".into());
                 }
                 let plantings: Option<Vec<crate::engine::Plant>> =
-                    serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+                    serde_json::from_value(payload["plantings"].clone())
+                        .map_err(|e| e.to_string())?;
                 self.apply_c071_sow_plantings(pending, plantings.as_deref())
             }
             (

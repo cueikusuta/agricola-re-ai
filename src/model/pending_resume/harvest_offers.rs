@@ -63,10 +63,17 @@ impl Game {
         if choice == HarvestDecisionChoice::Decline {
             return self.apply_c071_sow_plantings(pending, None);
         }
-        let plantings: Vec<_> = sites.iter().map(|site| {
-            payload.valid_sow_plantings.iter().find(|planting| planting.cell == *site)
-                .cloned().ok_or("chosen sow site was not offered by the harvest decision")
-        }).collect::<std::result::Result<_,_>>()?;
+        let plantings: Vec<_> = sites
+            .iter()
+            .map(|site| {
+                payload
+                    .valid_sow_plantings
+                    .iter()
+                    .find(|planting| planting.cell == *site)
+                    .cloned()
+                    .ok_or("chosen sow site was not offered by the harvest decision")
+            })
+            .collect::<std::result::Result<_, _>>()?;
         self.apply_c071_sow_plantings(pending, Some(&plantings))
     }
 
@@ -77,7 +84,9 @@ impl Game {
         pending: &PendingDecision,
         plantings: Option<&[crate::engine::Plant]>,
     ) -> Result<(), String> {
-        let offered = pending.c071_sow_options().ok_or("C071 sow requires its breeding-phase harvest offer")?;
+        let offered = pending
+            .c071_sow_options()
+            .ok_or("C071 sow requires its breeding-phase harvest offer")?;
         if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
             if window.round == self.public.round)
         {
@@ -91,7 +100,9 @@ impl Game {
         {
             return Err("C071 sow requires the played C071 owner".into());
         }
-        let Some(plantings) = plantings else { return Ok(()); };
+        let Some(plantings) = plantings else {
+            return Ok(());
+        };
         if plantings.is_empty() {
             return Ok(());
         }
@@ -100,7 +111,8 @@ impl Game {
         }
         crate::engine::sow(&mut self.public.players[owner], plantings)?;
         let player = &self.public.players[owner];
-        let sow_payload = crate::sow_hooks::SowPayload::from_plantings(player, None, false, plantings, &[]);
+        let sow_payload =
+            crate::sow_hooks::SowPayload::from_plantings(player, None, false, plantings, &[]);
         self.dispatch_after_sow_with_payload(owner, sow_payload)
     }
 
