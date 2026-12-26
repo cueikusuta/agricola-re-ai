@@ -1564,9 +1564,7 @@ impl Game {
         if self.e155_family_growth_blocked(before.id)
             && matches!(
                 action.space,
-                Space::FamilyGrowthWithRoom
-                    | Space::FamilyGrowthNoRoom
-                    | Space::ModestFamilyGrowth
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
             )
         {
             return Err("family growth not permitted".into());
