@@ -1195,7 +1195,7 @@ fn card_priority(
                                                                                                                                 | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced {
                                                                                                     good: gain,
                                                                                                     amount,
-                                                                                                } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                                                                                }
                                                                                                 | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,

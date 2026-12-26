@@ -3923,7 +3923,10 @@ pub enum CardEffect {
     /// from supply) on a farmyard space by a worker action, gain `amount` of
     /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
     /// moves excluded). Appended at the enum tail.
-    EndOfWorkPhaseGainIfFarmyardGoodPlaced { good: Good, amount: u32 },
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
