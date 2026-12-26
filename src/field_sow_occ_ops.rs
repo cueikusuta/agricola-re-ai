@@ -1292,12 +1292,7 @@ pub(crate) fn settle_field_gains(
     if e164_sheep > 0 {
         let player = &mut game.public.players[gainer];
         let plan = crate::card_events::auto_animal_plan(player, Animal::Sheep, e164_sheep);
-        crate::engine::place_animals(
-            player,
-            &plan,
-            e164_sheep,
-            &game.card_set.definitions,
-        )?;
+        crate::engine::place_animals(player, &plan, e164_sheep, &game.card_set.definitions)?;
         crate::card_events::award_animal_acquisition_bonuses(&game.card_set, player)?;
     }
     for (owner, good, amount) in rewards {
