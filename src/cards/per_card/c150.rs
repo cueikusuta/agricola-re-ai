@@ -206,7 +206,11 @@ mod tests {
         let mut game = c150_game(3468);
         // Seat 1 to move first: its right neighbor (seat 0) has placed nothing.
         game.public.active_player = 1;
-        assert!(!game.available_spaces().contains(&Space::DayLaborer));
+        assert_eq!(
+            game.c150_shared_space(1),
+            None,
+            "no right-neighbor placement: C150 grants no shared space"
+        );
         assert!(act(&mut game, Space::DayLaborer).is_ok(), "plain DayLaborer use stays legal; C150 simply grants nothing extra");
         assert_eq!(game.public.players[1].supply.grain, 2, "no grain charged for a plain use");
     }
