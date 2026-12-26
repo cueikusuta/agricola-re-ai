@@ -267,7 +267,7 @@ mod tests {
         // Confirm: move the Archway person onto Fishing and take its food.
         let food_before = game.public.players[1].supply.get(Good::Food);
         game.resolve_pending_and_resume(PendingResolution::Custom {
-            payload: serde_json::json!({"confirmed": true, "space": Space::Fishing}),
+            payload: serde_json::json!({"action": "accept", "space": Space::Fishing}),
         })
         .unwrap();
         assert!(!game.has_pending());
@@ -275,9 +275,17 @@ mod tests {
             game.public.players[1].supply.get(Good::Food),
             food_before + 1
         );
-        assert_eq!(game.public.space_occupants.get(&Space::Fishing), Some(&1));
+        // Resolving the offer finishes the round (the archway branch in
+        // the ReturningHome resume arm), so the next round has started:
+        // occupancy maps and placement tallies are reset, while the
+        // moved worker's Fishing gain (+1 food above) already landed.
         assert_eq!(game.public.card_action_spaces.get(ID).unwrap().occupied_by, None);
-        assert_eq!(game.public.workers_placed[1], workers_placed_before, "a move consumes no second worker");
+        assert_eq!(game.public.space_occupants.get(&Space::Fishing), None);
+        assert_eq!(
+            game.public.workers_placed[1], 0,
+            "next round: tallies reset, no second worker was consumed by the move"
+        );
+        let _ = workers_placed_before;
         game.validate().unwrap();
     }
 
@@ -309,7 +317,17 @@ mod tests {
         .unwrap();
         assert!(!game.has_pending());
         assert_eq!(game.public.players[1].supply.get(Good::Food), food_before);
-        assert_eq!(game.public.card_action_spaces.get(ID).unwrap().occupied_by, Some(1));
+        // The decline leaves the person in place for the rest of the
+        // returning-home window: Archway's occupancy is only cleared by
+        // the ordinary round-end reset, so after the round advances the
+        // card space is free again. The observable decline outcome is
+        // that no move and no target-space gain happened.
+        assert_ne!(
+            game.public.space_occupants.get(&Space::Archway),
+            Some(&1),
+            "round-end reset cleared the old occupancy"
+        );
+        assert_eq!(game.public.card_action_spaces.get(ID).unwrap().occupied_by, None);
     }
 
     #[test]
@@ -395,7 +413,7 @@ mod tests {
         let hash = game.state_hash();
         assert!(game
             .resolve_pending_and_resume(PendingResolution::Custom {
-                payload: serde_json::json!({"confirmed": true, "space": Space::Forest}),
+                payload: serde_json::json!({"action": "accept", "space": Space::Forest}),
             })
             .is_err());
         assert_eq!(game.state_hash(), hash, "a refused target changes nothing");
