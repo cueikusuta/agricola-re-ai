@@ -43,17 +43,44 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_breeding_phase",
+      "conditions": [
+        {
+          "predicate": "animal_types_bred_at_least",
+          "params": {
+            "n": 2,
+            "at_least_types": 2,
+            "counting_only": "accommodated_newborns"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "sow",
+            "timing": "immediately_in_breeding_phase"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_breeding_phase",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At least two distinct livestock types actually accommodated (kept) as newborns in this breeding phase grant an immediate optional standard Sow action. Newborns returned to supply because nothing can accommodate them do not count; no cooking during breeding. In Round 14 the Sow still plants for final scoring."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: V01 'harvest_breeding_phase' is proposal-only and not yet implemented in core vocabulary/engine",
-      "effects[0].conditions: V02 'animal_types_bred_at_least' (n=2, counting only newborn animal types actually accommodated during breeding) is proposal-only and not yet implemented in core vocabulary/engine",
-      "effects[0].steps: engine lacks an interactive Sow action window during the harvest breeding phase (including Round 14 final harvest)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C071-normal",
       "C071-one-type-only",
@@ -61,8 +88,8 @@
       "C071-timing-pending"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki): Cost free, 0 VP, no prerequisite. In the breeding phase of each harvest, if you receive newborn animals of at least 2 distinct types (sheep/boar/cattle) — which requires being able to accommodate them without cooking during breeding — you immediately get an optional standard Sow action (correction to earlier note: the Sow action executes immediately in that breeding phase, not deferred to the following harvest; in Round 14 it still legally sows grain/vegetables onto empty fields for final scoring). Remains needs_resolution due to unimplemented V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window."
+    "checked_on": "2026-12-26",
+    "implementation_status": "tested",
+    "notes": "Effect: in the breeding phase of each harvest, if newborns of at least 2 distinct animal types are accommodated (kept), the owner immediately gets an optional standard Sow action. Cost free, 0 VP, no prerequisite, played area. Rulings (docs/rule-decisions md sec.4): Sow executes immediately in that breeding phase (not deferred); legal in Round 14 final harvest for scoring; only accommodated newborns count (no cooking during breeding). Sources: ledger card_text (primary transcription), unofficial Compendium v4.1 and BGA wiki (secondary, agree). Implementation: src/cards/per_card/c071.rs (effects: []) with harvest offer in src/harvest.rs and apply_c071_sow_offer. Eligibility 2/3/4 yes."
   }
 }
