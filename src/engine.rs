@@ -824,6 +824,12 @@ impl Game {
         // spaces revealed in rounds 12-14.
         list.retain(|&s| !self.round_action_space_forbidden(self.public.active_player, s));
         list.retain(|&s| {
+            !(matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player))
+        });
+        list.retain(|&s| {
             if s.is_card_action_space() {
                 return self.card_space_available_for(s, self.public.active_player);
             }
@@ -1003,6 +1009,13 @@ impl Game {
             // D050 対外援助: the share/ignore re-adds above must not reopen
             // the round 12-14 spaces to their owner.
             if self.round_action_space_forbidden(self.public.active_player, s) {
+                return false;
+            }
+            if matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player)
+            {
                 return false;
             }
             if s.is_card_action_space() {
@@ -1334,6 +1347,19 @@ impl Game {
     /// in a forbidden round (12-14). `revealed` gains one card per round
     /// starting at round 1, so its index + 1 is the reveal round; base
     /// spaces and card-provided spaces never appear there and stay usable.
+    /// E155 Visionary: true when `player` owns a played
+    /// `BlockedFamilyGrowthUntilRound11` passive, the current round is at
+    /// or before its `until_round`, and not every other player has grown
+    /// their family yet (family > 2). From round 11 onward the owner may
+    /// always grow; before that, the escape is all others having grown.
+    pub(crate) fn e155_family_growth_blocked(&self, player: usize) -> bool {
+        crate::cards::per_card_generated::e155::family_growth_blocked(
+            &self.card_set,
+            &self.public,
+            player,
+        )
+    }
+
     fn round_action_space_forbidden(&self, player: usize, space: Space) -> bool {
         let Some(index) = self
             .public
@@ -1499,6 +1525,9 @@ impl Game {
         if space == Space::ModestFamilyGrowth && self.public.round < 5 {
             return false;
         }
+        if self.e155_family_growth_blocked(p.id) {
+            return false;
+        }
         crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
             || self.field_doctor_growth_available(p)
             || self.delivery_nurse_growth_available(p, space)
@@ -1510,6 +1539,9 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        if self.e155_family_growth_blocked(before.id) {
+            return Err("family growth not permitted".into());
+        }
         if matches!(
             action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
@@ -2244,6 +2276,13 @@ impl Game {
         }
         // D050 対外援助: sharing never reopens a forbidden round space.
         if self.round_action_space_forbidden(player, space) {
+            return false;
+        }
+        if matches!(
+            space,
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+        ) && self.e155_family_growth_blocked(player)
+        {
             return false;
         }
         // B138 森の守護者: sharing/ignoring occupancy never bypasses the

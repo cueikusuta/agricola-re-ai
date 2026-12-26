@@ -233,6 +233,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -346,6 +347,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
+                        // E143: the printed per-good amounts (1 stone,
+                        // 1 food) bound the sanity check.
+                        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { gains, .. } => {
+                            gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by
                         // the same `== 0` bound below.
@@ -415,6 +421,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => *amount,
                         CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,

@@ -145,6 +145,17 @@ pub(super) fn resolve_misc_effects(
             *amount,
             trigger_data,
         )?,
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied {
+            spaces,
+            min_round,
+            gains,
+        } => handle_end_of_work_phase_gain_if_spaces_unoccupied(
+            ctx,
+            spaces,
+            *min_round,
+            gains,
+            trigger_data,
+        )?,
         // E026 日時計: the printed 「種をまく」 offer is an optional player
         // choice. The work-phase-end dispatcher cannot represent a pause
         // (see `dispatch_work_phase_end`), and the pending-decision

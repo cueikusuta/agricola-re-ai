@@ -144,6 +144,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_any_player_renovation_to_house_gain_per_room",
             &[ClayConstruction],
         ),
+        CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "after_any_player_renovation_gain_while_stone_house",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterAnyWoodRoomBuildGain { .. } => row(
             TriggerPhase::After,
             "after_any_wood_room_build_gain",
@@ -227,6 +232,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterFenceBuildStable { .. } => row(
             TriggerPhase::After,
             "after_fence_build_stable",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => row(
+            TriggerPhase::After,
+            "after_fence_build_place_food_on_round_spaces",
             &[WorkerPlaced],
         ),
         CardEffect::AfterFenceNewPastureGain { .. } => row(
@@ -974,6 +984,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_occupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_spaces_unoccupied",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(

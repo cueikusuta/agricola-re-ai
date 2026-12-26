@@ -3829,6 +3829,21 @@ pub enum CardEffect {
         first: Space,
         second: Space,
     },
+    /// E154 辺境伯 (Margrave), reaction half: while the owner lives in a stone
+    /// house, each completed renovation by ANY player (the owner included)
+    /// gives the owner `amount` of `good`. Fired from
+    /// `dispatch_other_player_renovation` over every seat, so it shares the
+    /// clay-construction award site with the other renovation rewards. The
+    /// owner's house is read after the renovation: a renovation that ends in
+    /// stone counts, and renovations made before the owner reaches stone do
+    /// not. The owner's own renovation counts only when the card was already
+    /// in play before it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterAnyPlayerRenovationGainWhileStoneHouse {
+        good: Good,
+        amount: u32,
+    },
     /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
     /// (counted after this card's own hand→played zone move), the owner may
     /// immediately play one more occupation from hand for an occupation cost
@@ -3850,6 +3865,17 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and `CardSet::content_hash` stay byte-identical.
     OnPlayBeneficiaryPlay,
+    /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
+    /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
+    /// measured against `previous_player.fences`), place `amount` food on
+    /// each of the next remaining round spaces, up to the number of fences
+    /// just built (rounds past 14 are dropped). Each fence-building event
+    /// schedules independently and stacks in `round_space_deliveries`.
+    /// Paired with `StartRoundCollectOwnRoundSpace`. Appended at the enum
+    /// tail so existing variants' serialized representation is unaffected.
+    AfterFenceBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+    },
     /// D151 Spin Doctor (Issue #3456): each time the owner uses one of spaces
     /// (printed: Traveling Players / Small Theater accumulation space, 4-player
     /// board only), they MAY immediately place another unplaced person on ANY
@@ -3950,6 +3976,21 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         good: Good,
         amount: u32,
+    },
+    /// E143 Hewer: from round 3 onward, at the end of the work phase,
+    /// if every clay accumulation space on the board (ClayPit in 1-2
+    /// player games; ClayPit + Hollow in 3+ player games) is
+    /// unoccupied, gain `gains` (printed: 1 stone and 1 food). The
+    /// round floor `min_round` is part of the effect (printed: 3);
+    /// the WorkPhaseEnd condition scan enforces it together with the
+    /// all-spaces-unoccupied check and the handler re-checks both
+    /// (the B160 occupied counterpart). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// CardSet::content_hash stay byte-identical for unaffected cards.
+    EndOfWorkPhaseGainIfSpacesUnoccupied {
+        spaces: Vec<Space>,
+        min_round: u8,
+        gains: Vec<(Good, u32)>,
     },
 }
 
@@ -4204,7 +4245,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // drops them deliberately rather than by catch-all.
             CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
             | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
-            | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
+            | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+            | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. } => {}
             CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
                 crate::field_sow_occ_ops::register_board_space_occupation_payment(
                     player,
@@ -4554,7 +4596,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::Swagman
                 | PassiveRule::BassinetFirstOccupied
                 | PassiveRule::LargeScaleFarmer
-                | PassiveRule::JobContract => {
+                | PassiveRule::JobContract
+                | PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                     // B150/C023: the two-space use is read live by the engine commit path.
                 }
@@ -4962,6 +5005,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // after the owner's own family-growth placement
             // (`engine/card_hooks.rs`), never while playing the card.
             CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
+            // E143 炭鉱夫: the work-phase-end gain is dispatched by the
+            // EventKind::WorkPhaseEnd scan, never while playing the card.
+            // Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -766,6 +766,39 @@ pub(super) fn handle_end_of_work_phase_gain_if_spaces_occupied(
     Ok(EffectResult::Resolved)
 }
 
+// E143 炭鉱夫 (Hewer): from round 3 onward, if every clay accumulation
+// space is unoccupied at the work-phase end, gain the printed goods.
+// The condition scan already gated the site to WorkPhaseEnd, the round
+// floor and the all-unoccupied check; re-checked here for defense in
+// depth (chosen-order executor parity), mirroring the B160 handler.
+pub(super) fn handle_end_of_work_phase_gain_if_spaces_unoccupied(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    min_round: u8,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    if spaces
+        .iter()
+        .any(|space| trigger.used_spaces.contains(space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    for (good, amount) in gains {
+        let next = ctx
+            .player
+            .supply
+            .get(*good)
+            .checked_add(*amount)
+            .ok_or("resource overflow")?;
+        ctx.player.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // A090 鋤職人 (Plow Driver): at each round start, if the owner lives in a
 // stone house, may pay 1 food to plow exactly 1 field. Optional.
 // ENGINE LIMITATION: dormant — needs a field-location decision channel.
