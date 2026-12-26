@@ -106,19 +106,6 @@ mod tests {
         plain(Space::AlchemistsLab)
     }
 
-    /// Plays E081 for player 0 (free cost) and hands the turn over.
-    fn played_game() -> Game {
-        let mut g = game_with_e081_in_hand();
-        assert_eq!(g.public.active_player, 0);
-        g.apply(play()).unwrap();
-        assert!(g.public.players[0].played_cards.iter().any(|id| id == ID));
-        assert_eq!(
-            g.public.card_action_spaces.space_for_card(ID),
-            Some(Space::AlchemistsLab)
-        );
-        g
-    }
-
     /// Occupation IDs in player 0's starting hand, used as already-played
     /// occupation fixtures.
     fn hand_occupations(g: &Game) -> Vec<String> {
