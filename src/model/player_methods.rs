@@ -419,7 +419,11 @@ impl Player {
                                     amount: covered,
                                 }]);
                                 if self
-                                    .resolve_cost_with_substitution_plan(scope, base_costs, Some(&plan))
+                                    .resolve_cost_with_substitution_plan(
+                                        scope,
+                                        base_costs,
+                                        Some(&plan),
+                                    )
                                     .is_ok()
                                     && !out.contains(&plan)
                                 {
