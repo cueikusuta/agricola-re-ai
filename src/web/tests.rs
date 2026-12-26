@@ -6478,19 +6478,29 @@ fn a023_web_offer_includes_major_and_minor_choices_and_maps_the_minor_index() {
 }
 
 fn c016_web_game(final_worker: bool) -> Session {
+    c016_web_setup(final_worker, false)
+}
+
+fn c016_web_setup(final_worker: bool, toolbox: bool) -> Session {
     use crate::cards::{verified_basic_card_set, CardKind};
     let mut set = verified_basic_card_set(2).unwrap();
     set.definitions
         .push(crate::cards::per_card_generated::c016::card_definition());
     let mut hands = vec![vec!["C016".to_owned()], Vec::new()];
+    if toolbox {
+        if !set.definitions.iter().any(|card| card.id == "B027") {
+            set.definitions
+                .push(crate::cards::per_card_generated::b027::card_definition());
+        }
+        hands[0].push("B027".into());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| card.id != "C016" && card.kind == kind);
+        let mut pool = set.definitions.iter().filter(|card| {
+            card.id != "C016" && (!toolbox || card.id != "B027") && card.kind == kind
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if seat == 0 && kind == CardKind::MinorImprovement {
-                6
+                6 - usize::from(toolbox)
             } else {
                 7
             };
@@ -6515,7 +6525,14 @@ fn c016_web_game(final_worker: bool) -> Session {
     if final_worker {
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Fishing, Detail::None);
-        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        if toolbox {
+            let detail = Detail::PlayMinor {
+                card_id: "B027".into(),
+            };
+            work(&mut game, 0, Space::MeetingPlace, detail);
+        } else {
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+        }
         work(&mut game, 1, Space::ClayPit, Detail::None);
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Fishing, Detail::None);
@@ -6525,6 +6542,19 @@ fn c016_web_game(final_worker: bool) -> Session {
         work(&mut game, 0, Space::DayLaborer, Detail::None);
         work(&mut game, 1, Space::ClayPit, Detail::None);
         assert_eq!(game.public.round, 4);
+        if toolbox {
+            // Reach a harvest with stone through logged actions only.
+            work(&mut game, 0, Space::Forest, Detail::None);
+            for _ in 5..=8 {
+                work(&mut game, 1, Space::Fishing, Detail::None);
+                work(&mut game, 0, Space::Forest, Detail::None);
+                work(&mut game, 1, Space::ClayPit, Detail::None);
+                work(&mut game, 0, Space::DayLaborer, Detail::None);
+            }
+            work(&mut game, 1, Space::Fishing, Detail::None);
+            work(&mut game, 0, Space::WesternQuarry, Detail::None);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+        }
     } else {
         work(&mut game, 0, Space::DayLaborer, Detail::None);
         work(&mut game, 1, Space::Fishing, Detail::None);
@@ -6617,7 +6647,20 @@ fn c016_web_final_worker_stages_fencing_before_manual_harvest() {
         .unwrap();
     assert_eq!(cancelled.game.public, before);
     assert!(cancelled.view()["decision"].is_null());
-    for accepted in [false, true] {
+    check_c016_harvest(session, false);
+}
+
+#[test]
+fn c016_web_toolbox_purchase_or_decline_before_harvest() {
+    check_c016_harvest(c016_web_setup(true, true), true);
+}
+
+fn check_c016_harvest(session: Session, toolbox: bool) {
+    let before = session.game.public.clone();
+    for (accepted, buy) in [(false, false), (true, false), (true, true)] {
+        if buy && !toolbox {
+            continue;
+        }
         let mut branch = session.clone();
         branch.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor { card_id:"C016".into() }})).unwrap();
         let id = branch.view()["decision"]["decision_id"].as_u64().unwrap();
@@ -6631,6 +6674,15 @@ fn c016_web_final_worker_stages_fencing_before_manual_harvest() {
         branch
             .resolve_decision(&json!({"decision_id":id,"detail":detail}))
             .unwrap();
+        if toolbox && accepted {
+            let offer = branch.view()["decision"].clone();
+            assert_eq!(offer["type"], "b027_workshop");
+            assert_eq!(offer["options"][0], "joinery");
+            let option = buy.then_some(0);
+            branch
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"option":option}))
+                .unwrap();
+        }
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("manual feeding must follow C016");
         };
@@ -6650,7 +6702,14 @@ fn c016_web_final_worker_stages_fencing_before_manual_harvest() {
         branch
             .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
             .unwrap();
-        assert_eq!(branch.game.public.round, 5);
+        assert_eq!(branch.game.public.round, before.round + 1);
+        let player = &branch.game.public.players[0];
+        let joinery = crate::model::Improvement::Joinery;
+        assert_eq!(player.improvements.contains(&joinery), buy);
+        let save = branch.export_save().unwrap();
+        let mut restored = session.clone();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
         assert_eq!(
             branch.game.public.players[0].fences.len(),
             if accepted { 4 } else { 0 }
