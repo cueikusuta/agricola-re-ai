@@ -359,10 +359,13 @@ pub(crate) fn has_invalid_card_structure(
                         // B054/B117/B160: fixed printed amounts (1) on the
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
+                        | CardEffect::AfterSowGainPerVegetableField { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // E143: the printed per-good amounts (1 stone,
                         // 1 food) bound the sanity check.

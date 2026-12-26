@@ -15,6 +15,7 @@
     "improvements",
     "played_cards",
     "work_phase_used_spaces",
+    "work_phase_farmyard_goods_placed",
     "card_points",
     "bonus_points",
     "animal_acquisition_bonus_points",

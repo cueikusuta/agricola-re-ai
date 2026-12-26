@@ -631,6 +631,7 @@ pub(super) fn effect_condition_holds(
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainPerVegetableField { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
         | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
@@ -674,7 +675,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
@@ -1533,7 +1536,11 @@ fn round_phase_condition_holds(
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
-        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => false,
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => {
+            trigger.site == EventKind::WorkPhaseEnd && player.work_phase_farmyard_goods_placed >= 1
+        }
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
@@ -1833,6 +1840,16 @@ fn farm_and_other_condition_holds(
                     .last_sow_payload
                     .as_ref()
                     .is_none_or(|sow| sow.is_unconditional && sow.sown_field_count > 0)
+        }
+        // D058: fires only when this action sowed at least one vegetable
+        // field; the handler then counts every vegetable field standing
+        // after the sow (including the new ones).
+        CardEffect::AfterSowGainPerVegetableField { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.sown_vegetable_fields >= 1)
         }
         CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { good, than, .. } => {
             trigger.site == EventKind::WorkPhaseEnd

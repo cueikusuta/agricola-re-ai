@@ -1042,6 +1042,11 @@
       "tag": "end_game_score_from_card"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
+    },
+    {
       "variant": "EndOfWorkPhaseGainIfOwnerUsedSpaces",
       "phase": "after",
       "tag": "end_of_work_phase_gain_if_owner_used_spaces"
