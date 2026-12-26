@@ -23,8 +23,8 @@
 // Spec: data/bga-card-specs/E068.json. Test contract:
 // data/bga-card-tests/E068.json (E068-sow-wood-like-grain,
 // E068-nonlast-wood-no-vegetable, E068-last-wood-gains-vegetable). The spec
-// and ledger keep `implementation_status: not_started` for this wave (the
-// ledger CSV is out of scope here); the batch ledger sync promotes both.
+// and ledger carry `implementation_status: in_progress`, machine-synced to
+// this partial per-card implementation by the batch ledger sync.
 
 use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 
@@ -103,8 +103,8 @@ mod tests {
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         assert_eq!(
-            spec["review"]["implementation_status"], "not_started",
-            "ledger CSV is untouched in this wave; the batch sync promotes it"
+            spec["review"]["implementation_status"], "in_progress",
+            "the batch ledger sync promoted the status to this partial implementation"
         );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E068 contract");
