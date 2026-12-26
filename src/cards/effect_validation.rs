@@ -365,6 +365,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // E143: the printed per-good amounts (1 stone,
                         // 1 food) bound the sanity check.
