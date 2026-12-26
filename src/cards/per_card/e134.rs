@@ -375,11 +375,23 @@ mod tests {
         ] {
             game.apply(Action {space,detail}).unwrap();
         }
-        for _ in 3..=4 {
-            for space in [Space::DayLaborer, Space::Forest, Space::Fishing, Space::ClayPit] {
-                game.apply(Action {space,detail:Detail::None}).unwrap();
-            }
+        let field = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        for (space, detail) in [
+            (Space::Farmland, Detail::Plow {cell:field}),
+            (Space::Forest, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::GrainUtilization, Detail::Sow {plantings:vec![crate::engine::Plant {cell:field,crop:crate::model::Crop::Grain,extra:false}],bake:0}),
+            (Space::Forest, Detail::None),
+            (Space::Fishing, Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
         }
+        game.apply_with_plans(
+            Action {space:Space::ClayPit,detail:Detail::None},
+            Some(vec![FeedingPlan {e134_store_crop:Some(Good::Grain),..Default::default()}, FeedingPlan::default()]),
+            None,&SimpleHarvestDetails,
+        ).unwrap();
         assert_eq!(game.public.round, 5);
         let sheep = game.public.animal_accumulations[&Space::SheepMarket];
         assert!(sheep >= 2);
@@ -412,8 +424,22 @@ mod tests {
             assert_eq!(owner.farm[10].stable_animal,Some(Animal::Sheep));
             assert_eq!(owner.farm[11].stable_animal,None);
             assert_eq!(owner.pet,None);
-            assert_eq!(stored(&resolved,0),vec![CardStorageItem::Animal(Animal::Sheep)]);
+            assert_eq!(stored(&resolved,0),vec![CardStorageItem::Good(Good::Grain), CardStorageItem::Animal(Animal::Sheep)]);
             assert_eq!(Game::load_json(&resolved.save_json().unwrap()).unwrap().public,resolved.public);
+            let mut forged = resolved.clone();
+            forged.public.card_storage_mut(0,CARD).push_stack(CardStorageItem::Good(Good::Vegetable));
+            assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+            let points = resolved.public.players[0].bonus_points;
+            resolved.apply_free(0,exchange_action()).unwrap();
+            assert_eq!(resolved.public.players[0].bonus_points,points+3);
+            assert!(stored(&resolved,0).is_empty());
+            assert_eq!(Game::load_json(&resolved.save_json().unwrap()).unwrap().public,resolved.public);
+            let mut forged = resolved.clone();
+            forged.public.card_uses_game.remove(CARD);
+            assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+            let mut forged = resolved.clone();
+            forged.public.players[0].bonus_points += 1;
+            assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
         }
     }
 }
