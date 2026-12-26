@@ -69,7 +69,7 @@
     ],
     "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics confirmed via Compendium v4.1, Official Rules 2016 (crops on non-field cards do not count for scoring), and BGA wiki (?p=2807): on play place 2 grain + 2 vegetables from general supply on card; anytime spend 2 food to take 1 grain from card (max 2) or 3 food to take 1 vegetable from card (max 2). Remains needs_resolution solely due to V10 (anytime free-action window) and V07 (unordered card-local stock purchase) vocabulary/engine blockers. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

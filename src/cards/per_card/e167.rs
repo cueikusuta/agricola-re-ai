@@ -95,7 +95,7 @@ mod tests {
             effect["decision_owner"], "affected_player",
             "each affected player decides for themselves"
         );
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
         assert!(
             spec["review"]["unresolved_fields"]
                 .as_array()

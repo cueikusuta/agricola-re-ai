@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed per Compendium v4.1 and encoded in established vocabulary (after_renovation + other_player_only + optional atomic exchange of 2 wood for 1 grain, 1 food, and 1 bonus point)."
   }
 }

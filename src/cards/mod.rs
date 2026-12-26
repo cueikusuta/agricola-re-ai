@@ -3868,6 +3868,31 @@ pub enum CardEffect {
         card_id: String,
         spaces: Vec<Space>,
     },
+    /// D102 厩の見本作り (Sample Stable Maker): at the start of each
+    /// returning-home phase the owner MAY return one built stable to
+    /// supply to gain 1 wood, 1 grain, 1 food and a Minor Improvement
+    /// action. Scheduled by
+    /// \`returning_home::scheduled_round_end_effects\` into a
+    /// \`ReturningHomeOp::Choice\` (one option per empty stable, decline
+    /// allowed) at the \`RoundEnd\` stage — the same optional-decision
+    /// stage A029/D010/D107 use, because pausing optional choices inside
+    /// the pre-harvest returning-home stages is not yet wired for this
+    /// shape. Only empty stables (built, holding no animal) are offered:
+    /// the foundation's \`ReturnStable\` primitive refuses an animal-held
+    /// cell, and whether an animal-held stable could be returned at all
+    /// stays recorded as unresolved in the spec JSON. Accepting returns
+    /// the stable, grants the printed goods, and opens a minor-only
+    /// \`PendingKind::MajorOrMinorImprovementAction\` decision under the
+    /// parent's RoundEnd continuation, so the granted action is consumed
+    /// before the round tail finishes; the one-shot headless path
+    /// declines the choice (the A029/D107 precedent). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// \`CardSet::content_hash\` stay byte-identical for unaffected cards.
+    ReturningHomeReturnStableForMinorAction {
+        wood: u32,
+        grain: u32,
+        food: u32,
+    },
 }
 
 impl CardEffect {
@@ -4144,7 +4169,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
-            | CardEffect::OnPlayBeneficiaryPlay => {}
+            | CardEffect::OnPlayBeneficiaryPlay
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4841,6 +4867,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // machinery (`returning_home::scheduled_round_end_effects`),
             // so the on-play projection intentionally applies nothing here.
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
+            // D102 厩の見本作り: the optional return-stable choice is
+            // scheduled and executed by the RoundEnd returning-home
+            // machinery (`returning_home::scheduled_round_end_effects`),
+            // so the on-play projection intentionally applies nothing here.
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // C097 種子研究者: both halves (the mandatory seed-pair food gain
