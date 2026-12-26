@@ -144,6 +144,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_any_player_renovation_to_house_gain_per_room",
             &[ClayConstruction],
         ),
+        CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "after_any_player_renovation_gain_while_stone_house",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterAnyWoodRoomBuildGain { .. } => row(
             TriggerPhase::After,
             "after_any_wood_room_build_gain",
@@ -227,6 +232,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterFenceBuildStable { .. } => row(
             TriggerPhase::After,
             "after_fence_build_stable",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => row(
+            TriggerPhase::After,
+            "after_fence_build_place_food_on_round_spaces",
             &[WorkerPlaced],
         ),
         CardEffect::AfterFenceNewPastureGain { .. } => row(
@@ -539,6 +549,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_work_phase_gain_if_resource_greater_than",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_per_accumulation_space_with_good",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_at_most_grant_improvement_action",
@@ -718,6 +733,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_pay_good_gain_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_replace_food_with_animals",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => row(
@@ -969,6 +989,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_occupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_spaces_unoccupied",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
@@ -1612,6 +1637,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_more_building_resources_than_all",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainAccumulationDifference { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_accumulation_difference",
             &[RoundStart],
         ),
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => row(

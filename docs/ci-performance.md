@@ -17,7 +17,7 @@
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
 | --- | --- | --- | --- | --- |
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
-| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストのみ | スキップ |
+| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 | `tests/**`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
 | `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
@@ -35,7 +35,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
 - 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
 - 成功した実行では `cargo test`（unit/integration）の開始が `lint` の完了（60〜85秒）だけ後ろにずれ、実行全体の壁時計は約60〜75秒伸びる（例: 214秒→283秒）。ジョブの総実行時間は変わらない。
-- `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` で従来どおり仕様テストだけを実行する。
+- `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
 
 ## 重いカードなし評価ワークフローの起動条件

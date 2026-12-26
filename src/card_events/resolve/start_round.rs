@@ -82,6 +82,13 @@ pub(super) fn resolve_start_round(
             good,
             *amount,
         )?,
+        // C159 漁師の友人: the food standing on `higher` exceeds the food on
+        // `lower` -> gain the positive difference in `good`.
+        CardEffect::StartRoundGainAccumulationDifference {
+            higher,
+            lower,
+            good,
+        } => handle_start_round_gain_accumulation_difference(ctx, *higher, *lower, good)?,
         // C067 ミネラルフィーダー: non-harvest round + pasture animals.
         CardEffect::StartRoundGainIfNoHarvestAndAnimals {
             animal,

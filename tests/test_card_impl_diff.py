@@ -268,6 +268,12 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                # C137 炭焼き (#3335): the spec records an after_improvement
+                # reaction, but the card ships with `effects: vec![]` because
+                # the reaction cannot be expressed in the CardEffect
+                # vocabulary; it is wired card-specifically in
+                # src/card_events (charcoal-burner hooks).
+                "C137",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062",
             ],
         )
@@ -275,6 +281,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
         self.assertNotIn("C053", hard)  # engine-wired batch bonus, not a missing effect.
+        self.assertNotIn("C051", hard)  # Issue #3718: toll/refill wired in engine, ENGINE_WIRED_EFFECTS.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("kind-differs-from-spec", hard["C117"])
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.
