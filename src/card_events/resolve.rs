@@ -339,6 +339,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
@@ -460,6 +461,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
@@ -485,6 +487,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
         | CardEffect::AfterFenceNewPastureGain { .. }
