@@ -153,10 +153,10 @@ mod tests {
     }
 
     /// 2-player game where seat 0 owns A094 (plus `extras`) in the played area,
-    /// both seats have `family` persons and `starts_at` begins round 1. The
-    /// extra cards are injected the D024/D053 way: the definition joins the
-    /// set, the id leaves every card zone and the played area carries it.
-    fn a094_game_with(seed: u64, family: u8, starts_at: usize, extras: &[&str]) -> Game {
+    /// both seats have three persons and `starts_at` begins round 1. The extra
+    /// cards are injected the D024/D053 way: the definition joins the set, the
+    /// id leaves every card zone and the played area carries it.
+    fn a094_game_with(seed: u64, starts_at: usize, extras: &[&str]) -> Game {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
         set.definitions.push(card_definition());
         let mut owned = vec![CARD.to_owned()];
@@ -179,20 +179,20 @@ mod tests {
         }
         game.cards.undealt.retain(|id| !owned.contains(id));
         for player in &mut game.public.players {
-            player.family = family;
+            player.family = 3;
         }
         for id in &owned {
             game.public.players[0].played_cards.push(id.clone());
         }
         game.public.start_player = starts_at;
         game.start_round().expect("round 1 start");
-        assert_eq!(game.public.work_quota, vec![family, family]);
+        assert_eq!(game.public.work_quota, vec![3, 3]);
         assert_eq!(game.public.active_player, starts_at);
         game
     }
 
     fn a094_game(seed: u64) -> Game {
-        a094_game_with(seed, 3, 0, &[])
+        a094_game_with(seed, 0, &[])
     }
 
     /// A bake-only use of 「穀物活用」 sows nothing, so the space's printed
@@ -287,7 +287,7 @@ mod tests {
     /// second person on the space another player already occupies.
     #[test]
     fn a094_declined_bake_keeps_the_turn_and_opens_occupied_spaces() {
-        let mut game = a094_game_with(4094, 3, 1, &[]);
+        let mut game = a094_game_with(4094, 1, &[]);
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         // Seat 1 takes the Meeting Place and Day Laborer before seat 0 acts.
@@ -336,12 +336,12 @@ mod tests {
         let mut game = a094_game(4095);
         reveal(&mut game, RoundCard::GrainUtilization);
         game.public.players[0].supply.grain = 1;
-        game.public.players[0].farm[0].tile = Tile::Field {
+        game.public.players[0].farm[2].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
         let planting = Plant {
-            cell: 0,
+            cell: 2,
             crop: Crop::Grain,
             extra: false,
         };
@@ -358,17 +358,26 @@ mod tests {
         assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_IDLE);
     }
 
-    /// Contract A094-boundary: the owner's only person takes the action, so
-    /// no second person is left to place and the decline owes nothing.
+    /// Contract A094-boundary: the owner's last person takes the action, so a
+    /// second unplaced person is missing and the decline owes nothing.
     #[test]
     fn a094_requires_a_second_unplaced_person() {
-        let mut game = a094_game_with(4096, 1, 0, &[]);
+        let mut game = a094_game(4096);
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
+        work(&mut game, Space::Forest);
+        work(&mut game, Space::DayLaborer);
+        work(&mut game, Space::ClayPit);
+        work(&mut game, Space::ReedBank);
+        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.workers_placed, vec![2, 2]);
         game.apply(bake_only_action())
             .expect("bake-only Grain Utilization applies");
-        assert_eq!(game.public.workers_placed, vec![1, 0]);
-        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.workers_placed, vec![3, 2]);
+        assert_eq!(
+            game.public.active_player, 1,
+            "no follow-up placement is owed without a second person"
+        );
         assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_IDLE);
     }
 
@@ -377,10 +386,10 @@ mod tests {
     /// optional Sow after 「野菜の種」, so declining it is the trigger.
     #[test]
     fn a094_declining_a_card_granted_sow_keeps_the_turn() {
-        let mut game = a094_game_with(4097, 3, 0, &["E115"]);
+        let mut game = a094_game_with(4097, 0, &["E115"]);
         // E115 only offers the granted Sow when it is performable.
         game.public.players[0].supply.grain = 1;
-        game.public.players[0].farm[0].tile = Tile::Field {
+        game.public.players[0].farm[2].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
