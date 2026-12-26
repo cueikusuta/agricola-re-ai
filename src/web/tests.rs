@@ -10788,6 +10788,16 @@ fn e134_actual_r4_house_artist_room_preserves_field_storage() {
     let reed = game.public.players[0].supply.reed;
     let rooms = game.public.players[0].rooms();
     assert!(wood >= 5 && reed >= 1);
+    let (probe, _) = game
+        .probe_action(&Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(
+        matches!(&probe, Transition::Paused(p) if p.is_a149_room_offer()),
+        "{probe:?}"
+    );
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     session
@@ -10796,7 +10806,7 @@ fn e134_actual_r4_house_artist_room_preserves_field_storage() {
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["source_card"], "A149");
     assert_eq!(offer["type"], "build_rooms");
-    let site = offer["valid_sites"].as_array().unwrap()[0]
+    let site = offer["default_sites"].as_array().unwrap()[0]
         .as_u64()
         .unwrap() as usize;
     for built in [false, true] {

@@ -4380,12 +4380,20 @@ impl Session {
                         && self.game.will_harvest_after_work()
                         && player.played_cards.iter().any(|id| id == "C098");
                     let own_a014 = player.played_cards.iter().any(|id| id == "A014");
-                    (price.is_some() || own_c098 || own_a014).then(|| ConstructionOffer::Rooms {
-                        valid_sites: valid_sites.clone(),
-                        default_sites: default_sites.clone(),
-                        discount: *reed_discount_per_room,
-                        price,
-                        supply: player.supply.clone(),
+                    // room_quote is the optional reed-for-wood alternative,
+                    // not the ordinary room price. E134 needs the genuine
+                    // room choice settled before its manual field quote.
+                    let own_e134 = self.game.will_harvest_after_work()
+                        && !default_sites.is_empty()
+                        && player.played_cards.iter().any(|id| id == "E134");
+                    (price.is_some() || own_c098 || own_a014 || own_e134).then(|| {
+                        ConstructionOffer::Rooms {
+                            valid_sites: valid_sites.clone(),
+                            default_sites: default_sites.clone(),
+                            discount: *reed_discount_per_room,
+                            price,
+                            supply: player.supply.clone(),
+                        }
                     })
                 } else {
                     None
