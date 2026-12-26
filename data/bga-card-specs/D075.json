@@ -77,7 +77,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Sowing and harvesting use the grain amounts; the card counts as 1 field for scoring, not 2."
+      "notes": "Sowing and harvesting use the grain amounts per planted slot. The card counts as one card field, not as a farmyard field tile for Fields scoring."
     }
   ],
   "post_play": {
@@ -97,6 +97,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
     "implementation_status": "tested",
-    "notes": "Cost 1 food; prerequisite 1 occupation; 1 printed point. Encoded from the BGA wiki: the card counts as 1 field, wood may be planted on it as if it were 2 fields, and that wood is sown and harvested like grain. The earlier count_as_field amount=2 step recorded the planting count as if it were the field count; it is replaced by card_as_field with counts_as_fields=1 and plants_as_fields=2. The engine does not implement card fields yet. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "notes": "Cost 1 food; prerequisite 1 occupation; 1 printed point. Encoded from the BGA wiki: the card counts as 1 field, wood may be planted on it as if it were 2 fields, and that wood is sown and harvested like grain. The earlier count_as_field amount=2 step recorded the planting count as if it were the field count; it is replaced by card_as_field with counts_as_fields=1 and plants_as_fields=2. Wood is not a crop. The card's printed point is separate from Fields scoring, which counts only farmyard tiles (Lookout Revised Edition appendix, p. 11; Board Game Arena Agricola rules clarifications, Field cards are not field tiles)."
   }
 }
