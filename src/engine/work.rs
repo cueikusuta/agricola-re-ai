@@ -1300,13 +1300,21 @@ impl Game {
                 &board,
             )
         };
-        outcome.map_err(|e| format!("{e:?}"))?;
+        let outcome = outcome.map_err(|e| format!("{e:?}"))?;
 
         for (player, supply) in self.public.players.iter_mut().zip(supplies) {
             player.supply = supply;
         }
         for (player, bonus) in self.public.players.iter_mut().zip(bonus_points) {
             player.bonus_points = bonus;
+        }
+        if let Some(mask) = outcome.collector_mask {
+            let player = &mut self.public.players[actor_seat];
+            for animal in crate::cards::per_card_generated::c104::collect(player, mask) {
+                let plan = crate::card_events::auto_animal_plan(player, animal, 1);
+                place_animals(player, &plan, 1, &self.card_set.definitions)?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+            }
         }
 
         Ok(())
@@ -1837,6 +1845,7 @@ impl Game {
             | Space::ForestInn
             | Space::Archway
             | Space::AlchemistsLab
+            | Space::Collector
             | Space::ForestOwner => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
