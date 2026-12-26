@@ -343,11 +343,6 @@ mod tests {
     #[test]
     fn b091_unplayed_day_laborer_plows_nothing() {
         let mut game = b091_game();
-        game.apply(Action {
-            space: Space::ClayPit,
-            detail: Detail::None,
-        })
-        .expect("opponent takes Clay Pit first");
         let tr = game
             .apply_with_decisions(Action {
                 space: Space::DayLaborer,
