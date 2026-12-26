@@ -1016,7 +1016,7 @@ fn build_room_paid_at_round_preference_with_e123_stack(
         player: p.id,
         card_id: "E123".to_owned(),
     };
-    let has_e123 = stacks.contains_key(&key);
+    let has_e123 = stacks.get(&key).is_some();
     let (stacks_key, stacks_mut): (
         Option<&crate::card_stack::CardStackKey>,
         Option<&mut crate::card_stack::CardStackRegistry>,

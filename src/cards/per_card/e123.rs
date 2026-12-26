@@ -103,7 +103,7 @@ pub fn pop_top_for_payment(
     remaining: &mut BTreeMap<Good, u32>,
 ) -> Vec<Good> {
     let mut spent = Vec::new();
-    while let Some(CardStackToken::Good(top)) = stack.items.last().copied() {
+    while let Some(CardStackToken::Good(top)) = stack.items.last().cloned() {
         let need = remaining.get(&top).copied().unwrap_or(0);
         if need == 0 {
             break;
@@ -198,8 +198,8 @@ mod tests {
     };
     use crate::card_stack::{get_stack, CardStack, CardStackToken};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, can_play, CardEffect, CardKind,
-        PostPlayDestination,
+        all_per_card_definitions, card_set_for_game, verified_band_a_cards, CardDefinition,
+        CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space, Supply};
@@ -237,7 +237,7 @@ mod tests {
     /// 2-player game from the registered pool with E123 in seat 0's hand
     /// (7 occupations + 7 minors per seat, the A102 hand shape).
     fn e123_game() -> Game {
-        let set = card_set_for_game(2, true).expect("2-player card set");
+        let set = card_set_for_game(2, true);
         assert!(
             set.definition(CARD).is_some(),
             "E123 must join the 2-player pool through the per-card chain"
@@ -268,8 +268,7 @@ mod tests {
     fn play_e123(game: &mut Game) -> Result<(), String> {
         game.public.active_player = 0;
         game.apply(Action {
-            player: 0,
-            space: Space::MeetingPlace,
+            space: Space::Lessons,
             detail: Detail::PlayOccupation {
                 card_id: CARD.into(),
             },
@@ -353,10 +352,10 @@ mod tests {
     fn e123_registered_exactly_once_in_the_default_chains() {
         let all = all_per_card_definitions();
         assert_eq!(all.iter().filter(|c| c.id == CARD).count(), 1);
-        let defs = crate::cards::verified_band_a_cards();
+        let defs = verified_band_a_cards();
         assert_eq!(defs.iter().filter(|c| c.id == CARD).count(), 1);
         for players in [2usize, 3, 4] {
-            let set = card_set_for_game(players, true).expect("card set");
+            let set = card_set_for_game(players, true);
             assert!(
                 set.definition(CARD).is_some(),
                 "E123 in the {players}-player pool"
@@ -369,9 +368,9 @@ mod tests {
     #[test]
     fn e123_on_play_stacks_the_printed_pile() {
         let mut game = e123_game();
-        let player = &game.public.players[0];
-        let definition = game.card_set.definition(CARD).expect("E123 definition");
-        assert!(can_play(&game.card_set, definition, player, game.public.round, 0));
+        let player = game.public.players[0].clone();
+        let definition = card_definition();
+        assert!(crate::cards::can_play(&crate::cards::card_set_for_game(2, true), &definition, &player, game.public.round, 0));
         play_e123(&mut game).expect("E123 has no cost and no prerequisite");
         assert_eq!(
             stack_goods(&game, 0),
@@ -499,7 +498,6 @@ mod tests {
             .next()
             .expect("legal room site");
         game.apply(Action {
-            player: 0,
             space: Space::FarmExpansion,
             detail: Detail::Build {
                 rooms: vec![site],
