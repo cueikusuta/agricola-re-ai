@@ -387,6 +387,9 @@ mod tests {
     #[test]
     fn a094_declining_a_card_granted_sow_keeps_the_turn() {
         let mut game = a094_game_with(4097, 0, &["E115"]);
+        // 「野菜の種」 is a round card, so round 1 must reveal it before the
+        // space can be taken (the same swap the Grain Utilization scenarios do).
+        reveal(&mut game, RoundCard::VegetableSeeds);
         // E115 only offers the granted Sow when it is performable.
         game.public.players[0].supply.grain = 1;
         game.public.players[0].farm[2].tile = Tile::Field {
