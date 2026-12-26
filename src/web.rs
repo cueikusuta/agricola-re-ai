@@ -4989,18 +4989,16 @@ impl Session {
             use crate::returning_home::ReturningHomeResolution;
             let choice = match input.get("return_stable_cell") {
                 Some(cell) => {
-                    let cell = cell
-                        .as_u64()
-                        .ok_or("返却する厩を選んでください。")?;
+                    let cell = cell.as_u64().ok_or("返却する厩を選んでください。")?;
                     let cells: Vec<usize> = pending.context["effect"]["op"]["options"]
                         .as_array()
                         .map(|options| {
                             options
                                 .iter()
                                 .filter_map(|option| {
-                                    option["extra_action"]["cell"].as_u64().and_then(|c| {
-                                        usize::try_from(c).ok()
-                                    })
+                                    option["extra_action"]["cell"]
+                                        .as_u64()
+                                        .and_then(|c| usize::try_from(c).ok())
                                 })
                                 .collect()
                         })

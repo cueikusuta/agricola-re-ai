@@ -499,8 +499,10 @@ impl Game {
                     // minor they wish to pay for); the options list never
                     // contains a market major.
                     if d102_accepted {
-                        let options =
-                            crate::returning_home::d102_minor_improvement_options(self, pending.player);
+                        let options = crate::returning_home::d102_minor_improvement_options(
+                            self,
+                            pending.player,
+                        );
                         if !options.is_empty() {
                             let id = self.next_decision_id;
                             self.next_decision_id =

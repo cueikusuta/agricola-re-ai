@@ -955,11 +955,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                     // unresolved in the spec JSON; the foundation's
                     // `ReturnStable` primitive refuses such a cell, so
                     // animal-held stables are never offered.
-                    CardEffect::ReturningHomeReturnStableForMinorAction {
-                        wood,
-                        grain,
-                        food,
-                    } => {
+                    CardEffect::ReturningHomeReturnStableForMinorAction { wood, grain, food } => {
                         let mut gain_goods = BTreeMap::new();
                         if *wood > 0 {
                             gain_goods.insert(Good::Wood, *wood);
@@ -1440,13 +1436,13 @@ pub(crate) fn is_d102_return_stable_offer(pending: &PendingDecision) -> bool {
     )
     .map(|effect| {
         matches!(effect.op, ReturningHomeOp::Choice { options, allow_decline: true }
-            if !options.is_empty()
-                && options.iter().all(|option| {
-                    matches!(
-                        option.extra_action,
-                        Some(ExtraHomeAction::ReturnStable { .. })
-                    )
-                }))
+        if !options.is_empty()
+            && options.iter().all(|option| {
+                matches!(
+                    option.extra_action,
+                    Some(ExtraHomeAction::ReturnStable { .. })
+                )
+            }))
     })
     .unwrap_or(false)
 }
