@@ -26,7 +26,7 @@ pub(crate) use fencing::{
     can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
-pub(crate) use baking::bake_bread_max;
+pub(crate) use baking::{bake_bread_max, bake_registered_max};
 use baking::*;
 mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
@@ -1581,7 +1581,12 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
-        if self.e155_family_growth_blocked(before.id) {
+        if self.e155_family_growth_blocked(before.id)
+            && matches!(
+                action.space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            )
+        {
             return Err("family growth not permitted".into());
         }
         if matches!(
@@ -1889,6 +1894,7 @@ impl Game {
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         if !four_player_offer
             && crate::returning_home::paid_farmland_effects(self).is_empty()
+            && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
             // every player count, so it must reach the offer window too.
@@ -2088,6 +2094,7 @@ impl Game {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
+                effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
                 let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
                 effects.extend(seed_offers);

@@ -3882,8 +3882,16 @@ impl Game {
                     // Execute the granted Bake Bread action with the engine's
                     // canonical baking (oven capacity/rate table), so the
                     // granted action and the space action can never disagree.
-                    crate::engine::bake_bread_max(&mut self.public.players[pending.player])
-                        .map(|_| ())
+                    let owner = &mut self.public.players[pending.player];
+                    if crate::baking_capability::can_open_typed_bake_grant(
+                        self.card_set.card_set(),
+                        owner,
+                    ) {
+                        crate::engine::bake_registered_max(self.card_set.card_set(), owner)
+                            .map(|_| ())
+                    } else {
+                        crate::engine::bake_bread_max(owner).map(|_| ())
+                    }
                 } else {
                     Ok(())
                 }

@@ -1096,4 +1096,136 @@ pub(crate) mod tests {
             game.public
         );
     }
+
+    #[test]
+    fn a024_farmland_uses_owned_minor_oven_without_second_worker() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut set = card_set_for_game(2, true);
+        assert!(set.definition("E064").is_none());
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+        let required = ["A104", "A105", "A024", "E064"];
+        set.definitions
+            .sort_by_key(|card| !required.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3600,
+                additional_action_space_enabled: true,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        for (first, first_detail, second, second_detail) in [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A104".into(),
+                },
+                Space::Forest,
+                Detail::None,
+            ),
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A105".into(),
+                },
+                Space::ClayPit,
+                Detail::None,
+            ),
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A024".into(),
+                },
+                Space::GrainSeeds,
+                Detail::None,
+            ),
+            (
+                Space::MajorImprovement,
+                Detail::PlayMinor {
+                    card_id: "E064".into(),
+                },
+                Space::DayLaborer,
+                Detail::None,
+            ),
+        ] {
+            for (space, detail) in [
+                (first, first_detail),
+                (Space::Fishing, Detail::None),
+                (second, second_detail),
+                (Space::ReedBank, Detail::None),
+            ] {
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0].improvements.is_empty());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        let cell = game.public.players[0]
+            .farm
+            .iter()
+            .enumerate()
+            .find_map(|(cell, _)| {
+                let mut probe = game.clone();
+                probe
+                    .apply(Action {
+                        space: Space::Farmland,
+                        detail: Detail::Plow { cell },
+                    })
+                    .ok()
+                    .map(|_| cell)
+            })
+            .expect("legal plow");
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            })
+            .unwrap();
+        assert!(matches!(step, Transition::Paused(ref pending)
+            if matches!(&pending.kind, PendingKind::BakeBread { source_card, .. }
+                if source_card == "A024")));
+        let paused = game.save_json().unwrap();
+        let mut forged = game.clone();
+        let pending = forged.pending_mut().unwrap();
+        if let PendingKind::BakeBread { source_card, .. } = &mut pending.kind {
+            *source_card = "E064".to_owned();
+        }
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+        let mut restored = Game::load_json(&paused).unwrap();
+        let mut declined = restored.clone();
+        declined
+            .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed: false })
+            .unwrap();
+        restored
+            .resolve_pending_and_resume(PendingResolution::BakeBread { confirmed: true })
+            .unwrap();
+        assert_eq!(declined.public.players[0].supply.grain, 1);
+        assert_eq!(restored.public.players[0].supply.grain, 0);
+        assert_eq!(
+            restored.public.players[0].supply.food,
+            declined.public.players[0].supply.food + 3
+        );
+        assert_eq!(restored.public.workers_placed, vec![1, 0]);
+        assert_eq!(restored.public.active_player, 1);
+        assert!(!restored.public.used.contains(&Space::GrainUtilization));
+        assert_eq!(
+            Game::load_json(&restored.save_json().unwrap()).unwrap().public,
+            restored.public
+        );
+    }
 }

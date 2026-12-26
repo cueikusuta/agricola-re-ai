@@ -1236,8 +1236,55 @@ pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHom
     effects
 }
 
+/// Whether `owner` personally placed a person on every space in `spaces` this round.
+fn owner_occupied_all_spaces(game: &Game, owner: usize, spaces: &[Space]) -> bool {
+    spaces.iter().all(|space| {
+        game.public
+            .returning_home
+            .placements
+            .iter()
+            .any(|rec| !rec.is_newborn && rec.owner == owner && rec.space == *space)
+    })
+}
+
+/// E020 Iron Hoe: fee-0 Farmland use after returning home when the owner personally used both seed spaces.
+pub(crate) fn free_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                    first,
+                    second,
+                } = effect
+                else {
+                    continue;
+                };
+                if !owner_occupied_all_spaces(game, owner, &[*first, *second]) {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::AfterReturningHome,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::PaidFarmlandUse {
+                        cost: BTreeMap::new(),
+                    },
+                });
+            }
+        }
+    }
+    effects
+}
+
 /// Collect the paid Farmland uses offered immediately after returning home
-/// (D018 蒸気鋤). Affordability and a free site are checked at execution.
+/// (D018). Affordability and a free site are checked at execution.
 pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
     let mut effects = Vec::new();
     for (owner, player) in game.public.players.iter().enumerate() {
@@ -1566,6 +1613,7 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     !paid_farmland_effects(game).is_empty()
+        || !free_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
         || !seed_pair_free_occupation_effects(game).is_empty()
         || game

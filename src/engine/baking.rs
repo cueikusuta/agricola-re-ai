@@ -189,6 +189,46 @@ pub(super) fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
     bake_allocated(p, &allocation)
 }
 
+/// The legacy A024 confirmation still means bake as much as possible.
+/// Prefer finite higher-value slots before unlimited cooking improvements,
+/// preserving the legacy physical-only path and one conversion receipt.
+pub(crate) fn bake_registered_max(
+    set: &crate::cards::CardSet,
+    p: &mut Player,
+) -> Result<(u32, u32)> {
+    use crate::baking_capability::{owned_baking_sources, BakingSource, BakingSourceAllocation};
+    let mut sources = owned_baking_sources(&set.definitions, p);
+    if !sources
+        .iter()
+        .any(|source| matches!(source, BakingSource::Minor(_)))
+    {
+        return bake_bread_max(p);
+    }
+    sources.sort_by_key(|source| {
+        let profile = source.profile().expect("owned baking source");
+        (
+            profile.max_grain == u32::MAX,
+            std::cmp::Reverse(profile.food_per_grain),
+        )
+    });
+    let mut left = p.supply.grain;
+    let mut allocation = Vec::new();
+    for source in sources {
+        let grain = left.min(source.profile().expect("owned baking source").max_grain);
+        if grain > 0 {
+            allocation.push(BakingSourceAllocation { source, grain });
+            left -= grain;
+        }
+    }
+    if allocation.is_empty() {
+        return Err("no registered grain baking available".into());
+    }
+    let grain_baked = p.supply.grain - left;
+    let before = p.supply.food;
+    bake_registered_sources(set, p, &allocation)?;
+    Ok((grain_baked, p.supply.food - before))
+}
+
 /// Bake as much grain as the player's improvements allow, using the same
 /// canonical capacity/rate table as [`bake_allocated`] (ovens first, then the
 /// best hearth/fireplace) and the same deterministic order as the legacy
