@@ -1697,33 +1697,45 @@ struct ArchwayB091Resume {
 
 /// A selected native Lessons target can have a before-fee child while the
 /// same person remains on Archway. Only the engine stamps this parent quote.
-#[derive(Clone,Debug,Serialize,Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct ArchwayB063Resume {
     parent: PendingDecision,
     payload: serde_json::Value,
 }
 
-pub(crate) fn is_archway_b063_child(pending:&PendingDecision)->bool{
-    matches!(&pending.continuation,Continuation::ReturningHome(_))
+pub(crate) fn is_archway_b063_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.continuation, Continuation::ReturningHome(_))
         && pending.context.get("archway_b063_resume").is_some()
         && matches!(&pending.kind,PendingKind::BeforeWorkerExchange {source_card,pay_good:Good::Grain,pay_amount:1,gain_good:Good::Food,gain_amount:4,..} if source_card=="B063")
 }
 
-pub(crate) fn finish_archway_b063_child(game:&mut Game,pending:&PendingDecision)->Result<(),String>{
+pub(crate) fn finish_archway_b063_child(
+    game: &mut Game,
+    pending: &PendingDecision,
+) -> Result<(), String> {
     if !is_archway_b063_child(pending) || game.pending.is_some() {
         return Err("not a resolved Archway B063 child".into());
     }
-    let mut resume:ArchwayB063Resume=serde_json::from_value(pending.context["archway_b063_resume"].clone())
-        .map_err(|e|format!("invalid Archway B063 continuation: {e}"))?;
-    if !is_archway_offer(&resume.parent) || resume.parent.player!=pending.player
-        || resume.payload["space"]!=serde_json::json!(Space::Lessons)
-        || !game.public.used_by_player.get(pending.player).is_some_and(|spaces|spaces.contains(&Space::Archway))
-        || !game.public.players[pending.player].played_cards.iter().any(|id| id=="B063")
+    let mut resume: ArchwayB063Resume =
+        serde_json::from_value(pending.context["archway_b063_resume"].clone())
+            .map_err(|e| format!("invalid Archway B063 continuation: {e}"))?;
+    if !is_archway_offer(&resume.parent)
+        || resume.parent.player != pending.player
+        || resume.payload["space"] != serde_json::json!(Space::Lessons)
+        || !game
+            .public
+            .used_by_player
+            .get(pending.player)
+            .is_some_and(|spaces| spaces.contains(&Space::Archway))
+        || !game.public.players[pending.player]
+            .played_cards
+            .iter()
+            .any(|id| id == "B063")
     {
         return Err("invalid Archway B063 before-fee receipt".into());
     }
-    resume.parent.context["archway_b063_already_answered"]=serde_json::Value::Bool(true);
-    apply_returning_home_resolution(game,&resume.parent,&resume.payload)?;
+    resume.parent.context["archway_b063_already_answered"] = serde_json::Value::Bool(true);
+    apply_returning_home_resolution(game, &resume.parent, &resume.payload)?;
     if game.pending.is_some() {
         return Err("Archway B063 requires a further unsupported choice".into());
     }
@@ -2924,21 +2936,37 @@ pub fn apply_returning_home_resolution(
                     },
                 )?;
             }
-            if target==Space::Lessons && pending.context["archway_b063_already_answered"]!=true {
-                if let Some((mut child,_,_,_))=crate::card_events::dispatch_before_work_step(
-                    &game.card_set,occupant,&second,&game.public.players,&game.cards.hands,
-                    &game.public.improvement_market,game.public.round,&mut game.event_budget,
-                    &mut game.public.card_uses,&mut game.public.card_uses_game,&game.card_use_limits,
-                    crate::pending::BeforeWorkStage::Actor,0,0,
+            if target == Space::Lessons && pending.context["archway_b063_already_answered"] != true
+            {
+                if let Some((mut child, _, _, _)) = crate::card_events::dispatch_before_work_step(
+                    &game.card_set,
+                    occupant,
+                    &second,
+                    &game.public.players,
+                    &game.cards.hands,
+                    &game.public.improvement_market,
+                    game.public.round,
+                    &mut game.event_budget,
+                    &mut game.public.card_uses,
+                    &mut game.public.card_uses_game,
+                    &game.card_use_limits,
+                    crate::pending::BeforeWorkStage::Actor,
+                    0,
+                    0,
                 )? {
-                    child.context["archway_b063_resume"]=serde_json::to_value(ArchwayB063Resume {
-                        parent:pending.clone(),payload:payload.clone(),
-                    }).map_err(|e|e.to_string())?;
-                    child.continuation=pending.continuation.clone();
+                    child.context["archway_b063_resume"] =
+                        serde_json::to_value(ArchwayB063Resume {
+                            parent: pending.clone(),
+                            payload: payload.clone(),
+                        })
+                        .map_err(|e| e.to_string())?;
+                    child.continuation = pending.continuation.clone();
                     if !is_archway_b063_child(&child) {
-                        return Err("Archway Lessons requires an unsupported before-work choice".into());
+                        return Err(
+                            "Archway Lessons requires an unsupported before-work choice".into()
+                        );
                     }
-                    game.pending=Some(child);
+                    game.pending = Some(child);
                     return Ok(());
                 }
             }

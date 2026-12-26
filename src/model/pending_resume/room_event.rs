@@ -501,20 +501,25 @@ impl Game {
                             // branches reach the actual native Lessons action.
                             // Credit-only affordability remains a distinct
                             // unimplemented cancel-or-return-to-parent route.
-                            for take in [false,true] {
-                                let answer=PendingResolution::BeforeWorkerExchange {take};
+                            for take in [false, true] {
+                                let answer = PendingResolution::BeforeWorkerExchange { take };
                                 child.validate_resolution(&answer)?;
-                                let mut probe=self.clone();
-                                let before=probe.clone();
-                                probe.apply_pending_with_field_gains(&child,&answer,&before)?;
-                                crate::returning_home::finish_archway_b063_child(&mut probe,&child)?;
+                                let mut probe = self.clone();
+                                let before = probe.clone();
+                                probe.apply_pending_with_field_gains(&child, &answer, &before)?;
+                                crate::returning_home::finish_archway_b063_child(
+                                    &mut probe, &child,
+                                )?;
                             }
-                            child.id=self.next_decision_id;
-                            self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
-                            child.state_hash_before=self.state_hash();
-                            child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
-                            child.continuation=crate::pending::Continuation::ReturningHome(cont.clone());
-                            self.pending=Some(child.clone());
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["archway_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
                             return Ok(Transition::Paused(Box::new(child)));
                         }
                         if !crate::returning_home::is_archway_b091_child(&child) {
@@ -571,7 +576,7 @@ impl Game {
                         return Ok(Transition::Paused(Box::new(child)));
                     }
                     if archway_b063 {
-                        crate::returning_home::finish_archway_b063_child(self,&pending)?;
+                        crate::returning_home::finish_archway_b063_child(self, &pending)?;
                     }
                     if archway_b091 {
                         if let Some(child) =

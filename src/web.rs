@@ -2950,7 +2950,9 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_b063_child(pending) {
-                    self.game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange {take:false})?;
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::BeforeWorkerExchange { take: false },
+                    )?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_b091_child(pending) {
@@ -5893,15 +5895,20 @@ impl Session {
             return Ok(());
         }
         if crate::returning_home::is_archway_b063_child(pending) {
-            if pending.player!=0 || input["decision_id"].as_u64()!=Some(pending.id)
-                || input.as_object().is_none_or(|obj|obj.len()!=2) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
                 return Err("現在の門の味見ではありません。".into());
             }
-            let take=input["confirmed"].as_bool().ok_or("交換するか辞退を選んでください。")?;
-            let mut next=self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange {take})?;
+            let take = input["confirmed"]
+                .as_bool()
+                .ok_or("交換するか辞退を選んでください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take })?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if crate::returning_home::is_archway_b091_child(pending) {
