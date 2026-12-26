@@ -1557,7 +1557,7 @@ case "pioneering_spirit":{
 }
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 if(space==="animal_market")select("家畜の種類","species",Object.entries(animals));else add("家畜の種類（固定）","species","text",space==="sheep_market"?"sheep":space==="pig_market"?"boar":"cattle").disabled=true;
-add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
+add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5／同じ厩に2頭なら4,4）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
 case "lessons":case "extra_lessons":{
  const occupation=select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));
  const picks=document.createElement("fieldset");picks.id="a089Rounds";
@@ -2090,10 +2090,16 @@ function attachFarmPicker(space,a020=false){
 function sourceField(){
 select("動物の場所","sourceType",[["Pet","家"],["Pasture","牧場"],["Stable","厩"]]);add("牧場ID / 厩マス（家なら不要）","sourceIndex","number",0);
 }
-function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));}
+function arrangeFields(){add("各牧場の家畜（例：0:猪:2;1:なし:0）","arrPastures","text","","全牧場を列挙する");add("厩の家畜（例：3:羊,6:猪）","arrStables","text");add("厩の追加頭数（1頭目を除く、例：3:1）","arrStableExtras","text","","同じマスは厩の家畜にも1頭目を指定");select("家に置く1匹","arrPet",[["none","なし"]].concat(Object.entries(animals)));}
 function getArrangement(){
 const pasture=val("arrPastures").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [id,animal,quantity]=x.split(":");return [Number(id),animal==="none"||animal==="なし"?null:animalId(animal),Number(quantity)];});
-const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(animal)]);return {pasture,stables,pet:val("arrPet")==="none"?null:val("arrPet")};}
+const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(animal)]);
+const stable_extras=pairs("arrStableExtras").map(([cell,extra])=>{
+ const index=Number(cell),count=Number(extra);
+ if(!Number.isInteger(index)||index<0||index>14||!Number.isInteger(count)||count<1||count>4294967295)throw Error("厩のマスは0〜14、追加頭数は正の整数で指定してください");
+ return [index,count];
+});
+return {pasture,stables,stable_extras,pet:val("arrPet")==="none"?null:val("arrPet")};}
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
