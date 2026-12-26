@@ -17,10 +17,9 @@ use crate::model::{Animal, Good};
 /// `model::pending_resume::apply_e167_dairy_choice`).
 ///
 /// Spec: data/bga-card-specs/E167.json, test contract:
-/// data/bga-card-tests/E167.json. The base ledger carries
-/// `implementation_status: in_progress`, machine-synced to this partial
-/// per-card implementation, and the spec JSON must match the ledger
-/// (`scripts/validate_bga_card_specs.py`).
+/// data/bga-card-tests/E167.json. The base ledger and the spec JSON share
+/// `implementation_status: in_progress` (ledger machine sync #3681);
+/// `scripts/validate_bga_card_specs.py` keeps them in agreement.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,

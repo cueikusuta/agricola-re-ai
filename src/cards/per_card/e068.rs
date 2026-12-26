@@ -23,8 +23,8 @@
 // Spec: data/bga-card-specs/E068.json. Test contract:
 // data/bga-card-tests/E068.json (E068-sow-wood-like-grain,
 // E068-nonlast-wood-no-vegetable, E068-last-wood-gains-vegetable). The spec
-// and ledger carry `implementation_status: in_progress`, machine-synced to
-// this partial per-card implementation by the batch ledger sync.
+// and ledger keep `implementation_status: not_started` for this wave (the
+// ledger CSV is out of scope here); the batch ledger sync promotes both.
 
 use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 
@@ -44,7 +44,9 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, CardKind, IndexedCardSet, PostPlayDestination};
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, CardKind, IndexedCardSet, PostPlayDestination,
+    };
 
     const CARD: &str = "E068";
     const SPEC: &str = include_str!(concat!(
@@ -90,11 +92,17 @@ mod tests {
         assert_eq!(field_step["params"]["kind"], "card_as_field");
         assert_eq!(field_step["params"]["counts_as_fields"], 1);
         assert_eq!(field_step["params"]["plants_as_fields"], 1);
-        assert_eq!(field_step["params"]["allowed_crops"], serde_json::json!(["wood"]));
+        assert_eq!(
+            field_step["params"]["allowed_crops"],
+            serde_json::json!(["wood"])
+        );
         assert_eq!(field_step["params"]["sow_harvest_like"], "grain");
         assert_eq!(field_step["params"]["is_farmyard_tile"], false);
         assert_eq!(effects[1]["trigger"], "harvest_field_phase");
-        assert_eq!(effects[1]["conditions"][1]["predicate"], "harvested_last_wood");
+        assert_eq!(
+            effects[1]["conditions"][1]["predicate"],
+            "harvested_last_wood"
+        );
         let grant = &effects[1]["steps"][0];
         assert_eq!(grant["operation"], "gain_resource");
         assert_eq!(grant["params"]["good"], "vegetable");
@@ -104,7 +112,7 @@ mod tests {
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         assert_eq!(
             spec["review"]["implementation_status"], "in_progress",
-            "the batch ledger sync promoted the status to this partial implementation"
+            "ledger CSV is untouched in this wave; the batch sync promotes it"
         );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E068 contract");
@@ -291,7 +299,10 @@ mod tests {
         let p = &game.public.players[0];
         assert_eq!(p.supply.wood, 1, "the harvested good is wood");
         assert_eq!(p.supply.vegetable, 0);
-        assert_eq!(p.card_fields[0].slots[0].expect("wood remains").remaining, 1);
+        assert_eq!(
+            p.card_fields[0].slots[0].expect("wood remains").remaining,
+            1
+        );
     }
 
     /// Contract case `E068-last-wood-gains-vegetable`: harvesting the last

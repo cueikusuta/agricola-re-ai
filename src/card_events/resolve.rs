@@ -149,6 +149,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+        | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

@@ -3846,6 +3846,28 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and `CardSet::content_hash` stay byte-identical.
     OnPlayBeneficiaryPlay,
+    /// D151 Spin Doctor (Issue #3456): each time the owner uses one of spaces
+    /// (printed: Traveling Players / Small Theater accumulation space, 4-player
+    /// board only), they MAY immediately place another unplaced person on ANY
+    /// action space, explicitly even an already-occupied one, and execute that
+    /// space. Unlike B152 (same person move) and C042 (unused accumulation
+    /// spaces only), the follow-up person is a second person and occupancy never
+    /// gates the target; the only exclusions are the trigger space itself (no
+    /// recursion on the taken accumulation) and the Meeting Place (one person per
+    /// round; Unofficial Compendium v4.1 errata reading in
+    /// data/bga-card-specs/D151.json). The after-worker handler offers the
+    /// placement as an after_worker_optional pending decision; confirming
+    /// executes the chosen space core action with a second person and commits in
+    /// Game::apply_d151_spin_doctor_placement (C042 direct-placement shape: a
+    /// rules placement, so other after-worker triggers do not fire on it).
+    /// Counts against the normal worker quota (requires a person left).
+    /// Headless one-shot path declines. Appended at enum tail so serde variants,
+    /// saved-game bytes and CardSet content_hash stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceExtraPlacementAnySpace {
+        card_id: String,
+        spaces: Vec<Space>,
+    },
     /// D102 厩の見本作り (Sample Stable Maker): at the start of each
     /// returning-home phase the owner MAY return one built stable to
     /// supply to gain 1 wood, 1 grain, 1 food and a Minor Improvement
@@ -4146,6 +4168,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
+            | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
