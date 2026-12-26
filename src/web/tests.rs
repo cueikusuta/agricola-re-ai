@@ -6922,3 +6922,100 @@ fn c147_actual_normal_web_owner_selects_native_cattle_offer() {
         session.game.public
     );
 }
+
+#[test]
+fn c147_actual_final_web_market_stages_native_animal_before_harvest() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let set = card_set_for_game(4, true);
+    let mut hands = vec![vec!["C147".to_owned()], Vec::new(), Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C147");
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 19,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        1,
+    )
+    .unwrap();
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=11 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [
+            (1, Space::Forest),
+            (2, Space::Grove),
+            (3, Space::Copse),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 1 {
+            work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "C147".into() });
+        } else {
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+        }
+        for (seat, space) in [
+            (1, Space::Fishing),
+            (2, Space::ClayPit),
+            (3, Space::Hollow),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 11 {
+            break;
+        }
+        work(&mut game, 0, if round == 1 { Space::DayLaborer } else { Space::GrainSeeds }, Detail::None);
+    }
+    assert!(game.available_spaces().contains(&Space::CattleMarket));
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    let total = game.public.animal_accumulations[&Space::CattleMarket];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+    for keep in [false, true] {
+        let mut branch = session.clone();
+        branch.play(&json!({"space":Space::CattleMarket,"detail":Detail::Animals(AnimalPlan::discard_all(Animal::Cattle,total))})).unwrap();
+        let offer = branch.view()["decision"].clone();
+        assert_eq!(offer["type"], "c147_animal_placement");
+        assert_eq!(offer["animal"], json!(Animal::Cattle));
+        assert!(branch.view()["harvest"].is_null());
+        let options = offer["options"].as_array().unwrap();
+        let index = options.iter().position(|p| if keep { p["pet"] == true } else {p["discard"] == 1}).unwrap();
+        assert!(branch.resolve_decision(&json!({"decision_id":offer["decision_id"],"c147_animal_option":options.len()})).is_err());
+        assert_eq!(branch.game.public, before);
+        branch.resolve_decision(&json!({"decision_id":offer["decision_id"],"c147_animal_option":index})).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow C147");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(preview.players[0].animal_count(Animal::Cattle), u32::from(keep));
+        assert_eq!(branch.game.public, before);
+        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding follows feeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round, 12);
+        assert_eq!(branch.game.public.players[0].animal_count(Animal::Cattle), u32::from(keep));
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+    }
+}

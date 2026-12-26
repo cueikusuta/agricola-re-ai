@@ -130,6 +130,33 @@ impl Game {
         )
     }
 
+    /// Stop the real C147 market continuation before manual harvest.
+    pub(crate) fn preview_resume_c147_animal(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("C147 animal choice is not pending")?;
+        let expected_animal = match space {
+            Space::SheepMarket => Animal::Sheep,
+            Space::PigMarket => Animal::Boar,
+            Space::CattleMarket => Animal::Cattle,
+            _ => return Err("expected a C147 animal market".into()),
+        };
+        if !matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
+            source_card, animal, amount: 1,
+        } if source_card == "C147" && *animal == expected_animal)
+            || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space)
+        {
+            return Err("expected the recorded C147 market choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,

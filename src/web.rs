@@ -696,6 +696,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || c147_animal_options(&projected, p).is_some()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1113,6 +1114,9 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
+    if game.pending().is_some_and(|p| c147_animal_options(game, p).is_some()) {
+        return game.preview_resume_c147_animal(choice, space);
+    }
     if game
         .pending()
         .and_then(|p| shelter_offer(game, p, 0))
@@ -1245,6 +1249,13 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
+    }
+    if let Some(plans) = c147_animal_options(game, decision) {
+        let PendingKind::ChooseAnimalPlacement { source_card, animal, amount } = &decision.kind else {
+            return None;
+        };
+        return Some(json!({"type":"c147_animal_placement","decision_id":id,
+            "source_card":source_card,"animal":animal,"amount":amount,"options":plans}));
     }
     if let Some(offer) = shelter_offer(game, decision, id) {
         return Some(offer);
@@ -1407,6 +1418,18 @@ impl Session {
                 .map_err(|_| "工房の選択が不正です。")?,
             },
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("c147_animal_placement") => {
+                let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
+                let plans = c147_animal_options(game, pending)
+                    .ok_or("家畜追加の選択がありません。")?;
+                let plan = input["c147_animal_option"]
+                    .as_u64()
+                    .and_then(|index| usize::try_from(index).ok())
+                    .and_then(|index| plans.get(index))
+                    .cloned()
+                    .ok_or("家畜の置き先を指定してください。")?;
+                PendingResolution::ChooseAnimalPlacement { plan }
+            }
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -4137,14 +4160,26 @@ impl Session {
             }
             return Ok(());
         }
-        if !self.game.will_harvest_after_work()
-            && projection
-                .pending()
-                .is_some_and(|p| c147_animal_options(&projection, p).is_some())
+        if projection
+            .pending()
+            .is_some_and(|p| c147_animal_options(&projection, p).is_some())
         {
-            let Transition::Paused(_) = self.game.apply_with_decisions(action)? else {
-                return Err("家畜追加の選択を再現できません。".into());
-            };
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("家畜追加の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                let Transition::Paused(_) = self.game.apply_with_decisions(action)? else {
+                    return Err("家畜追加の選択を再現できません。".into());
+                };
+            }
             return Ok(());
         }
         if projection.pending().is_some_and(|p| a073_sow(p, 0)) {
@@ -4818,6 +4853,11 @@ impl Session {
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
         if let Some(value) = input.get("c147_animal_option") {
+            if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
+                if game.pending().is_some_and(|p| c147_animal_options(game, p).is_some()) {
+                    return self.resolve_post_work_sequence(input);
+                }
+            }
             if self.pending.is_some() {
                 return Err("現在の家畜追加選択ではありません。".into());
             }
