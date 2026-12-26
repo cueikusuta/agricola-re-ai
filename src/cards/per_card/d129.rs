@@ -83,9 +83,7 @@ pub fn card_definition() -> CardDefinition {
         // Harvest-entry rule, resolved by the harvest engine (see the file
         // header). The trailing MinimumPlayers(3) prerequisite carries the
         // ledger's 3+ player eligibility, as in D133/D145.
-        effects: vec![CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumPlayers(3),
-        }],
+        effects: vec![CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) }],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -94,10 +92,9 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::breeding::BreedingPlan;
-    use crate::cards::{
-        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, CardRequirement,
-        CardSet, PostPlayDestination,
-    };
+    use crate::cards::all_per_card_definitions;
+    use crate::cards::card_set_for_game;
+    use crate::cards::{CardEffect, CardKind, CardRequirement, CardSet, PostPlayDestination};
     use crate::harvest_window_and_adjacency::{
         HarvestDecisionChoice, HarvestFollowUpAction, HarvestSubStage,
     };
@@ -120,9 +117,7 @@ mod tests {
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         assert_eq!(
             definition.effects,
-            vec![CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumPlayers(3),
-            }],
+            vec![CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) }],
             "the harvest-entry rule rides the harvest engine; the trailing \
              prerequisite carries the 3+ player eligibility"
         );
@@ -249,9 +244,7 @@ mod tests {
         assert_eq!(payload.offer.discard_down_to.len(), 1);
         assert_eq!(payload.offer.discard_down_to[0].good, Good::Wood);
         assert_eq!(payload.offer.discard_down_to[0].keep_max, 5);
-        assert!(payload
-            .follow_up_choices
-            .contains(&HarvestFollowUpAction::BuildStables));
+        assert!(payload.follow_up_choices.contains(&HarvestFollowUpAction::BuildStables));
         let site = payload.valid_stable_sites[0];
 
         // The paused game survives a save/load round trip (issue #871).
@@ -279,9 +272,7 @@ mod tests {
         assert_eq!(owner.house, House::Wood);
         assert!(run_harvest_paused(&mut game), "offer must pause");
         let payload = paused_offer(&game);
-        assert!(payload
-            .follow_up_choices
-            .contains(&HarvestFollowUpAction::BuildRoom));
+        assert!(payload.follow_up_choices.contains(&HarvestFollowUpAction::BuildRoom));
         let site = payload.valid_room_sites[0];
 
         accept(&mut game, HarvestFollowUpAction::BuildRoom, vec![site]);
@@ -290,10 +281,7 @@ mod tests {
         assert_eq!(owner.rooms(), 3);
         assert_eq!(owner.supply.get(Good::Wood), 0, "0 discarded, 5 paid");
         assert_eq!(owner.supply.reed, 0, "2 reed paid");
-        assert!(
-            !owner.farm.iter().any(|cell| cell.stable),
-            "exclusive OR: no stable was built"
-        );
+        assert!(!owner.farm.iter().any(|cell| cell.stable), "exclusive OR: no stable was built");
         assert!(game.pending().is_none(), "harvest must finish");
     }
 
@@ -314,11 +302,7 @@ mod tests {
         for site in &sites {
             assert!(owner.farm[*site].stable, "stable at {site}");
         }
-        assert_eq!(
-            owner.supply.get(Good::Wood),
-            1,
-            "8 - 3 discarded - 2x2 paid = 1"
-        );
+        assert_eq!(owner.supply.get(Good::Wood), 1, "8 - 3 discarded - 2x2 paid = 1");
         assert!(game.pending().is_none(), "harvest must finish");
     }
 
@@ -374,10 +358,7 @@ mod tests {
         owner.supply.reed = 2;
         assert!(run_harvest_paused(&mut game), "offer must pause");
         let payload = paused_offer(&game);
-        assert_eq!(
-            payload.follow_up_choices,
-            vec![HarvestFollowUpAction::BuildStables]
-        );
+        assert_eq!(payload.follow_up_choices, vec![HarvestFollowUpAction::BuildStables]);
         let site = payload.valid_stable_sites[0];
         accept(&mut game, HarvestFollowUpAction::BuildStables, vec![site]);
         let owner = &game.public.players[0];
