@@ -916,6 +916,14 @@ pub struct Player {
     /// models feeding-requirement modifiers).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub feeding_discount_per_person: u32,
+    /// B140 農場労働者 (Farmyard Worker): goods newly placed on the owner's
+    /// farmyard by worker actions during the current work phase (crops sown
+    /// plus animals placed from supply; animal moves and card-local zones
+    /// excluded; see `Player::farmyard_goods_count`). Cleared at round start.
+    /// Zero-skipped so saves without B140 keep their JSON, and excluded from
+    /// `PlayerHashMaterialV5` (allowlisted in `data/player-model-allowlist.json`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_phase_farmyard_goods_placed: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -3374,6 +3382,7 @@ impl Game {
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
+            p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();

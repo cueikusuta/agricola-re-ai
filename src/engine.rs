@@ -1808,6 +1808,21 @@ impl Game {
         self.public
             .returning_home
             .record_worker_placement(player, space, ordinal, players, card_mode);
+        // B140 農場労働者: count goods this worker action newly placed on the
+        // farmyard (crops sown + animals added from supply). Diffing the
+        // pre-action snapshot keeps animal moves (totals unchanged) out, and
+        // this site runs only for worker-action commits, so harvest-time and
+        // round-event placements are never counted.
+        {
+            let (crops_before, animals_before) = previous_player.farmyard_goods_count();
+            let (crops_after, animals_after) = self.public.players[player].farmyard_goods_count();
+            let placed = crops_after.saturating_sub(crops_before)
+                + animals_after.saturating_sub(animals_before);
+            let owner = &mut self.public.players[player];
+            owner.work_phase_farmyard_goods_placed = owner
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed);
+        }
         let newborn_delta = self.public.players[player]
             .newborns
             .saturating_sub(previous_player.newborns);

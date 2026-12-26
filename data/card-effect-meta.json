@@ -1042,6 +1042,11 @@
       "tag": "end_of_work_phase_gain_if_spaces_occupied"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
+    },
+    {
       "variant": "EndOfWorkPhaseGainIfSpacesUnoccupied",
       "phase": "after",
       "tag": "end_of_work_phase_gain_if_spaces_unoccupied"

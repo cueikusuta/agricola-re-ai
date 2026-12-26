@@ -799,6 +799,28 @@ pub(super) fn handle_end_of_work_phase_gain_if_spaces_occupied(
     Ok(EffectResult::Resolved)
 }
 
+// B140 農場労働者 (Farmyard Worker): the end-of-work-phase gain. The condition
+// scan already gated the site to `EventKind::WorkPhaseEnd` and required at
+// least one farmyard good placed by a worker action this phase; re-checked
+// here for defense in depth.
+pub(super) fn handle_end_of_work_phase_gain_if_farmyard_good_placed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.work_phase_farmyard_goods_placed == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // E143 炭鉱夫 (Hewer): from round 3 onward, if every clay accumulation
 // space is unoccupied at the work-phase end, gain the printed goods.
 // The condition scan already gated the site to WorkPhaseEnd, the round

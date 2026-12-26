@@ -3948,6 +3948,16 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase in
+    /// which the owner placed at least one good (crop sown or animal placed
+    /// from supply) on a farmyard space by a worker action, gain `amount` of
+    /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
+    /// moves excluded). Appended at the enum tail.
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+        good: Good,
+        amount: u32,
+    },
+    /// E168 見習い調教師 (Apprentice Animal Trainer): at the
     /// D051 Archway (Issue #3724): just before the returning-home phase,
     /// the person standing on this card's action space may be moved onto
     /// one unoccupied action space instead of returning home from Archway.
