@@ -208,7 +208,9 @@ mod tests {
         )
     }
 
-    fn paused_offer(game: &Game) -> crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload {
+    fn paused_offer(
+        game: &Game,
+    ) -> crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload {
         match &game.pending().expect("pending offer").kind {
             PendingKind::HarvestDecisionWindow(payload) => (**payload).clone(),
             other => panic!("expected HarvestDecisionWindow, got {other:?}"),
