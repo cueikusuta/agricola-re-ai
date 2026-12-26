@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(game.public.players[0].house, crate::model::House::Clay);
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
-        assert_eq!
+        assert_eq!(
             stack_goods(&game, 0),
             vec![Good::Stone, Good::Clay, Good::Stone, Good::Reed, Good::Wood],
             "top clay was spent on the renovation, wood now on top"
@@ -598,9 +598,11 @@ mod tests {
             },
         })
         .expect("major improvement affordable with supply + top clay");
-        assert!(game.public.players[0].improvements.contains(&crate::model::Improvement::Fireplace2));
+        assert!(game.public.players[0]
+            .improvements
+            .contains(&crate::model::Improvement::Fireplace2));
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 0);
-        assert_eq!
+        assert_eq!(
             stack_goods(&game, 0),
             vec![Good::Stone, Good::Clay, Good::Stone, Good::Reed, Good::Wood],
             "top clay was spent on the improvement, wood now on top"
