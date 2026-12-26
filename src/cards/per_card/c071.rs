@@ -216,22 +216,25 @@ mod tests {
             crop: None,
             remaining: 0,
         };
+        // Capacity 3 per pasture so each kept newborn fits in its species
+        // pasture (quantity 2 + newborn). With capacity 2 the second
+        // species' newborn would be returned to supply and not count.
         owner.pastures.push(Pasture {
             id: 0,
-            cells: vec![6, 7],
+            cells: vec![6, 7, 10],
             animal: Some(Animal::Sheep),
             quantity: 2,
         });
         owner.pastures.push(Pasture {
             id: 1,
-            cells: vec![8, 9],
+            cells: vec![8, 9, 11],
             animal: Some(Animal::Boar),
             quantity: 2,
         });
-        for cell in [6usize, 7] {
+        for cell in [6usize, 7, 10] {
             owner.farm[cell].tile = Tile::Pasture { id: 0 };
         }
-        for cell in [8usize, 9] {
+        for cell in [8usize, 9, 11] {
             owner.farm[cell].tile = Tile::Pasture { id: 1 };
         }
     }
