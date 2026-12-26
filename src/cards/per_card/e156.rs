@@ -246,7 +246,7 @@ mod tests {
         // keeps needs_resolution because the vocabulary gap it records is
         // closed by this card-specific engine wiring, not by a spec edit.
         assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
         assert!(spec["review"]["unresolved_fields"]
             .as_array()
             .is_some_and(|fields| !fields.is_empty()));
