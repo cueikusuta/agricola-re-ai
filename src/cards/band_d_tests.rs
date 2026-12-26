@@ -4870,6 +4870,15 @@ mod verified_band_d_tests {
         };
         let mut game = Game::with_cards(config, set).expect("valid D138 game");
         game.public.players[0].played_cards.push("D138".to_string());
+        for round_card in [
+            crate::model::RoundCard::SheepMarket,
+            crate::model::RoundCard::PigMarket,
+            crate::model::RoundCard::CattleMarket,
+        ] {
+            if !game.public.revealed.contains(&round_card) {
+                game.public.revealed.push(round_card);
+            }
+        }
         game
     }
 
