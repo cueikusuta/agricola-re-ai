@@ -604,7 +604,12 @@ fn build_pastures_inner(
                         return Err("stable animal species conflict".into());
                     }
                     animal = Some(species);
-                    quantity += 1;
+                    // E012 permits multiple same-species animals in one
+                    // unfenced stable. Transfer the entire physical holding.
+                    quantity = quantity
+                        .checked_add(1)
+                        .and_then(|q| q.checked_add(p.farm[i].stable_extra))
+                        .ok_or("stable animal count overflow")?;
                 }
             }
         }
@@ -619,6 +624,7 @@ fn build_pastures_inner(
         for &i in &pasture.cells {
             p.farm[i].tile = Tile::Pasture { id: pasture.id };
             p.farm[i].stable_animal = None;
+            p.farm[i].stable_extra = 0;
         }
     }
     p.pastures = unchanged.into_iter().chain(updated).collect();

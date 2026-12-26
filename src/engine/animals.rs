@@ -513,6 +513,29 @@ mod stable_rearrangement_tests {
                 let mut full = owner.clone();
                 assert!(planned.apply(&mut full).is_err());
                 assert_eq!(&full, owner);
+                let wood=owner.supply.wood;
+                let before_fence=direct.save_json().unwrap();
+                let invalid=Action{space:Space::Fencing,detail:Detail::FenceDetailed{pastures:vec![vec![3]],occupancy:vec![PastureOccupancy{animal:Some(Animal::Sheep),quantity:1}]}};
+                assert!(direct.apply(invalid).is_err());
+                assert_eq!(direct.save_json().unwrap(),before_fence);
+                for detail in [
+                    Detail::Fence{pastures:vec![vec![3]]},
+                    Detail::FenceDetailed{pastures:vec![vec![3]],occupancy:vec![PastureOccupancy{animal:Some(Animal::Sheep),quantity:2}]},
+                ] {
+                    let mut fenced=direct.clone();
+                    fenced.apply(Action{space:Space::Fencing,detail}).unwrap();
+                    let p=&fenced.public.players[0];
+                    assert_eq!(p.supply.wood,wood-4);
+                    assert_eq!(p.pastures.len(),1);
+                    assert_eq!(p.pastures[0].cells,vec![3]);
+                    assert_eq!(p.pastures[0].animal,Some(Animal::Sheep));
+                    assert_eq!(p.pastures[0].quantity,2);
+                    assert!(p.farm[3].stable);
+                    assert_eq!(p.farm[3].stable_animal,None);
+                    assert_eq!(p.farm[3].stable_extra,0);
+                    assert_eq!(p.animal_count(Animal::Sheep),3);
+                    assert_eq!(Game::load_json(&fenced.save_json().unwrap()).unwrap().public,fenced.public);
+                }
             } else {
                 assert!(direct
                     .apply(Action {
