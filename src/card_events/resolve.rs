@@ -255,6 +255,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. }
         | CardEffect::AfterWorkerGainPerAnimal { .. }
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
@@ -541,6 +542,7 @@ pub(super) fn resolve_effect(
         // returning-home machinery (`scheduled_gains` + the fee-0
         // `seed_pair_free_occupation_effects` offer).
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }

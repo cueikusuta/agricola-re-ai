@@ -695,6 +695,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_buy_animal_from_table",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_choice",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",
@@ -1025,6 +1030,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeApiarySowOneField => {
             row(TriggerPhase::After, "returning_home_apiary_sow_one_field", &[])
         }
+        CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_farmland_use_if_owner_both_spaces_occupied",
+            &[],
+        ),
         CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
             TriggerPhase::After,
             "returning_home_discard_all_clay_choice",

@@ -736,7 +736,8 @@ fn card_priority(
                                     horizon * 2
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -1300,6 +1301,11 @@ fn card_priority(
                                 CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
                                     ..
                                 } => 2 * horizon / 4,
+                                // E020: free plow when owner holds both seed spaces;
+                                // declined on automatic paths, so no simulated value.
+                                CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                                    ..
+                                } => 0,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per
