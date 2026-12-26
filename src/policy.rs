@@ -152,6 +152,10 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
         Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
+        // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
+        // 1 wood for the owner, so it ranks with the other card-hosted
+        // wood sites.
+        Space::ForestOwner => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -534,7 +538,28 @@ pub(super) fn card_play_detail(
             };
             Detail::PlayOccupationChoice { card_id, option }
         }
+        (true, None) if card_id == "C085" => {
+            use crate::cards::per_card_generated::c085::{C085_DECLINE_OPTION, C085_PAY_OPTION};
+            let can_pay = matches!(
+                player.house,
+                crate::model::House::Clay | crate::model::House::Stone
+            ) && supply.get(Good::Grain) >= 1
+                && supply.get(Good::Food) >= 2;
+            let option = if can_pay {
+                C085_PAY_OPTION
+            } else {
+                C085_DECLINE_OPTION
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                let option = choice_index(player, options);
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))
@@ -701,7 +726,8 @@ impl SimpleDetails {
             | Space::Chapel
             | Space::ForestInn
             | Space::Archway
-            | Space::AlchemistsLab => Detail::None,
+            | Space::AlchemistsLab
+            | Space::ForestOwner => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {

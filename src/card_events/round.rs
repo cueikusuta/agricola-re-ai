@@ -400,6 +400,41 @@ pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
 /// always 1 reed at every player count, so a standing count of exactly 1 is
 /// precisely "the space was empty and received its reed this round" (the
 /// same grew-this-round reading A049 営巣地 uses).
+/// E168 Apprentice Animal Trainer: at the start of each round, gain 1
+/// animal per unoccupied room of the owner's house -- sheep for wood
+/// rooms, boar for clay rooms, cattle for stone rooms. Unoccupied
+/// rooms are rooms minus family (floored at 0); the house material is
+/// the single Player::house value, so every empty room yields the
+/// animal of that material. Animals are placed with the standard
+/// gained-animal auto plan (pasture, stable, pet, then discard), the
+/// same route round-space animal deliveries take
+/// (collect_round_deliveries), and acquisition bonuses are
+/// re-evaluated afterwards since a gain completes here.
+pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
+    ctx: &mut DispatchContext<'_>,
+    wood_animal: Animal,
+    clay_animal: Animal,
+    stone_animal: Animal,
+) -> Result<EffectResult, String> {
+    let player = &mut *ctx.player;
+    let unoccupied = player.rooms().saturating_sub(usize::from(player.family)) as u32;
+    if unoccupied == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let house = player.house;
+    let animal = match house {
+        House::Wood => wood_animal,
+        House::Clay => clay_animal,
+        House::Stone => stone_animal,
+    };
+    let plan = auto_animal_plan(player, animal, unoccupied);
+    let definitions = &ctx.card_set.definitions;
+    crate::engine::place_animals(player, &plan, unoccupied, definitions)?;
+    let card_set = ctx.card_set;
+    award_animal_acquisition_bonuses(card_set, player)?;
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     ctx: &mut DispatchContext<'_>,
     good: &Good,
@@ -696,6 +731,39 @@ pub(super) fn handle_end_of_work_phase_gain_if_spaces_occupied(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E143 炭鉱夫 (Hewer): from round 3 onward, if every clay accumulation
+// space is unoccupied at the work-phase end, gain the printed goods.
+// The condition scan already gated the site to WorkPhaseEnd, the round
+// floor and the all-unoccupied check; re-checked here for defense in
+// depth (chosen-order executor parity), mirroring the B160 handler.
+pub(super) fn handle_end_of_work_phase_gain_if_spaces_unoccupied(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    min_round: u8,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    if spaces
+        .iter()
+        .any(|space| trigger.used_spaces.contains(space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    for (good, amount) in gains {
+        let next = ctx
+            .player
+            .supply
+            .get(*good)
+            .checked_add(*amount)
+            .ok_or("resource overflow")?;
+        ctx.player.supply.set(*good, next);
+    }
     Ok(EffectResult::Resolved)
 }
 

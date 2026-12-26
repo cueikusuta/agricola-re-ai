@@ -323,13 +323,15 @@ pub(super) fn handle_passive(
         crate::cards::PassiveRule::Swagman
         | crate::cards::PassiveRule::BassinetFirstOccupied
         | crate::cards::PassiveRule::LargeScaleFarmer
-        | crate::cards::PassiveRule::JobContract => {}
+        | crate::cards::PassiveRule::JobContract
+        | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
         // C129 Second Spouse: occupancy-sharing gate read live by engine
         // `passive_shared_space_allowed`; nothing to set on play.
         crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
+        crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {

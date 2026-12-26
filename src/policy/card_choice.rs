@@ -481,6 +481,12 @@ fn card_priority(
                         * horizon
                         / 2
                 }
+                // E168: animals per unoccupied room \u2014 a rough animal value
+                // once per round, same horizon shape as the other
+                // round-start gains.
+                CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => {
+                    card_good_value(Good::Food) * 2 * horizon / 2
+                }
                 CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount }
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
                     card_good_value(*good) * i64::from(*amount) * horizon / 2
@@ -802,7 +808,8 @@ fn card_priority(
                                 // other-player renovation reward below.
                                 CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
-                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
+                                | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. }
+                                | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
@@ -1197,6 +1204,20 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                // E143: 1 stone + 1 food when every clay
+                                // accumulation space stays unoccupied from
+                                // round 3 on; value the bundle at the same
+                                // conditional half-weight as B160's arm.
+                                CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { gains, .. } => {
+                                    gains
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .sum::<i64>()
+                                        * horizon
+                                        / 2
+                                }
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
@@ -1568,6 +1589,11 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(*amount)
                                 }
                                 CardEffect::AfterStableBuiltGainFood { amount, .. } => {
+                                    card_good_value(Good::Food) * i64::from(*amount) * 2
+                                }
+                                // E108: 1 food per fence built on upcoming
+                                // round spaces (typically ~1-4 spaces, delayed).
+                                CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
                                     card_good_value(Good::Food) * i64::from(*amount) * 2
                                 }
                                 // A043 堆肥: food placed on future round

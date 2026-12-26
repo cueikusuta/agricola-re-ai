@@ -320,6 +320,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
@@ -341,6 +342,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -664,6 +666,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
@@ -755,6 +758,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::PlowField { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
         | CardEffect::AfterFenceNewPastureGain { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
@@ -972,6 +976,7 @@ fn worker_condition_holds(
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => false,
@@ -1340,7 +1345,10 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayCarriageTrip => false,
         CardEffect::OnPlayRenovate { .. } => true,
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
-        CardEffect::OnPlayGainAnimal { .. } => true,
+        CardEffect::OnPlayGainAnimal { .. } => {
+            // E155: boar gain only when played in rounds 1-4 (printed).
+            card_id != "E155" || round <= 4
+        }
         CardEffect::OnPlayPlowField { .. } => true,
         CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
@@ -1497,6 +1505,17 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
         }
+        // E143: from round 3 onward, every clay accumulation space must
+        // be unoccupied at the work-phase end.
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied {
+            spaces,
+            min_round,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && round >= *min_round
+                && spaces.iter().all(|space| !used_spaces.contains(space))
+        }
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
@@ -1504,6 +1523,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
         }
@@ -1936,6 +1956,17 @@ fn farm_and_other_condition_holds(
             fence_amount,
             ..
         } => can_offer_fence_build_exchange(trigger, player, card_id, *wood_amount, *fence_amount),
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
+            // Project decision D-1/D-7 (rule-decisions.md, fence-stable-six-cards):
+            // WorkerPlaced site + pre-action snapshot diff, fail closed without
+            // a snapshot. Must already be in play before the action started.
+            *amount > 0
+                && trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|previous| {
+                    previous.played_cards.iter().any(|id| id == card_id)
+                        && player.fences.len() > previous.fences.len()
+                })
+        }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
                 return false;
