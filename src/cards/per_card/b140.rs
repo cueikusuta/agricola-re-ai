@@ -379,4 +379,67 @@ mod tests {
             assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
         }
     }
+
+    #[test]
+    fn b140_receives_actual_a072_extra_crop_on_existing_field() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::{RoundCard, Tile};
+        let mut set=card_set_for_game(4,true);
+        if set.definition("B140").is_none() { set.definitions.push(card_definition()); }
+        assert!(set.definition("A072").is_some());
+        let featured=["B140","A072"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        let work=|g:&mut Game,space,detail| g.apply(Action {space,detail}).unwrap();
+        for (first,first_detail,second,second_detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()},Space::Farmland,Detail::Plow {cell}),
+            (Space::GrainSeeds,Detail::None,Space::MeetingPlace,Detail::PlayMinor {card_id:"A072".into()}),
+            (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant{cell,crop:Crop::Grain,extra:false}],bake:0},Space::DayLaborer,Detail::None),
+            (Space::DayLaborer,Detail::None,Space::GrainSeeds,Detail::None),
+        ] {
+            work(&mut game,first,first_detail);
+            for other in [Space::Forest,Space::Grove,Space::Copse] {work(&mut game,other,Detail::None);}
+            work(&mut game,second,second_detail);
+            for other in [Space::Fishing,Space::Hollow,Space::ClayPit] {work(&mut game,other,Detail::None);}
+        }
+        assert_eq!(game.public.round,5);
+        assert!(matches!(game.public.players[0].farm[cell].tile,Tile::Field{crop:Some(Crop::Grain),remaining:2}));
+        for round in 5..=7 {
+            assert_eq!(game.public.round,round);
+            let quarry=game.public.revealed.contains(&RoundCard::WesternQuarry);
+            let food=game.public.players[0].supply.food;
+            assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+            work(&mut game,Space::DayLaborer,Detail::None);
+            for other in [Space::Forest,Space::Grove,Space::Copse] {work(&mut game,other,Detail::None);}
+            let space=if quarry {Space::WesternQuarry} else {Space::GrainSeeds};
+            work(&mut game,space,Detail::None);
+            if quarry {
+                let owner=&game.public.players[0];
+                assert_eq!(owner.farmyard_goods_count().0,1);
+                assert!(matches!(owner.farm[cell].tile,Tile::Field{crop:Some(Crop::Grain),remaining:3}));
+                assert_eq!(owner.work_phase_farmyard_goods_placed,1);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+            }
+            for other in [Space::Fishing,Space::Hollow,Space::ClayPit] {work(&mut game,other,Detail::None);}
+            if quarry {
+                let feeding=if crate::model::HARVEST_ROUNDS.contains(&round) {4} else {0};
+                assert_eq!(game.public.players[0].supply.food,food+2+2-feeding);
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+                return;
+            }
+        }
+        panic!("Western quarry must be revealed by round 7");
+    }
 }

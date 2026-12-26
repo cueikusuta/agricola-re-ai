@@ -1883,7 +1883,14 @@ pub(super) fn handle_after_worker_space_add_crop_to_single_crop_type_fields(
     {
         return Ok(EffectResult::Resolved);
     }
-    crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    let placed = crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    // The existing field remains occupied, so the normal worker commit's
+    // occupied-field delta misses the extra physical crop. The helper reports
+    // only fields that actually received one token (including cap checks).
+    ctx.player.work_phase_farmyard_goods_placed = ctx
+        .player
+        .work_phase_farmyard_goods_placed
+        .saturating_add(placed.len() as u32);
     Ok(EffectResult::Resolved)
 }
 

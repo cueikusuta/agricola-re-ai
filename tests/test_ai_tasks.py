@@ -39,8 +39,8 @@ class TaskTests(unittest.TestCase):
         for text in ["完了条件", "触る範囲", "検証コマンド", "A001, C123", "割引は一度"]:
             self.assertIn(text, draft["body"])
 
-    def test_single_card_draft(self):
-        self.assertIn("対象カード A001", self.draft("--cards", "a001")["body"].splitlines())
+    def test_single_card_issue(self):
+        self.assertIn("対象カード A001", self.draft("--cards", "a001")["body"])
 
     def test_reject_invalid_cards_and_empty_criteria(self):
         for args in [("--cards", "A001", "a001"), ("--cards", "A001", "B002", "a001"),
@@ -99,6 +99,16 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(self.listing(*source, "--issue", "43", "--pr", "1"), [])
             self.assertEqual(self.listing(*source), tasks.queue(rows))
             gh.assert_not_called()
+
+    def test_check_count_must_match_on_every_page(self):
+        pages = [dict(total_count=2, check_runs=[
+            dict(id=i, name=str(i), conclusion="success", head_sha="x", html_url="url")
+        ]) for i in range(2)]
+        self.assertEqual(len(tasks.checks(pages, "x")), 2)
+        for count in (1, 3):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "incomplete"):
+                pages[1]["total_count"] = count
+                tasks.checks(pages, "x")
 
     def test_check_results_remain_distinct(self):
         runs = [dict(id=i, name=str(i), conclusion=result, status="queued", head_sha="x", html_url="url")
