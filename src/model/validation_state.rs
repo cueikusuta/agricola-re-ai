@@ -319,7 +319,10 @@ pub fn validate_player_state_with_granted_persons(
             }
         }
     }
-    if crate::farm_geometry::connected_components(&covered.iter().copied().collect::<Vec<_>>()).len() > 1 {
+    if crate::farm_geometry::connected_components(&covered.iter().copied().collect::<Vec<_>>())
+        .len()
+        > 1
+    {
         return Err("pastures are not edge-connected".into());
     }
     if crate::farm_geometry::room_components(player).len() > 1 {
