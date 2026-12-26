@@ -363,17 +363,23 @@ def cmd_timings(path_arg: str | None) -> int:
 
 
 
-# Pinned 2-shard assignment balancing measured CPU (~118s vs ~121s at opt-1)
-# and build cost (2 bundles per shard), with slowest standalone tests front-loaded.
+# Pinned 2-shard assignment balancing measured test CPU and bundle compile
+# cost. Re-measured on 2026-12-26 (rust-ci runs 51883046151 / 51883060087):
+# per-test durations summed to ~104s on shard 1 vs ~153s on shard 2 (bundle 1/3
+# are larger than bundle 0/2), so shard 2 finished ~120-200s vs ~110-135s.
+# Pairing bundle 0+3 and bundle 1+2 balances both test CPU (~128s vs ~128s)
+# and bundle compile (~69s vs ~67s); slowest standalone tests are split across
+# shards (m1_final_acceptance/integration_acceptance on 1, eval_harness_smoke/
+# card_scenarios on 2).
 _SHARD2_PINNED_SHARD: dict[str, int] = {
     "m1_final_acceptance": 1,
     "tests_bundle_0": 1,
-    "tests_bundle_2": 1,
-    "card_scenarios": 2,
+    "tests_bundle_3": 1,
     "integration_acceptance": 1,
+    "card_scenarios": 2,
     "eval_harness_smoke": 2,
     "tests_bundle_1": 2,
-    "tests_bundle_3": 2,
+    "tests_bundle_2": 2,
 }
 
 
