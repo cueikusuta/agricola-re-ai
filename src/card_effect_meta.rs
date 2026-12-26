@@ -405,6 +405,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_reed_bank_exchange_reed_for_vegetable",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterRenovationOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_optional_exchange",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRenovationBuildStable { .. } => row(
             TriggerPhase::After,
             "after_renovation_build_stable",
@@ -1705,6 +1710,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => row(
             TriggerPhase::After,
             "after_worker_move_same_person_to_other_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_move_same_person_to_choice_space",
             &[WorkerPlaced],
         ),
         CardEffect::WorkPhaseStartGain { .. } => row(

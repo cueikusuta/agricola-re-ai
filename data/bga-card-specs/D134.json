@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Occupation. Whenever the Fishing accumulation space is used (by any player), gain 1 bonus VP but must skip your next person placement that round (the skipped person can be placed later in the round). Triggers on opponent's Fishing too. Issue #3516 (2026-12-25): trigger scope confirmed as any player (BGA wiki p=2787, unofficial; BGA forum t=33519, unofficial); the bonus-point half is implemented exactly via CardEffect::AfterAnyWorkerBonusPoints, while the skip duty remains unresolved because the live work phase has no deferral consumer (see unresolved_fields). Status stays needs_resolution and implementation_status stays not_started (ledger/spec must agree; the status flip belongs to the ledger-owning batch step, D011/D133 precedent)."
   }
 }

@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Verified against BGA wiki card page. Each wood cumulative space use grants extra Bake Bread action."
   }
 }
