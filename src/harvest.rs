@@ -2404,6 +2404,9 @@ fn feed_animals(
     // extra joins the yield before the owed split, like the D056 bonus.
     // E085 still reserves 1 food from the base yield only, so the C062
     // extra is paid after the base loop from the converted-animal count.
+    // Precomputed before the mutable loops borrow p: per-conversion
+    // C062 doubling below cannot re-read played_cards/improvements.
+    let c062_slots = crate::c_cooking_and_bundle_ops::c062_doubling_slots(p);
     let c062_base_food = food;
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
@@ -2423,17 +2426,11 @@ fn feed_animals(
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
-            // C062: this conversion is the slot's first, so its base
-            // yield is granted a second time before any next conversion.
-            let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
-                p,
-                1,
-                *c062_used,
-                c062_base_food,
-            );
-            if c062_extra > 0 {
-                *c062_used += c062_extra / c062_base_food;
-                use_food(p, owed, c062_extra);
+            // C062: precomputed slots, granted per conversion so the
+            // slot is consumed before any next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                use_food(p, owed, c062_base_food);
             }
         }
     }
@@ -2453,17 +2450,11 @@ fn feed_animals(
                 let spent = (*owed).min(yield_food);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
-                // C062: this conversion is the slot's first, so its base
-                // yield is granted a second time before any next conversion.
-                let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
-                    p,
-                    1,
-                    *c062_used,
-                    c062_base_food,
-                );
-                if c062_extra > 0 {
-                    *c062_used += c062_extra / c062_base_food;
-                    use_food(p, owed, c062_extra);
+                // C062: precomputed slots, granted per conversion so the
+                // slot is consumed before any next conversion is considered.
+                if *c062_used < c062_slots {
+                    *c062_used += 1;
+                    use_food(p, owed, c062_base_food);
                 }
             }
             if pasture.quantity == 0 {
@@ -2479,13 +2470,11 @@ fn feed_animals(
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
         use_food(p, owed, food - e085_placed);
-        // C062: this conversion is the slot's first, so its base
-        // yield is granted a second time before any next conversion.
-        let c062_extra =
-            crate::c_cooking_and_bundle_ops::c062_doubled_food(p, 1, *c062_used, c062_base_food);
-        if c062_extra > 0 {
-            *c062_used += c062_extra / c062_base_food;
-            use_food(p, owed, c062_extra);
+        // C062: precomputed slots, granted per conversion so the
+        // slot is consumed before any next conversion is considered.
+        if *c062_used < c062_slots {
+            *c062_used += 1;
+            use_food(p, owed, c062_base_food);
         }
     }
     for stable in &mut p.farm {
@@ -2503,17 +2492,11 @@ fn feed_animals(
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
-            // C062: this conversion is the slot's first, so its base
-            // yield is granted a second time before any next conversion.
-            let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
-                p,
-                1,
-                *c062_used,
-                c062_base_food,
-            );
-            if c062_extra > 0 {
-                *c062_used += c062_extra / c062_base_food;
-                use_food(p, owed, c062_extra);
+            // C062: precomputed slots, granted per conversion so the
+            // slot is consumed before any next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                use_food(p, owed, c062_base_food);
             }
         }
     }

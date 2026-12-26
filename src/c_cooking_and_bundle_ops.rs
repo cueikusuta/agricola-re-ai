@@ -62,6 +62,28 @@ impl KitchenExtensionTracker {
 /// first conversion doubles at the fireplace rate. A second fireplace
 /// or hearth still brings its own improvement slot. Without C062 or
 /// any cooking improvement, or for zero conversions, nothing changes.
+/// Cooking-improvement slots available for C062 doubling, or 0 when
+/// the owner has not played C062 or owns no cooking improvement.
+pub fn c062_doubling_slots(owner: &Player) -> u32 {
+    if !owner.played_cards.iter().any(|id| id == "C062") {
+        return 0;
+    }
+    let mut hearth_slots = 0u32;
+    let mut fireplace_slots = 0u32;
+    for improvement in &owner.improvements {
+        match improvement {
+            Improvement::Hearth4 | Improvement::Hearth5 => hearth_slots += 1,
+            Improvement::Fireplace2 | Improvement::Fireplace3 => fireplace_slots += 1,
+            _ => {}
+        }
+    }
+    if hearth_slots > 0 {
+        hearth_slots
+    } else {
+        fireplace_slots
+    }
+}
+
 pub fn c062_doubled_food(
     owner: &Player,
     conversions: u32,
