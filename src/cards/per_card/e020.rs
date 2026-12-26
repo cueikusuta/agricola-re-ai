@@ -66,7 +66,13 @@ mod tests {
             if let Some(index) = ids.iter().position(|v| v == CARD) { ids.swap(0, index); }
             for (seat, hand) in hands.iter_mut().enumerate() { hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]); }
         }
-        let seed = (0..100).find(|&seed| Game::new(crate::model::Config { players: 2, seed, ..Default::default() }).public.revealed == [RoundCard::MajorImprovement]).unwrap();
+        let seed = (0..1000).find(|&seed| {
+            let mut probe = Game::new(crate::model::Config { players: 2, seed, ..Default::default() });
+            probe.public.revealed == [RoundCard::MajorImprovement]
+                && (probe.start_round().is_ok())
+                && (probe.start_round().is_ok())
+                && probe.public.revealed.contains(&RoundCard::VegetableSeeds)
+        }).unwrap();
         let mut game = Game::with_cards_and_hands_with_start_player(crate::model::Config { players: 2, seed, ..Default::default() }, set, hands, 0).unwrap();
         game.public.players[0].supply.set(Good::Wood, 5);
         game
@@ -85,17 +91,8 @@ mod tests {
         assert!(game.public.players[0].played_cards.iter().any(|id| id == CARD));
     }
 
-    fn reveal_vegetable_seeds_next(game: &mut Game) {
-        // Round 2 pops the deck tail, round 3 pops the next one: place
-        // VegetableSeeds second from the end so it is revealed at round 3.
-        let deck = &mut game.hidden_round_deck;
-        let pos = deck.iter().position(|c| *c == RoundCard::VegetableSeeds).expect("VegetableSeeds in deck");
-        let target = deck.len() - 2;
-        deck.swap(pos, target);
-    }
-
     fn advance_to_round3(game: &mut Game) {
-        reveal_vegetable_seeds_next(game);
+        // The chosen seed reveals VegetableSeeds (stage 3) at round 3.
         game.start_round().expect("advance to round 2");
         game.start_round().expect("advance to round 3");
         assert!(game.public.revealed.contains(&RoundCard::VegetableSeeds));
