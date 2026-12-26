@@ -855,7 +855,7 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
 }
 
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
-/// stage (A029 繝薙・繝ｫ繝吶Φ繝・ `CardEffect::ReturningHomeOptionalPayment`;
+/// stage (A029 ビールベンチ `CardEffect::ReturningHomeOptionalPayment`;
 /// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`;
 /// D107 釣鐘鋳造師, `CardEffect::ReturningHomeDiscardAllClayChoice`).
 /// Only played owners' effects are collected; the once-per-round cap
@@ -1015,7 +1015,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
 }
 
 /// Whether `pending` is a returning-home optional-payment offer
-/// (`ReturningHomeOp::OptionalPayment`, e.g. A029 繝薙・繝ｫ繝吶Φ繝・. The one-shot
+/// (`ReturningHomeOp::OptionalPayment`, e.g. A029 ビールベンチ. The one-shot
 /// headless path declines it — the printed 「may」 is never spent without a
 /// decision.
 pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision) -> bool {
@@ -1180,7 +1180,7 @@ fn free_occupation_space_pair(effect: &CardEffect) -> Option<(Space, Space)> {
     }
 }
 
-/// Collect the C097 遞ｮ蟄千皮ｩｶ閠・free occupation offers. The printed trigger
+/// Collect the C097 種子研究者 free occupation offers. The printed trigger
 /// pairs the two seed spaces: in a round where BOTH Grain Seeds and Vegetable
 /// Seeds held a person during the work phase (any player's person — the owner
 /// need not have used either space), the owner MAY play one occupation from
@@ -1673,8 +1673,8 @@ pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
 /// Any fee-0 free occupation offer of the shared
 /// `ReturningHomeOp::NightSchoolOccupation` op, recognised by the op itself
 /// rather than by the source card: D097 無心する学生's per-harvest play
-/// (source `D097`) and C097 遞ｮ蟄千皮ｩｶ閠・s seed-pair play (source `C097`).
-/// The paid A152 螟懷ｭｦ逕・offer carries its printed 1-food fee, so it never
+/// (source `D097`) and C097 種子研究者's seed-pair play (source `C097`).
+/// The paid A152 夜学生 offer carries its printed 1-food fee, so it never
 /// matches this fee-0 predicate.
 pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bool {
     if !matches!(&pending.kind, PendingKind::Custom { .. })
@@ -2094,7 +2094,7 @@ fn execute_sorted_queue(
                 points_per_newborn,
             } => {
                 // A035 水泳教室: 2 bonus points per newborn (新生児) whose
-                // placement at the accumulation space 貍・returned home this
+                // placement at the accumulation space 漁 returned home this
                 // round. The count is read at execution from the
                 // placement.newborn@1 attribution, so "simultaneously
                 // returned" is exactly the newborns the Fishing placements'
@@ -2132,7 +2132,7 @@ fn execute_sorted_queue(
             }
             ReturningHomeOp::ExtraAction { action } => {
                 // An extra family-growth action is an actual Family Growth
-                // action for listeners such as E113 謨呎ｯ・ even though it does
+                // action for listeners such as E113 教母 even though it does
                 // not come from a growth action space. Settle before moving
                 // on to the next queued effect, mirroring the GainIf grain
                 // receipt above.
