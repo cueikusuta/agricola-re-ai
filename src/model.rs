@@ -3095,13 +3095,15 @@ impl Game {
         // must not be able to invent a crop, spend the exchange twice, or
         // change the score without the corresponding harvest/action log.
         let e134_exchange_enabled = result.card_set.definition("E134").is_some_and(|card| {
-            card.effects.iter().any(|effect| matches!(
-                effect,
-                CardEffect::Anytime(spec) if matches!(
-                    &spec.action,
-                    crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { .. }
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::Anytime(spec) if matches!(
+                        &spec.action,
+                        crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { .. }
+                    )
                 )
-            ))
+            })
         });
         if e134_exchange_enabled
             && (result.public.card_uses_game.get("E134")
@@ -3111,9 +3113,12 @@ impl Game {
                         != replayed.public.card_storage(seat, "E134")
                 }))
         {
-            return Err("saved E134 storage or exchange use differs from logged action replay".into());
+            return Err(
+                "saved E134 storage or exchange use differs from logged action replay".into(),
+            );
         }
-        let replay_bonus = e134_exchange_enabled || field_bonus_enabled
+        let replay_bonus = e134_exchange_enabled
+            || field_bonus_enabled
             || final_bonus_enabled
             || fence_exchange_enabled
             || effects().any(|effect| {
