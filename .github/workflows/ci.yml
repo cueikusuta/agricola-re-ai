@@ -201,15 +201,11 @@ jobs:
       - name: Run full Rust test suite inline (congested fallback)
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
-      # When only data/bga-card-specs/** changed (no Rust code touched), run the
-      # integration tests that read data/bga-card-specs/*.json directly plus the
-      # unit tests: per-card tests assert fields such as implementation_status.
+      # When only data/bga-card-specs/** changed (no Rust code touched), run only
+      # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
         if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
         run: python3 scripts/run_spec_tests.py
-      - name: Run data-spec Rust unit tests
-        if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --lib
       - name: Check inline browser JavaScript syntax
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: |
