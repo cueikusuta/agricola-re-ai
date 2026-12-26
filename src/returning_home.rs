@@ -2605,7 +2605,11 @@ pub fn apply_returning_home_resolution(
             } else if target == Space::Cultivation {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(detail @ crate::engine::Detail::Cultivate { .. }) => detail,
-                    _ => return Err("Archway cultivation requires explicit ordinary cultivation".into()),
+                    _ => {
+                        return Err(
+                            "Archway cultivation requires explicit ordinary cultivation".into()
+                        )
+                    }
                 }
             } else if target == Space::Fencing {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {

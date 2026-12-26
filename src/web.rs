@@ -1702,7 +1702,10 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 let owner = &game.public.players[0];
                 let mut choices = Vec::new();
                 for cell in crate::sow_hooks::valid_plow_sites_for_player(owner) {
-                    choices.push(Detail::Cultivate { plow: Some(cell), plantings: vec![] });
+                    choices.push(Detail::Cultivate {
+                        plow: Some(cell),
+                        plantings: vec![],
+                    });
                     for (good, crop) in [
                         (Good::Grain, crate::model::Crop::Grain),
                         (Good::Vegetable, crate::model::Crop::Vegetable),
@@ -1710,7 +1713,11 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                         if owner.supply.get(good) > 0 {
                             choices.push(Detail::Cultivate {
                                 plow: Some(cell),
-                                plantings: vec![Plant { cell, crop, extra: false }],
+                                plantings: vec![Plant {
+                                    cell,
+                                    crop,
+                                    extra: false,
+                                }],
                             });
                         }
                     }
