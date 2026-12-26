@@ -213,7 +213,9 @@ mod tests {
         game.public
             .improvement_market
             .retain(|improvement| *improvement != Improvement::Fireplace2);
-        game.public.players[0].improvements.push(Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
         game.public.players[0].supply.grain = 1;
     }
 

@@ -1614,10 +1614,12 @@ impl Game {
             if stage == A094_STAGE_IDLE {
                 return;
             }
-            self.public.a094_followup_stage.resize(player + 1, A094_STAGE_IDLE);
+            self.public
+                .a094_followup_stage
+                .resize(player + 1, A094_STAGE_IDLE);
         }
         self.public.a094_followup_stage[player] = stage;
-        while self.public.a094_followup_stage.last() == Some(&A094_STAGE_IDLE) {
+        while self.public.a094_followup_stage.last().copied() == Some(A094_STAGE_IDLE) {
             self.public.a094_followup_stage.pop();
         }
     }
@@ -1661,9 +1663,9 @@ impl Game {
         }
         // One person performs this turn's action and is not committed yet, so
         // the follow-up placement needs a second unplaced person.
-        let remaining =
-            self.public.work_quota[player].saturating_sub(self.public.workers_placed[player]);
-        if remaining < 2 {
+        let quota = self.public.work_quota[player];
+        let placed = self.public.workers_placed[player];
+        if quota.saturating_sub(placed) < 2 {
             return;
         }
         self.set_a094_stage(player, A094_STAGE_DECLINED);
