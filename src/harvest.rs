@@ -978,7 +978,7 @@ impl Game {
         plans: &[FeedingPlan],
     ) -> Result<Vec<BTreeMap<Good, u32>>> {
         let track_crop_receipts = plans.iter().any(|plan| plan.e134_store_crop.is_some());
-        let mut crop_receipts = vec![BTreeMap::new(); self.public.players.len()];
+        let mut crop_receipts = vec![BTreeMap::<Good, u32>::new(); self.public.players.len()];
         // Cardless games have no harvest effects at all, so skip the dispatch
         // entirely: this is the hot path for the cardless baseline.
         let carded = self.card_set.enabled();
