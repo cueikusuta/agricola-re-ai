@@ -68,10 +68,7 @@ pub fn c062_doubled_food(
     already_doubled: u32,
     base_food: u32,
 ) -> u32 {
-    if conversions == 0
-        || base_food == 0
-        || !owner.played_cards.iter().any(|id| id == "C062")
-    {
+    if conversions == 0 || base_food == 0 || !owner.played_cards.iter().any(|id| id == "C062") {
         return 0;
     }
     let mut slots = 0u32;
