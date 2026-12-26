@@ -79,9 +79,12 @@ pub fn place_animals(
     n: u32,
     definitions: &[crate::cards::CardDefinition],
 ) -> Result<()> {
-    let stable_count = u32::try_from(plan.to_stables.len())
-        .map_err(|_| "animal quantity overflow")?;
-    let assigned = plan.to_pastures.iter().map(|x| x.1)
+    let stable_count =
+        u32::try_from(plan.to_stables.len()).map_err(|_| "animal quantity overflow")?;
+    let assigned = plan
+        .to_pastures
+        .iter()
+        .map(|x| x.1)
         .chain(plan.to_cards.iter().map(|x| x.quantity))
         .chain([stable_count, u32::from(plan.pet), plan.cook, plan.discard])
         .try_fold(0u32, |total, amount| total.checked_add(amount))
