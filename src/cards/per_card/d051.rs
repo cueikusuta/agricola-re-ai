@@ -654,7 +654,7 @@ mod tests {
             for space in [Space::Fishing,Space::Forest,Space::ReedBank] {
                 game.apply(Action {space,detail:Detail::None}).unwrap();
             }
-            let (space,detail)=if round==1 {(Space::DayLaborer,Detail::None)}
+            let (space,detail)=if round==1 {(Space::Hollow,Detail::None)}
                 else {(Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()})};
             game.apply(Action {space,detail}).unwrap();
             for space in [Space::Copse,Space::Grove,Space::ResourceMarket] {
@@ -669,6 +669,7 @@ mod tests {
         assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
         assert!(archway_offer_candidates(&game).contains(&Space::MajorImprovement));
         let before=game.public.players[0].clone();
+        assert!(before.supply.clay>=2,"actual Hollow and Clay Pit receipts fund the major");
         let mut declined=game.clone();
         declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
         assert_eq!(declined.public.players[0].supply.clay,before.supply.clay);
