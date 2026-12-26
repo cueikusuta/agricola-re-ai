@@ -2,7 +2,9 @@
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
-use crate::cards::{CardDefinition, CardEffect, CardKind, PassiveRule, PostPlayDestination, RoundFilter};
+use crate::cards::{
+    CardDefinition, CardEffect, CardKind, PassiveRule, PostPlayDestination, RoundFilter,
+};
 use crate::model::{Animal, Good, PublicState};
 
 /// Returns the CardDefinition for E155 (Visionary occupation, 0 points).
@@ -23,7 +25,10 @@ pub fn card_definition() -> CardDefinition {
                 goods: vec![(Good::Stone, 1), (Good::Vegetable, 1)],
                 points: 0,
             },
-            CardEffect::OnPlayGainAnimal { animal: Animal::Boar, amount: 2 },
+            CardEffect::OnPlayGainAnimal {
+                animal: Animal::Boar,
+                amount: 2,
+            },
             CardEffect::Passive {
                 rule: PassiveRule::BlockedFamilyGrowthUntilRound11 { until_round: 10 },
             },
@@ -36,24 +41,49 @@ pub fn card_definition() -> CardDefinition {
 /// engine space gates (`Game::e155_family_growth_blocked`).
 /// Blocked when the owner has E155 in play, current round <= until_round,
 /// and some other player has not yet grown (family <= 2).
-pub fn family_growth_blocked(set: &crate::cards::CardSet, public: &PublicState, player: usize) -> bool {
-    let Some(me) = public.players.get(player) else { return false };
-    if !me.played_cards.iter().any(|id| id == "E155") { return false; }
-    let until = me.played_cards.iter().filter_map(|id| set.definition(id)).find_map(|c| {
-        c.effects.iter().find_map(|e| match e {
-            CardEffect::Passive { rule: PassiveRule::BlockedFamilyGrowthUntilRound11 { until_round } } => Some(*until_round),
-            _ => None,
-        })
-    });
-    let Some(until) = until else { return false };
-    if public.round > until { return false; }
-    public.players.iter().enumerate().any(|(i, p)| i != player && p.family <= 2)
+pub fn family_growth_blocked(
+    set: &crate::cards::CardSet,
+    public: &PublicState,
+    player: usize,
+) -> bool {
+    let Some(me) = public.players.get(player) else {
+        return false;
+    };
+    if !me.played_cards.iter().any(|id| id == "E155") {
+        return false;
+    }
+    let until = me
+        .played_cards
+        .iter()
+        .filter_map(|id| set.definition(id))
+        .find_map(|c| {
+            c.effects.iter().find_map(|e| match e {
+                CardEffect::Passive {
+                    rule: PassiveRule::BlockedFamilyGrowthUntilRound11 { until_round },
+                } => Some(*until_round),
+                _ => None,
+            })
+        });
+    let Some(until) = until else {
+        return false;
+    };
+    if public.round > until {
+        return false;
+    }
+    public
+        .players
+        .iter()
+        .enumerate()
+        .any(|(i, p)| i != player && p.family <= 2)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{card_definition, family_growth_blocked};
-    use crate::cards::{all_per_card_definitions, CardEffect, CardKind, CardSet, PassiveRule, PostPlayDestination, RoundFilter};
+    use crate::cards::{
+        all_per_card_definitions, CardEffect, CardKind, CardSet, PassiveRule,
+        PostPlayDestination, RoundFilter,
+    };
     use crate::engine::Action;
     use crate::model::{Config, Game, Good, Space};
 
@@ -67,70 +97,139 @@ mod tests {
         assert!(d.cost.is_empty());
         assert_eq!(d.points, 0);
         assert_eq!(d.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(d.effects, vec![
-            CardEffect::OnPlayGainInRounds { rounds: RoundFilter::range(1, 4), goods: vec![(Good::Stone, 1), (Good::Vegetable, 1)], points: 0 },
-            CardEffect::OnPlayGainAnimal { animal: crate::model::Animal::Boar, amount: 2 },
-            CardEffect::Passive { rule: PassiveRule::BlockedFamilyGrowthUntilRound11 { until_round: 10 } },
-        ]);
+        assert_eq!(
+            d.effects,
+            vec![
+                CardEffect::OnPlayGainInRounds {
+                    rounds: RoundFilter::range(1, 4),
+                    goods: vec![(Good::Stone, 1), (Good::Vegetable, 1)],
+                    points: 0,
+                },
+                CardEffect::OnPlayGainAnimal {
+                    animal: crate::model::Animal::Boar,
+                    amount: 2,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::BlockedFamilyGrowthUntilRound11 { until_round: 10 },
+                },
+            ]
+        );
     }
 
     #[test]
     fn e155_collected_once_and_dealt() {
-        let collected: Vec<_> = all_per_card_definitions().into_iter().filter(|c| c.id == ID).collect();
+        let collected: Vec<_> = all_per_card_definitions()
+            .into_iter()
+            .filter(|c| c.id == ID)
+            .collect();
         assert_eq!(collected.len(), 1);
         assert_eq!(collected[0], card_definition());
         for players in 2..=4 {
-            assert!(crate::cards::card_set_for_game(players, true).definition(ID).is_some(), "dealt at {players}");
+            assert!(
+                crate::cards::card_set_for_game(players, true)
+                    .definition(ID)
+                    .is_some(),
+                "dealt at {players}"
+            );
         }
     }
 
     fn game_with_e155(round: u8, other_family: u8) -> Game {
-        let set = CardSet { definitions: vec![card_definition()] };
-        let mut game = Game::with_cards(Config { players: 2, seed: 3737, ..Config::default() }, set).expect("game");
+        let set = CardSet {
+            definitions: vec![card_definition()],
+        };
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 3737,
+                ..Config::default()
+            },
+            set,
+        )
+        .expect("game");
         game.public.round = round;
         game.public.players[0].played_cards.push(ID.to_owned());
         game.public.players[1].family = other_family;
-        // owner needs a free room to otherwise grow
-        let extra = game.public.players[0].farm.iter_mut().skip(1).take(1).next().unwrap();
-        extra.tile = crate::model::Tile::Room;
+        let cell = game.public.players[0]
+            .farm
+            .iter_mut()
+            .skip(1)
+            .take(1)
+            .next()
+            .unwrap();
+        cell.tile = crate::model::Tile::Room;
         game
     }
 
     #[test]
     fn e155_on_play_gain_rounds_1_to_4_only_via_live_play() {
-        // Play via Lessons through the normal engine apply path.
-        fn play_at(round: u8) -> (u32,u32,u32,bool) {
+        fn play_at(round: u8) -> (u32, u32, u32, bool) {
             let set = crate::cards::card_set_for_game(2, true);
             assert!(set.definition(ID).is_some());
             let mut hands = vec![Vec::new(); 2];
             hands[0].push(ID.to_owned());
-            // fill hand with occupations from the set (non-E155) to reach 7
-            let mut occ: Vec<String> = set.definitions.iter().filter(|c| c.kind == CardKind::Occupation && c.id != ID).map(|c| c.id.clone()).collect();
+            let mut occ: Vec<String> = set
+                .definitions
+                .iter()
+                .filter(|c| c.kind == CardKind::Occupation && c.id != ID)
+                .map(|c| c.id.clone())
+                .collect();
             occ.sort();
-            while hands[0].len() < 7 { if let Some(id)=occ.pop() { hands[0].push(id); } else { break; } }
-            let mut game = Game::with_cards_and_hands_with_start_player(Config { players: 2, seed: 3737, ..Config::default() }, set, hands, 0).expect("game");
+            while hands[0].len() < 7 {
+                if let Some(id) = occ.pop() {
+                    hands[0].push(id);
+                } else {
+                    break;
+                }
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 3737,
+                    ..Config::default()
+                },
+                set,
+                hands,
+                0,
+            )
+            .expect("game");
             game.public.round = round;
-            let before = (game.public.players[0].supply.stone, game.public.players[0].supply.vegetable, game.public.players[0].animal_count(crate::model::Animal::Boar));
-            let r = game.apply(Action { space: Space::Lessons, detail: crate::engine::Detail::PlayOccupation { card_id: ID.to_owned() } });
-            let after = (game.public.players[0].supply.stone, game.public.players[0].supply.vegetable, game.public.players[0].animal_count(crate::model::Animal::Boar));
-            (after.0-before.0, after.1-before.1, after.2-before.2, r.is_ok())
+            let before = (
+                game.public.players[0].supply.stone,
+                game.public.players[0].supply.vegetable,
+                game.public.players[0].animal_count(crate::model::Animal::Boar),
+            );
+            let r = game.apply(Action {
+                space: Space::Lessons,
+                detail: crate::engine::Detail::PlayOccupation {
+                    card_id: ID.to_owned(),
+                },
+            });
+            let after = (
+                game.public.players[0].supply.stone,
+                game.public.players[0].supply.vegetable,
+                game.public.players[0].animal_count(crate::model::Animal::Boar),
+            );
+            (
+                after.0 - before.0,
+                after.1 - before.1,
+                after.2 - before.2,
+                r.is_ok(),
+            )
         }
-        assert_eq!(play_at(1), (1,1,2,true));
-        assert_eq!(play_at(4), (1,1,2,true));
-        assert_eq!(play_at(5), (0,0,0,true));
+        assert_eq!(play_at(1), (1, 1, 2, true));
+        assert_eq!(play_at(4), (1, 1, 2, true));
+        assert_eq!(play_at(5), (0, 0, 0, true));
     }
 
     #[test]
     fn e155_blocked_until_round11_unless_all_others_grew() {
-        // round 6, other not grown -> blocked
         let g = game_with_e155(6, 2);
         assert!(family_growth_blocked(&g.card_set, &g.public, 0));
         assert!(!g.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
         assert!(!g.available_spaces().contains(&Space::FamilyGrowthWithRoom));
-        // escape: other grew
         let g2 = game_with_e155(6, 3);
         assert!(!family_growth_blocked(&g2.card_set, &g2.public, 0));
-        // round 11: unlocked regardless
         let g3 = game_with_e155(11, 2);
         assert!(!family_growth_blocked(&g3.card_set, &g3.public, 0));
     }
@@ -139,10 +238,16 @@ mod tests {
     fn e155_apply_rejected_while_blocked_and_allowed_after_escape() {
         let mut g = game_with_e155(6, 2);
         g.public.active_player = 0;
-        let r = g.apply(Action { space: Space::FamilyGrowthWithRoom, detail: crate::engine::Detail::None });
+        let r = g.apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: crate::engine::Detail::None,
+        });
         assert!(r.is_err(), "blocked growth must be rejected: {r:?}");
         g.public.players[1].family = 3;
-        let r2 = g.apply(Action { space: Space::FamilyGrowthWithRoom, detail: crate::engine::Detail::None });
+        let r2 = g.apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: crate::engine::Detail::None,
+        });
         assert!(r2.is_ok(), "escaped growth must succeed: {r2:?}");
     }
 }

@@ -823,7 +823,12 @@ impl Game {
         // D050 対外援助 (Foreign Aid): the owner cannot use the action
         // spaces revealed in rounds 12-14.
         list.retain(|&s| !self.round_action_space_forbidden(self.public.active_player, s));
-        list.retain(|&s| !(matches!(s, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth) && self.e155_family_growth_blocked(self.public.active_player)));
+        list.retain(|&s| {
+            !(matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player))
+        });
         list.retain(|&s| {
             if s.is_card_action_space() {
                 return self.card_space_available_for(s, self.public.active_player);
@@ -1006,7 +1011,11 @@ impl Game {
             if self.round_action_space_forbidden(self.public.active_player, s) {
                 return false;
             }
-            if matches!(s, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth) && self.e155_family_growth_blocked(self.public.active_player) {
+            if matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player)
+            {
                 return false;
             }
             if s.is_card_action_space() {
@@ -2272,7 +2281,11 @@ impl Game {
         if self.round_action_space_forbidden(player, space) {
             return false;
         }
-        if matches!(space, Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth) && self.e155_family_growth_blocked(player) {
+        if matches!(
+            space,
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+        ) && self.e155_family_growth_blocked(player)
+        {
             return false;
         }
         // B138 森の守護者: sharing/ignoring occupancy never bypasses the
