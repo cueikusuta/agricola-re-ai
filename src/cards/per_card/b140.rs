@@ -516,9 +516,11 @@ mod tests {
     fn b140_counts_c069_new_vegetable_even_as_total_crop_count_falls() {
         use crate::cards::{card_set_for_game, CardKind};
         use crate::engine::{Action, Detail, FreeAction, AnytimePayload};
-        let set=card_set_for_game(2,true);
+        let mut set=card_set_for_game(3,true);
+        if set.definition("B140").is_none() { set.definitions.push(card_definition()); }
+        assert!(set.definition("C069").is_some());
         let featured=["B140","C069"];
-        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new()];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new()];
         for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
             let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
             for hand in &mut hands {
@@ -527,23 +529,23 @@ mod tests {
             }
         }
         let mut game=Game::with_cards_and_hands_with_start_player(
-            Config { players:2, seed:19, additional_action_space_enabled:false },
+            Config { players:3, seed:19, additional_action_space_enabled:false },
             set,hands,0,
         ).unwrap();
         let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
         for (seat,space,detail) in [
             (0,Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()}),
-            (1,Space::Forest,Detail::None),
+            (1,Space::Forest,Detail::None),(2,Space::Fishing,Detail::None),
             (0,Space::MeetingPlace,Detail::PlayMinor {card_id:"C069".into()}),
-            (1,Space::DayLaborer,Detail::None),
+            (1,Space::DayLaborer,Detail::None),(2,Space::ClayPit,Detail::None),
             (0,Space::Farmland,Detail::Plow {cell:field}),
-            (1,Space::Forest,Detail::None),
+            (1,Space::Forest,Detail::None),(2,Space::Fishing,Detail::None),
             (0,Space::GrainSeeds,Detail::None),
-            (1,Space::DayLaborer,Detail::None),
+            (1,Space::DayLaborer,Detail::None),(2,Space::ClayPit,Detail::None),
             (0,Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}],bake:0}),
-            (1,Space::Fishing,Detail::None),
+            (1,Space::Fishing,Detail::None),(2,Space::Forest,Detail::None),
             (0,Space::DayLaborer,Detail::None),
-            (1,Space::ClayPit,Detail::None),
+            (1,Space::ClayPit,Detail::None),(2,Space::Hollow,Detail::None),
         ] {
             assert_eq!(game.public.active_player,seat);
             let round=game.public.round;
@@ -564,7 +566,7 @@ mod tests {
         assert!(accepted.apply_free(0,action).is_err());
         assert_eq!(accepted.public.players[0].work_phase_farmyard_goods_placed,1);
         for branch in [&mut game,&mut accepted] {
-            for (seat,space) in [(0,Space::DayLaborer),(1,Space::Forest),(0,Space::Fishing),(1,Space::ClayPit)] {
+            for (seat,space) in [(0,Space::DayLaborer),(1,Space::Forest),(2,Space::ReedBank),(0,Space::Fishing),(1,Space::ClayPit),(2,Space::Hollow)] {
                 assert_eq!(branch.public.active_player,seat);
                 branch.apply(Action {space,detail:Detail::None}).unwrap();
             }
