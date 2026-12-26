@@ -439,6 +439,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 // every worker placed and the round not yet advanced. Like
                 // the harvest-window pause above the cheap checks cannot
                 // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::AfterWorkPhaseRooms)
                 | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;

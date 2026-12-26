@@ -467,6 +467,11 @@
       "tag": "after_turn_retraining_swap_offer"
     },
     {
+      "variant": "AfterTurnUnusedFarmSpaceGain",
+      "phase": "after",
+      "tag": "after_turn_unused_farm_space_gain"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -1030,6 +1035,11 @@
       "variant": "EndGameScoreFromCard",
       "phase": "after",
       "tag": "end_game_score_from_card"
+    },
+    {
+      "variant": "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
     },
     {
       "variant": "EndOfWorkPhaseGainIfOwnerUsedSpaces",

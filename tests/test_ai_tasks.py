@@ -10,6 +10,21 @@ from scripts import ai_tasks as tasks
 
 
 class TaskTests(unittest.TestCase):
+    def test_queue_ignores_commented_links(self):
+        rows = [
+            dict(number=1, state="open", title="original", body="Closes #42"),
+            dict(number=2, state="open", title="other", body=(
+                "<!-- Fixes #42 --> Resolves #43\r\n"
+                "<!--\r\nSupersedes #1\r\nCloses #44\r\n-->\r\n"
+                "Supersedes #3"
+            )),
+            dict(number=3, state="open", title="old", body=None),
+        ]
+        original, other, old = tasks.queue(rows)
+        self.assertEqual(original["next"], "inspect")
+        self.assertEqual(other["issues"], [43])
+        self.assertEqual(old["replaced_by"], [2])
+
     def draft(self, *extra):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
@@ -24,10 +39,24 @@ class TaskTests(unittest.TestCase):
         for text in ["完了条件", "触る範囲", "検証コマンド", "A001, C123", "割引は一度"]:
             self.assertIn(text, draft["body"])
 
-    def test_reject_single_card_and_empty_criteria(self):
-        for args in [("--cards", "A001", "a001"), ("--accept", " ")]:
-            with self.assertRaises(SystemExit):
+    def test_single_card_draft(self):
+        self.assertIn("対象カード A001", self.draft("--cards", "a001")["body"].splitlines())
+
+    def test_reject_invalid_cards_and_empty_criteria(self):
+        for args in [("--cards", "A001", "a001"), ("--cards", "A001", "B002", "a001"),
+                     ("--cards", "A01"), ("--cards", "A００１"), ("--accept", " ")]:
+            with self.subTest(args=args), self.assertRaises(SystemExit):
                 self.draft(*args)
+
+    def test_queue_colon_keywords_match_plain_references(self):
+        first = dict(number=1, state="open", title="first", body="Closes #42")
+        second = dict(first, number=2, body="CLOSES: #42\nFixes: #43\nResolved: #44\nFixes:: #45")
+        with patch.object(tasks, "gh", return_value=[[first, second]]):
+            rows = self.listing("--issue", "42")
+        self.assertEqual([row["pr"] for row in rows], [1, 2])
+        self.assertEqual(rows[1]["issues"], [42, 43, 44])
+        self.assertEqual(rows[0]["same_issue"], [2])
+        self.assertEqual(rows[1]["next"], "check_overlap")
 
     def test_queue_across_pages(self):
         old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)
@@ -70,6 +99,16 @@ class TaskTests(unittest.TestCase):
             self.assertEqual(self.listing(*source, "--issue", "43", "--pr", "1"), [])
             self.assertEqual(self.listing(*source), tasks.queue(rows))
             gh.assert_not_called()
+
+    def test_check_count_must_match_on_every_page(self):
+        pages = [dict(total_count=2, check_runs=[
+            dict(id=i, name=str(i), conclusion="success", head_sha="x", html_url="url")
+        ]) for i in range(2)]
+        self.assertEqual(len(tasks.checks(pages, "x")), 2)
+        for count in (1, 3):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "incomplete"):
+                pages[1]["total_count"] = count
+                tasks.checks(pages, "x")
 
     def test_check_results_remain_distinct(self):
         runs = [dict(id=i, name=str(i), conclusion=result, status="queued", head_sha="x", html_url="url")

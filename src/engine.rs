@@ -1808,6 +1808,21 @@ impl Game {
         self.public
             .returning_home
             .record_worker_placement(player, space, ordinal, players, card_mode);
+        // B140 農場労働者: count goods this worker action newly placed on the
+        // farmyard (crops sown + animals added from supply). Diffing the
+        // pre-action snapshot keeps animal moves (totals unchanged) out, and
+        // this site runs only for worker-action commits, so harvest-time and
+        // round-event placements are never counted.
+        {
+            let (crops_before, animals_before) = previous_player.farmyard_goods_count();
+            let (crops_after, animals_after) = self.public.players[player].farmyard_goods_count();
+            let placed = crops_after.saturating_sub(crops_before)
+                + animals_after.saturating_sub(animals_before);
+            let owner = &mut self.public.players[player];
+            owner.work_phase_farmyard_goods_placed = owner
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed);
+        }
         let newborn_delta = self.public.players[player]
             .newborns
             .saturating_sub(previous_player.newborns);
@@ -1872,7 +1887,11 @@ impl Game {
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        if !four_player_offer
+        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
+        let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
+        if carpenter.is_none()
+            && !four_player_offer
+            && !archway_offer
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
@@ -1889,6 +1908,12 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
+            if let Some(owner) = carpenter {
+                if let Some(offer) = crate::cards::per_card_generated::d130::offer(self, owner) {
+                    self.pending = Some(offer.clone());
+                    return Ok(Some(Transition::Paused(Box::new(offer))));
+                }
+            }
         }
         self.run_returning_home_stages(true)?;
         Ok(self
@@ -1983,7 +2008,8 @@ impl Game {
             // Another owner decision follows; the last one carries the plans.
             return Ok(crate::returning_home::night_school_decline());
         }
-        if crate::returning_home::is_copy_offer(pending)
+        if (crate::returning_home::is_copy_offer(pending)
+            || crate::returning_home::is_archway_offer(pending))
             && projected.pause_at_night_school()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
@@ -2021,7 +2047,19 @@ impl Game {
         Ok((feeding, breeding))
     }
 
-    /// Finish the end of the round after the returning-home answer.
+    pub(crate) fn resume_after_work_phase_rooms(&mut self, manual: bool) -> Result<()> {
+        // Do not re-dispatch work-phase gains or reopen the room offer.
+        self.run_returning_home_stages(true)?;
+        if self.pending.is_none() {
+            if manual && HARVEST_ROUNDS.contains(&self.public.round) {
+                self.open_night_school_harvest()?;
+            } else {
+                self.finish_night_school_round()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish_night_school_round(&mut self) -> Result<()> {
         self.prepare_pre_harvest()?;
         if !HARVEST_ROUNDS.contains(&self.public.round) {
@@ -2070,6 +2108,12 @@ impl Game {
             if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
             }
+            // D051 Archway (Issue #3724): just before the returning-home
+            // phase the person on Archway may move onto an unoccupied
+            // action space. Offered at every player count.
+            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+                effects.extend(crate::returning_home::archway_relocation_offers(self));
+            }
             if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
@@ -2085,7 +2129,8 @@ impl Game {
             if let Transition::Paused(pending) = transition {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
-                        || crate::returning_home::is_copy_offer(&pending))
+                        || crate::returning_home::is_copy_offer(&pending)
+                        || crate::returning_home::is_archway_offer(&pending))
                 {
                     return Ok(());
                 }
@@ -3502,7 +3547,8 @@ impl Game {
                 return Ok(step);
             }
             let default = if (crate::returning_home::is_pre_harvest_offer(pending)
-                || crate::returning_home::is_copy_offer(pending))
+                || crate::returning_home::is_copy_offer(pending)
+                || crate::returning_home::is_archway_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
@@ -4534,6 +4580,9 @@ pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
+    // C037 Dwelling Mound: the owner must be able to pay the per-tile food
+    // cost before the tile is placed; an unaffordable placement is refused.
+    p.pay_field_tile_food_cost()?;
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,
