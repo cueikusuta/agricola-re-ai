@@ -4888,7 +4888,8 @@ mod verified_band_d_tests {
 
     #[test]
     fn d138_definition_free_occupation_minimum_three_players() {
-        let card = set().definition("D138").expect("D138 registered");
+        let binding = set();
+        let card = binding.definition("D138").expect("D138 registered");
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
