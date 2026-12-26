@@ -1427,6 +1427,17 @@ pub struct PublicState {
     /// stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consecutive_bonus_remaining: Vec<u8>,
+    /// Per-seat A094 怠惰な種まき (Lazy Sowman) follow-up placement stage
+    /// (engine/work.rs; `A094_STAGE_*` in engine.rs). Missing entries are
+    /// inactive, `1` means the owner declined an unconditional Sow on their
+    /// own turn and owes one follow-up placement at the end of that turn, and
+    /// `2` means the follow-up placement turn is open (every action space is
+    /// enterable, even an occupied one). Cleared at each round boundary and
+    /// when the follow-up placement commits. Skipped when empty so
+    /// pre-existing saves, the `initial_public_state` snapshot and the
+    /// `LOG_VERSION=5` `state_hash` stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub a094_followup_stage: Vec<u8>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1607,6 +1618,12 @@ impl PublicState {
         use crate::worker_placement_ops::seat_temporary_workers_remaining;
         let remaining = seat_temporary_workers_remaining(self, seat);
         u8::try_from(remaining).unwrap_or(u8::MAX)
+    }
+
+    /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `seat`
+    /// (`A094_STAGE_*` in engine.rs). Missing entries are inactive.
+    pub fn a094_stage(&self, seat: usize) -> u8 {
+        self.a094_followup_stage.get(seat).copied().unwrap_or(0)
     }
 
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
@@ -2096,6 +2113,7 @@ impl Game {
             workers_placed: vec![0; config.players],
             temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
+            a094_followup_stage: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -3414,6 +3432,9 @@ impl Game {
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
         self.public.temporary_workers.clear();
         self.public.consecutive_bonus_remaining = Vec::new();
+        // A094 怠惰な種まき's follow-up placement is a within-turn state, so a
+        // new round never inherits it.
+        self.public.a094_followup_stage = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.
