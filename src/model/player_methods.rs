@@ -66,6 +66,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             feeding_discount_per_person: 0,
+            work_phase_farmyard_goods_placed: 0,
             card_animal_holdings: Vec::new(),
             card_fields: Vec::new(),
             feeding_phases_completed: 0,
@@ -919,6 +920,32 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// `(crops, animals)` currently on this player's farmyard: crops sown on
+    /// farm fields, and animals in pastures, stables and the house pet slot.
+    /// Card-local zones (`card_animal_holdings`, `card_fields`) are excluded.
+    /// Used by B140 to detect goods newly placed by a worker action; moves
+    /// between farmyard spaces leave both totals unchanged.
+    pub fn farmyard_goods_count(&self) -> (u32, u32) {
+        let crops = self
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { crop: Some(_), .. }))
+            .count() as u32;
+        let pasture_animals: u32 = self
+            .pastures
+            .iter()
+            .filter(|p| p.animal.is_some())
+            .map(|p| p.quantity)
+            .sum();
+        let stable_animals: u32 = self
+            .farm
+            .iter()
+            .filter(|c| c.stable_animal.is_some())
+            .map(|c| 1 + c.stable_extra)
+            .sum();
+        let animals = pasture_animals + stable_animals + u32::from(self.pet.is_some());
+        (crops, animals)
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self

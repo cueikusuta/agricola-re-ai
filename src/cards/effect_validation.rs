@@ -344,6 +344,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by

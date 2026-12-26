@@ -3918,6 +3918,12 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase in
+    /// which the owner placed at least one good (crop sown or animal placed
+    /// from supply) on a farmyard space by a worker action, gain `amount` of
+    /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
+    /// moves excluded). Appended at the enum tail.
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced { good: Good, amount: u32 },
 }
 
 impl CardEffect {

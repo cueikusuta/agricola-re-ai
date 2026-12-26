@@ -1022,6 +1022,11 @@
       "tag": "end_of_work_phase_gain_if_spaces_occupied"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
+    },
+    {
       "variant": "EndScoringGainVegetablesByCardSets",
       "phase": "after",
       "tag": "end_scoring_gain_vegetables_by_card_sets"

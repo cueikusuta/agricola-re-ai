@@ -730,7 +730,8 @@ pub fn dispatch_work_phase_start_with_board_spaces(
 // printed trigger is the end of the work phase, which precedes the
 // harvest). Each player's own played cards are scanned for
 // `AfterWorkPhaseGainIfResourceGreaterThan` (B117) and
-// `EndOfWorkPhaseGainIfSpacesOccupied` (B160). Unconditional gains only:
+// `EndOfWorkPhaseGainIfSpacesOccupied` (B160) and
+// `EndOfWorkPhaseGainIfFarmyardGoodPlaced` (B140). Unconditional gains only:
 // this dispatcher cannot represent a pause and never creates one.
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_end(
