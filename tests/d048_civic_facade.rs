@@ -166,7 +166,7 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         }
     }
     assert_eq!(game.public.round, 5);
-    let mut boundary_delta: Option<u32> = None;
+    let mut boundary_delta: Option<u32>;
     // Round 5. In the minority case D048 was already played in round 4
     // (see above), so seat 0's round-5 turns are Fishing then Lessons
     // (the second occupation, 1-food fee funded by Fishing). Otherwise
