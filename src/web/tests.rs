@@ -7302,10 +7302,24 @@ fn final_major_oven_with_registered_minor_game() -> Game {
         (Space::Fishing, Detail::None),
         (Space::ClayPit, Detail::None),
         (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        // E064 costs two clay, so complete the first harvest before
+        // accumulating the three additional clay for the major oven.
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
     ] {
         game.apply(Action { space, detail }).unwrap();
     }
-    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.round, 7);
     assert_eq!(game.public.active_player, 0);
     assert!(game.will_harvest_after_work());
     assert_eq!(game.public.players[0].supply.grain, 1);
