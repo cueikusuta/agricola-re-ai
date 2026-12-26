@@ -229,6 +229,12 @@ fn card_priority(
                                                                 CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
                                                                     card_good_value(Good::Food) * horizon / 4
                                                                 }
+                                                                // A092 養父母: paying 1 food lets the newborn act in the same
+                                                                // round (a real extra placement); value it about half a
+                                                                // placement-equivalent net of the food.
+                                                                CardEffect::AdoptNewbornPayToActSameRound { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }

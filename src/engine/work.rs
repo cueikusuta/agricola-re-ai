@@ -643,6 +643,47 @@ impl Game {
         }
     }
 
+    /// D053 Tea House (Issue #3460): the owner may skip placing their
+    /// second person of the round to gain 1 food; the skipped person
+    /// stays unplaced and is placed on a later turn in the same round
+    /// (official appendix p.5 "Skipping" reading in
+    /// docs/rule-decisions.md). Offered only at an ordinary
+    /// OwnTurnBeforeWork turn start with exactly one worker placed, the
+    /// once-per-round cap unused, and another player still holding an
+    /// unplaced person so the turn genuinely passes. Declaring records
+    /// the cap in public.card_uses (cleared at round start) and passes
+    /// the turn via the next_worker_or_round tail - which runs the
+    /// post-placement turn-start grants (B024/D024) for the next seat.
+    fn d053_skip_eligible(&self, player: usize) -> bool {
+        let n = self.public.players.len();
+        self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "D053")
+            && self.public.workers_placed[player] == 1
+            && self.public.work_quota[player] > 1
+            && !self.public.card_uses.contains_key("D053")
+            && (0..n).any(|seat| {
+                seat != player && self.public.workers_placed[seat] < self.public.work_quota[seat]
+            })
+    }
+
+    pub(crate) fn can_declare_d053(&self, player: usize) -> bool {
+        self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.d053_skip_eligible(player)
+    }
+
+    pub(super) fn declare_d053(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_d053(player) {
+            return Err("D053 skip unavailable".into());
+        }
+        self.public.card_uses.insert("D053".to_owned(), 1);
+        self.public.players[player]
+            .supply
+            .gain(crate::model::Good::Food, 1);
+        self.next_worker_or_round(None, None)
+    }
+
     /// E093 牽引役 (Motivator): on the owner's first work turn of each round,
     /// when every farmyard space is used and a person token is still in the
     /// general supply, the owner may place one person from supply that round

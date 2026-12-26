@@ -1238,7 +1238,28 @@ pub fn check_free_action_or_full(post: &Game, pre: &Game, actor: usize) -> Resul
 /// ound_space_deliveries\, \improvement_market\, or house material while
 /// keeping \ctive_player\, hands, and \played_cards\ intact.
 pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Result<(), String> {
-    if post.public.active_player != pre.public.active_player {
+    // D053 Tea House (Issue #3460) is the one declarable anytime action
+    // whose printed effect IS passing the turn: declaring it advances
+    // active_player to the next seat with a person left while
+    // workers_placed stays untouched. That transition is legal only for
+    // the exact D053 skip shape, so it is carved out narrowly here:
+    // actor owns D053, the card_uses cap was recorded by this action,
+    // the actor still has exactly one worker placed (the skipped
+    // second person), and the new active player still has a person to
+    // place. Every other CardAnytime keep-the-turn invariant below
+    // (hands, played_cards, full state) still applies.
+    let is_d053_skip = post.public.active_player != pre.public.active_player
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "D053")
+        && pre.public.card_uses.get("D053").copied().unwrap_or(0) == 0
+        && post.public.card_uses.get("D053").copied().unwrap_or(0) == 1
+        && post.public.workers_placed[actor] == 1
+        && pre.public.workers_placed[actor] == 1
+        && post.public.workers_placed[post.public.active_player]
+            < post.public.work_quota[post.public.active_player];
+    if post.public.active_player != pre.public.active_player && !is_d053_skip {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {
