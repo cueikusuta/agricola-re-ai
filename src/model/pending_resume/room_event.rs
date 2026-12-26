@@ -385,6 +385,16 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::AfterWorkPhaseRooms => {
+                let manual = matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. });
+                if let Err(err) = self.resume_after_work_phase_rooms(manual) {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                self.pending().map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })
+            }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);

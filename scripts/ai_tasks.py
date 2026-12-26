@@ -27,7 +27,7 @@ def issue(args):
         if not all(re.fullmatch(r"[A-Z][0-9]{3}", card) for card in ids):
             raise ValueError("expected card IDs such as A001")
         if len(ids) != len(args.cards):
-            raise ValueError("duplicate card IDs")
+            raise ValueError("duplicate card ID")
     body = "\n\n".join([
         "### 完了条件\n" + "\n".join("- " + item for item in args.accept),
         "### 触る範囲・触ってはいけない範囲\n- 触る範囲: " + ", ".join(args.allow)
@@ -122,7 +122,8 @@ def inspect(base, head, cwd=None):
     for sha in (base, head):
         if not re.fullmatch("[0-9a-f]{40}", sha):
             raise ValueError("full commit SHA required")
-    paths = git("diff", "--name-only", "-z", base + "..." + head, cwd=cwd)
+    # Include the deleted source path even when Git detects a rename.
+    paths = git("diff", "--no-renames", "--name-only", "-z", base + "..." + head, cwd=cwd)
     result = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "-z",
                              base, head], cwd=cwd, stdout=subprocess.PIPE)
     tree, _, rest = result.stdout.decode("utf-8").partition("\0")
@@ -137,7 +138,9 @@ def inspect(base, head, cwd=None):
 
 def checks(pages, head):
     runs = [run for page in pages for run in page["check_runs"]]
-    if not pages or len(runs) != pages[0]["total_count"] or len({r["id"] for r in runs}) != len(runs):
+    if not pages or any(page["total_count"] != len(runs) for page in pages):
+        raise ValueError("incomplete check results")
+    if len({r["id"] for r in runs}) != len(runs):
         raise ValueError("incomplete check results")
     if any(run["head_sha"] != head for run in runs):
         raise ValueError("stale checks")
@@ -190,7 +193,7 @@ def main(argv=None):
     for name in ("accept", "allow", "deny", "check"):
         draft.add_argument("--" + name, type=nonempty, action="append", required=True)
     draft.add_argument("--tier", choices=("1", "2", "3"), required=True)
-    draft.add_argument("--cards", nargs="+", help="one or more distinct card IDs, e.g. A001")
+    draft.add_argument("--cards", nargs="+", help="one or more distinct card IDs, e.g. A001 B002")
     draft.set_defaults(run=issue)
     listing = commands.add_parser("queue", help="find possible duplicate work across open PRs")
     listing.add_argument("--input", type=Path, help="offline JSON array of PRs")
