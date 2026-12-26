@@ -143,8 +143,10 @@ mod tests {
     fn e134_harvest_stores_one_crop_per_harvest_via_normal_harvest() {
         let mut game = game_with_e134();
         owner_with_field_and_breeding(&mut game);
-        let mut plan = FeedingPlan::default();
-        plan.e134_store_crop = Some(Good::Grain);
+        let plan = FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            ..Default::default()
+        };
         run_harvest(&mut game, vec![plan]).expect("harvest");
         assert_eq!(stored(&game, 0), vec![CardStorageItem::Good(Good::Grain)]);
         assert_eq!(game.public.players[0].supply.grain, 0, "stored grain left supply");
@@ -155,8 +157,10 @@ mod tests {
     fn e134_harvest_stores_newborn_instead_of_crop_when_chosen() {
         let mut game = game_with_e134();
         owner_with_field_and_breeding(&mut game);
-        let mut plan = FeedingPlan::default();
-        plan.e134_store_newborn = Some(Animal::Sheep);
+        let plan = FeedingPlan {
+            e134_store_newborn: Some(Animal::Sheep),
+            ..Default::default()
+        };
         run_harvest(&mut game, vec![plan]).expect("harvest");
         assert_eq!(stored(&game, 0), vec![CardStorageItem::Animal(Animal::Sheep)]);
         assert_eq!(game.public.players[0].supply.grain, 1);
@@ -168,9 +172,11 @@ mod tests {
         let mut game = game_with_e134();
         owner_with_field_and_breeding(&mut game);
         let before = game.public.players[0].clone();
-        let mut plan = FeedingPlan::default();
-        plan.e134_store_crop = Some(Good::Grain);
-        plan.e134_store_newborn = Some(Animal::Sheep);
+        let plan = FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            e134_store_newborn: Some(Animal::Sheep),
+            ..Default::default()
+        };
         assert!(run_harvest(&mut game, vec![plan]).is_err());
         assert_eq!(game.public.players[0], before);
     }
@@ -180,8 +186,10 @@ mod tests {
         let mut game = game_with_e134();
         owner_with_field_and_breeding(&mut game);
         game.public.players[0].played_cards.clear();
-        let mut plan = FeedingPlan::default();
-        plan.e134_store_crop = Some(Good::Grain);
+        let plan = FeedingPlan {
+            e134_store_crop: Some(Good::Grain),
+            ..Default::default()
+        };
         assert!(run_harvest(&mut game, vec![plan]).is_err());
         assert!(stored(&game, 0).is_empty());
         // No placement choice: newborn goes to farm normally.
