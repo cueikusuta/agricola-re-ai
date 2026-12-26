@@ -201,10 +201,24 @@ mod tests {
         assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
         assert_eq!(game.public.players[0].farmyard_goods_count().0,1);
         assert_eq!(game.public.players[0].under_crop_overlay.get(cell),0);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        let mut forged=game.clone();
+        forged.public.players[0].work_phase_farmyard_goods_placed=1;
+        assert_eq!(forged.state_hash(),game.state_hash());
+        assert_eq!(forged.integrity_hash(),game.integrity_hash());
+        assert!(Game::load_json(&forged.save_json().unwrap()).unwrap_err().contains("saved B140 farmyard placement receipt"));
         work(&mut game,Space::Lessons,Detail::PlayOccupation {card_id:"D150".into()});
         assert_eq!(game.public.players[0].farmyard_goods_count().0,1);
         assert_eq!(game.public.players[0].under_crop_overlay.get(cell),1);
         assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,1);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        for (seat,count) in [(0,0),(1,1)] {
+            let mut forged=game.clone();
+            forged.public.players[seat].work_phase_farmyard_goods_placed=count;
+            assert_eq!(forged.state_hash(),game.state_hash());
+            assert_eq!(forged.integrity_hash(),game.integrity_hash());
+            assert!(Game::load_json(&forged.save_json().unwrap()).unwrap_err().contains("saved B140 farmyard placement receipt"));
+        }
         for other in [Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse] {
             work(&mut game,other,Detail::None);
         }

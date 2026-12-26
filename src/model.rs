@@ -3036,6 +3036,28 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        // B140's work-phase receipt is not part of the legacy v5 hash,
+        // but determines a later end-of-work food reward. A player can
+        // learn B140 after placing goods in the same phase, so compare every
+        // seat whenever this effect is available, not only current owners.
+        if effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
+            )
+        }) && result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.work_phase_farmyard_goods_placed != actual.work_phase_farmyard_goods_placed
+            })
+        {
+            return Err(
+                "saved B140 farmyard placement receipt differs from logged action replay".into(),
+            );
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
