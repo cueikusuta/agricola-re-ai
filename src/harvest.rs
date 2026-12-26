@@ -2423,6 +2423,18 @@ fn feed_animals(
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: this conversion is the slot's first, so its base
+            // yield is granted a second time before any next conversion.
+            let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                p,
+                1,
+                *c062_used,
+                c062_base_food,
+            );
+            if c062_extra > 0 {
+                *c062_used += c062_extra / c062_base_food;
+                use_food(p, owed, c062_extra);
+            }
         }
     }
     for pasture in &mut p.pastures {
@@ -2441,6 +2453,18 @@ fn feed_animals(
                 let spent = (*owed).min(yield_food);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
+                // C062: this conversion is the slot's first, so its base
+                // yield is granted a second time before any next conversion.
+                let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                    p,
+                    1,
+                    *c062_used,
+                    c062_base_food,
+                );
+                if c062_extra > 0 {
+                    *c062_used += c062_extra / c062_base_food;
+                    use_food(p, owed, c062_extra);
+                }
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -2455,6 +2479,14 @@ fn feed_animals(
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
         use_food(p, owed, food - e085_placed);
+        // C062: this conversion is the slot's first, so its base
+        // yield is granted a second time before any next conversion.
+        let c062_extra =
+            crate::c_cooking_and_bundle_ops::c062_doubled_food(p, 1, *c062_used, c062_base_food);
+        if c062_extra > 0 {
+            *c062_used += c062_extra / c062_base_food;
+            use_food(p, owed, c062_extra);
+        }
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2471,20 +2503,19 @@ fn feed_animals(
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: this conversion is the slot's first, so its base
+            // yield is granted a second time before any next conversion.
+            let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                p,
+                1,
+                *c062_used,
+                c062_base_food,
+            );
+            if c062_extra > 0 {
+                *c062_used += c062_extra / c062_base_food;
+                use_food(p, owed, c062_extra);
+            }
         }
-    }
-    // C062 extra: one additional base yield per cooking improvement for
-    // the animals actually converted here (see the note above).
-    let converted = initially_removable - removable;
-    let c062_extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
-        p,
-        converted,
-        *c062_used,
-        c062_base_food,
-    );
-    if c062_extra > 0 {
-        *c062_used += c062_extra / c062_base_food;
-        use_food(p, owed, c062_extra);
     }
     // D036 counts an actual feeding conversion, not a skipped priority or discard.
     if species == Animal::Sheep && removable < initially_removable {
@@ -2563,20 +2594,19 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
                     use_food(p, &mut owed, value);
-                }
-                // C062 調理場の拡張: the first vegetable converted through
-                // each cooking improvement this harvest yields its base
-                // rate a second time. Only a cooking rate (>1) counts, so
-                // a raw 1:1 vegetable conversion never doubles.
-                if value > 1 && p.supply.vegetable < vegetables_at_feed_start {
-                    let converted = vegetables_at_feed_start - p.supply.vegetable;
-                    let extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
-                        p, converted, c062_used, value,
-                    );
-                    if extra > 0 {
-                        c062_used += extra / value;
+                    // C062 調理場の拡張: the first vegetable converted through
+                    // each cooking improvement this harvest yields its base
+                    // rate a second time. Only a cooking rate (>1) counts, so
+                    // a raw 1:1 vegetable conversion never doubles.
+                    if value > 1 {
+                        let extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                            p, 1, c062_used, value,
+                        );
+                        if extra > 0 {
+                            c062_used += extra / value;
+                        }
+                        use_food(p, &mut owed, extra);
                     }
-                    use_food(p, &mut owed, extra);
                 }
             }
             FeedSource::Grain => {
