@@ -76,6 +76,9 @@ mod tests {
         }
         let set = CardSet { definitions: vec![card_definition()] };
         let def = card_definition();
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Clay, 2)]);
+        assert_eq!(def.points, 0);
         let mut p = Player::new(0, 0);
         assert!(!can_play(&set, &def, &p, 1, 0), "needs 2 clay");
         p.supply.set(Good::Clay, 2);
