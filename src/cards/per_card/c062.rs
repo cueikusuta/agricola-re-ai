@@ -148,6 +148,10 @@ mod tests {
             p0.played_cards.push(CARD.into());
         }
         p0.improvements = improvements.to_vec();
+        // Game::new seeds the start player with 2 food (3 for others);
+        // start from zero so leftovers measure only the conversions
+        // under test, not the trimmed initial stock.
+        p0.supply.food = 0;
         game.public.players[1].supply.food = 4;
         game
     }
