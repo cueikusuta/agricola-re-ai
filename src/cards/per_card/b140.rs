@@ -58,9 +58,26 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, CardEffect, CardKind};
-    use crate::model::Good;
+    use crate::cards::{all_per_card_definitions, verified_basic_card_set, CardEffect, CardKind};
+    use crate::engine::{sow, Plant};
+    use crate::model::{Animal, Config, Crop, Game, Good, Space, Tile};
     use crate::registry::{build_default_registry, EventKind};
+
+    fn b140_game() -> Game {
+        // The B140 test set: the verified 2-player set plus B140. B140 is not
+        // in the deal pool (its review is `needs_resolution`), so it is added
+        // explicitly, as the B081 scenario tests do.
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        set.definitions.push(card_definition());
+        let config = Config {
+            players: 2,
+            seed: 140,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("B140 scenario game setup");
+        game.start_round().expect("round 1 start");
+        game
+    }
 
     #[test]
     fn b140_definition_matches_the_printed_card() {
@@ -89,5 +106,52 @@ mod tests {
         assert!(registry
             .event_candidates(EventKind::WorkPhaseEnd)
             .contains(&card_id));
+    }
+
+    /// A worker action that sows one grain on a plowed field places a farmyard
+    /// good, so the per-phase counter that gates B140's gain goes to 1.
+    #[test]
+    fn b140_counts_a_crop_sown_by_a_worker_action() {
+        let mut game = b140_game();
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0]
+            .plow_field()
+            .expect("plow a field for the sow");
+        let cell = game.public.players[0]
+            .farm
+            .iter()
+            .position(|c| matches!(c.tile, Tile::Field { .. }))
+            .expect("plowed field present");
+        let before = game.public.players[0].clone();
+        let planting = Plant {
+            cell,
+            crop: Crop::Grain,
+            extra: false,
+        };
+        sow(&mut game.public.players[0], &[planting]).expect("sow one grain");
+        game.record_work_phase_commit(0, Space::GrainUtilization, &before);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed, 1);
+        assert_eq!(game.public.players[1].work_phase_farmyard_goods_placed, 0);
+    }
+
+    /// An animal newly placed in the house (a farmyard space) counts once.
+    #[test]
+    fn b140_counts_an_animal_placed_on_the_farmyard() {
+        let mut game = b140_game();
+        let before = game.public.players[0].clone();
+        game.public.players[0].pet = Some(Animal::Sheep);
+        game.record_work_phase_commit(0, Space::SheepMarket, &before);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed, 1);
+    }
+
+    /// Grain taken from the general supply is not a farmyard placement, so the
+    /// counter stays at 0 and the B140 gain does not fire.
+    #[test]
+    fn b140_ignores_a_gain_that_stays_off_the_farmyard() {
+        let mut game = b140_game();
+        let before = game.public.players[0].clone();
+        game.public.players[0].supply.grain += 1;
+        game.record_work_phase_commit(0, Space::GrainSeeds, &before);
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed, 0);
     }
 }
