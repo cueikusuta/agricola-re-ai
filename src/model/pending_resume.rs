@@ -4185,19 +4185,17 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::ChooseAnimalPlacement { .. },
+                PendingKind::ChooseAnimalPlacement { animal, amount, .. },
                 PendingResolution::ChooseAnimalPlacement { plan },
             ) => {
+                if plan.animal != *animal {
+                    return Err("animal placement species differs from offer".into());
+                }
                 let player = &mut self.public.players[pending.player];
                 crate::engine::place_animals(
                     player,
                     plan,
-                    plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-                        + plan.to_stables.len() as u32
-                        + u32::from(plan.pet)
-                        + plan.cook
-                        + plan.discard
-                        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>(),
+                    *amount,
                     &self.card_set.definitions,
                 )
                 .map_err(|e| format!("animal placement failed: {e}"))?;
@@ -5514,5 +5512,78 @@ impl Game {
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
         Ok(())
+    }
+}
+
+
+#[cfg(test)]
+mod animal_placement_offer_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    #[test]
+    fn actual_c147_offer_rejects_wrong_species_excess_and_overflow_atomically() {
+        let set=card_set_for_game(4,true);
+        assert!(set.definition("C147").is_some());
+        let mut hands=vec![vec!["C147".into()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&card.id!="C147");
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            let round=g.public.round;
+            g.apply(Action {space,detail}).unwrap_or_else(|err|panic!("round {round}, seat {seat}, {space:?}: {err}"));
+        };
+        for (seat,space,detail) in [
+            (0,Space::Lessons,Detail::PlayOccupation {card_id:"C147".into()}),
+            (1,Space::Forest,Detail::None),(2,Space::Grove,Detail::None),(3,Space::Copse,Detail::None),
+            (0,Space::DayLaborer,Detail::None),(1,Space::Fishing,Detail::None),
+            (2,Space::ClayPit,Detail::None),(3,Space::Hollow,Detail::None),
+        ] {work(&mut game,seat,space,detail);}
+        for _ in 2..=11 {
+            if game.available_spaces().contains(&Space::CattleMarket) {break;}
+            for (seat,space) in [
+                (0,Space::DayLaborer),(1,Space::Forest),(2,Space::Grove),(3,Space::Copse),
+                (0,Space::GrainSeeds),(1,Space::Fishing),(2,Space::ClayPit),(3,Space::Hollow),
+            ] {work(&mut game,seat,space,Detail::None);}
+        }
+        assert!((10..=11).contains(&game.public.round));
+        assert_eq!(game.public.active_player,0);
+        let total=game.public.animal_accumulations[&Space::CattleMarket];
+        assert!(total>=1);
+        let step=game.apply_with_decisions(Action {space:Space::CattleMarket,
+            detail:Detail::Animals(AnimalPlan::discard_all(Animal::Cattle,total))}).unwrap();
+        let Transition::Paused(offer)=step else {panic!("actual C147 acquisition offer")};
+        assert!(matches!(&offer.kind,PendingKind::ChooseAnimalPlacement {source_card,animal:Animal::Cattle,amount:1}
+            if source_card=="C147"));
+        let before=game.save_json().unwrap();
+        let mut wrong=AnimalPlan::discard_all(Animal::Sheep,0);
+        wrong.pet=true;
+        let mut excess=AnimalPlan::discard_all(Animal::Cattle,1);
+        excess.pet=true;
+        let mut overflow=AnimalPlan::discard_all(Animal::Cattle,u32::MAX);
+        overflow.pet=true;
+        for plan in [wrong,excess,overflow] {
+            assert!(game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {plan}).is_err());
+            assert_eq!(game.save_json().unwrap(),before);
+        }
+        let mut valid=AnimalPlan::discard_all(Animal::Cattle,0);
+        valid.pet=true;
+        assert!(matches!(game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {plan:valid}).unwrap(),
+            Transition::Completed));
+        assert_eq!(game.public.players[0].pet,Some(Animal::Cattle));
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle),1);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep),0);
+        assert_eq!(game.public.active_player,1);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
 }
