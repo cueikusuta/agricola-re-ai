@@ -1407,6 +1407,27 @@ impl Game {
                 match (exchange, payload) {
                     (AnytimeExchange::StableYard { receive_animals }, _) => {
                         c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                        if matches!(
+                            window,
+                            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                        ) && matches!(
+                            payload,
+                            AnytimePayload::StableYard {
+                                sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice {
+                                    destination: Some(
+                                        AnimalLocation::Pet
+                                            | AnimalLocation::Stable(_)
+                                            | AnimalLocation::Pasture(_)
+                                    ),
+                                    ..
+                                },
+                                ..
+                            }
+                        ) {
+                            // C050 paid two farm animals before placing one new cattle.
+                            p.work_phase_farmyard_goods_placed =
+                                p.work_phase_farmyard_goods_placed.saturating_add(1);
+                        }
                     }
                     (AnytimeExchange::StallHolder, AnytimePayload::Simple) => {
                         c101::apply(p)?;

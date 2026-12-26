@@ -727,4 +727,80 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn b140_counts_c050_actual_cattle_after_two_animals_paid() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail, FreeAction, AnytimePayload, AnimalLocation, AnimalPlan};
+        let mut set=card_set_for_game(3,true);
+        if set.definition("B140").is_none() { set.definitions.push(card_definition()); }
+        assert!(set.definition("C050").is_some());
+        let featured=["B140","C050"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:3,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            let round=g.public.round;
+            g.apply(Action {space,detail}).unwrap_or_else(|err|panic!("round {round}, seat {seat}, {space:?}: {err}"));
+        };
+        let round=|g:&mut Game,first:(Space,Detail),second:(Space,Detail)| {
+            work(g,0,first.0,first.1);
+            work(g,1,Space::Fishing,Detail::None);
+            work(g,2,Space::ClayPit,Detail::None);
+            work(g,0,second.0,second.1);
+            work(g,1,Space::Grove,Detail::None);
+            work(g,2,Space::Hollow,Detail::None);
+        };
+        round(&mut game,(Space::Lessons,Detail::PlayOccupation{card_id:"B140".into()}),(Space::Forest,Detail::None));
+        round(&mut game,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
+        round(&mut game,(Space::Forest,Detail::None),(Space::FarmExpansion,Detail::Build {rooms:vec![],stables:vec![2,3,4]}));
+        assert_eq!(game.public.round,4);
+        let sheep=game.public.animal_accumulations[&Space::SheepMarket];
+        let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-1);
+        plan.pet=true;
+        round(&mut game,(Space::Forest,Detail::None),(Space::SheepMarket,Detail::Animals(plan)));
+        round(&mut game,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
+        round(&mut game,(Space::Forest,Detail::None),(Space::Fencing,Detail::Fence {pastures:vec![vec![6],vec![7],vec![8]]}));
+        round(&mut game,(Space::MeetingPlace,Detail::PlayMinor {card_id:"C050".into()}),(Space::DayLaborer,Detail::None));
+        while !game.public.animal_accumulations.contains_key(&Space::PigMarket) {
+            assert!(game.public.round<=9);
+            round(&mut game,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
+        }
+        let boar=game.public.animal_accumulations[&Space::PigMarket];
+        let mut plan=AnimalPlan::discard_all(Animal::Boar,boar-1);
+        plan.to_stables=vec![2];
+        round(&mut game,(Space::PigMarket,Detail::Animals(plan)),(Space::DayLaborer,Detail::None));
+        assert_eq!(game.public.players[0].pet,Some(Animal::Sheep));
+        assert_eq!(game.public.players[0].farm[2].stable_animal,Some(Animal::Boar));
+        assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+        let food=game.public.players[0].supply.food;
+        let action=game.legal_anytime_actions(0).into_iter().find(|a|matches!(a,
+            FreeAction::CardAnytime {card_id,payload:AnytimePayload::StableYard {sheep_trade,..},..}
+                if card_id=="C050" && sheep_trade.destination==Some(AnimalLocation::Pet)
+        )).expect("native sheep+boar exchange");
+        let mut accepted=game.clone();
+        accepted.apply_free(0,action.clone()).unwrap();
+        assert_eq!(accepted.public.players[0].pet,Some(Animal::Cattle));
+        assert_eq!(accepted.public.players[0].animal_count(Animal::Sheep),0);
+        assert_eq!(accepted.public.players[0].animal_count(Animal::Boar),0);
+        assert_eq!(accepted.public.players[0].work_phase_farmyard_goods_placed,1);
+        assert!(accepted.apply_free(0,action).is_err());
+        for branch in [&mut game,&mut accepted] {
+            round(branch,(Space::Forest,Detail::None),(Space::DayLaborer,Detail::None));
+            assert_eq!(branch.public.players[0].work_phase_farmyard_goods_placed,0);
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public,branch.public);
+        }
+        assert!(game.public.players[0].supply.food<=food+2);
+        assert_eq!(accepted.public.players[0].supply.food,game.public.players[0].supply.food+2);
+    }
+
 }
