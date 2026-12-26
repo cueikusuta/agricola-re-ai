@@ -342,6 +342,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -1447,6 +1448,12 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        // C159 漁師の友人: the two-space accumulation comparison is judged in
+        // the handler against the live accumulations map, so the condition
+        // scan only gates the round-start event.
+        CardEffect::StartRoundGainAccumulationDifference { .. } => {
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
