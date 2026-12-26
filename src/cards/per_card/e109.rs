@@ -204,6 +204,15 @@ mod tests {
         if !game.public.improvement_market.contains(&Improvement::Basketry) {
             game.public.improvement_market.push(Improvement::Basketry);
         }
+        // MajorImprovement is a revealed round space; expose it so the
+        // test exercises the real apply gate instead of a hidden board.
+        if !game.public.revealed.contains(&crate::model::RoundCard::MajorImprovement) {
+            if let Some(pos) = game.hidden_round_deck.iter().position(|c| *c == crate::model::RoundCard::MajorImprovement) {
+                let swapped = game.public.revealed[0];
+                game.public.revealed[0] = crate::model::RoundCard::MajorImprovement;
+                game.hidden_round_deck[pos] = swapped;
+            }
+        }
         game.public.active_player = 0;
         game.public.start_player = 0;
         game
