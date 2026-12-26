@@ -1107,6 +1107,9 @@ fn preview_resume_post_work_sequence(
     space: Space,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
+    if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
+        return game.preview_resume_workshop(option, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1230,6 +1233,16 @@ fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Valu
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let PendingKind::AfterTurnBuildWorkshop {
+        source_card,
+        options,
+    } = &decision.kind
+    {
+        return Some(json!({
+            "type":"b027_workshop", "decision_id":id, "source_card":source_card,
+            "options":options
+        }));
+    }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
     }
@@ -1384,6 +1397,15 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("b027_workshop") => PendingResolution::AfterTurnBuildWorkshop {
+                option: serde_json::from_value(
+                    input
+                        .get("option")
+                        .cloned()
+                        .ok_or("工房を選んでください。")?,
+                )
+                .map_err(|_| "工房の選択が不正です。")?,
+            },
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?

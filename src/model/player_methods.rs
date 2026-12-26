@@ -94,6 +94,7 @@ impl Player {
             space_scoped_discounts: Vec::new(),
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
+            field_tile_food_cost_per_tile: 0,
             c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip::default(),
             c024_next_harvest_family_growth: false,
             round_gated_gain_rules: Vec::new(),
@@ -1092,6 +1093,26 @@ impl Player {
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
+    /// Pay the mandatory per-field-tile food cost latched by C037
+    /// 人工丘の集落 for one newly placed field tile. Returns Ok(()) without
+    /// touching the supply when no such card is in play; otherwise the
+    /// cost is validated through the shared foundation gate
+    /// (`validate_field_tile_food_gate`) and deducted, or the placement is
+    /// refused outright when the owner cannot pay.
+    pub fn pay_field_tile_food_cost(&mut self) -> Result<(), String> {
+        if self.field_tile_food_cost_per_tile == 0 {
+            return Ok(());
+        }
+        let remaining = crate::field_and_unused_space_triggers::validate_field_tile_food_gate(
+            self.supply.food,
+            self.field_tile_food_cost_per_tile,
+            1,
+        )
+        .map_err(|err| format!("field tile requires food payment (C037): {err:?}"))?;
+        self.supply.food = remaining;
+        Ok(())
+    }
+
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
@@ -1105,6 +1126,7 @@ impl Player {
                         .iter()
                         .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
             {
+                self.pay_field_tile_food_cost()?;
                 self.farm[i].tile = Tile::Field {
                     crop: None,
                     remaining: 0,

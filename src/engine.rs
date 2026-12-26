@@ -4545,6 +4545,9 @@ pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
+    // C037 Dwelling Mound: the owner must be able to pay the per-tile food
+    // cost before the tile is placed; an unaffordable placement is refused.
+    p.pay_field_tile_food_cost()?;
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,
