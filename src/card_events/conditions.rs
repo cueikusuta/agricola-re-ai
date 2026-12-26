@@ -804,6 +804,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E097: the follow-up offer is created by `dispatch_play`'s dedicated
+        // E097 branch, not by the generic condition scan.
+        CardEffect::OnPlayBeneficiaryPlay => false,
         CardEffect::AfterClaySpacePlaceClayToPlow
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -1375,6 +1378,7 @@ fn on_play_condition_holds(
         }
         CardEffect::OnPlayGainBySpace { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => false,
+        CardEffect::OnPlayBeneficiaryPlay => false,
         _ => unreachable!("unexpected effect variant in on_play_condition_holds"),
     }
 }

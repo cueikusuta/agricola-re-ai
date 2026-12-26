@@ -857,13 +857,10 @@ fn web_verified_preset_is_not_the_experimental_implemented_pool() {
 fn a089_web_lessons_and_round_start_stable_keep_choices_on_save_and_replay() {
     use crate::cards::{card_set_for_game, CardKind};
 
-    let mut set = card_set_for_game(2, true);
-    assert!(set.definition("A089").is_none(), "validation only");
-    set.definitions.extend(
-        crate::hard_cluster_2_ops::cluster_two_cards()
-            .into_iter()
-            .filter(|card| card.id == "A089"),
-    );
+    let set = card_set_for_game(2, true);
+    // A089 joined the default pool via per_card/a089.rs (Issue #3374);
+    // cluster_two_cards() now re-exports that same single definition.
+    assert!(set.definition("A089").is_some());
     let mut hands = vec![vec!["A089".into()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set

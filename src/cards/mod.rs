@@ -2779,13 +2779,13 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093): explicitly
+    /// gated in hard_cluster_2_ops rather than falling into the
+    /// band-A/B/E per-card chains; B096 and E090 were migrated to per-card files.
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
     /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
-    /// rejoins the default pool through the band-A per-card chain; B096
-    /// 養樹園の指物師 followed the same route in Issue #3341
-    /// (src/cards/per_card/b096.rs).
+    /// (both migrated to per-card files; see src/cards/per_card/b096.rs and e090.rs).
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3806,6 +3806,27 @@ pub enum CardEffect {
     StartRoundChooseGainIfStoneHouse {
         options: Vec<(Good, u32)>,
     },
+    /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
+    /// (counted after this card's own hand→played zone move), the owner may
+    /// immediately play one more occupation from hand for an occupation cost
+    /// of 1 food — PLUS the selected occupation's printed/individual cost,
+    /// which a card effect cannot remove (2016 Lookout appendix "Playing an
+    /// Occupation": the food stated on the card effect is the occupation
+    /// cost; the card's own printed cost is the separate individual cost) —
+    /// and/or play one minor improvement from hand by paying its normal
+    /// cost. The two halves are independent and each may be declined; playing
+    /// the extra occupation does not cancel the minor option. The offer is
+    /// created by `dispatch_play`'s dedicated E097 branch after the Before
+    /// phase (the play executor cannot pause inside Before, Issue #268
+    /// R2-P0-2), and the apply flow pauses it with the normal PostWork
+    /// continuation. Resolution runs the chosen plays through the canonical
+    /// helpers (`play_occupation_with_fee(..., 1, ...)` for the occupation —
+    /// additive occupation cost plus the card's individual cost — and the
+    /// ordinary minor-play path for the minor), with snapshot rollback on
+    /// any nested decision or error. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    OnPlayBeneficiaryPlay,
 }
 
 impl CardEffect {
@@ -4079,7 +4100,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::OnPlayBeneficiaryPlay => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
