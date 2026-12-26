@@ -1341,6 +1341,9 @@ pub fn dispatch_play_with_board_spaces<'a>(
             // E156 粘土坑所有者: an on-play major build (A027 窯置き場,
             // C095 雑貨屋) is a 「建設」 for other players' Claypit Owner.
             trigger_claypit_owner_improvement(player, players, &improvement.cost())?;
+            // C137 炭焼き: the same on-play build is a 「建設」 event for every
+            // seat holding C137, including the builder's own seat.
+            trigger_charcoal_burner_for_major(players, improvement)?;
         }
     }
     // E156 粘土坑所有者 (Claypit Owner): playing a minor (or multi-type)
@@ -1356,6 +1359,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ) {
             let printed_cost = crate::cards::printed_minor_improvement_cost(new_card, round);
             trigger_claypit_owner_improvement(player, players, &printed_cost)?;
+            // C137 炭焼き: a played minor/multi-type improvement with the Bake
+            // Bread symbol is a 「進歩を出す」 event for every seat holding C137,
+            // the actor's own seat included (printed 「あなたも含む」).
+            trigger_charcoal_burner_for_minor(players, new_card_id)?;
         }
     }
     Ok(())

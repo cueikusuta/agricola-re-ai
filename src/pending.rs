@@ -1249,10 +1249,30 @@ impl PendingDecision {
     /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
     /// The decision belongs to the affected player (`pending.player`),
     /// never to the card owner acting for the table.
+    /// D159 葦売り (Reed Seller): one step of the printed buyout queue stamped
+    /// by the anytime declaration (offer -> volunteer(s) -> choose).
+    pub(crate) fn is_d159_reed_seller_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "D159")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("d159_reed_seller")
+    }
+
     pub(crate) fn is_e167_dairy_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("e167_dairy_crier")
+    }
+
+    /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
+    /// using Day Laborer (sheep, grain, buy boar, buy cattle).
+    pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "C138"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("day_laborer_choice")
+        )
     }
 
     /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
@@ -1287,6 +1307,7 @@ impl PendingDecision {
         }
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
+            || crate::returning_home::is_archway_offer(self)
         {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -1784,6 +1805,37 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"confirmed": false}),
+                })
+            }
+            // C138 家畜餌やり (Animal Feeder): the printed 「〜できる」 choice
+            // includes free gains, so the one-shot headless path takes the
+            // first available option in printed order (sheep, grain, boar,
+            // cattle) instead of declining; interactive callers still get the
+            // owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C138"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("day_laborer_choice") =>
+            {
+                let choice = ["sheep", "grain", "buy_boar", "buy_cattle"]
+                    .into_iter()
+                    .find(|choice| {
+                        let flag = match *choice {
+                            "buy_boar" => "can_boar",
+                            "buy_cattle" => "can_cattle",
+                            "sheep" => "can_sheep",
+                            _ => "can_grain",
+                        };
+                        payload
+                            .get(flag)
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or("none");
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": choice }),
                 })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
