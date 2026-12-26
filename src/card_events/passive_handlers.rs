@@ -471,6 +471,12 @@ pub(super) fn handle_passive(
                 crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
             );
         }
+        crate::cards::PassiveRule::WorkingGloves => {
+            crate::alt_action_access::register_occupation_cost_substitution(
+                p,
+                crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+            );
+        }
         crate::cards::PassiveRule::Millwright => {
             crate::field_sow_occ_ops::register_millwright_substitutions(p);
         }
