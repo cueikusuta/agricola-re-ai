@@ -322,7 +322,10 @@ impl CubeCutterHarvest {
             && (self.work.is_ordinary() || matches!(self.work, HarvestWork::NightSchool(_)))
             && self.staged.pending().is_some_and(|pending| {
                 pending.player == 0
-                    && matches!(&pending.continuation, crate::pending::Continuation::HarvestReplan(_))
+                    && matches!(
+                        &pending.continuation,
+                        crate::pending::Continuation::HarvestReplan(_)
+                    )
             })
     }
 
