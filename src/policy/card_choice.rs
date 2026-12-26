@@ -1015,6 +1015,13 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // C048 農園: 1 food after each own turn that
+                                // uses a previously unused farmyard space;
+                                // valued at the printed grant discounted
+                                // for the turns that qualify.
+                                CardEffect::AfterTurnUnusedFarmSpaceGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
                                 // D027 再教育: an optional facility exchange
                                 // (Joinery→Pottery or Pottery→Basketry) —
                                 // valued like a granted workshop action.
@@ -1206,7 +1213,8 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
-                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                CardEffect::AfterSowGainPerStable { good, amount, .. }
+                                | CardEffect::AfterSowGainPerVegetableField { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
                                                                                                 // E079: one stone per sow action at a conditional half-weight;
@@ -1232,6 +1240,11 @@ fn card_priority(
                                                                                               amount,
                                                                                               ..
                                                                                           }
+                                | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                }
                                 | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
@@ -1252,6 +1265,7 @@ fn card_priority(
                                         / 2
                                 }
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
                                 // A035 水泳教室: bonus points per newborn

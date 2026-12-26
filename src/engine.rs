@@ -1808,6 +1808,21 @@ impl Game {
         self.public
             .returning_home
             .record_worker_placement(player, space, ordinal, players, card_mode);
+        // B140 農場労働者: count goods this worker action newly placed on the
+        // farmyard (crops sown + animals added from supply). Diffing the
+        // pre-action snapshot keeps animal moves (totals unchanged) out, and
+        // this site runs only for worker-action commits, so harvest-time and
+        // round-event placements are never counted.
+        {
+            let (crops_before, animals_before) = previous_player.farmyard_goods_count();
+            let (crops_after, animals_after) = self.public.players[player].farmyard_goods_count();
+            let placed = crops_after.saturating_sub(crops_before)
+                + animals_after.saturating_sub(animals_before);
+            let owner = &mut self.public.players[player];
+            owner.work_phase_farmyard_goods_placed = owner
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed);
+        }
         let newborn_delta = self.public.players[player]
             .newborns
             .saturating_sub(previous_player.newborns);
@@ -1873,7 +1888,9 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
-        if !four_player_offer
+        let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
+        if carpenter.is_none()
+            && !four_player_offer
             && !archway_offer
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
@@ -1891,6 +1908,12 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
+            if let Some(owner) = carpenter {
+                if let Some(offer) = crate::cards::per_card_generated::d130::offer(self, owner) {
+                    self.pending = Some(offer.clone());
+                    return Ok(Some(Transition::Paused(Box::new(offer))));
+                }
+            }
         }
         self.run_returning_home_stages(true)?;
         Ok(self
@@ -2024,7 +2047,19 @@ impl Game {
         Ok((feeding, breeding))
     }
 
-    /// Finish the end of the round after the returning-home answer.
+    pub(crate) fn resume_after_work_phase_rooms(&mut self, manual: bool) -> Result<()> {
+        // Do not re-dispatch work-phase gains or reopen the room offer.
+        self.run_returning_home_stages(true)?;
+        if self.pending.is_none() {
+            if manual && HARVEST_ROUNDS.contains(&self.public.round) {
+                self.open_night_school_harvest()?;
+            } else {
+                self.finish_night_school_round()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn finish_night_school_round(&mut self) -> Result<()> {
         self.prepare_pre_harvest()?;
         if !HARVEST_ROUNDS.contains(&self.public.round) {
@@ -4545,6 +4580,9 @@ pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     if crate::cards::future_site_locked(p, i) {
         return Err("future building site locks this space".into());
     }
+    // C037 Dwelling Mound: the owner must be able to pay the per-tile food
+    // cost before the tile is placed; an unaffordable placement is refused.
+    p.pay_field_tile_food_cost()?;
     p.farm[i].tile = Tile::Field {
         crop: None,
         remaining: 0,

@@ -269,32 +269,54 @@ pub(crate) fn dispatch_work_phase_owner_usage(
     uses: &mut BTreeMap<String, u32>,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    // Board-wide occupancy: the D142 predicate needs the other space to be
+    // unoccupied by ANY player, not merely unused by the owner.
+    let board_used: BTreeSet<Space> = used_by_player
+        .iter()
+        .flat_map(|spaces| spaces.iter().copied())
+        .collect();
     for (player, used) in players.iter_mut().zip(used_by_player) {
-        for id in &player.played_cards {
+        for id in &player.played_cards.clone() {
             let Some(card) = set.definition(id) else {
                 continue;
             };
-            for effect in &card.effects {
-                let CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
-                    spaces,
-                    good,
-                    amount,
-                } = effect
-                else {
-                    continue;
+            for effect in &card.effects.clone() {
+                let (good, amount, qualifies) = match effect {
+                    CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                        spaces,
+                        good,
+                        amount,
+                    } => (
+                        *good,
+                        *amount,
+                        !spaces.is_empty() && spaces.iter().all(|s| used.contains(s)),
+                    ),
+                    CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone {
+                        spaces,
+                        good,
+                        amount,
+                    } => {
+                        // Exactly one of the two spaces is occupied by the
+                        // owner and the other is unoccupied by anyone.
+                        let qualifies = spaces.len() == 2
+                            && ((used.contains(&spaces[0]) && !board_used.contains(&spaces[1]))
+                                || (used.contains(&spaces[1]) && !board_used.contains(&spaces[0])));
+                        (*good, *amount, qualifies)
+                    }
+                    _ => continue,
                 };
-                if spaces.is_empty() || !spaces.iter().all(|space| used.contains(space)) {
+                if !qualifies {
                     continue;
                 }
                 let result = player
                     .supply
-                    .get(*good)
-                    .checked_add(*amount)
+                    .get(good)
+                    .checked_add(amount)
                     .ok_or("resource overflow")?;
                 consume_budget(budget)?;
                 let limit = limits.get(id).copied().unwrap_or(u32::MAX);
                 check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
-                player.supply.set(*good, result);
+                player.supply.set(good, result);
             }
         }
     }

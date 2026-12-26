@@ -724,6 +724,33 @@ pub(super) fn handle_after_sow_gain_per_stable(
     Ok(EffectResult::Resolved)
 }
 
+// D058 Gritter: the condition scan already gated this action to a sow
+// that planted at least one vegetable field. Count every vegetable field
+// standing after the sow resolves -- farm tiles plus virtual card fields
+// holding a vegetable -- including fields sown by this very action, and
+// grant `amount` of `good` (printed: 1 food) per such field.
+pub(super) fn handle_after_sow_gain_per_vegetable_field(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let fields = ctx.player.vegetable_field_count();
+    if fields == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = amount
+        .checked_mul(fields as u32)
+        .ok_or("after-sow gain overflow")?;
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(total)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // A079 園芸用くわ (Garden Hoe): the condition scan already gated the
 // payload to an unconditional Sow with >= 1 vegetable field; grant the
 // printed bundle (1 clay + 1 stone) once per Sow action.
