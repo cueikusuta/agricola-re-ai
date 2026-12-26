@@ -1016,7 +1016,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             // decision is only meaningful when the owner can actually bake,
             // and declining stays the printed "may" via
             // `PendingResolution::BakeBread { confirmed: false }`.
-            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+            if ctx.pending.is_none()
+                && (crate::engine::can_bake_bread(ctx.player)
+                    || crate::baking_capability::can_open_typed_bake_grant(card_set, ctx.player))
+            {
                 'b025_scan: for id in &played[..owned] {
                     let Some(card) = card_set.definition(id) else {
                         continue;

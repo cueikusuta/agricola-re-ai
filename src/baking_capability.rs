@@ -252,6 +252,83 @@ pub(crate) fn on_play_bake_offer(
     ))
 }
 
+pub(crate) fn has_owned_minor_baking_slot(
+    set: &crate::cards::CardSet,
+    owner: &crate::model::Player,
+) -> bool {
+    MinorBakingSlot::ALL
+        .into_iter()
+        .any(|slot| owns_baking_source(set, owner, BakingSource::Minor(slot)))
+}
+
+/// Existing A024/B025 boolean bake offers can use held registered ovens.
+/// Bind this Web route to the same actual owner, source and work placement;
+/// it does not enable unrelated legacy grants or nested workerless parents.
+pub(crate) fn registered_legacy_bake_pending(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    use crate::engine::Detail;
+    use crate::model::Space;
+    use crate::pending::{Continuation, PendingKind};
+    let PendingKind::BakeBread {
+        source_card,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return false;
+    };
+    let Continuation::PostWork {
+        player, completion, ..
+    } = &pending.continuation
+    else {
+        return false;
+    };
+    let Some(owner) = game.public.players.get(pending.player) else {
+        return false;
+    };
+    if *player != pending.player
+        || completion.action.space != *trigger_space
+        || !owner.played_cards.contains(source_card)
+        || !has_owned_minor_baking_slot(game.card_set.card_set(), owner)
+        || !can_open_typed_bake_grant(game.card_set.card_set(), owner)
+    {
+        return false;
+    }
+    let Some(card) = game.card_set.definition(source_card) else {
+        return false;
+    };
+    match source_card.as_str() {
+        "A024" => {
+            matches!(trigger_space, Space::Farmland | Space::Cultivation)
+                && card.effects.iter().any(|effect| {
+                    matches!(effect,
+                        crate::cards::CardEffect::AfterWorkerSpaceBakeBread { spaces, .. }
+                        if spaces.contains(trigger_space))
+                })
+        }
+        "B025" => {
+            if !matches!(trigger_space, Space::Lessons | Space::ExtraLessons)
+                || !card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::AfterOccupationBakeBread)
+                })
+            {
+                return false;
+            }
+            let id = match &completion.action.detail {
+                Detail::PlayOccupation { card_id }
+                | Detail::PlayOccupationChoice { card_id, .. }
+                | Detail::PlayOccupationWithRoundSpaces { card_id, .. } => card_id,
+                _ => return false,
+            };
+            pending.context["occupation"].as_str() == Some(id.as_str())
+                && owner.played_cards.contains(id)
+                && !completion.previous_player.played_cards.contains(id)
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn typed_bake_grant_is_genuine(
     game: &crate::model::Game,
     pending: &crate::pending::PendingDecision,
@@ -1095,6 +1172,60 @@ pub(crate) mod tests {
             Game::load_json(&game.save_json().unwrap()).unwrap().public,
             game.public
         );
+    }
+
+    pub(crate) fn final_b025_minor_oven_game(owner: usize) -> crate::model::Game {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+
+        let opponent = 1 - owner;
+        let mut set = card_set_for_game(2, true);
+        set.definitions.push(crate::cards::card_definition("E064").unwrap());
+        let featured = ["B025", "E064", "A104"];
+        set.definitions.sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for seat in [owner, opponent] {
+                hands[seat].extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3600, additional_action_space_enabled: true },
+            set,
+            hands,
+            owner,
+        ).unwrap();
+        for (first, second, detail, opponent_last) in [
+            (Space::Forest, Space::MeetingPlace, Detail::PlayMinor { card_id: "B025".into() }, Space::ReedBank),
+            (Space::ClayPit, Space::DayLaborer, Detail::None, Space::Forest),
+            (Space::GrainSeeds, Space::DayLaborer, Detail::None, Space::MeetingPlace),
+        ] {
+            for (seat, space, detail) in [
+                (owner, first, Detail::None),
+                (opponent, Space::Fishing, Detail::None),
+                (owner, second, detail),
+                (opponent, opponent_last, Detail::None),
+            ] {
+                assert_eq!(game.public.active_player, seat);
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        for (seat, space, detail) in [
+            (opponent, Space::Fishing, Detail::None),
+            (owner, Space::MajorImprovement, Detail::PlayMinor { card_id: "E064".into() }),
+            (opponent, Space::Forest, Detail::None),
+        ] {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.active_player, owner);
+        assert!(game.will_harvest_after_work());
+        assert!(game.public.players[owner].improvements.is_empty());
+        assert_eq!(game.public.players[owner].supply.grain, 1);
+        game
     }
 
     #[test]

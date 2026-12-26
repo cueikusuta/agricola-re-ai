@@ -698,6 +698,7 @@ impl HarvestWork {
                         c016_fences(p, 0)
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
+                            || crate::baking_capability::registered_legacy_bake_pending(&projected, p)
                             || crate::baking_capability::oven_cottar_pending(p)
                     }))
                 {
@@ -1127,6 +1128,7 @@ fn preview_resume_post_work_sequence(
     }
     if game.pending().is_some_and(|pending| {
         crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
+            || crate::baking_capability::registered_legacy_bake_pending(game, pending)
             || crate::baking_capability::oven_cottar_pending(pending)
     }) {
         return game.preview_resume_typed_bake_grant(choice, space);
@@ -1157,6 +1159,7 @@ fn cpu_paper_knife_work_default(
 fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
     (pending.player != 0
         && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
+            || crate::baking_capability::registered_legacy_bake_pending(game, pending)
             || crate::baking_capability::oven_cottar_pending(pending)))
     .then(|| pending.headless_default_resolution())
     .flatten()
@@ -1252,6 +1255,12 @@ fn registered_bake_sequence_offer(
 ) -> Option<Value> {
     if decision.player != 0 {
         return None;
+    }
+    if crate::baking_capability::registered_legacy_bake_pending(game, decision) {
+        if let PendingKind::BakeBread { source_card, .. } = &decision.kind {
+            return Some(json!({"type":"farmland_bake", "decision_id":id, "player":0,
+                "source_card":source_card}));
+        }
     }
     if crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
         let PendingKind::GrantedAction { source_card, .. } = &decision.kind else {
@@ -2072,7 +2081,25 @@ impl Session {
                         && self.game.public.players[worker]
                             .played_cards
                             .iter()
-                            .any(|id| id == "E115")))
+                            .any(|id| id == "E115"))
+                    || (matches!(action.space, Space::Lessons | Space::ExtraLessons)
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "B025")
+                        && crate::baking_capability::has_owned_minor_baking_slot(
+                            self.game.card_set.card_set(),
+                            &self.game.public.players[worker],
+                        ))
+                    || (matches!(action.space, Space::Farmland | Space::Cultivation)
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "A024")
+                        && crate::baking_capability::has_owned_minor_baking_slot(
+                            self.game.card_set.card_set(),
+                            &self.game.public.players[worker],
+                        )))
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)

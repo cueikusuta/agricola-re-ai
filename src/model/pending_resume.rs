@@ -97,6 +97,7 @@ impl Game {
     ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| {
             crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                || crate::baking_capability::registered_legacy_bake_pending(self, pending)
                 || crate::baking_capability::oven_cottar_pending(pending)
         }) {
             return Err("expected typed bake grant or preceding oven choice".into());
