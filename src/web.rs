@@ -658,6 +658,11 @@ impl HarvestWork {
             || matches!(self, Self::A073Sow { action, .. }
                 if action.space == Space::Fencing && matches!(&action.detail, Detail::Fence { .. }))
             || matches!(self, Self::Construction { action, choice, .. }
+                if action.space == Space::TravelingPlayers
+                    && matches!(&action.detail, Detail::None)
+                    && game.public.players[0].played_cards.iter().any(|id| id == "A149")
+                    && matches!(choice.as_ref(), PendingResolution::BuildRooms { .. }))
+            || matches!(self, Self::Construction { action, choice, .. }
                 if crate::space_use_extra_action_ops::is_lessons_space(action.space)
                     && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "A139")
                     && matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. }))
