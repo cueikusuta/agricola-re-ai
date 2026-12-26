@@ -228,6 +228,12 @@ fn card_priority(
                                                                 CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
                                                                     card_good_value(Good::Food) * horizon / 4
                                                                 }
+                                                                // A092 養父母: paying 1 food lets the newborn act in the same
+                                                                // round (a real extra placement); value it about half a
+                                                                // placement-equivalent net of the food.
+                                                                CardEffect::AdoptNewbornPayToActSameRound { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
@@ -426,6 +432,8 @@ fn card_priority(
                 | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+                | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -1259,6 +1267,12 @@ fn card_priority(
                                 // stock would overstate it, so like D018 it
                                 // adds no value here.
                                 CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
+                                // D102 厩の見本作り: returning a stable is a
+                                // state-dependent optional exchange (a built
+                                // stable for 1 wood/1 grain/1 food plus a minor
+                                // action) that the automatic paths decline; like
+                                // D107 it adds no simulated value here.
+                                CardEffect::ReturningHomeReturnStableForMinorAction { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

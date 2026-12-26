@@ -263,7 +263,7 @@ impl Game {
                                 if card_index >= prev_len {
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
-                                        &players[player],
+                                        &mut players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,
@@ -756,6 +756,9 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
+                    // On resume the triggering placement has already committed.
+                    let worker_is_last =
+                        next.public.workers_placed[player] >= next.public.work_quota[player];
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -820,7 +823,7 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
-                        worker_is_last: false,
+                        worker_is_last,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -995,6 +998,19 @@ impl Game {
                     &completion,
                 );
             }
+            // E053 ボアスピア: the conversion offer rides the same
+            // FinishPlacement tail as the wares salesman offer above, so an
+            // action that paused at an earlier chain step still offers the
+            // optional conversion of the boars gained by this action.
+            if let Some(offer) = next.e053_boar_spear_offer(player) {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
         }
 
         if let Some(expected_space) = stop_before_harvest {
@@ -1158,6 +1174,7 @@ impl Game {
         // Match commit_pause_decision: the resume contract re-derives trigger
         // order, so the bypass marker does not survive this boundary.
         let mut p = p.clone();
+        crate::cards::per_card_generated::d151::populate_targets(&next, &mut p);
         if let Some(context) = p.context.as_object_mut() {
             context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
         }

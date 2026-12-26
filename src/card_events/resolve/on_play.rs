@@ -175,6 +175,20 @@ pub(super) fn resolve_on_play(
                 trigger_data,
             )?
         }
+        CardEffect::AfterWorkerSpacePlacePersonOnCardForResources {
+            card_id,
+            spaces,
+            food_cost,
+        } => handle_after_worker_space_place_person_on_card_for_resources(
+            ctx,
+            card_id,
+            spaces,
+            *food_cost,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { card_id, spaces } => {
+            handle_after_worker_space_extra_placement_any_space(ctx, card_id, spaces, trigger_data)?
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences {
             card_id,
             spaces,

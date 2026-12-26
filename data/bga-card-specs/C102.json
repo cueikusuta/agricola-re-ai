@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: strong. Own-word summary of the third-party wiki effect: after each use of a wood accumulation space, the owner may put 4 wood from their supply back onto that space to gain 2 stone, 1 clay, 1 reed and 1 grain. Space names follow the A056 wood-accumulation triple (forest / copse / grove). Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: space use / payment plus gain, TR-SITE. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
   }
 }

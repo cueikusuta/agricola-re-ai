@@ -467,6 +467,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or returns anyone. Listed explicitly so the
             // legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
+            // A092 養父母: the optional 1-food same-round adoption belongs to
+            // the owner's after-worker offer (`engine/card_hooks.rs`); playing
+            // the card never pays or clears a newborn. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so
@@ -480,12 +485,22 @@ pub fn apply_on_play_effects_legacy(
             // projection. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
+<<<<<<< HEAD
             // E126 収税官: the stone-house round-start choice belongs to
             // the round-start dispatch
             // (`handle_start_round_choose_gain_if_stone_house`), never to
             // the on-play projection. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
+||||||| 186a2edb3
+=======
+            // D102 厩の見本作り: the optional return-stable choice belongs
+            // to the RoundEnd returning-home machinery
+            // (`returning_home::scheduled_round_end_effects`), never to the
+            // on-play projection. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+>>>>>>> origin/main
             _ => {}
         }
     }
