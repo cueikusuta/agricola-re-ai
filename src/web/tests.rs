@@ -7617,7 +7617,8 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
         .unwrap();
     let work = |g: &mut Game, seat, space, detail| {
         assert_eq!(g.public.active_player, seat);
-        g.apply(Action { space, detail }).unwrap();
+        g.apply(Action { space, detail })
+            .unwrap_or_else(|e| panic!("round {} seat {seat} {space:?}: {e}", g.public.round));
     };
     for card in ["E134", "A152"] {
         work(
@@ -7656,7 +7657,7 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
         Space::Fishing,
         Space::Forest,
         Space::ClayPit,
-        Space::DayLaborer,
+        Space::TravelingPlayers,
         Space::ReedBank,
         Space::Copse,
         Space::Grove,
@@ -7671,7 +7672,7 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
         Space::Fishing,
         Space::Forest,
         Space::ClayPit,
-        Space::GrainSeeds,
+        Space::DayLaborer,
         Space::ReedBank,
         Space::Copse,
         Space::Grove,
@@ -7693,19 +7694,7 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
     {
         work(&mut game, seat + 1, space, Detail::None);
     }
-    work(
-        &mut game,
-        0,
-        Space::GrainUtilization,
-        Detail::Sow {
-            plantings: vec![Plant {
-                cell: field,
-                crop: crate::model::Crop::Grain,
-                extra: false,
-            }],
-            bake: 0,
-        },
-    );
+    work(&mut game, 0, Space::GrainSeeds, Detail::None);
     for (seat, space) in [Space::ReedBank, Space::Copse, Space::Grove]
         .into_iter()
         .enumerate()
@@ -7726,7 +7715,24 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
         .into_iter()
         .enumerate()
         {
-            work(&mut game, seat % 4, space, Detail::None);
+            if round == 6 && seat == 0 {
+                assert!(game.public.players[0].supply.grain >= 1);
+                work(
+                    &mut game,
+                    0,
+                    Space::GrainUtilization,
+                    Detail::Sow {
+                        plantings: vec![Plant {
+                            cell: field,
+                            crop: crate::model::Crop::Grain,
+                            extra: false,
+                        }],
+                        bake: 0,
+                    },
+                );
+            } else {
+                work(&mut game, seat % 4, space, Detail::None);
+            }
         }
         if round == 6 {
             work(&mut game, 3, Space::Grove, Detail::None);
