@@ -1457,6 +1457,20 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C037 人工丘の集落 (Dwelling Mound): the owner must pay `n` food for
+    /// each new field tile placed on their farm, and a placement they cannot
+    /// pay for is forbidden outright (the spec's
+    /// `data/bga-card-specs/C037.json` and the unofficial compendium ruling
+    /// "You must be able to pay the food cost before placing the field
+    /// tile"). Field *cards* are not field tiles and never pay. On play the
+    /// amount is latched into `Player::field_tile_food_cost_per_tile` (the
+    /// E017 `sow_yield_delta` pattern) because the placement primitives
+    /// (`engine::plow_at`, `Player::plow_field`,
+    /// `field_sow_occ_ops::place_single_field_with_event`, `available_field`)
+    /// receive only the player, never the card definitions. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    FieldTileFoodCost(u32),
     /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
     /// to use the action space your right neighbor just used. Read live from
     /// the played area by the engine shared-space gates; no Player state.

@@ -403,6 +403,12 @@ pub(super) fn handle_passive(
         crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
             p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
         }
+        // C037 人工丘の集落: each new field tile costs `n` food. Latched so
+        // the player-only placement primitives can charge/gate without the
+        // card definitions (the E017 pattern above).
+        crate::cards::PassiveRule::FieldTileFoodCost(n) => {
+            p.field_tile_food_cost_per_tile = p.field_tile_food_cost_per_tile.saturating_add(*n);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }

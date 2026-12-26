@@ -259,6 +259,12 @@ pub fn apply_on_play_effects_legacy(
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
+                // C037 人工丘の集落: same latch the dispatcher path applies,
+                // so both play routes agree.
+                crate::cards::PassiveRule::FieldTileFoodCost(n) => {
+                    player.field_tile_food_cost_per_tile =
+                        player.field_tile_food_cost_per_tile.saturating_add(*n);
+                }
                 // C125 夜間労働者: the offer is created by the engine's
                 // round-start path and read live through played-card scans.
                 crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
