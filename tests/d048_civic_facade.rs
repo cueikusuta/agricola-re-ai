@@ -18,9 +18,8 @@
 //! minor improvements per seat (card_set validation), so seat 0 starts
 //! with D048 plus six other minors. After playing D048 the hand is
 //! 7 occupations vs 6 minors. Playing cost-free occupations
-//! at Lessons (the first in round 2 and the second in round 5 for the
-//! minority case: Lessons cannot be reused within one round, and the
-//! round-5 boundary leaves no food to pay its fee) lowers the count
+//! at Lessons (first in round 4, second in round 5 for the minority
+//! case: Lessons cannot be reused within one round) lowers the count
 //! (6 vs 6) or minority (5 vs 6) by the round-6 boundary.
 
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
@@ -100,20 +99,12 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         additional_action_space_enabled: false,
     };
     let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands(), 0).unwrap();
-    // Rounds 1-2: wood and reed for the third room (same placements as
-    // the unit test), plus Fishing. In the minority case the first
-    // occupation is played at Lessons in round 2 instead of taking the
-    // second Fishing: playing it in round 4 would leave only 1 food at
-    // the round-5 boundary (4 - 4 feeding), so the second occupation's
-    // 1-food Lessons fee could not be paid.
+    // Rounds 1-2: wood 6 and reed 2 for the third room (a room costs
+    // 5 wood + 2 reed; same placements as the unit test), plus Fishing.
     for round in 1..=2 {
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::DayLaborer, Detail::None);
-        if play_occupations >= 2 && round == 2 {
-            play_occupation(&mut game);
-        } else {
-            work(&mut game, 0, Space::ReedBank, Detail::None);
-        }
+        work(&mut game, 0, Space::ReedBank, Detail::None);
         let space = if round == 1 {
             Space::ClayPit
         } else {
@@ -126,35 +117,26 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
         );
     }
     // Round 3: build the third room, then take the printed clay cost.
-    // In the minority case the reed skipped for the round-2 Lessons play
-    // is taken first, and the room is built on the other round-3 turn.
+    work(
+        &mut game,
+        0,
+        Space::FarmExpansion,
+        Detail::Build {
+            rooms: vec![1],
+            stables: vec![],
+        },
+    );
+    work(&mut game, 1, Space::DayLaborer, Detail::None);
     if play_occupations >= 2 {
-        work(&mut game, 0, Space::ReedBank, Detail::None);
-        work(&mut game, 1, Space::DayLaborer, Detail::None);
-        work(
-            &mut game,
-            0,
-            Space::FarmExpansion,
-            Detail::Build {
-                rooms: vec![1],
-                stables: vec![],
-            },
-        );
-        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        // First occupation at Lessons (free: no occupation owned yet).
+        // Replacing the ClayPit turn here frees both round-4 turns for
+        // food, which funds the second occupation's Lessons fee in
+        // round 5.
+        play_occupation(&mut game);
     } else {
-        work(
-            &mut game,
-            0,
-            Space::FarmExpansion,
-            Detail::Build {
-                rooms: vec![1],
-                stables: vec![],
-            },
-        );
-        work(&mut game, 1, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::ClayPit, Detail::None);
-        work(&mut game, 1, Space::GrainSeeds, Detail::None);
     }
+    work(&mut game, 1, Space::GrainSeeds, Detail::None);
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.players[0].rooms(), 3);
     // Round 4: seat 0's two free turns. Occupations are played at Lessons;
@@ -175,10 +157,14 @@ fn food_delta_at_round6_boundary(play_occupations: usize, play_card: bool) -> u3
             work(&mut game, 1, Space::ReedBank, Detail::None);
         }
         _ => {
-            // The first occupation was already played at Lessons in
-            // round 2 (see above); take food here so that after the
-            // round-5 boundary feeding the 1-food Lessons fee for the
-            // second occupation (round 5) is covered.
+            // The first occupation was played at Lessons in round 3
+            // (see the round-3 branch above); both round-4 turns take
+            // food (Fishing, then DayLaborer: +4), so entering round 5
+            // seat 0 holds 2 + 4 = 6 food. After the round-5 boundary
+            // feeding (6 - 4 = 2; no D048 grant yet because D048 is not
+            // played and occupations 6 do not exceed minors 6), the
+            // 1-food fee for the second Lessons play in round 5 below
+            // is covered (2 >= 1).
             work(&mut game, 0, Space::Fishing, Detail::None);
             work(&mut game, 1, Space::Forest, Detail::None);
             work(&mut game, 0, Space::DayLaborer, Detail::None);
