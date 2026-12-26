@@ -2151,6 +2151,12 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     StoneHouseWoodClayOpponents,
+    /// C134 牛の王子 (Prince of the Ox): at end-game scoring, 1 bonus point per
+    /// farm space (including rooms) that has at least 1 cattle in its stable.
+    /// "Farm space with cattle" is a cell where `stable_animal == Some(Animal::Cattle)`.
+    /// Appended at the enum tail so existing serde variants and saved-game bytes
+    /// are unchanged.
+    CattleOnFarmSpaceWithCattle,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

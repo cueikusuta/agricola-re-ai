@@ -720,6 +720,17 @@ pub fn end_game_bonus_for_definitions(
                         end_scoring_bonus_vegetables_from(definitions, player),
                     )
                 }
+                ScoreBonusRule::CattleOnFarmSpaceWithCattle => {
+                    // C134 牛の王子 (Prince of the Ox): at scoring, 1 bonus
+                    // point per farm space (including rooms) that has at least
+                    // 1 cattle in its stable. A "space with cattle" is a farm
+                    // cell where stable_animal == Some(Animal::Cattle).
+                    player
+                        .farm
+                        .iter()
+                        .filter(|cell| cell.stable_animal == Some(Animal::Cattle))
+                        .count() as i32
+                }
             },
             _ => 0,
         })
