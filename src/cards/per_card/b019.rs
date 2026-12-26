@@ -53,7 +53,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::card_events::dispatch_after_worker_with_previous;
+    use crate::card_events::dispatch_after_worker_with_board_context_and_accumulations;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, verified_band_a_cards,
         verified_band_b_counter_cards, CardEffect, CardKind, CardRequirement,
@@ -144,18 +144,23 @@ mod tests {
         worker_ordinal: u8,
     ) -> Transition {
         let previous = game.public.players[player].clone();
-        dispatch_after_worker_with_previous(
+        let player_count = game.public.players.len();
+        dispatch_after_worker_with_board_context_and_accumulations(
             &game.card_set,
             player,
             space,
             None,
             &mut game.cards,
             &mut game.public.players,
+            &mut game.public.card_accumulations,
             &mut game.public.improvement_market,
             &mut game.delayed_well,
             game.public.round,
             game.public.start_player,
             &game.public.used,
+            &[],
+            player_count,
+            false,
             &mut game.public.accumulations,
             &game.public.animal_accumulations,
             &mut game.event_budget,
@@ -169,7 +174,9 @@ mod tests {
             None,
             None,
             worker_ordinal,
+            false,
             game.public.revealed.clone(),
+            &mut crate::card_stack::CardStackRegistry::new(),
         )
         .expect("after-worker dispatch")
     }
