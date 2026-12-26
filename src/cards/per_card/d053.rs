@@ -151,6 +151,10 @@ mod tests {
         game.public.players[0].family = 3;
         game.public.players[1].family = 3;
         game.public.players[0].played_cards.push(CARD.to_owned());
+        // The injected played card carries its printed 2 points, exactly as
+        // a real play would have credited them; otherwise the full-state
+        // validator rejects the scenario as a card-score mismatch.
+        game.public.players[0].card_points += card_definition().points;
         game.public.start_player = 0;
         game.start_round().expect("round 1 start");
         assert_eq!(game.public.work_quota, vec![3, 3]);
