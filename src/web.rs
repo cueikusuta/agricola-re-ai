@@ -2255,14 +2255,17 @@ impl Session {
                     let payload = match pending.context["phase"].as_str() {
                         Some("offer_reed" | "volunteer") => json!({"action":"decline"}),
                         Some("choose_buyer") => {
-                            let buyer = pending.context["volunteers"].as_array()
-                                .and_then(|items|items.first()).and_then(Value::as_u64)
+                            let buyer = pending.context["volunteers"]
+                                .as_array()
+                                .and_then(|items| items.first())
+                                .and_then(Value::as_u64)
                                 .ok_or("D159 buyer choice has no volunteers")?;
                             json!({"action":"choose_buyer","buyer":buyer})
                         }
                         _ => return Err("invalid D159 offer phase".into()),
                     };
-                    self.game.resolve_pending_and_resume(PendingResolution::Custom {payload})?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
                     continue;
                 }
                 if pending.player != 0 && crate::paper_knife::web_offer(pending).is_some() {
@@ -2905,9 +2908,15 @@ impl Session {
             if let Some(action) = renovation {
                 hints["e013_renovation"] = json!(action);
             }
-            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action|
-                matches!(action, FreeAction::CardAnytime {card_id,effect_index:1,
-                    payload:crate::engine::AnytimePayload::Simple} if card_id=="D159")) {
+            if let Some(action) = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .find(|action| {
+                    matches!(action, FreeAction::CardAnytime {card_id,effect_index:1,
+                    payload:crate::engine::AnytimePayload::Simple} if card_id=="D159")
+                })
+            {
                 hints["d159_sale"] = json!(action);
             }
             hints
@@ -5050,26 +5059,30 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の葦売りの選択ではありません。".into());
             }
-            let answer = input.get("d159_sale").and_then(Value::as_object)
+            let answer = input
+                .get("d159_sale")
+                .and_then(Value::as_object)
                 .ok_or("葦売りの選択を指定してください。")?;
             let phase = pending.context["phase"].as_str();
             let action = answer.get("action").and_then(Value::as_str);
-            let valid = match (phase,action) {
-                (Some("offer_reed"),Some("offer_reed"|"decline"))
-                | (Some("volunteer"),Some("volunteer"|"decline")) => answer.len()==1,
-                (Some("choose_buyer"),Some("choose_buyer")) => answer.len()==2
-                    && answer.get("buyer").and_then(Value::as_u64).is_some(),
+            let valid = match (phase, action) {
+                (Some("offer_reed"), Some("offer_reed" | "decline"))
+                | (Some("volunteer"), Some("volunteer" | "decline")) => answer.len() == 1,
+                (Some("choose_buyer"), Some("choose_buyer")) => {
+                    answer.len() == 2 && answer.get("buyer").and_then(Value::as_u64).is_some()
+                }
                 _ => false,
             };
             if !valid {
                 return Err("葦売りで提示された選択を指定してください。".into());
             }
-            let mut next=self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom {
-                payload:Value::Object(answer.clone()),
-            })?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: Value::Object(answer.clone()),
+                })?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if pending.is_d132_exemption_offer() {
