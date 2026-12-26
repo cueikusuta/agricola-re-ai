@@ -56,7 +56,6 @@ mod tests {
     };
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::model::{Config, Game, Good, Space};
-    use crate::pending::Transition;
 
     const CARD: &str = "D112";
     const SPEC: &str = include_str!(concat!(
@@ -166,6 +165,7 @@ mod tests {
             worker_ordinal,
             game.public.revealed.clone(),
         )
+        .expect("after-worker dispatch")
     }
 
     #[test]
@@ -217,10 +217,7 @@ mod tests {
         game.public.players[0].played_cards.push(CARD.to_owned());
 
         let grain_before = game.public.players[0].supply.grain;
-        assert_eq!(
-            dispatch_after_worker(&mut game, 0, Space::MajorImprovement, 1),
-            Transition::Completed
-        );
+        dispatch_after_worker(&mut game, 0, Space::MajorImprovement, 1);
         assert_eq!(
             game.public.players[0].supply.grain,
             grain_before + 1,
@@ -238,10 +235,7 @@ mod tests {
 
         // A different space does not trigger either effect.
         let grain_before = game.public.players[0].supply.grain;
-        assert_eq!(
-            dispatch_after_worker(&mut game, 0, Space::DayLaborer, 1),
-            Transition::Completed
-        );
+        dispatch_after_worker(&mut game, 0, Space::DayLaborer, 1);
         assert_eq!(game.public.players[0].supply.grain, grain_before);
         assert_eq!(game.public.players[0].granted_actions.len(), 1);
     }
