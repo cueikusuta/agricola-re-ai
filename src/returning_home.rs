@@ -399,23 +399,38 @@ impl<'a> ReturningHomeContext<'a> {
     /// D051 moves the actual adult before the return-home boundary. Keep
     /// placement origins for newborn attribution and historical use, but
     /// return-space predicates observe the actual moved person's destination.
-    fn returned_space(&self, rec:&WorkerPlacementRecord)->Space {
-        if rec.is_newborn || rec.space!=Space::Archway {
+    fn returned_space(&self, rec: &WorkerPlacementRecord) -> Space {
+        if rec.is_newborn || rec.space != Space::Archway {
             return rec.space;
         }
-        let actual=self.public.returning_home.placements.iter().rev().find(|other|
-            !other.is_newborn&&other.owner==rec.owner&&other.space==Space::Archway);
-        if !actual.is_some_and(|other|std::ptr::eq(other,rec)) {
+        let actual = self
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .rev()
+            .find(|other| {
+                !other.is_newborn && other.owner == rec.owner && other.space == Space::Archway
+            });
+        if !actual.is_some_and(|other| std::ptr::eq(other, rec)) {
             return rec.space;
         }
-        self.public.round_placement_history.records.iter().rev().find_map(|record| {
-            if record.player==rec.owner&&record.space==Space::Archway {
-                if let crate::worker_relocation::PlacementStatus::Relocated {target}=record.status {
-                    return Some(target);
+        self.public
+            .round_placement_history
+            .records
+            .iter()
+            .rev()
+            .find_map(|record| {
+                if record.player == rec.owner && record.space == Space::Archway {
+                    if let crate::worker_relocation::PlacementStatus::Relocated { target } =
+                        record.status
+                    {
+                        return Some(target);
+                    }
                 }
-            }
-            None
-        }).unwrap_or(rec.space)
+                None
+            })
+            .unwrap_or(rec.space)
     }
 
     /// Number of people (adults or newborns) owned by `player` returning from `space`.
@@ -475,7 +490,11 @@ impl<'a> ReturningHomeContext<'a> {
             .filter(|rec| {
                 rec.owner == player
                     && !rec.is_newborn
-                    && is_any_accumulation_space(self.returned_space(rec), self.players, self.card_mode)
+                    && is_any_accumulation_space(
+                        self.returned_space(rec),
+                        self.players,
+                        self.card_mode,
+                    )
             })
             .count()
     }
@@ -2531,10 +2550,10 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::Plow { .. }) => detail,
                     _ => return Err("Archway Farmland requires an explicit plow cell".into()),
                 }
-            } else if matches!(target,Space::Lessons|Space::ExtraLessons) {
+            } else if matches!(target, Space::Lessons | Space::ExtraLessons) {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
-                    Ok(detail @ crate::engine::Detail::PlayOccupation {..}) => detail,
-                    _=>return Err("Archway Lessons requires an explicit occupation".into()),
+                    Ok(detail @ crate::engine::Detail::PlayOccupation { .. }) => detail,
+                    _ => return Err("Archway Lessons requires an explicit occupation".into()),
                 }
             } else {
                 if payload.get("detail").is_some_and(|value| {

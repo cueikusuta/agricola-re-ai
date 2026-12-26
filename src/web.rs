@@ -1696,9 +1696,17 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     .map(|cell| Detail::Plow { cell })
                     .collect()
             }
-            Space::Lessons|Space::ExtraLessons => game.cards.hands[0].iter()
-                .filter(|id|game.card_set.definition(id).is_some_and(|card|card.kind==crate::cards::CardKind::Occupation))
-                .map(|id|Detail::PlayOccupation {card_id:id.clone()}).collect(),
+            Space::Lessons | Space::ExtraLessons => game.cards.hands[0]
+                .iter()
+                .filter(|id| {
+                    game.card_set
+                        .definition(id)
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                })
+                .map(|id| Detail::PlayOccupation {
+                    card_id: id.clone(),
+                })
+                .collect(),
             Space::Forest
             | Space::ClayPit
             | Space::ReedBank
