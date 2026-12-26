@@ -67,7 +67,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Removed erroneous placeholder effects (gain 1 clay / gain 1 wood) and set effects: null per vocabulary rule 5. Confirmed via Compendium v4.1 & BGA #171530: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution for V03/V05 vocabulary blockers and 0-unplaced-person edge case."
   }
 }

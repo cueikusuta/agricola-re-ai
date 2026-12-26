@@ -160,7 +160,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed by Compendium v4.1 and BGA wiki (?p=3029): 5 VP; cost is 2 clay plus returning Clay Oven or Stone Oven to the major improvements supply board (recorded in play.cost_expr). On play, immediately gain 5 food. Each time before you get a Bake Bread action, you may build Clay Oven or Stone Oven (paying its normal cost). Counts as an oven, is not an upgrade, and cannot bake. Held at needs_resolution for V08 return_improvement engine contract, before_bake_bread edge cases, and oven card tag. Issue #3512 (2026-12-25): per-card definition added in src/cards/per_card/c060.rs with clay cost, oven-ownership prerequisite, immediate 5 food on play and 5 printed points; the before-bake build, the executed oven return and the oven card tag remain unresolved as recorded above."
   }
 }

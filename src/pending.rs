@@ -334,6 +334,14 @@ pub enum PendingKind {
     /// cells that were legal stable sites when the renovation resolved; the
     /// player answers with one cell or declines. Appended at the enum tail so
     /// pre-B016 saves keep loading.
+    RenovationExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     AfterRenovationBuildStable {
         /// Source card ID that triggered this decision.
         source_card: String,
@@ -886,6 +894,9 @@ pub enum PendingResolution {
     AfterRenovationBuildStable {
         cell: Option<usize>,
     },
+    RenovationExchange {
+        confirmed: bool,
+    },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
         entry: usize,
@@ -1373,7 +1384,7 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
-        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+        if matches!(&self.kind, PendingKind::Custom { .. })
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("after_worker_optional_bundle_gain")
         {
@@ -1680,6 +1691,9 @@ impl PendingKind {
             // `pause_permitted = false` dispatcher behavior. The decline
             // travels as a real `pending_resolution` event, so replay and the
             // re-run hash stay exact.
+            Self::RenovationExchange { .. } => {
+                Some(PendingResolution::RenovationExchange { confirmed: false })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -1690,57 +1704,28 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
-            // The headless policy can decline these known optional payments
-            // without choosing a resource or spending anything. Other cards sharing these
-            // payload shapes keep their interactive interrupt contract.
-            // A108 キノコ探し (Mushroom Collector) rides the same optional
-            // after-worker exchange shape (C126 vocabulary); the
-            // one-shot headless path declines the printed "may" exchange so
-            // simulations never spend wood without a decision (B017
-            // precedent). Interactive callers confirm the exchange and the
-            // A108 resolution arm returns the wood to the used space.
-            // A056 かご joins the decline list like B017/B060: it is an
-            // optional wood-accumulation-space exchange, so headless one-shot
-            // `apply` / AI simulations must never stall on it (the interactive
-            // path still offers the owner the choice).
+            // replay.rs compares PostWorkStamp::Default resolutions exactly.
+            // Both purchase protocols must retain the historical confirmed=false decline.
+            // Decline by protocol. C126 requires an explicit policy or player choice.
             Self::Custom {
                 source_card,
                 payload,
-            } if matches!(
-                (
-                    source_card.as_str(),
-                    payload.get("type").and_then(serde_json::Value::as_str)
-                ),
-                (
-                    "B017"
-                        | "B060"
-                        | "B147"
-                        | "A108"
-                        | "A056"
-                        | "A034"
-                        | "C082"
-                        | "A138"
-                        | "B028"
-                        | "C036"
-                        | "C093"
-                        | "C042"
-                        | "C102"
-                        | "C114"
-                        | "C130",
-                    Some("after_worker_optional")
-                ) | ("D092", Some("optional_family_growth_penalty"))
-                    | ("A093", Some("optional_family_growth_after_room"))
-                    // A164 柴刈り and E166 肉焼き名人: optional resource-for-animal
-                    // exchanges are DECLINED on the one-shot headless path,
-                    // matching the B017/B060 "may pay" family above.
-                    | ("A164", Some("after_worker_optional_animal_exchange"))
-                    | ("E166", Some("e166_roastmaster"))
-                    | ("D125", Some("buy_building_resource"))
-                    | ("A168" | "A147", Some("optional_buy_animal"))
-            ) =>
+            } if source_card != "C126"
+                && matches!(
+                    payload.get("type").and_then(serde_json::Value::as_str),
+                    Some(
+                        "after_worker_optional"
+                            | "buy_building_resource"
+                            | "optional_buy_animal"
+                            | "optional_family_growth_penalty"
+                            | "optional_family_growth_after_room"
+                            | "after_worker_optional_animal_exchange"
+                            | "e166_roastmaster"
+                    )
+                ) =>
             {
                 Some(PendingResolution::Custom {
-                    payload: serde_json::json!({ "confirmed": false }),
+                    payload: serde_json::json!({"confirmed": false}),
                 })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
@@ -1803,21 +1788,6 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": false }),
-                })
-            }
-            // D125 リソース購入 (optional building-resource buy): the printed
-            // 「may」 purchase spends food, so the one-shot headless path
-            // DECLINES it — the B017 "never spend without a decision"
-            // precedent. `good: "none"` is the resolution arm's explicit
-            // no-op (model.rs `buy_building_resource`). Without this default
-            // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
-            // Hollow work action with "action paused on a pending decision".
-            Self::Custom { payload, .. }
-                if payload.get("type").and_then(|v| v.as_str())
-                    == Some("buy_building_resource") =>
-            {
-                Some(PendingResolution::Custom {
-                    payload: serde_json::json!({ "good": "none" }),
                 })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
@@ -1962,7 +1932,20 @@ impl PendingKind {
                     Some(0)
                 },
             }),
-            _ => None,
+            Self::WorkPhaseEndOptionalAction { .. } => {
+                Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
+            }
+            // New pending kinds must explicitly decide whether a headless default is safe.
+            Self::ChooseGain { .. }
+            | Self::ChoosePayment { .. }
+            | Self::DelayedWellRelief { .. }
+            | Self::ChooseAnimalPlacement { .. }
+            | Self::HarvestFeedingPlans
+            | Self::HarvestBreedingPlans
+            | Self::HarvestDecisionWindow(_)
+            | Self::SiteManagerPurchase { .. }
+            | Self::GrantedAction { .. }
+            | Self::Custom { .. } => None,
         }
     }
 }
@@ -2221,6 +2204,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::RenovationExchange { .. },
+                PendingResolution::RenovationExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

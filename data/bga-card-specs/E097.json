@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Implementation written in src/cards/per_card/e097.rs (Issue #3330); status stays not_started until GitHub Actions Rust CI passes (AGENTS.md #18: workers do not run Cargo locally). Cost ruling (2016 Lookout official appendix, 'Playing an Occupation'): the '1 food' on E097's own text is the OCCUPATION COST stated by the card effect for the follow-up play, not a Lessons fee and not a replacement of the selected card's printed cost. The selected occupation's printed/individual cost is paid on top and a food individual cost can never be removed. The follow-up occupation play uses the canonical additive path play_occupation_with_fee(owner, card, option, 1, None, None); the follow-up minor play pays its normal printed cost. Both halves are independent and optional; the offer opens when E097 is the owner's 3rd occupation (counted after its own zone move) and at least one follow-up is legal. The headless one-shot path declines. The two previously deferred grant_action entries (PR #917) are resolved by this card-specific implementation using the canonical play helpers; no shared grant_action foundation was needed. The ledger CSV is intentionally not modified (Issue #3330 scope); update its implementation_status after CI passes."
   }
 }

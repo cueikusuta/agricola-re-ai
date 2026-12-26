@@ -369,6 +369,14 @@ pub(crate) fn has_invalid_card_structure(
                             food_amount,
                             bonus_points,
                         } => (*food_amount).max(u32::try_from(*bonus_points).unwrap_or(0)),
+                        // D102 厩の見本作り: the printed bundle is one unit of
+                        // each of wood/grain/food; the larger printed gain
+                        // bounds the sanity check (the D107 twin arm).
+                        CardEffect::ReturningHomeReturnStableForMinorAction {
+                            wood,
+                            grain,
+                            food,
+                        } => (*wood).max(*grain).max(*food),
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -399,6 +407,7 @@ pub(crate) fn has_invalid_card_structure(
                         // resource-amount sanity check has nothing to measure,
                         // so it reports the neutral unit like the other
                         // non-resource effects.
+                        CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,

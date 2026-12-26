@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1、台帳 card_text 一致）: プレイ時、現在ラウンド+4と+7のラウンドスペース（14超は無視）に野菜1ずつ置く。該当ラウンド開始時に食料1を支払ってその野菜を購入できる（食料1と野菜を同時獲得ではない）。Issue #3150 で per_card 定義を追加（台帳 implementation_status は未変更のため not_started のまま。台帳同期は別作業）: src/cards/per_card/D069.rs（費用 木2・職業1・1点、OnPlayPlaceOnRoundSpaces Offsets[4,7] 野菜1、自動回収なし）。registry の has_unwired_gameplay_effect（external_id D069）で配布プールから除外。残課題は有償購入の語彙（BuyPayload）のみ。購入算術は src/d_round_and_cooking_ops.rs の apply_small_greenhouse_purchase に既存。post_play.destination は played_area（Issue #715）。"
   }
 }

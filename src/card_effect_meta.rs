@@ -405,6 +405,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_reed_bank_exchange_reed_for_vegetable",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterRenovationOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_optional_exchange",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRenovationBuildStable { .. } => row(
             TriggerPhase::After,
             "after_renovation_build_stable",
@@ -990,6 +995,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
             TriggerPhase::After,
             "returning_home_discard_all_clay_choice",
+            &[],
+        ),
+        CardEffect::ReturningHomeReturnStableForMinorAction { .. } => row(
+            TriggerPhase::After,
+            "returning_home_return_stable_for_minor_action",
             &[],
         ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
