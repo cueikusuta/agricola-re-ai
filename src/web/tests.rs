@@ -7322,20 +7322,42 @@ fn c098_quotes_e112_learned_on_final_human_work() {
         .unwrap();
     let cell = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
     for (space, detail) in [
-        (Space::Lessons, Detail::PlayOccupation { card_id: "D126".into() }),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "D126".into(),
+            },
+        ),
         (Space::Fishing, Detail::None),
         (Space::Farmland, Detail::Plow { cell }),
         (Space::Forest, Detail::None),
-        (Space::Lessons, Detail::PlayOccupation { card_id: "C098".into() }),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C098".into(),
+            },
+        ),
         (Space::Fishing, Detail::None),
-        (Space::MeetingPlace, Detail::PlayMinor { card_id: "D056".into() }),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D056".into(),
+            },
+        ),
         (Space::Forest, Detail::None),
         (Space::GrainSeeds, Detail::None),
         (Space::MeetingPlace, Detail::None),
-        (Space::GrainUtilization, Detail::Sow {
-            plantings: vec![Plant { cell, crop: Crop::Grain, extra: false }],
-            bake: 0,
-        }),
+        (
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        ),
         (Space::Forest, Detail::None),
         (Space::Fishing, Detail::None),
         (Space::DayLaborer, Detail::None),
@@ -7346,33 +7368,56 @@ fn c098_quotes_e112_learned_on_final_human_work() {
     assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 0);
     assert_eq!(game.public.players[0].supply.wood, 0);
-    assert!(!game.public.players[0].played_cards.iter().any(|id| id == "E112"));
+    assert!(!game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E112"));
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.stage_human_work(&json!({
-        "space": Space::Lessons,
-        "detail": Detail::PlayOccupation { card_id: "E112".into() },
-    })).unwrap();
+    session
+        .stage_human_work(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "E112".into() },
+        }))
+        .unwrap();
     session.bind_stage_id();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["source_card"], "C098");
     assert_eq!(offer["e112_fields"], json!([cell]));
     let id = offer["decision_id"].as_u64().unwrap();
-    session.resolve_decision(&json!({
-        "cube_cutter":true, "decision_id":id, "confirmed":true,
-        "e112_leave_crop_fields":[cell],
-    })).unwrap();
+    session
+        .resolve_decision(&json!({
+            "cube_cutter":true, "decision_id":id, "confirmed":true,
+            "e112_leave_crop_fields":[cell],
+        }))
+        .unwrap();
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
     let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual frozen breeding")
     };
     let preview = work.preview(&session.game, Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])})).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])}))
+        .unwrap();
     assert_eq!(session.game.public.round, 5);
-    assert!(session.game.public.players[0].played_cards.iter().any(|id| id == "E112"));
-    assert_eq!(session.game.public.players[0].farm[cell].tile, Tile::Field {
-        crop: Some(Crop::Grain), remaining: 3
-    });
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public, session.game.public);
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E112"));
+    assert_eq!(
+        session.game.public.players[0].farm[cell].tile,
+        Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3
+        }
+    );
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
