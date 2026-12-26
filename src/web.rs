@@ -1676,6 +1676,58 @@ fn resolve_web_construction(
     game.resolve_pending_and_resume(choice)
 }
 
+/// CPU Archway: compare only simple native resource actions against a
+/// genuine decline. A disposable canonical resolution validates each move;
+/// this never consumes a later human decision or guesses a compound plan.
+fn cpu_d051_archway_choice(game: &Game, pending: &PendingDecision) -> Result<PendingResolution, String> {
+    if pending.player == 0 || !crate::returning_home::is_archway_offer(pending) {
+        return Err("not a CPU Archway offer".into());
+    }
+    let decline = PendingResolution::Custom {
+        payload: json!({"action":"decline","manual_harvest":true}),
+    };
+    let owner = pending.player;
+    let score = |g: &Game| -> u64 {
+        [Good::Wood,Good::Clay,Good::Reed,Good::Stone,Good::Food,Good::Grain,Good::Vegetable]
+            .into_iter().map(|good| u64::from(g.public.players[owner].supply.get(good))).sum()
+    };
+    let mut baseline = game.clone();
+    baseline.resolve_pending_and_resume(decline.clone())?;
+    let mut best = (score(&baseline), decline);
+    let Some(spaces) = pending.context["effect"]["op"]["candidate_spaces"].as_array() else {
+        return Ok(best.1);
+    };
+    for raw in spaces {
+        let Ok(space) = serde_json::from_value::<Space>(raw.clone()) else {continue};
+        let details = match space {
+            Space::Forest | Space::ClayPit | Space::ReedBank | Space::Fishing
+            | Space::Copse | Space::Grove | Space::Hollow | Space::WesternQuarry
+            | Space::EasternQuarry | Space::TravelingPlayers | Space::GrainSeeds
+            | Space::VegetableSeeds => vec![Detail::None],
+            Space::ResourceMarket if game.config.players == 3 =>
+                vec![Detail::MarketChoice(Good::Reed),Detail::MarketChoice(Good::Stone)],
+            Space::ResourceMarket => vec![Detail::None],
+            Space::DayLaborer if game.public.players[owner].played_cards.iter().any(|id| id=="A114") =>
+                vec![Detail::DayLaborerGain(Good::Grain),Detail::DayLaborerGain(Good::Vegetable)],
+            Space::DayLaborer => vec![Detail::None],
+            _ => continue,
+        };
+        for detail in details {
+            let choice = PendingResolution::Custom {
+                payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+            };
+            let mut trial = game.clone();
+            if trial.resolve_pending_and_resume(choice.clone()).is_ok()
+                && trial.public.round == baseline.public.round
+                && score(&trial) > best.0
+            {
+                best = (score(&trial), choice);
+            }
+        }
+    }
+    Ok(best.1)
+}
+
 /// Quote only Archway choices that can execute on the canonical game clone.
 fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecision) -> Vec<Value> {
     if pending.player != 0 || !crate::returning_home::is_archway_offer(pending) {
@@ -2820,10 +2872,12 @@ impl Session {
                         })?;
                     continue;
                 }
-                if pending.player != 0
-                    && (crate::returning_home::is_pre_harvest_offer(pending)
-                        || crate::returning_home::is_archway_offer(pending))
-                {
+                if pending.player != 0 && crate::returning_home::is_archway_offer(pending) {
+                    let choice = cpu_d051_archway_choice(&self.game, pending)?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
+                if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"action":"decline", "manual_harvest":true}),
