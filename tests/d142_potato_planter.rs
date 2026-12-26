@@ -2,16 +2,31 @@
 #[path = "card_scenarios/harness.rs"]
 mod harness;
 
-use agricola_re_ai::engine::Detail;
+use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Good, Space};
 use harness::Scenario;
 
 fn harmless(s: &Scenario) -> Space {
-    let legal = s.game.legal_spaces();
-    [Space::Fishing, Space::DayLaborer, Space::WesternQuarry, Space::Hollow, Space::TravelingPlayers, Space::Copse, Space::Forest, Space::Grove]
-        .into_iter()
-        .find(|space| legal.contains(space))
-        .expect("a harmless legal space must exist")
+    // Pick any currently legal space other than Clay Pit / Reed Bank that
+    // applies cleanly with Detail::None and does not pause the game
+    // (trial on a clone, so a detail-requiring candidate is skipped).
+    for space in s.game.legal_spaces() {
+        if matches!(space, Space::ClayPit | Space::ReedBank) {
+            continue;
+        }
+        let mut trial = s.game.clone();
+        if trial
+            .apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .is_ok()
+            && trial.pending.is_none()
+        {
+            return space;
+        }
+    }
+    panic!("a harmless legal space must exist");
 }
 
 /// Runs one 3-player round 1 (6 worker placements, owner is player 0):
