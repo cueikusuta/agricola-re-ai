@@ -568,6 +568,20 @@ mod tests {
         // rooms=2 clay + 1 reed. The pile top is clay, so set supply to
         // clay 1 + reed 1: the card pays the second clay and the house
         // becomes clay.
+        // House Redevelopment is a round card that must be revealed before
+        // it is legal: swap it into an already-revealed slot (the D027
+        // fixture idiom), keeping the revealed/hidden partition exact.
+        if !game.public.revealed.contains(&RoundCard::HouseRedevelopment) {
+            let index = game
+                .hidden_round_deck
+                .iter()
+                .position(|&card| card == RoundCard::HouseRedevelopment)
+                .expect("HouseRedevelopment still hidden");
+            let swap = game.public.revealed.len() - 1;
+            let displaced = game.public.revealed[swap];
+            game.public.revealed[swap] = RoundCard::HouseRedevelopment;
+            game.hidden_round_deck[index] = displaced;
+        }
         let p = &mut game.public.players[0];
         assert_eq!(p.house, crate::model::House::Wood);
         assert_eq!(p.rooms(), 2);
