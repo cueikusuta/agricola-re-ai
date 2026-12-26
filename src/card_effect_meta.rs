@@ -1008,6 +1008,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "end_of_work_phase_gain_if_spaces_occupied",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_farmyard_good_placed",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_unoccupied",
