@@ -65,7 +65,8 @@ pub(super) fn major_cost_with_cards(
     // (spec contract E109-basketry-via-major-action). The override is
     // still consulted only when some played card sets one; cards with a
     // None override keep the printed cost on the major action as before.
-    let base = match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)? {
+    let base = match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)?
+    {
         Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
             return Ok(override_cost);
         }
