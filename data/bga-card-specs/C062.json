@@ -79,7 +79,7 @@
     "test_case_ids": [
       "C062-normal",
       "C062-once-per-improvement",
-      "C062-timing-pending"
+      "C062-no-cooking-improvement"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
