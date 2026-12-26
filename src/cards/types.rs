@@ -537,6 +537,13 @@ pub enum AnytimeActionKind {
         receive_animal: Animal,
         receive_amount: u32,
     },
+    /// E134 Omnifarmer: once per game, exchange one stored item of each
+    /// distinct type held on this card's own storage stack for bonus points
+    /// given by tiers (distinct_count, points; printed 2/3/4/5 -> 3/5/7/9).
+    /// The payload is AnytimePayload::Simple. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and CardSet::content_hash
+    /// stay identical.
+    ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -590,6 +597,9 @@ impl AnytimeActionKind {
                 !payments.is_empty()
                     && *receive_amount > 0
                     && payments.iter().all(|&(_, amount)| amount > 0)
+            }
+            Self::ExchangeStoredDistinctForPoints { tiers } => {
+                tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
             _ => true,
         }
@@ -1447,6 +1457,35 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C037 人工丘の集落 (Dwelling Mound): the owner must pay `n` food for
+    /// each new field tile placed on their farm, and a placement they cannot
+    /// pay for is forbidden outright (the spec's
+    /// `data/bga-card-specs/C037.json` and the unofficial compendium ruling
+    /// "You must be able to pay the food cost before placing the field
+    /// tile"). Field *cards* are not field tiles and never pay. On play the
+    /// amount is latched into `Player::field_tile_food_cost_per_tile` (the
+    /// E017 `sow_yield_delta` pattern) because the placement primitives
+    /// (`engine::plow_at`, `Player::plow_field`,
+    /// `field_sow_occ_ops::place_single_field_with_event`, `available_field`)
+    /// receive only the player, never the card definitions. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    FieldTileFoodCost(u32),
+    /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
+    /// to use the action space your right neighbor just used. Read live from
+    /// the played area by the engine shared-space gates; no Player state.
+    /// Appended at the enum tail for serde stability.
+    ReuseRightNeighborLastSpace,
+    /// E155 Visionary: family growth blocked through `until_round` unless all others grew (family > 2). Read live from played definitions. Appended at tail for serde stability.
+    BlockedFamilyGrowthUntilRound11 {
+        until_round: u8,
+    },
+    /// E060 Working Gloves: while in play, when paying an occupation cost
+    /// the owner may pay 1 chosen building resource in place of up to 2 food
+    /// (a 1-food cost also, no change; at most 1 building resource per play).
+    /// Registration copies OccupationCostSubstitution::e060_working_gloves().
+    /// Appended at enum tail for serde stability.
+    WorkingGloves,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -2188,6 +2227,13 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
+    /// E154 辺境伯 (Margrave), scoring half: while the holder lives in a stone
+    /// house, 1 bonus point per player (any seat) living in a wood or clay
+    /// house. Computed cross-player in `scoring::compute_cross_player_end_game_bonuses`;
+    /// the single-player projection cannot see other seats and returns 0.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    StoneHouseWoodClayOpponents,
     /// C134 牛の王子 (Prince of the Ox): at end-game scoring, 1 bonus point per
     /// farm space (including rooms) that has at least 1 cattle in its stable.
     /// "Farm space with cattle" is a cell where `stable_animal == Some(Animal::Cattle)`.
