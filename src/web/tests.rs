@@ -9445,17 +9445,32 @@ fn e134_actual_r4_mushroom_exchange_preserves_field_storage() {
             hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
         }
     }
-    let mut game = Game::with_cards_and_hands_with_start_player(
-        Config {
-            players: 2,
-            seed: 19,
-            additional_action_space_enabled: false,
-        },
-        set,
-        hands,
-        0,
-    )
-    .unwrap();
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (game
+                .public
+                .revealed
+                .contains(&crate::model::RoundCard::GrainUtilization)
+                || game
+                    .hidden_round_deck
+                    .iter()
+                    .rev()
+                    .take(2)
+                    .any(|card| *card == crate::model::RoundCard::GrainUtilization))
+            .then_some(game)
+        })
+        .expect("actual R1-R3 Grain Utilization reveal");
     let field = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
     for (seat, space, detail) in [
         (
