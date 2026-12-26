@@ -704,7 +704,9 @@ impl HarvestWork {
         match self {
             Self::OrdinaryFrozenFields { early, .. } => Some(early.as_ref()),
             Self::Mushroom(work) => work.frozen_fields.as_deref(),
-            Self::A073Sow { frozen_fields, .. } | Self::Construction { frozen_fields, .. } => frozen_fields.as_deref(),
+            Self::A073Sow { frozen_fields, .. } | Self::Construction { frozen_fields, .. } => {
+                frozen_fields.as_deref()
+            }
             _ => None,
         }
     }
@@ -5149,7 +5151,9 @@ impl Session {
                                 early,
                             },
                             HarvestWork::A073Sow { action, answer, .. } => HarvestWork::A073Sow {
-                                action:action.clone(),answer:answer.clone(),frozen_fields:Some(early),
+                                action: action.clone(),
+                                answer: answer.clone(),
+                                frozen_fields: Some(early),
                             },
                             HarvestWork::Mushroom(work) => {
                                 let mut work = work.clone();
@@ -5263,7 +5267,7 @@ impl Session {
             let work = HarvestWork::A073Sow {
                 action: action.clone(),
                 answer: a073_answer(input, *id)?,
-                frozen_fields:None,
+                frozen_fields: None,
             };
             let mut next = self.clone();
             next.after_card_answer(work)?;
