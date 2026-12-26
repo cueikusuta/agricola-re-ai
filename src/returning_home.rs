@@ -2642,18 +2642,15 @@ pub fn apply_returning_home_resolution(
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(
                         detail @ crate::engine::Detail::Renovate {
-                            bonus_improvement: None,
                             instant_bake: 0,
                             ..
                         },
                     ) if matches!(&detail, crate::engine::Detail::Renovate { pastures, .. } if pastures.is_empty()) => {
                         detail
                     }
-                    _ => {
-                        return Err(
-                            "Archway house redevelopment requires ordinary renovation only".into(),
-                        )
-                    }
+                    Ok(detail @ crate::engine::Detail::RenovateAndPlayMinor { .. })
+                        if matches!(&detail, crate::engine::Detail::RenovateAndPlayMinor { pastures, .. } if pastures.is_empty()) => detail,
+                    _ => return Err("Archway house redevelopment requires ordinary renovation and optional improvement".into()),
                 }
             } else if target == Space::FamilyGrowthWithRoom {
                 match payload.get("detail") {

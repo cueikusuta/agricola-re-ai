@@ -1752,7 +1752,17 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                 choices
             }
             Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth => vec![Detail::None],
-            Space::HouseRedevelopment | Space::FarmRedevelopment => vec![Detail::Renovate {
+            Space::HouseRedevelopment => {
+                let mut choices=vec![Detail::Renovate {bonus_improvement:None,instant_bake:0,pastures:vec![]}];
+                choices.extend(game.public.improvement_market.iter().map(|improvement|Detail::Renovate {
+                    bonus_improvement:Some(*improvement),instant_bake:0,pastures:vec![],
+                }));
+                choices.extend(game.cards.hands[0].iter().filter(|id| {
+                    game.card_set.definition(id).is_some_and(|card|card.kind==crate::cards::CardKind::MinorImprovement)
+                }).map(|id|Detail::RenovateAndPlayMinor {card_id:id.clone(),pastures:vec![]}));
+                choices
+            }
+            Space::FarmRedevelopment => vec![Detail::Renovate {
                 bonus_improvement: None,
                 instant_bake: 0,
                 pastures: vec![],
