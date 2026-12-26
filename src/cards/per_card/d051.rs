@@ -687,4 +687,57 @@ mod tests {
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
 
+    #[test]
+    fn d051_archway_growth_records_actual_returning_newborn_once() {
+        use crate::model::RoundCard;
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned()],vec!["A152".to_owned(),"D150".to_owned()],Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"A152"|"D150"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let game=Game::with_cards_and_hands_with_start_player(Config {
+                players:4,seed,additional_action_space_enabled:false
+            },set.clone(),hands.clone(),0).unwrap();
+            (game.hidden_round_deck.iter().rev().nth(3)==Some(&RoundCard::FamilyGrowthWithRoom)).then_some(game)
+        }).unwrap();
+        let work=|g:&mut Game,seat,space,detail|{
+            assert_eq!(g.public.active_player,seat);
+            g.apply(Action {space,detail}).unwrap();
+        };
+        work(&mut game,0,Space::Forest,Detail::None);
+        work(&mut game,1,Space::Lessons,Detail::PlayOccupation {card_id:"A152".into()});
+        for (seat,space) in [Space::Fishing,Space::ReedBank].into_iter().enumerate(){work(&mut game,seat+2,space,Detail::None);}
+        for (seat,space) in [Space::Hollow,Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat,space,Detail::None);}
+        for (seat,space) in [Space::Forest,Space::Fishing,Space::ReedBank,Space::ResourceMarket].into_iter().enumerate(){work(&mut game,seat,space,Detail::None);}
+        work(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()});
+        for (seat,space) in [Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat+1,space,Detail::None);}
+        for (seat,space) in [Space::ReedBank,Space::Fishing,Space::Forest,Space::ClayPit,Space::ResourceMarket,Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,seat%4,space,Detail::None);}
+        let room=1; // initial farm's empty cell adjacent to its starting rooms
+        work(&mut game,0,Space::FarmExpansion,Detail::Build {rooms:vec![room],stables:vec![]});
+        for (seat,space) in [Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse,Space::Grove].into_iter().enumerate(){work(&mut game,(seat+1)%4,space,Detail::None);}
+        assert_eq!(game.public.round,5);
+        assert_eq!(game.public.players[0].rooms(),3);
+        for (seat,space) in [Space::Archway,Space::Fishing,Space::Forest,Space::ClayPit,Space::DayLaborer,Space::ReedBank,Space::Copse].into_iter().enumerate(){work(&mut game,seat%4,space,Detail::None);}
+        let step=game.apply_with_decisions(Action {space:Space::Grove,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        let next=game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::FamilyGrowthWithRoom,"detail":Detail::None
+        })}).unwrap();
+        assert!(matches!(next,Transition::Paused(ref p) if p.player==1&&crate::returning_home::is_night_school_offer(p)));
+        assert_eq!(game.public.players[0].family,3);
+        let placements=&game.public.returning_home.placements;
+        assert_eq!(placements.iter().filter(|rec|rec.owner==0&&rec.is_newborn&&rec.space==Space::FamilyGrowthWithRoom).count(),1);
+        let adult=placements.iter().find(|rec|rec.owner==0&&!rec.is_newborn&&rec.space==Space::Archway).unwrap();
+        assert_eq!(adult.newborns_created,1);
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(game.public.round,6);
+        assert_eq!(game.public.work_quota[0],3);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }

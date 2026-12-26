@@ -1707,6 +1707,9 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     card_id: id.clone(),
                 })
                 .collect(),
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth => {
+                vec![Detail::None]
+            }
             Space::MajorImprovement | Space::MeetingPlace => {
                 let mut choices: Vec<_> = game.cards.hands[0]
                     .iter()

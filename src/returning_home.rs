@@ -216,6 +216,23 @@ impl ReturningHomeRoundLedger {
         }
     }
 
+    /// Attribute births from the actual second action of an Archway adult.
+    /// Its historical placement ordinal stays on Archway; the newborn
+    /// returns from the destination where it was actually created.
+    fn attribute_archway_newborns(&mut self, owner: usize, target: Space, count: u8) {
+        if count == 0 {
+            return;
+        }
+        if let Some(record) = self.placements.iter_mut().rev().find(|rec| {
+            rec.owner == owner && rec.space == Space::Archway && !rec.is_newborn
+        }) {
+            record.newborns_created = record.newborns_created.saturating_add(count);
+        }
+        for _ in 0..count {
+            self.record_newborn_placement(owner, target);
+        }
+    }
+
     /// Accumulate positive supply deltas gained by `player` during a work-phase action.
     ///
     /// Deltas are **net** per action (`after - before`, only when `after > before`),
@@ -2647,6 +2664,14 @@ pub fn apply_returning_home_resolution(
             if !matches!(transition, Transition::Completed) {
                 return Err("unresolved Archway relocation follow-up choice".into());
             }
+            let newborn_delta = game.public.players[occupant]
+                .newborns
+                .saturating_sub(before.newborns);
+            game.public.returning_home.attribute_archway_newborns(
+                occupant,
+                target,
+                newborn_delta,
+            );
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);
