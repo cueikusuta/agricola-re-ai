@@ -423,6 +423,7 @@ fn card_priority(
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
@@ -1039,9 +1040,12 @@ fn card_priority(
                                                                 }
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
+                                // E097: the follow-up occupation/minor plays are player
+                                // choices whose value depends on hand and supply; neutral.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
-                                | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                | CardEffect::OnPlayReturnStablesForGood { .. }
+                                | CardEffect::OnPlayBeneficiaryPlay => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;
                                 // the other seats' choices are not the
@@ -1798,6 +1802,21 @@ fn preferred_card(
             {
                 return None;
             }
+            // `can_play_in_context` alone is not sufficient: the caller next
+            // builds the action detail with `card_play_detail`, which can
+            // still decline (e.g. a round-space placement whose minimum
+            // count the projected supply cannot fund, or a choice option
+            // with no affordable tier). Selecting such a card here would
+            // make the whole detail policy decline for the chosen space
+            // ("detail policy declined") even though another playable card
+            // in hand has a producible detail. Require the detail too.
+            card_play_detail(
+                obs,
+                space,
+                id.clone(),
+                kind == crate::cards::CardKind::Occupation,
+                fee,
+            )?;
             Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))

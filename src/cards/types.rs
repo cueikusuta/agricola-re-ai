@@ -502,6 +502,18 @@ pub enum AnytimeActionKind {
         allowed_goods: Vec<Good>,
         gain: Vec<(Good, u32)>,
     },
+    /// Multi-species farm-animal exchange: pay each entry of `payments` (for
+    /// example 1 sheep plus 1 boar) and receive `receive_amount` of
+    /// `receive_animal` (for example 1 cattle). Payment locations and the
+    /// receive destination are fixed by the payload
+    /// (see `AnytimePayload::MultiAnimalExchange`), never by raw counts.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payments: Vec<(Animal, u32)>,
+        receive_animal: Animal,
+        receive_amount: u32,
+    },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -546,6 +558,15 @@ impl AnytimeActionKind {
                 !allowed_goods.is_empty()
                     && !gain.is_empty()
                     && gain.iter().all(|&(_, amount)| amount > 0)
+            }
+            Self::MultiAnimalExchange {
+                payments,
+                receive_amount,
+                ..
+            } => {
+                !payments.is_empty()
+                    && *receive_amount > 0
+                    && payments.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }

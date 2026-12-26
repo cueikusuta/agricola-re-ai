@@ -666,6 +666,87 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::MultiAnimalExchange {
+                        payments,
+                        receive_animal,
+                        receive_amount,
+                    } => {
+                        // Multi-species payment: expand `payments` into one
+                        // required slot per unit, then offer every choice of
+                        // payment location per slot plus a receive destination
+                        // iff the whole trade succeeds on a projection.
+                        let mut slots: Vec<Animal> = Vec::new();
+                        for &(animal, amount) in payments {
+                            for _ in 0..amount {
+                                slots.push(animal);
+                            }
+                        }
+                        if !slots.is_empty() && *receive_amount > 0 {
+                            let mut combos: Vec<Vec<AnimalLocation>> = vec![Vec::new()];
+                            for slot_animal in &slots {
+                                let locations: Vec<AnimalLocation> =
+                                    crate::hints::animal_locations(p, *slot_animal)
+                                        .iter()
+                                        .map(|(loc, _)| loc.clone())
+                                        .collect();
+                                let mut next_combos = Vec::new();
+                                for combo in &combos {
+                                    for loc in &locations {
+                                        let mut extended = combo.clone();
+                                        extended.push(loc.clone());
+                                        next_combos.push(extended);
+                                    }
+                                }
+                                combos = next_combos;
+                                if combos.is_empty() {
+                                    break;
+                                }
+                            }
+                            for payment_locations in combos {
+                                let mut projected = p.clone();
+                                let mut feasible = true;
+                                for (slot_animal, loc) in slots.iter().zip(&payment_locations) {
+                                    if crate::action_timing_ops::remove_farm_animal_at(
+                                        &mut projected,
+                                        *slot_animal,
+                                        Some(loc),
+                                    )
+                                    .is_err()
+                                    {
+                                        feasible = false;
+                                        break;
+                                    }
+                                }
+                                if !feasible {
+                                    continue;
+                                }
+                                for destination in
+                                    multi_animal_receive_destinations(&projected, *receive_amount)
+                                {
+                                    if multi_animal_apply(
+                                        &mut p.clone(),
+                                        *receive_animal,
+                                        *receive_amount,
+                                        &payment_locations,
+                                        &slots,
+                                        &destination,
+                                        &self.card_set.definitions,
+                                    )
+                                    .is_ok()
+                                    {
+                                        out.push(FreeAction::CardAnytime {
+                                            card_id: card_id.clone(),
+                                            effect_index,
+                                            payload: AnytimePayload::MultiAnimalExchange {
+                                                payment_locations: payment_locations.clone(),
+                                                receive_destination: destination,
+                                            },
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
                         allowed_goods,
                         ..
@@ -2134,6 +2215,51 @@ impl Game {
                 self.public.players[id].supply = next_player.supply;
                 *self.public.card_storage_mut(id, card_id) = candidate_storage;
             }
+            crate::cards::AnytimeActionKind::MultiAnimalExchange {
+                payments,
+                receive_animal,
+                receive_amount,
+            } => {
+                // Multi-species farm exchange: the payload fixes one located
+                // payment per payment unit (in `payments` order) and the
+                // receive destination. Payable/resolvable state is checked on
+                // a clone first, so a failure changes nothing.
+                let AnytimePayload::MultiAnimalExchange {
+                    payment_locations,
+                    receive_destination,
+                } = payload
+                else {
+                    return Err("expected MultiAnimalExchange payload".into());
+                };
+                let mut slots: Vec<Animal> = Vec::new();
+                let mut total: u32 = 0;
+                for &(animal, amount) in payments {
+                    if amount == 0 {
+                        return Err("multi-animal payment amount must be positive".into());
+                    }
+                    total = total.checked_add(amount).ok_or("payment overflow")?;
+                    for _ in 0..amount {
+                        slots.push(animal);
+                    }
+                }
+                if slots.is_empty() || *receive_amount == 0 {
+                    return Err("multi-animal exchange configuration is empty".into());
+                }
+                if payment_locations.len() != slots.len() {
+                    return Err("multi-animal payment locations do not match payments".into());
+                }
+                let mut next = self.public.players[id].clone();
+                multi_animal_apply(
+                    &mut next,
+                    *receive_animal,
+                    *receive_amount,
+                    payment_locations,
+                    &slots,
+                    receive_destination,
+                    &self.card_set.definitions,
+                )?;
+                self.public.players[id] = next;
+            }
         }
 
         match spec.frequency {
@@ -2157,6 +2283,67 @@ impl Game {
         }
         Ok(())
     }
+}
+
+/// Animal locations that can receive `amount` of `receive_animal` on `p`:
+/// the pet slot for a single animal, an empty stable cell (for one animal),
+/// a pasture holding the same species or an empty pasture (expanded to
+/// per-unit `AnimalPlan` destinations by the caller), and single-animal
+/// card holding spaces. Mirrors the destination enumeration of
+/// `FarmAnimalExchangeRule::legal_choices`.
+fn multi_animal_receive_destinations(
+    p: &Player,
+    amount: u32,
+) -> Vec<crate::engine::AnimalLocation> {
+    use crate::engine::AnimalLocation;
+    let mut out = Vec::new();
+    if amount == 1 {
+        out.push(AnimalLocation::Pet);
+        for (i, cell) in p.farm.iter().enumerate() {
+            if cell.stable && cell.stable_animal.is_none() {
+                out.push(AnimalLocation::Stable(i));
+            }
+        }
+        for h in &p.card_animal_holdings {
+            out.push(AnimalLocation::Card(h.card_id.clone()));
+        }
+    }
+    for pasture in &p.pastures {
+        out.push(AnimalLocation::Pasture(pasture.id));
+    }
+    out
+}
+
+/// Applies a multi-species farm exchange on `p`: remove one located payment
+/// per slot, then place the received animals at `receive_destination`.
+/// Returns `Err` (leaving removals in place for the caller's clone to
+/// discard) when any payment or placement is illegal.
+fn multi_animal_apply(
+    p: &mut Player,
+    receive_animal: Animal,
+    receive_amount: u32,
+    payment_locations: &[crate::engine::AnimalLocation],
+    slots: &[Animal],
+    receive_destination: &crate::engine::AnimalLocation,
+    definitions: &[crate::cards::CardDefinition],
+) -> std::result::Result<(), String> {
+    use crate::engine::AnimalLocation;
+    for (slot_animal, loc) in slots.iter().zip(payment_locations) {
+        crate::action_timing_ops::remove_farm_animal_at(p, *slot_animal, Some(loc))?;
+    }
+    let mut plan = AnimalPlan::discard_all(receive_animal, 0);
+    match receive_destination {
+        AnimalLocation::Pet => plan.pet = true,
+        AnimalLocation::Stable(i) => plan.to_stables.push(*i),
+        AnimalLocation::Pasture(id) => plan.to_pastures.push((*id, receive_amount)),
+        AnimalLocation::Card(card_id) => {
+            plan.to_cards.push(CardAnimalMove {
+                card_id: card_id.clone(),
+                quantity: receive_amount,
+            });
+        }
+    }
+    place_animals(p, &plan, receive_amount, definitions).map_err(|e| e.to_string())
 }
 
 fn material_renovation_cost(
@@ -2208,8 +2395,12 @@ fn finish_anytime_stone_renovation(p: &mut Player) {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::ActionWindow;
-    use crate::model::{Config, Game};
+    use crate::cards::{
+        verified_basic_card_set, AnytimeActionKind, AnytimeFrequency, AnytimeSpec,
+        AnytimeWindowKind, CardDefinition, CardEffect, CardKind, PostPlayDestination,
+    };
+    use crate::engine::{ActionWindow, FreeAction};
+    use crate::model::{Animal, Config, Game};
     use crate::pending::{Continuation, PendingDecision, PendingKind};
     use crate::round_boundary::{RoundBoundaryContinuation, RoundBoundaryStage};
 
@@ -2285,6 +2476,123 @@ mod tests {
     /// それ以外の pending（ChooseGain、B094 の手番保持提案等）中は
     /// Closed のままにし、RoundBoundary/FeedingPhase に誤って分類しない.
     /// 判定中の pending は apply_free も拒否するため、窓も閉じている.
+    // Issue #2282: multi-species anytime exchange (sheep + boar -> cattle).
+    const MULTI_CARD: &str = "TEST2282";
+
+    fn multi_animal_game() -> Game {
+        let mut def = CardDefinition {
+            id: MULTI_CARD.into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Anytime(AnytimeSpec {
+                allowed_windows: vec![
+                    AnytimeWindowKind::OwnTurnBeforeWork,
+                    AnytimeWindowKind::OwnTurnAfterWork,
+                ],
+                frequency: AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: AnytimeActionKind::MultiAnimalExchange {
+                    payments: vec![(Animal::Sheep, 1), (Animal::Boar, 1)],
+                    receive_animal: Animal::Cattle,
+                    receive_amount: 1,
+                },
+            })],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        };
+        def.id = MULTI_CARD.into();
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.push(def);
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 2282,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != MULTI_CARD);
+        }
+        game.cards.undealt.retain(|id| id != MULTI_CARD);
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push(MULTI_CARD.into());
+        game
+    }
+
+    fn multi_payload() -> crate::engine::AnytimePayload {
+        crate::engine::AnytimePayload::MultiAnimalExchange {
+            payment_locations: vec![
+                crate::engine::AnimalLocation::Stable(1),
+                crate::engine::AnimalLocation::Stable(2),
+            ],
+            receive_destination: crate::engine::AnimalLocation::Pet,
+        }
+    }
+
+    fn multi_action() -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: MULTI_CARD.into(),
+            effect_index: 0,
+            payload: multi_payload(),
+        }
+    }
+
+    #[test]
+    fn multi_animal_exchange_applies_when_both_species_are_held() {
+        let mut game = multi_animal_game();
+        let p = &mut game.public.players[0];
+        p.farm[1].stable = true;
+        p.farm[1].stable_animal = Some(Animal::Sheep);
+        p.farm[2].stable = true;
+        p.farm[2].stable_animal = Some(Animal::Boar);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
+        let legal = game.legal_anytime_actions(0);
+        assert!(
+            legal.contains(&multi_action()),
+            "sheep+boar must offer the multi-animal exchange: {legal:?}"
+        );
+        game.apply_free(0, multi_action()).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.animal_count(Animal::Sheep), 0);
+        assert_eq!(p.animal_count(Animal::Boar), 0);
+        assert_eq!(p.animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn multi_animal_exchange_stays_unavailable_without_either_species() {
+        // Sheep only: the boar half of the payment is missing.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[1].stable_animal = Some(Animal::Sheep);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        let hash = game.state_hash();
+        assert!(game.apply_free(0, multi_action()).is_err());
+        assert_eq!(game.state_hash(), hash);
+
+        // Boar only: the sheep half of the payment is missing.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].farm[2].stable_animal = Some(Animal::Boar);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        let hash = game.state_hash();
+        assert!(game.apply_free(0, multi_action()).is_err());
+        assert_eq!(game.state_hash(), hash);
+
+        // Already holding cattle does not substitute for the missing pair.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[1].stable_animal = Some(Animal::Cattle);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        assert!(game.apply_free(0, multi_action()).is_err());
+    }
+
     #[test]
     fn current_action_window_other_pending_stays_closed() {
         let mut game = fresh_game();
