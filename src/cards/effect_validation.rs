@@ -362,6 +362,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,

@@ -672,6 +672,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
@@ -1527,7 +1528,8 @@ fn round_phase_condition_holds(
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
-        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
+        | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => {
             trigger.site == EventKind::WorkPhaseEnd && player.work_phase_farmyard_goods_placed >= 1
         }
