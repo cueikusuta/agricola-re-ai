@@ -971,6 +971,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "end_of_work_phase_gain_if_spaces_occupied",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_spaces_unoccupied",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",

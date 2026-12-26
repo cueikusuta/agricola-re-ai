@@ -665,6 +665,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
@@ -1497,6 +1498,17 @@ fn round_phase_condition_holds(
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))
+        }
+        // E143: from round 3 onward, every clay accumulation space must
+        // be unoccupied at the work-phase end.
+        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied {
+            spaces,
+            min_round,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && round >= *min_round
+                && spaces.iter().all(|space| !used_spaces.contains(space))
         }
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
