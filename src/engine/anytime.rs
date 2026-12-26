@@ -1369,7 +1369,10 @@ impl Game {
         // Every accepted D159 declaration has to traverse the same buyer
         // consent queue. Generic Exchange transports must never skip it.
         if card_id == "D159" && effect_index == 1 {
-            if !matches!(payload, AnytimePayload::Simple | AnytimePayload::Quantity(1)) {
+            if !matches!(
+                payload,
+                AnytimePayload::Simple | AnytimePayload::Quantity(1)
+            ) {
                 return Err("D159 must offer one reed at a time".into());
             }
             return self.declare_d159(id);
