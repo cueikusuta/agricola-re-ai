@@ -2556,7 +2556,7 @@ pub fn apply_returning_home_resolution(
             let before = game.public.players[occupant].clone();
             let goods = game.public.accumulations.clone();
             let animals = game.public.animal_accumulations.clone();
-            game.execute_worker_with_field_gains(&before, &second)?;
+            game.execute_relocated_worker_with_field_gains(&before, &second)?;
             let (transition, _) = game.apply_post_work_card_effects(
                 occupant,
                 &second,

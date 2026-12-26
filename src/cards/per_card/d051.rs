@@ -517,4 +517,52 @@ mod tests {
         assert_eq!(game.public.round,4);
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
+
+    #[test]
+    fn d051_relocation_does_not_repeat_c158_physical_placement_income() {
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned(),"C158".to_owned()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"C158"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:3724,additional_action_space_enabled:false},
+            set,hands,0,
+        ).unwrap();
+        for round in 1..=2 {
+            let (first,detail)=if round==1 {
+                (Space::Lessons,Detail::PlayOccupation {card_id:"C158".into()})
+            } else {(Space::ClayPit,Detail::None)};
+            game.apply(Action {space:first,detail}).unwrap();
+            for space in [Space::Fishing,Space::ReedBank,Space::ResourceMarket] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            let (second,detail)=if round==1 {(Space::ClayPit,Detail::None)}
+            else {(Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()})};
+            game.apply(Action {space:second,detail}).unwrap();
+            for space in [Space::TravelingPlayers,Space::GrainSeeds,Space::DayLaborer] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+        }
+        assert_eq!(game.public.round,3);
+        let food=game.public.players[0].supply.food;
+        game.apply(Action {space:Space::Archway,detail:Detail::None}).unwrap();
+        assert_eq!(game.public.players[0].supply.food,food+2,"one Archway food and one C158 placement food");
+        for space in [Space::Fishing,Space::ReedBank,Space::ResourceMarket,Space::MeetingPlace,Space::ClayPit,Space::TravelingPlayers] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        let pending=game.apply_with_decisions(Action {space:Space::DayLaborer,detail:Detail::None}).unwrap();
+        assert!(matches!(pending,Transition::Paused(ref p) if p.player==0 && crate::returning_home::is_archway_offer(p)));
+        assert_eq!(game.public.card_uses.get("C158:WorkerPlaced"),Some(&2));
+        let before=game.public.players[0].supply.clone();
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"accept","space":Space::GrainSeeds})}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].supply.grain,before.grain+1);
+        assert_eq!(game.public.players[0].supply.food,before.food,"relocation is not a physical placement");
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
 }

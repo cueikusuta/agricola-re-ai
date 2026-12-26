@@ -877,7 +877,7 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
-        self.execute_worker_with_field_gains_impl(before, action, false)
+        self.execute_worker_with_field_gains_impl(before, action, false, true)
     }
 
     /// Execute a room-requiring Wish placement after E151 has authorized the
@@ -888,7 +888,15 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
-        self.execute_worker_with_field_gains_impl(before, action, true)
+        self.execute_worker_with_field_gains_impl(before, action, true, true)
+    }
+
+    pub(crate) fn execute_relocated_worker_with_field_gains(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
+        self.execute_worker_with_field_gains_impl(before, action, false, false)
     }
 
     fn execute_worker_with_field_gains_impl(
@@ -896,18 +904,21 @@ impl Game {
         before: &Player,
         action: &Action,
         delivery_nurse: bool,
+        physical_placement: bool,
     ) -> Result<()> {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
-        crate::card_events::grant_placement_income(
-            &self.card_set,
-            &mut self.public,
-            before.id,
-            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space),
-            &mut self.event_budget,
-            &self.card_use_limits,
-        )?;
+        let space=(!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
+        if physical_placement {
+            crate::card_events::grant_placement_income(
+                &self.card_set,&mut self.public,before.id,space,&mut self.event_budget,&self.card_use_limits,
+            )?;
+        } else {
+            crate::card_events::grant_placement_income_with_origin(
+                &self.card_set,&mut self.public,before.id,space,&mut self.event_budget,&self.card_use_limits,false,
+            )?;
+        }
         if delivery_nurse {
             self.execute_work_with_delivery_nurse(before.id, action)?;
         } else {
