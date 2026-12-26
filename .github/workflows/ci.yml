@@ -151,7 +151,7 @@ jobs:
   test:
     name: cargo test
     needs: [changes, lint]
-    if: ${{ (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && needs.lint.result == 'success') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' && needs.lint.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
