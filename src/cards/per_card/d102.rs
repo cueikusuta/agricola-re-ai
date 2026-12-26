@@ -101,8 +101,15 @@ mod tests {
         game.public.players[0].played_cards.push("D102".to_owned());
         game.cards.hands[0].push(FIXTURE_MINOR.to_owned());
         let farm = &mut game.public.players[0].farm;
-        for cell in farm.iter_mut().take(empty_stables) { cell.stable = true; }
-        for cell in farm.iter_mut().skip(empty_stables).take(animal_stables) { cell.stable = true; cell.stable_animal = Some(Animal::Sheep); }
+        let mut placed = 0usize;
+        for cell in farm.iter_mut() {
+            if placed >= empty_stables + animal_stables { break; }
+            if !matches!(cell.tile, crate::model::Tile::Empty) { continue; }
+            cell.stable = true;
+            if placed >= empty_stables { cell.stable_animal = Some(Animal::Sheep); }
+            placed += 1;
+        }
+        assert_eq!(placed, empty_stables + animal_stables, "enough empty cells for the fixture stables");
         game.public.active_player = 0; game
     }
     fn empty_stable_cells(game: &Game) -> Vec<usize> {
@@ -206,8 +213,7 @@ mod tests {
         let before = supply_at_pause(&game);
         game.apply(final_placement()).expect("not offered");
         assert!(game.pending.is_none()); assert_eq!(supply_at_pause(&game), before);
-        assert!(game.public.players[0].farm[0].stable);
-        assert_eq!(game.public.players[0].farm[0].stable_animal, Some(Animal::Sheep));
+        assert_eq!(game.public.players[0].farm.iter().filter(|c| c.stable && c.stable_animal == Some(Animal::Sheep)).count(), 1, "the animal-held stable stands untouched");
         assert_eq!(game.public.round, 2);
     }
     #[test]
