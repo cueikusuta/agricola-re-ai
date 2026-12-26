@@ -58,74 +58,9 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, verified_basic_card_set, CardEffect, CardKind};
-    use crate::engine::{Action, Detail, Plant};
-    use crate::harvest::SimpleHarvestDetails;
-    use crate::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
+    use crate::cards::{all_per_card_definitions, CardEffect, CardKind};
+    use crate::model::Good;
     use crate::registry::{build_default_registry, EventKind};
-
-    /// The B140 test set: the verified 2-player set plus B140. B140 is not in
-    /// the deal pool (its review is `needs_resolution`, so it is not eligible),
-    /// so it is added explicitly, as the B081 scenario tests do.
-    fn b140_set() -> crate::cards::CardSet {
-        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-        set.definitions.push(card_definition());
-        set
-    }
-
-    /// Grain Utilization is a round-card space, so it is only a legal action
-    /// when the round deck reveals it. Pick the first seed whose round 1
-    /// reveals it, as the B021 scenario tests do, so the sow is always legal.
-    fn b140_game() -> Game {
-        for seed in 1..=512 {
-            let mut game = Game::with_cards(
-                Config {
-                    players: 2,
-                    seed,
-                    additional_action_space_enabled: false,
-                },
-                b140_set(),
-            )
-            .expect("B140 scenario game setup");
-            game.start_round().expect("round 1 start");
-            if game.public.revealed.contains(&RoundCard::GrainUtilization) {
-                own(&mut game, 0, "B140");
-                return game;
-            }
-        }
-        panic!("no seed in 1..=512 reveals Grain Utilization in round 1");
-    }
-
-    fn own(game: &mut Game, player: usize, card_id: &str) {
-        for hand in &mut game.cards.hands {
-            hand.retain(|id| id != card_id);
-        }
-        game.cards.undealt.retain(|id| id != card_id);
-        game.public.players[player]
-            .played_cards
-            .push(card_id.to_owned());
-    }
-
-    /// Make player 0 the active player with exactly one worker left, so the
-    /// next committed action fills the round's worker quota and dispatches
-    /// the work-phase end (round 1 is not a harvest round).
-    fn leave_one_worker_for_player0(game: &mut Game) {
-        game.public.workers_placed = game.public.work_quota.clone();
-        game.public.workers_placed[0] -= 1;
-        game.public.active_player = 0;
-    }
-
-    /// Plow the first empty farm tile and return its cell index.
-    fn plow_one_field(game: &mut Game) -> usize {
-        game.public.players[0]
-            .plow_field()
-            .expect("plow a field for the sow");
-        game.public.players[0]
-            .farm
-            .iter()
-            .position(|c| matches!(c.tile, Tile::Field { .. }))
-            .expect("plowed field present")
-    }
 
     #[test]
     fn b140_definition_matches_the_printed_card() {
@@ -155,5 +90,4 @@ mod tests {
             .event_candidates(EventKind::WorkPhaseEnd)
             .contains(&card_id));
     }
-
 }
