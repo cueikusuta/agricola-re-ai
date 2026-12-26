@@ -16,31 +16,19 @@ pub(crate) fn can_fence_with_field_discount(p: &Player) -> bool {
     if !p.free_field_fences_once {
         return false;
     }
-    let legal = |regions: &[Vec<usize>], occupancy: Option<&[PastureOccupancy]>| {
-        let mut trial = p.clone();
-        build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).is_ok()
-    };
-    if let Some(regions) = split_candidate(p) {
-        if legal(&regions, None) {
-            return true;
-        }
-    }
-    if let Some((regions, occupancy)) = split_occupied_candidate(p) {
-        if legal(&regions, Some(&occupancy)) {
-            return true;
-        }
-    }
-    if let Some((regions, occupancy)) = general_split_candidate(p) {
-        if legal(&regions, Some(&occupancy)) {
-            return true;
-        }
+    // Include occupied splits and discounts such as C088, even with no wood.
+    if general_split_candidate(p).is_some() {
+        return true;
     }
     let empty = (0..FARM_CELLS)
         .filter(|&i| {
             matches!(p.farm[i].tile, Tile::Empty) && !crate::cards::future_site_locked(p, i)
         })
         .collect::<Vec<_>>();
-    if empty.iter().any(|&i| legal(&[vec![i]], None)) {
+    if empty
+        .iter()
+        .any(|&i| discounted_fence_wood(p, &[vec![i]], None).is_some())
+    {
         return true;
     }
     if !p
@@ -75,8 +63,7 @@ pub(crate) fn can_fence_with_field_discount(p: &Player) -> bool {
         if !p.fence_layout_fits(p.fences.union(&edges).count()) {
             continue;
         }
-        let mut trial = p.clone();
-        if build_pastures_inner(&mut trial, &[region], None, None, Some(Space::Fencing)).is_ok() {
+        if discounted_fence_wood(p, &[region], None).is_some() {
             return true;
         }
     }
@@ -182,6 +169,18 @@ pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet
     Some(edges)
 }
 
+/// A granted fencing action can stack discounts that cannot be expressed
+/// as a raw segment budget. Quote exactly what the actual action would pay.
+fn discounted_fence_wood(
+    p: &Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+) -> Option<u32> {
+    let mut trial = p.clone();
+    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).ok()?;
+    Some(p.supply.wood.saturating_sub(trial.supply.wood))
+}
+
 /// A priced fencing proposal, or `None` if it is unaffordable or over the
 /// 15-segment limit.
 pub(super) fn fence_proposal(
@@ -191,19 +190,16 @@ pub(super) fn fence_proposal(
     occupancy: Option<Vec<PastureOccupancy>>,
     kind: &str,
 ) -> Option<crate::hints::FenceProposal> {
-    let edges = fence_edges(p, &regions)?;
-    let new = edges.difference(&p.fences).copied().collect::<Vec<_>>();
-    let cost = new
-        .iter()
-        .filter(|&&edge| !p.free_field_fences_once || !edge_touches_field(p, edge))
-        .count() as u32;
-    if new.is_empty()
-        || (!p.free_field_fences_once && cost == 0)
-        || cost > budget
-        || p.fence_budget_used() + new.len() > 15
-    {
-        return None;
-    }
+    let cost = if p.free_field_fences_once {
+        discounted_fence_wood(p, &regions, occupancy.as_deref())?
+    } else {
+        let edges = fence_edges(p, &regions)?;
+        let cost = edges.difference(&p.fences).count() as u32;
+        if cost == 0 || cost > budget {
+            return None;
+        }
+        cost
+    };
     Some(crate::hints::FenceProposal {
         pastures: regions,
         occupancy,
@@ -793,7 +789,9 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
 pub fn general_split_candidate(
     player: &Player,
 ) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if player.fence_budget_used() >= 15 || player.fence_material_budget() == 0 {
+    let budget = player.fence_material_budget() as usize;
+    let discounted = player.free_field_fences_once;
+    if player.fence_budget_used() >= 15 || (!discounted && budget == 0) {
         return None;
     }
     for pasture in &player.pastures {
@@ -820,9 +818,7 @@ pub fn general_split_candidate(
             let mut edges = boundary(&first);
             edges.extend(boundary(&second));
             let added = edges.difference(&player.fences).count();
-            if player.fence_budget_used() + added > 15
-                || added > player.fence_material_budget() as usize
-            {
+            if player.fence_budget_used() + added > 15 || (!discounted && added > budget) {
                 continue;
             }
             let first_capacity = player.pasture_capacity(&Pasture {
@@ -848,8 +844,15 @@ pub fn general_split_candidate(
                     animal: if quantity == 0 { None } else { pasture.animal },
                     quantity,
                 })
-                .collect();
-            return Some((vec![first, second], allocations));
+                .collect::<Vec<_>>();
+            let regions = vec![first, second];
+            if discounted {
+                let quote = discounted_fence_wood(player, &regions, Some(&allocations));
+                if quote.is_none() {
+                    continue;
+                }
+            }
+            return Some((regions, allocations));
         }
     }
     None

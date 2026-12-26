@@ -510,6 +510,16 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "E125" => {
+            // E125 requires an explicit resource even when all options tie.
+            let option = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } if !options.is_empty() => {
+                    Some(choice_index(player, options))
+                }
+                _ => None,
+            })?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) if card_id == "B141" => {
             let option = crate::cards::B141_TIERS
                 .iter()
@@ -524,7 +534,28 @@ pub(super) fn card_play_detail(
             };
             Detail::PlayOccupationChoice { card_id, option }
         }
+        (true, None) if card_id == "C085" => {
+            use crate::cards::per_card_generated::c085::{C085_DECLINE_OPTION, C085_PAY_OPTION};
+            let can_pay = matches!(
+                player.house,
+                crate::model::House::Clay | crate::model::House::Stone
+            ) && supply.get(Good::Grain) >= 1
+                && supply.get(Good::Food) >= 2;
+            let option = if can_pay {
+                C085_PAY_OPTION
+            } else {
+                C085_DECLINE_OPTION
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                let option = choice_index(player, options);
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))

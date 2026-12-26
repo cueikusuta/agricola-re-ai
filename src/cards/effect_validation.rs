@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                        | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -726,6 +727,10 @@ pub(crate) fn has_invalid_card_structure(
                         // E097: the follow-up plays pay through the canonical
                         // play helpers; this variant itself grants no good.
                         CardEffect::OnPlayBeneficiaryPlay => 1,
+                        // E168: one animal per unoccupied room (at most 5
+                        // rooms minus family), bounded by the neutral
+                        // sanity unit like other count-scaled grants.
+                        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

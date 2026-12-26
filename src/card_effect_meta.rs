@@ -1664,6 +1664,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_family_growth_if_stone_space_revealed",
             &[RoundStart],
         ),
+        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_animal_per_unoccupied_room_by_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfStoneStock { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_stone_stock",
@@ -1819,6 +1824,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. } => row(
             TriggerPhase::After,
             "after_worker_space_extra_accumulation_placement",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_person_on_card_for_resources",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => row(

@@ -188,6 +188,7 @@ pub fn apply_on_play_effects_legacy(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
                 // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                 // flags are set here so Path 3 matches Path 1 and the engine path.
                 crate::cards::PassiveRule::SleepingCornerWishForChildren => {

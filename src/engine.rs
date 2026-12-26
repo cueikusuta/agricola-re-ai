@@ -805,6 +805,15 @@ impl Game {
     /// while the decision is still stored, so it needs the revealed/unused/
     /// mutual-exclusion filter on its own (Issue #268 R2-P1-1).
     pub(crate) fn available_spaces_for_resume(&self) -> Vec<Space> {
+        self.available_spaces_with_sharing(|_| false)
+    }
+
+    /// Additional sharing permissions only affect the occupancy gate. Keep the
+    /// board, per-player restrictions and card-space access checks in one place.
+    pub(crate) fn available_spaces_with_sharing(
+        &self,
+        may_share: impl Fn(Space) -> bool,
+    ) -> Vec<Space> {
         if self.public.finished {
             return vec![];
         }
@@ -819,11 +828,13 @@ impl Game {
                 return self.card_space_available_for(s, self.public.active_player);
             }
             (!self.public.used.contains(&s)
+                || may_share(s)
                 || (s == Space::ForestClayGap
                     && self.a162_bassinet_share_allowed(self.public.active_player))
                 // D024: while the 4th person of a declared simultaneous
                 // pair is pending, the 3rd person's space stays available
                 // to its owner even though it is already used.
+                || self.c150_shared_space(self.public.active_player) == Some(s)
                 || self.d024_second_placement_space(self.public.active_player) == Some(s))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
                 && crate::cards::per_card_generated::b138::can_use_space(
@@ -1379,6 +1390,66 @@ impl Game {
         self.public.players[player].bassinet_first_occupied_used = true;
     }
 
+    /// C150 Parrot Breeder: the space the player to the right just used,
+    /// reusable on the owner's turn for 1 grain. Empty accumulation spaces
+    /// and the Meeting Place are excluded; a right neighbor with no
+    /// placement this round yields no target.
+    pub(crate) fn c150_shared_space(&self, player: usize) -> Option<Space> {
+        let n = self.config.players;
+        if n < 2 || player >= n {
+            return None;
+        }
+        if self.public.players[player].supply.grain < 1 {
+            return None;
+        }
+        if !self.player_has_passive(
+            player,
+            crate::cards::PassiveRule::ReuseRightNeighborLastSpace,
+        ) {
+            return None;
+        }
+        let right = crate::post_play_destination::right_neighbor_seat(player, n)?;
+        if right != (player + n - 1) % n {
+            return None;
+        }
+        let space = self
+            .public
+            .round_placement_history
+            .previous_turn_player_last_space(player, n)?;
+        if space == Space::MeetingPlace || !self.public.used.contains(&space) {
+            return None;
+        }
+        if space.is_accumulation_space(n, self.card_set.enabled()) {
+            let empty = if matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            ) {
+                self.public
+                    .animal_accumulations
+                    .get(&space)
+                    .copied()
+                    .unwrap_or(0)
+                    == 0
+            } else {
+                self.public.accumulations.get(&space).copied().unwrap_or(0) == 0
+            };
+            if empty {
+                return None;
+            }
+        }
+        Some(space)
+    }
+
+    /// C150: pay 1 grain when entering the right neighbor's just-used space.
+    /// Must run BEFORE commit_worker_placement.
+    pub(crate) fn consume_c150_share(&mut self, player: usize, space: Space) {
+        if self.c150_shared_space(player) == Some(space) {
+            let _ = self.public.players[player]
+                .supply
+                .pay(crate::model::Good::Grain, 1);
+        }
+    }
+
     fn field_doctor_growth_available(&self, p: &Player) -> bool {
         !self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p)
     }
@@ -1434,7 +1505,11 @@ impl Game {
     }
 
     // Regular, resumed and preview placements all operate on a speculative copy.
-    fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_growth_checked_worker(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         if matches!(
             action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
@@ -2237,6 +2312,9 @@ impl Game {
         if space == Space::FamilyGrowthNoRoom && self.c129_can_share_urgent_wish(player) {
             return true;
         }
+        if self.c150_shared_space(player) == Some(space) {
+            return true;
+        }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
             && !me.bassinet_first_occupied_used
             && space.accumulation_for(self.config.players).is_none()
@@ -2717,7 +2795,7 @@ impl Game {
     }
 
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
-        use crate::hints::{FenceHints, FenceProposal};
+        use crate::hints::FenceHints;
         let owner = &self.public.players[self.public.active_player];
         let payer =
             checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
@@ -2731,7 +2809,11 @@ impl Game {
                 proposals: Vec::new(),
             };
         };
-        let p = payer.as_ref();
+        Self::fence_hints_for_payer(&payer)
+    }
+
+    pub(crate) fn fence_hints_for_payer(p: &Player) -> crate::hints::FenceHints {
+        use crate::hints::{FenceHints, FenceProposal};
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());
@@ -3109,6 +3191,7 @@ impl Game {
                 // the shared-entry exception, then run the shared space/worker
                 // bookkeeping (chronological-first record, occupants, used set).
                 next.consume_bassinet_share(player, action.space);
+                next.consume_c150_share(player, action.space);
                 next.commit_work_action(player, &action)?;
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
@@ -3756,6 +3839,7 @@ impl Game {
                 next.commit_card_action_space_placement(player, card_id);
             } else {
                 next.consume_bassinet_share(player, completion.action.space);
+                next.consume_c150_share(player, completion.action.space);
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
@@ -4104,6 +4188,7 @@ impl Game {
             } else {
                 // A025 Bassinet: same shared logic as in apply_with_plans_impl.
                 next.consume_bassinet_share(id, action.space);
+                next.consume_c150_share(id, action.space);
                 next.commit_work_action(id, action)?;
                 next.record_work_phase_commit(id, action.space, &self.public.players[id]);
             }

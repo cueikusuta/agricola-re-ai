@@ -3851,15 +3851,10 @@ pub enum CardEffect {
     /// board only), they MAY immediately place another unplaced person on ANY
     /// action space, explicitly even an already-occupied one, and execute that
     /// space. Unlike B152 (same person move) and C042 (unused accumulation
-    /// spaces only), the follow-up person is a second person and occupancy never
-    /// gates the target; the only exclusions are the trigger space itself (no
-    /// recursion on the taken accumulation) and the Meeting Place (one person per
-    /// round; Unofficial Compendium v4.1 errata reading in
-    /// data/bga-card-specs/D151.json). The after-worker handler offers the
-    /// placement as an after_worker_optional pending decision; confirming
-    /// executes the chosen space core action with a second person and commits in
-    /// Game::apply_d151_spin_doctor_placement (C042 direct-placement shape: a
-    /// rules placement, so other after-worker triggers do not fire on it).
+    /// spaces only), the follow-up uses a second person. Exclude the trigger
+    /// space itself and the occupied Meeting Place pending clarification
+    /// (data/bga-card-specs/D151.json). Post-work effects use the original
+    /// pile sizes. Nested interactive choices are not supported.
     /// Counts against the normal worker quota (requires a person left).
     /// Headless one-shot path declines. Appended at enum tail so serde variants,
     /// saved-game bytes and CardSet content_hash stay byte-identical for
@@ -3910,6 +3905,32 @@ pub enum CardEffect {
     AdoptNewbornPayToActSameRound {
         /// Food paid from supply (printed: 1).
         food_cost: u32,
+    },
+    /// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`,
+    /// offer the optional payment of `food_cost` food to place another
+    /// unplaced person from home on this card, and grant the reward the
+    /// owner chooses (3 stone, or 1 grain + 1 vegetable). The after-worker
+    /// handler offers it as an `after_worker_optional` pending decision;
+    /// confirmation runs `model::pending_resume` (the C042 shape). The
+    /// headless one-shot path declines. Appended at the enum tail.
+    AfterWorkerSpacePlacePersonOnCardForResources {
+        card_id: String,
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
+    /// E168 \u898b\u7fd2\u3044\u8abf\u6559\u5e2b (Apprentice Animal Trainer): at the
+    /// start of each round, gain 1 animal per unoccupied room of the
+    /// owner\u2019s house \u2014 sheep for wood rooms, boar for clay rooms, cattle
+    /// for stone rooms. Unoccupied means rooms minus family members
+    /// (spec: data/bga-card-specs/E168.json). Animals are placed with the
+    /// standard gained-animal placement (pasture, stable, pet, then
+    /// discard). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and CardSet::content_hash stay byte-identical
+    /// for unaffected cards.
+    StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+        wood_animal: Animal,
+        clay_animal: Animal,
+        stone_animal: Animal,
     },
 }
 
@@ -4178,6 +4199,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+            | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -4504,6 +4526,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C150 Parrot Breeder: shared-space gate read live by engine.
+                PassiveRule::ReuseRightNeighborLastSpace => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -4645,8 +4669,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Plain play declines the optional purchase or exchange.
-                if matches!(id, "B113" | "B141") {
+                // Plain play declines the optional purchase or exchange
+                // (B113/B141) or the optional housing payment (C085).
+                if matches!(id, "B113" | "B141" | "C085") {
                     continue;
                 }
                 if let Some(opt) = options.first() {
