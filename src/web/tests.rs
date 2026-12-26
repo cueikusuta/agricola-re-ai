@@ -11526,7 +11526,7 @@ fn e134_actual_r7_stone_company_minor_preserves_field_storage() {
         (2, Space::DayLaborer, Detail::None),
         (1, Space::Fishing, Detail::None),
         (2, Space::Forest, Detail::None),
-        (0, Space::DayLaborer, Detail::None),
+        (0, Space::Hollow, Detail::None),
         (1, Space::ClayPit, Detail::None),
         (2, Space::Grove, Detail::None),
         (
@@ -11555,7 +11555,13 @@ fn e134_actual_r7_stone_company_minor_preserves_field_storage() {
         (2, Space::Hollow, Detail::None),
     ] {
         assert_eq!(game.public.active_player, seat);
-        game.apply(Action { space, detail }).unwrap();
+        if matches!(&detail, Detail::PlayMinor { card_id } if card_id == "A023") {
+            assert!(game.public.players[0].supply.clay >= 2);
+            assert!(game.public.players[0].supply.reed >= 1);
+        }
+        let round = game.public.round;
+        game.apply(Action { space, detail })
+            .unwrap_or_else(|err| panic!("round {round}, seat {seat}, {space:?}: {err}"));
     }
     assert_eq!(game.public.round, 7);
     assert!(game.will_harvest_after_work());
