@@ -352,6 +352,17 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // B152 駆け出し画家: same commit rewrite onto the chosen
+                    // empty target space (Small Theater / Lessons), so Day
+                    // Laborer is vacated exactly once.
+                    if pending.is_junior_artist_offer() {
+                        if let Err(error) =
+                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
+                        {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,
@@ -376,7 +387,9 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
-                let d097_free = crate::returning_home::is_d097_free_occupation_offer(&pending);
+                // D097 無心する学生 and C097 種子研究者 answer the same fee-0
+                // free-occupation op, so one predicate covers both.
+                let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -475,7 +488,7 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || d097_free || paper_maker || follow_up)
+                    if (copy || night_school || farmland || free_occ || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -489,7 +502,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || d097_free || copy)
+                            if !(night_school || farmland || free_occ || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

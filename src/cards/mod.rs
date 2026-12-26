@@ -1023,6 +1023,17 @@ pub enum CardEffect {
         optional: bool,
         cap: Option<u32>,
     },
+    /// A037 Bucksaw: after each renovation the owner may pay `give` to
+    /// gain `receive` and bonus points. Pauses on
+    /// `PendingKind::RenovationExchange` when the dispatch can pause;
+    /// the headless one-shot path declines via `default_resolution`.
+    AfterRenovationOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// D081 屋根梯子 (Roof Ladder): at the end of each renovation (the clay
     /// construction trigger whose pre-action house differs in material from
     /// the house after it), gain `amount` of `good` (printed card: 1 stone).
@@ -2736,8 +2747,9 @@ pub enum CardEffect {
     /// - Work-phase triggers (`AfterWorkerSpaces`, `AfterBakeBread`) pause with
     ///   [`crate::pending::PendingKind::SpendResource`] when at least one option
     ///   is affordable.
-    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`)
-    ///   are executed plan-driven via `FeedingPlan::spend_choices`.
+    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`,
+    ///   `HarvestFeeding`, `HarvestAfterFeeding`) are executed plan-driven
+    ///   via `FeedingPlan::spend_choices`.
     ///
     /// Appended at the enum tail so existing serde variants and content hashes
     /// remain byte-identical.
@@ -2778,13 +2790,13 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093): explicitly
+    /// gated in hard_cluster_2_ops rather than falling into the
+    /// band-A/B/E per-card chains; B096 and E090 were migrated to per-card files.
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
     /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
-    /// rejoins the default pool through the band-A per-card chain; B096
-    /// 養樹園の指物師 followed the same route in Issue #3341
-    /// (src/cards/per_card/b096.rs).
+    /// (both migrated to per-card files; see src/cards/per_card/b096.rs and e090.rs).
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3673,6 +3685,20 @@ pub enum CardEffect {
     AfterAnyTakeAccumulationCountGain {
         tiers: Vec<(u32, Vec<(Good, u32)>)>,
     },
+    /// D093 羊調査員 (Sheep Inspector): once per work phase, after the owner
+    /// completed one of their own people's actions, the owner MAY pay
+    /// `sheep_cost` sheep (from the farm) and `food_cost` food to return one
+    /// other already placed person home (reuse allowed in the same work
+    /// phase; the Meeting Place is never offered). Resolved by the engine's
+    /// inline post-work offer in `engine/card_hooks.rs`; the generic
+    /// after-worker dispatch never fires it. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay byte-identical.
+    AfterWorkerOptionalReturnPlacedPersonHome {
+        /// Sheep paid from the farm (printed: 1).
+        sheep_cost: u32,
+        /// Food paid from supply (printed: 2).
+        food_cost: u32,
+    },
     /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
     /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
     /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
@@ -3713,6 +3739,113 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// B152 駆け出し画家 (Junior Artist): each time the owner uses
+    /// `trigger_space` (printed: Day Laborer), AFTER that use they may pay
+    /// `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to one of `target_spaces` — printed Small Theater (the
+    /// four-player Traveling Players space) or Lessons (both Lessons spaces,
+    /// the B029/C131 reading in `docs/rule-decisions.md`) — only while that
+    /// target is still unoccupied, to use it. The offer pauses at the
+    /// FinishPlacement step of the post-work chain (the B130 汎農 shape):
+    /// on confirmation the food is paid, the chosen target's core action
+    /// executes with the confirmed detail (Traveling Players takes its
+    /// accumulation; Lessons plays an occupation for its normal fee), and
+    /// the placement commit lands on the target instead of the trigger, so
+    /// Day Laborer is vacated; declining commits Day Laborer as usual. The
+    /// one-shot headless path declines. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerMoveSamePersonToChoiceSpace {
+        trigger_space: Space,
+        target_spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+    },
+    /// C042 激しい空腹 (Ravenous Hunger): each time the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds action space), they MAY
+    /// immediately place another unplaced person on an unoccupied
+    /// accumulation space and additionally gain 1 good/animal of the kind
+    /// accumulating there. The after-worker handler
+    /// (`handle_after_worker_space_extra_accumulation_placement`) offers the
+    /// placement as an `after_worker_optional` pending decision naming the
+    /// candidate accumulation spaces; confirmation places the person and
+    /// pays the accumulation plus the printed +1 in
+    /// `model::pending_resume` (the C125 direct-placement shape — the extra
+    /// placement is a rules placement, so other cards' after-worker
+    /// triggers do not fire on it). The headless one-shot path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceExtraAccumulationPlacement {
+        card_id: String,
+        spaces: Vec<Space>,
+    },
+    /// C021 石の心臓 (Heart of Stone): each preparation phase that reveals a
+    /// NEW stone accumulation space (Western/Eastern Quarry round card),
+    /// grows the owner's family by one member immediately without placing a
+    /// person, provided a room is free. The reveal check is the same reading
+    /// as `StartRoundGainIfStoneSpaceRevealed` (A096); the round-start
+    /// dispatch has no player-decision channel and the printed effect is
+    /// mandatory (`optional: false`), so the growth is applied
+    /// deterministically whenever a room is free and the family is below the
+    /// 5-member cap. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    StartRoundFamilyGrowthIfStoneSpaceRevealed,
+    /// E141 野菜販売人 (Vegetable Vendor): after the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds space), they may optionally
+    /// take one Major or Minor Improvement action at the normal cost. The
+    /// offer rides the shared `PendingKind::MajorOrMinorImprovementAction`
+    /// decision (A095) with `declinable: true`; when no candidate is payable
+    /// the optional offer resolves without pausing (A023/A095 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceOptionalImprovementAction {
+        spaces: Vec<Space>,
+    },
+    /// C097 種子研究者 (Seed Researcher): in each round's returning-home
+    /// phase, when BOTH `first` and `second` (printed: the Grain Seeds and
+    /// Vegetable Seeds action spaces) held a person during that round's work
+    /// phase — any player's person, the owner need not have used either
+    /// space — the owner MAY play one occupation from hand without paying
+    /// the occupation cost. The mandatory 2-food half of the printed effect
+    /// rides the existing `ReturningHomeGainIf` condition
+    /// `BothSpacesOccupied` (the A141 カブ農家 shape), evaluated at
+    /// `ReturningHomeStart` while the occupants are still on the board.
+    /// The optional play is offered by
+    /// `returning_home::seed_pair_free_occupation_effects` in the shared
+    /// AfterReturningHome offer window (the D097 無心する学生 / D018 蒸気鋤
+    /// window) through the existing fee-0
+    /// `ReturningHomeOp::NightSchoolOccupation` op, so the headless path
+    /// declines and accepting runs the canonical
+    /// `play_occupation_with_fee(..., 0, ...)` helper — the play still counts
+    /// as an occupation played. No new execution primitive is introduced.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    ReturningHomeFreeOccupationIfBothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
+    /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
+    /// (counted after this card's own hand→played zone move), the owner may
+    /// immediately play one more occupation from hand for an occupation cost
+    /// of 1 food — PLUS the selected occupation's printed/individual cost,
+    /// which a card effect cannot remove (2016 Lookout appendix "Playing an
+    /// Occupation": the food stated on the card effect is the occupation
+    /// cost; the card's own printed cost is the separate individual cost) —
+    /// and/or play one minor improvement from hand by paying its normal
+    /// cost. The two halves are independent and each may be declined; playing
+    /// the extra occupation does not cancel the minor option. The offer is
+    /// created by `dispatch_play`'s dedicated E097 branch after the Before
+    /// phase (the play executor cannot pause inside Before, Issue #268
+    /// R2-P0-2), and the apply flow pauses it with the normal PostWork
+    /// continuation. Resolution runs the chosen plays through the canonical
+    /// helpers (`play_occupation_with_fee(..., 1, ...)` for the occupation —
+    /// additive occupation cost plus the card's individual cost — and the
+    /// ordinary minor-play path for the minor), with snapshot rollback on
+    /// any nested decision or error. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    OnPlayBeneficiaryPlay,
 }
 
 impl CardEffect {
@@ -3765,18 +3898,6 @@ pub(crate) fn apply_on_play_effects_at_round(
     id: &str,
     round: Option<u8>,
 ) -> Result<(), String> {
-    // C140 包装の達人: on play, register the persistent alternative-action rule
-    // letting the owner take a Bake Bread action instead of a Minor Improvement
-    // action (optional; may decline). The rule itself uses the
-    // `AlternativeActionRule` vocabulary (`alt_action_access`); registration is
-    // an id-based hook here so the `CardEffect` enum stays closed for the
-    // exhaustive matches that inspect it elsewhere.
-    if id == "C140" {
-        crate::alt_action_access::register_alternative_action_rule(
-            player,
-            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
-        );
-    }
     apply_on_play_with_receipts(set, player, id, round, |_, _, _| Ok(()))
 }
 
@@ -3991,13 +4112,16 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+            | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
+            | CardEffect::OnPlayBeneficiaryPlay => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4319,9 +4443,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::Swagman
                 | PassiveRule::BassinetFirstOccupied
-                | PassiveRule::LargeScaleFarmer => {
+                | PassiveRule::LargeScaleFarmer
+                | PassiveRule::JobContract => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
-                    // B150: the two-space move is read live by the engine commit path.
+                    // B150/C023: the two-space use is read live by the engine commit path.
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
                     player.has_sleeping_corner = true;
@@ -4695,6 +4820,13 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // C097 種子研究者: both halves (the mandatory seed-pair food gain
+            // and the optional fee-0 occupation play) are owned by the
+            // returning-home machinery (`returning_home::scheduled_gains` and
+            // `returning_home::seed_pair_free_occupation_effects`), never by
+            // the on-play projection. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             // D097 無心する学生: the per-harvest free occupation play is
             // offered by the AfterReturningHome machinery
             // (`returning_home::harvest_start_free_occupation_effects`),
@@ -4707,6 +4839,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D093 羊調査員: the optional 1 sheep + 2 food recall is offered
+            // after the owner's own worker placement
+            // (`engine/card_hooks.rs`), never while playing the card.
+            CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
@@ -4717,6 +4853,7 @@ pub(crate) fn apply_on_play_with_receipts(
             _ => {}
         }
     }
+    crate::alt_action_access::register_played_card_alternative(player, id);
     Ok(())
 }
 

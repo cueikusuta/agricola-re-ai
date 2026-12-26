@@ -266,7 +266,7 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        if matches!(card_id.as_str(), "B113" | "B141") {
+                        if matches!(card_id.as_str(), "B113" | "B141" | "E125") {
                             return self.play_occupation_with_fee(
                                 player,
                                 card_id,
@@ -340,6 +340,15 @@ impl Game {
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        // E125 遅れてきた旅人 carries a mandatory on-play
+                        // resource choice; the plain occupation detail cannot
+                        // express it (see `play_occupation_with_fee_impl`).
+                        if card_id == "E125" {
+                            return Err(
+                                "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                    .into(),
+                            );
+                        }
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -696,6 +705,62 @@ impl Game {
         );
     }
 
+    /// E125 遅れてきた旅人 (Delayed Wayfarer): in the round the card is
+    /// played, the owner may place one person from the personal supply
+    /// (paraphrase of the ledger row E125 `card_text`; the in-repo ruling is
+    /// `docs/rule-decisions.md` 2026-12-25).
+    ///
+    /// The person is not a family member, exactly like E093's: the engine
+    /// expresses it as ONE extra placement in the played round's quota —
+    /// `work_quota[player] += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`. The round
+    /// boundary rebuilds the quota from `Player::family` and clears the
+    /// temporary ledger, which is exactly the printed "this round only":
+    /// the card never grants again in later rounds, `Player::family`,
+    /// harvest feeding and family-size scoring stay untouched, and with all
+    /// five persons in the family nothing is left in the supply to place.
+    ///
+    /// Timing: the printed placement happens after every player has placed
+    /// all their people, at the end of the work phase. The quota model has
+    /// no post-phase trigger, so the grant is applied at play time and is
+    /// usable from the owner's next turn of the same round — still before
+    /// the returning-home phase, and never into the next round. The stricter
+    /// end-of-work-phase trigger remains future vocabulary work (see
+    /// `docs/rule-decisions.md` 2026-12-25).
+    pub(crate) fn grant_e125_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        // E125 needs a person that is still in the personal supply: with all
+        // five person tokens in the family nothing is left to place.
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "E125")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+        });
+        if !eligible {
+            return;
+        }
+        // One granted person per play: the round boundary clears the ledger,
+        // and only an entry this card wrote counts.
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|granted| granted.iter().any(|(source, _)| source == "E125"))
+        {
+            return;
+        }
+        if let Some(quota) = self.public.work_quota.get_mut(player) {
+            *quota = (*quota).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "E125",
+            TemporaryWorkerReturnPolicy::ReturnToSupply,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
@@ -755,6 +820,26 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        self.execute_worker_with_field_gains_impl(before, action, false)
+    }
+
+    /// Execute a room-requiring Wish placement after E151 has authorized the
+    /// no-room exception.  The permission is passed only through this action's
+    /// execution chain; it is not a persistent or globally visible game flag.
+    pub(crate) fn execute_worker_with_field_gains_with_delivery_nurse(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
+        self.execute_worker_with_field_gains_impl(before, action, true)
+    }
+
+    fn execute_worker_with_field_gains_impl(
+        &mut self,
+        before: &Player,
+        action: &Action,
+        delivery_nurse: bool,
+    ) -> Result<()> {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
@@ -766,7 +851,11 @@ impl Game {
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
-        self.execute_work(before.id, action)?;
+        if delivery_nurse {
+            self.execute_work_with_delivery_nurse(before.id, action)?;
+        } else {
+            self.execute_work(before.id, action)?;
+        }
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
@@ -852,8 +941,36 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141") {
+            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141" | "E125") {
                 return Err("card does not offer an occupation choice".into());
+            }
+            // E125 遅れてきた旅人: the building-resource choice is mandatory
+            // on play (unlike B113/B141, where the plain play declines), so
+            // it must travel as PlayOccupationChoice action data.
+            if card_id == "E125" {
+                match chosen_option {
+                    None => {
+                        return Err(
+                            "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                .into(),
+                        );
+                    }
+                    Some(option) => {
+                        let options_len = card
+                            .effects
+                            .iter()
+                            .find_map(|e| match e {
+                                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                    Some(options.len())
+                                }
+                                _ => None,
+                            })
+                            .unwrap_or(0);
+                        if option >= options_len {
+                            return Err("occupation choice index out of range".into());
+                        }
+                    }
+                }
             }
         }
         let mut remaining_fee = fee;
@@ -974,6 +1091,24 @@ impl Game {
                     }
                 }
             }
+        }
+        // E125 遅れてきた旅人: gain the chosen building resource, then grant
+        // the round-only extra person (see `grant_e125_extra_person`). The
+        // mandatory choice was validated at the top of this function.
+        if card_id == "E125" {
+            if let Some(card) = self.card_set.definition(card_id).cloned() {
+                if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
+                    _ => None,
+                }) {
+                    crate::cards::apply_choice_gain(
+                        &mut self.public.players[id],
+                        &options,
+                        chosen_option.unwrap_or(0),
+                    )?;
+                }
+            }
+            self.grant_e125_extra_person(id);
         }
         Ok(())
     }
@@ -1104,6 +1239,33 @@ impl Game {
 
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
+    }
+
+    /// Same as [`Self::execute_work`], but the current Basic/Modest Wish
+    /// placement has already been authorized to ignore its room requirement
+    /// by E151.  Keeping this as a separate entry point prevents a used E151
+    /// or a nested card effect from accidentally receiving the permission.
+    fn execute_work_with_delivery_nurse(&mut self, id: usize, act: &Action) -> Result<()> {
+        let space = act.space;
+        let detail = &act.detail;
+        if let Detail::WithCostSubstitution {
+            detail: inner,
+            plan,
+        } = detail
+        {
+            if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
+                return Err("nested cost substitution details are not allowed".into());
+            }
+            return self.execute_work_with_substitution_impl(
+                id,
+                space,
+                inner,
+                Some(plan),
+                true,
+                true,
+            );
+        }
+        self.execute_work_with_substitution_impl(id, space, detail, None, true, true)
     }
 
     /// Play a minor improvement from the active player's hand after a House
@@ -1239,7 +1401,11 @@ impl Game {
             self.public.round,
             self.public.used_by_player.get(player),
         )
-        .with_card_counters(self.public.card_accumulations.get(&player));
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
         crate::cards::pay_replacement_food_cost(
             &self.card_set,
             &mut self.cards.hands[player],
@@ -1281,7 +1447,11 @@ impl Game {
             self.public.round,
             self.public.used_by_player.get(player),
         )
-        .with_card_counters(self.public.card_accumulations.get(&player));
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -1302,6 +1472,25 @@ impl Game {
         detail: &Detail,
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         major_or_minor_action: bool,
+    ) -> Result<()> {
+        self.execute_work_with_substitution_impl(
+            id,
+            space,
+            detail,
+            substitution_plan,
+            major_or_minor_action,
+            false,
+        )
+    }
+
+    fn execute_work_with_substitution_impl(
+        &mut self,
+        id: usize,
+        space: Space,
+        detail: &Detail,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        major_or_minor_action: bool,
+        delivery_nurse: bool,
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
@@ -1398,12 +1587,13 @@ impl Game {
             }
             *chosen = Some(cells.clone());
             let original = self.replace_card_set(temporary);
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -1431,12 +1621,13 @@ impl Game {
                 let temporary =
                     selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
                 let original = self.replace_card_set(temporary);
-                let result = self.execute_work_with_substitution(
+                let result = self.execute_work_with_substitution_impl(
                     id,
                     space,
                     detail,
                     substitution_plan,
                     major_or_minor_action,
+                    delivery_nurse,
                 );
                 self.card_set = original;
                 return result;
@@ -1456,12 +1647,13 @@ impl Game {
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -1489,12 +1681,13 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = self.replace_card_set(temporary);
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -2342,7 +2535,9 @@ impl Game {
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                grow(p, true, round)?;
+                // E151 is authorized only by the checked worker path and is
+                // consumed there; this flag does not leak into nested effects.
+                grow(p, !delivery_nurse, round)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
@@ -2454,7 +2649,7 @@ impl Game {
                         fence(p)?;
                     }
                     if !plantings.is_empty() || !baking.is_empty() {
-                        self.execute_work_with_substitution(
+                        self.execute_work_with_substitution_impl(
                             id,
                             space,
                             &Detail::SowDetailed {
@@ -2463,6 +2658,7 @@ impl Game {
                             },
                             None,
                             major_or_minor_action,
+                            delivery_nurse,
                         )?;
                     }
                     if !*fence_first {

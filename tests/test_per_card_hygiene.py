@@ -8,7 +8,7 @@ PER_CARD = ROOT / "src/cards/per_card"
 LEGACY = {
     "A010.rs", "A036.rs", "A099.rs", "B014.rs", "B015.rs", "B031.rs",
     "B043.rs", "B044.rs", "B069.rs", "B078.rs", "C053.rs", "D016.rs", "D036.rs",
-    "D067.rs", "D069.rs", "D119.rs", "E131.rs", "E133.rs", "E152.rs",
+    "D067.rs", "D069.rs", "D119.rs", "E125.rs", "E130.rs", "E131.rs", "E133.rs", "E152.rs",
 }
 
 

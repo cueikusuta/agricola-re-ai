@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 use crate::model::{Config, Game, Good};
 
 #[test]
@@ -261,7 +261,7 @@ fn b063_preoccupation_exchange_funds_cost_and_replays() {
         // Forest is seat 1's second round-1 worker, so the round boundary
         // runs inside this apply: round 2 opens with the start player
         // (seat 0; no automatic marker rotation and seat 0 holds the
-        // marker). Copse would be illegal here 窶・it is an additional
+        // marker). Copse would be illegal here — it is an additional
         // action space and `Config::default()` keeps those disabled.
         game.apply(Action {
             space: Space::Forest,
@@ -281,8 +281,8 @@ fn b063_preoccupation_exchange_funds_cost_and_replays() {
     };
 
     let mut headless = ready();
-    // The supply edits below 窶・and ready()'s wood grant before the first
-    // logged action (it funds B063's 2-wood play cost) 窶・are test-only
+    // The supply edits below — and ready()'s wood grant before the first
+    // logged action (it funds B063's 2-wood play cost) — are test-only
     // out-of-band changes with no log event, so a whole-log replay cannot
     // reproduce the recorded prestate of the final work action. Rebuild
     // the game, mirror every edit at its log position, and replay each
@@ -984,7 +984,7 @@ fn cards_without_a_declared_limit_are_unlimited() {
 }
 
 /// End-to-end test for Issue #268 completion condition:
-/// real card event 竊・pause 竊・save 竊・restore 竊・resolve 竊・resume 竊・replay succeeds consistently.
+/// real card event → pause → save → restore → resolve → resume → replay succeeds consistently.
 ///
 /// This test uses a real card (PendingProbe) that triggers a pending decision during
 /// the post-work card effect chain, exercises the full pause/resume cycle including

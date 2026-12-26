@@ -452,6 +452,11 @@
       "tag": "after_wood_deposit_threshold_exchange"
     },
     {
+      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
+      "phase": "after",
+      "tag": "after_work_phase_gain_if_resource_greater_than"
+    },
+    {
       "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
       "phase": "after",
       "tag": "after_worker_accumulation_at_most_grant_improvement_action"
@@ -662,6 +667,11 @@
       "tag": "after_worker_optional_pay_good_gain_animal"
     },
     {
+      "variant": "AfterWorkerOptionalReturnPlacedPersonHome",
+      "phase": "after",
+      "tag": "after_worker_optional_return_placed_person_home"
+    },
+    {
       "variant": "AfterWorkerOptionalTakeBuildingResource",
       "phase": "after",
       "tag": "after_worker_optional_take_building_resource"
@@ -747,6 +757,11 @@
       "tag": "after_worker_space_build_stable"
     },
     {
+      "variant": "AfterWorkerSpaceExtraAccumulationPlacement",
+      "phase": "after",
+      "tag": "after_worker_space_extra_accumulation_placement"
+    },
+    {
       "variant": "AfterWorkerSpaceFamilyGrowth",
       "phase": "after",
       "tag": "after_worker_space_family_growth"
@@ -825,11 +840,6 @@
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
       "phase": "after",
       "tag": "after_worker_unused_accumulation_at_least_gain"
-    },
-    {
-      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
-      "phase": "after",
-      "tag": "after_work_phase_gain_if_resource_greater_than"
     },
     {
       "variant": "AllPlayerEndGameBonus",
@@ -1200,6 +1210,11 @@
       "variant": "OnPlayBarterBuildingResourcesForAnimals",
       "phase": "before",
       "tag": "on_play_barter_building_resources_for_animals"
+    },
+    {
+      "variant": "OnPlayBeneficiaryPlay",
+      "phase": "before",
+      "tag": "on_play_beneficiary_play"
     },
     {
       "variant": "OnPlayBuildFences",

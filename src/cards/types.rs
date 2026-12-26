@@ -63,6 +63,13 @@ pub enum SpendResourceTrigger {
     HarvestFieldPhase,
     /// During each harvest's feeding phase, before feeding (e.g. D108).
     HarvestFeeding,
+    /// After each harvest's feeding phase completes, before breeding — the
+    /// printed 「収穫の食料供給フェイズの後に」 window (e.g. C041). Runs
+    /// plan-driven through `FeedingPlan::spend_choices` at the same point as
+    /// the D076 post-feeding relief, so the exchange only sees food left over
+    /// after the meal payment. Appended at the enum tail for serde
+    /// compatibility.
+    HarvestAfterFeeding,
 }
 
 /// One declarative spend-resource option on [`CardEffect::SpendResource`].
@@ -495,6 +502,18 @@ pub enum AnytimeActionKind {
         allowed_goods: Vec<Good>,
         gain: Vec<(Good, u32)>,
     },
+    /// Multi-species farm-animal exchange: pay each entry of `payments` (for
+    /// example 1 sheep plus 1 boar) and receive `receive_amount` of
+    /// `receive_animal` (for example 1 cattle). Payment locations and the
+    /// receive destination are fixed by the payload
+    /// (see `AnytimePayload::MultiAnimalExchange`), never by raw counts.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payments: Vec<(Animal, u32)>,
+        receive_animal: Animal,
+        receive_amount: u32,
+    },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -539,6 +558,15 @@ impl AnytimeActionKind {
                 !allowed_goods.is_empty()
                     && !gain.is_empty()
                     && gain.iter().all(|&(_, amount)| amount > 0)
+            }
+            Self::MultiAnimalExchange {
+                payments,
+                receive_amount,
+                ..
+            } => {
+                !payments.is_empty()
+                    && *receive_amount > 0
+                    && payments.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }
@@ -1385,6 +1413,17 @@ pub enum PassiveRule {
     /// precedent), so the passive handlers are no-ops. Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     LargeScaleFarmer,
+    /// C023 雇用契約 (Job Contract): if the Day Laborer space and the
+    /// adjacent Lessons space are both unoccupied, one person may use both
+    /// spaces in that order; afterwards both spaces count as occupied.
+    /// Unlike B150 the same person is *not* moved off the first space: the
+    /// engine's two-space commit path records a dual occupation
+    /// (`PlacementStatus::DualOccupied`) and executes the Lessons step with
+    /// the same worker (`engine::swagman::commit_work_action`, the B150 /
+    /// A129 precedent), so the passive handlers are no-ops. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    JobContract,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1853,6 +1892,32 @@ pub enum CardRequirement {
     /// dispatcher's Replace-phase `handle_prerequisite`. Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     HasEmptyRoom,
+    /// C032 張出便所 (Abort Oriel): the ledger `card_text`
+    /// 「いずれかのプレイヤー（あなたを含む）が自分の前に出しているカードが
+    /// 5枚以上のとき、このカードを出すことができない。」 — a WHOLE-TABLE play
+    /// window, not an owner-only prerequisite: the play is legal only while
+    /// every seat (the owner included) has at most `n` cards in front. C032
+    /// prints 5枚以上 as the blocking threshold, so its definition carries
+    /// `MaxCardsInPlayAnyPlayer(4)` (the same `max_cards: 4` the spec
+    /// `data/bga-card-specs/C032.json` records).
+    ///
+    /// "Cards in front" is the counting rule [`CardRequirement::MinimumCardsInFront`]
+    /// already records for E041 泥水 (5枚) / D047 教会墓地 (10枚): occupations
+    /// plus purchased major improvements plus played minor-improvement cards
+    /// ([`cards_in_front`](crate::cards::cards_in_front)). `MultiType` cards
+    /// count in neither half, exactly as for `MinimumCardsInFront`.
+    ///
+    /// Judged before the printed cost is paid. The judgement needs every
+    /// seat's played area, which the boardless `CardPlayContext` does not
+    /// carry: there this arm reports `false` (fail closed) instead of
+    /// assuming a table. The engine's play validator, the detail hints, and the card
+    /// policy build their context from the public state and therefore judge
+    /// the real table; cards GRANTED a minor-improvement action by another
+    /// card (the offer lists that run on the boardless context) simply do not
+    /// offer C032 until that channel carries the public players. Appended at
+    /// the enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    MaxCardsInPlayAnyPlayer(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2100,6 +2165,12 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
+    /// C134 牛の王子 (Prince of the Ox): at end-game scoring, 1 bonus point per
+    /// farm space (including rooms) that has at least 1 cattle in its stable.
+    /// "Farm space with cattle" is a cell where `stable_animal == Some(Animal::Cattle)`.
+    /// Appended at the enum tail so existing serde variants and saved-game bytes
+    /// are unchanged.
+    CattleOnFarmSpaceWithCattle,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

@@ -334,6 +334,14 @@ pub enum PendingKind {
     /// cells that were legal stable sites when the renovation resolved; the
     /// player answers with one cell or declines. Appended at the enum tail so
     /// pre-B016 saves keep loading.
+    RenovationExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     AfterRenovationBuildStable {
         /// Source card ID that triggered this decision.
         source_card: String,
@@ -705,6 +713,35 @@ pub enum PendingKind {
         source_card: String,
         action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
     },
+    /// E130 やり手 (Overachiever): the optional additional "Major or Minor
+    /// Improvement" action granted immediately before the owner resolves a
+    /// 「子供がほしい」 action space (BGA bug #188362 publisher ruling: the
+    /// offer opens on placement, before the space's own family growth and
+    /// before Basic Wish for Children's minor improvement).
+    ///
+    /// `options` are the same candidate shape A095 offers
+    /// ([`MajorOrMinorOption`]), but each entry's `cost` already carries the
+    /// printed "one lower in the chosen material" reduction: one entry per
+    /// (improvement, material) pair, so the owner's material choice is part of
+    /// the answer instead of being defaulted by the engine. The chosen
+    /// position answers with `PendingResolution::MajorOrMinorImprovementAction`
+    /// (`None` declines the printed 「〜できる」).
+    ///
+    /// Appended at the enum tail so pre-E130 saves keep loading.
+    DiscountedImprovementAction {
+        /// Source card ID (always `"E130"`).
+        source_card: String,
+        /// Offered candidates in offer order, each with its discounted cost.
+        options: Vec<MajorOrMinorOption>,
+        /// The space whose use opened the offer.
+        trigger_space: crate::model::Space,
+        /// The printed per-material reduction (always `1`).
+        discount: u32,
+        /// Whether an empty answer (decline) is accepted. E130 prints
+        /// 「〜できる」, so this is `true`; the field exists so a future
+        /// mandatory sibling can reuse the kind without guessing.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -856,6 +893,9 @@ pub enum PendingResolution {
     /// `None` to decline the optional (printed "may") construction.
     AfterRenovationBuildStable {
         cell: Option<usize>,
+    },
+    RenovationExchange {
+        confirmed: bool,
     },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
@@ -1124,6 +1164,20 @@ impl PendingDecision {
         Some((cost, options))
     }
 
+    /// D093 羊調査員 (Sheep Inspector): true for the engine's optional
+    /// 「羊1と食料2で他の配置済み人物を家へ戻す」 offer (the D093 post-work hook
+    /// in `src/engine/card_hooks.rs`). The payload carries the owner's other
+    /// currently placed people as `candidates` plus the printed costs.
+    pub(crate) fn is_d093_return_placed_person_home_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "D093"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("d093_return_placed_person_home")
+        )
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1148,6 +1202,11 @@ impl PendingDecision {
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
+    }
+
+    pub(crate) fn is_junior_artist_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B152" && payload["type"] == "junior_artist_followup")
     }
 
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
@@ -1279,12 +1338,31 @@ impl PendingDecision {
                 payload: serde_json::json!({"confirmed":false}),
             });
         }
+        // D093 羊調査員: the printed payment (1 sheep + 2 food for one extra
+        // placement) is optional, so the one-shot headless path DECLINES it
+        // (the A029 「never spend without a decision」 precedent). The decline
+        // travels as a real `pending_resolution` event, so replay stays exact;
+        // interactive callers still receive the accept/decline choice.
+        if self.is_d093_return_placed_person_home_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "space": null }),
+            });
+        }
         // B130 汎農: the printed 「〜できる」 move is DECLINED on the one-shot
         // headless path (the B094 precedent), so simulations never spend the
         // food or vacate the first space without a decision. Interactive
         // callers still receive the offer and may confirm with a detail for
         // the sibling space.
         if self.is_full_peasant_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // B152 駆け出し画家: same one-shot decline default as B130 — the
+        // printed 「〜できる」 move must never spend the food without a
+        // decision, and the Lessons target would need an explicit
+        // occupation selection anyway.
+        if self.is_junior_artist_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1541,6 +1619,25 @@ impl PendingKind {
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
             }
+            // E097 受益者 (Beneficiary): both follow-up halves are optional
+            // (printed "may"), so the one-shot headless path DECLINES them
+            // (the B028/E115/B016 precedent). The decline payload names both
+            // halves as null so the resolver commits no play; interactive
+            // callers still receive the owner's choice, and the decline
+            // travels as a real `pending_resolution` event so replay stays
+            // exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E097" && payload["type"] == "e097_beneficiary_play" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e097_beneficiary_play",
+                        "occupation": null,
+                        "minor": null,
+                    }),
+                })
+            }
             // A131 工芸指南: the printed 「〜出せる」 is DECLINED on the
             // one-shot headless path (E115/B016/E015/B028 precedent), so
             // simulations never play an occupation without a decision. When
@@ -1594,6 +1691,9 @@ impl PendingKind {
             // `pause_permitted = false` dispatcher behavior. The decline
             // travels as a real `pending_resolution` event, so replay and the
             // re-run hash stay exact.
+            Self::RenovationExchange { .. } => {
+                Some(PendingResolution::RenovationExchange { confirmed: false })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -1675,19 +1775,19 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": false }),
                 })
             }
-            // D125 リソース購入 (optional building-resource buy): the printed
-            // 「may」 purchase spends food, so the one-shot headless path
-            // DECLINES it — the B017 "never spend without a decision"
-            // precedent. `good: "none"` is the resolution arm's explicit
-            // no-op (model.rs `buy_building_resource`). Without this default
-            // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
-            // Hollow work action with "action paused on a pending decision".
-            Self::Custom { payload, .. }
-                if payload.get("type").and_then(|v| v.as_str())
-                    == Some("buy_building_resource") =>
+            // B152 駆け出し画家: same one-shot decline default as B130 —
+            // the printed 「〜できる」 move never spends the food without a
+            // decision (and the Lessons target needs an explicit
+            // occupation selection).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B152"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("junior_artist_followup") =>
             {
                 Some(PendingResolution::Custom {
-                    payload: serde_json::json!({ "good": "none" }),
+                    payload: serde_json::json!({ "confirmed": false }),
                 })
             }
             // Optional bakery exchanges decline on the one-shot AI path.
@@ -1814,6 +1914,24 @@ impl PendingKind {
             Self::C152PuppeteerInterrupt { .. } => {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
             }
+            // E130 やり手: the printed 「〜できる」 additional improvement is
+            // DECLINED on the one-shot headless path (E115/B016/E015
+            // precedent), so simulations never spend on an improvement without
+            // a decision. The decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact. A mandatory
+            // future sibling (`declinable: false`) takes the first legal
+            // offer instead.
+            Self::DiscountedImprovementAction {
+                options,
+                declinable,
+                ..
+            } => Some(PendingResolution::MajorOrMinorImprovementAction {
+                option: if *declinable || options.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                },
+            }),
             Self::WorkPhaseEndOptionalAction { .. } => {
                 Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
             }
@@ -1993,6 +2111,27 @@ impl PendingDecision {
                 }
             }
             (
+                PendingKind::DiscountedImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // E130 やり手: the chosen candidate must be one this decision
+                // offered. Each offered entry already names its improvement by
+                // stable ID / hand card ID and carries the material-discounted
+                // cost, so a stale position can never buy a different
+                // improvement at a different price. Declining is legal because
+                // the printed action is 「〜できる」 (`declinable`).
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid discounted improvement index".into()),
+                }
+            }
+            (
                 PendingKind::SowOneField { options, .. },
                 PendingResolution::SowOneField { option },
             ) => {
@@ -2065,6 +2204,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::RenovationExchange { .. },
+                PendingResolution::RenovationExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },

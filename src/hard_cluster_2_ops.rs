@@ -12,7 +12,9 @@
 //!   `src/cards/per_card/b119.rs`, the legacy `on_play` arm and helper
 //!   functions remain for serde/replay compatibility)
 //! - `E028` しおり (Bookmark)
-//! - `E090` 肥料収集家 (Dung Collector)
+//! - `E090` 肥料収集家 (Dung Collector; canonical definition now lives in
+//!   `src/cards/per_card/e090.rs`, the legacy helper below remains for
+//!   serde/replay compatibility)
 
 use crate::card_action_space_ops::CardActionSpaceRegistry;
 use crate::model::{Cell, Good, Supply, Tile};
@@ -293,24 +295,13 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             .into_iter()
             .find(|card| card.id == "A039")
             .expect("A039 per-card definition"),
-        CardDefinition {
-            use_limit: None,
-            id: "A089".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
-                targets: crate::cards::RoundSpaceTargets::ChooseOffsets {
-                    offsets: vec![3, 6, 9],
-                    min: 0,
-                    max: 3,
-                },
-                payloads: vec![crate::model::RoundSpacePayload::Stable],
-                action: Some(crate::model::RoundSpaceAction::BuildStable),
-                from_supply: true,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A089 moved to src/cards/per_card/a089.rs (Issue #3374): the
+        // per-card file rejoins the band-A output through the build.rs
+        // chain, so registering a literal here would be a duplicate.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A089")
+            .expect("A089 per-card definition"),
         CardDefinition {
             use_limit: None,
             id: "A100".to_owned(),
@@ -359,17 +350,11 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
         // chain, so the default registry keeps registering the card exactly
         // once. The legacy `on_play` arm and helpers stay for
         // serde/replay compatibility.
-        CardDefinition {
-            use_limit: None,
-            id: "E090".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::E090DungCollector,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // E090 肥料収集家 (Dung Collector) moved to src/cards/per_card/e090.rs:
+        // a literal here would be a duplicate definition site, and the card
+        // now works through the harvest breeding plan (`BreedingPlan::e090_plows`).
+        // The legacy `E090DungCollector` arm and helper stay for serde/replay
+        // compatibility with old saves.
     ]
 }
 
