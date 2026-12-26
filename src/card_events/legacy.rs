@@ -362,6 +362,13 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // C168 動物捕り: the Day Laborer food replacement is an
+            // after-worker optional decision (`after_worker_optional`
+            // payload, `c168_day_laborer_animals` action), so the legacy
+            // play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. } => {}
             // B027 工具箱: the post-turn workshop build offer is an
             // after-worker decision
             // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
@@ -495,6 +502,16 @@ pub fn apply_on_play_effects_legacy(
             // on-play projection. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            // C159 漁師の友人: the round-start accumulation comparison belongs
+            // to the round-start dispatch; playing the card never grants
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // E143 炭鉱夫: the work-phase-end gain belongs to the
+            // EventKind::WorkPhaseEnd dispatcher, never to the on-play
+            // projection. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             _ => {}
         }
     }

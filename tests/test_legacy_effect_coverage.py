@@ -75,7 +75,10 @@ UNHANDLED_ALLOWLIST = frozenset(
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.
     "BeforePayOccupationCostOptionalExchange",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
-    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
+    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied",
+    # E158 resolves in the work-phase-end dispatcher with a live accumulation
+    # snapshot, never in the legacy on-play projection.
+    "EndOfWorkPhaseGainPerAccumulationSpaceWithGood", "EndScoringGainVegetablesByCardSets",
     "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
     "HarvestFeedingGain",
     "HarvestFeedingGainIfHouse",

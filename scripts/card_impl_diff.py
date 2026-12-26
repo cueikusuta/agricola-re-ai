@@ -244,6 +244,13 @@ ENGINE_WIRED_EFFECTS = {
         "feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
     ),
+    "C051": (
+        "c051::collect_toll_before_using runs at the Fishing worker placement "
+        "(src/engine/work.rs) and the night placement (src/engine.rs), "
+        "c051::can_use_space gates availability and sharing (src/engine.rs), and "
+        "c051::return_home_refill places the 2 food at the start of the returning "
+        "home stages (src/engine.rs; src/cards/per_card/c051.rs tests)"
+    ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
