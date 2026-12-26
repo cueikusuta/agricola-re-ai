@@ -534,6 +534,20 @@ pub(super) fn card_play_detail(
             };
             Detail::PlayOccupationChoice { card_id, option }
         }
+        (true, None) if card_id == "C085" => {
+            use crate::cards::per_card_generated::c085::{C085_DECLINE_OPTION, C085_PAY_OPTION};
+            let can_pay = matches!(
+                player.house,
+                crate::model::House::Clay | crate::model::House::Stone
+            ) && supply.get(Good::Grain) >= 1
+                && supply.get(Good::Food) >= 2;
+            let option = if can_pay {
+                C085_PAY_OPTION
+            } else {
+                C085_DECLINE_OPTION
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
             if let Some(options) = card.effects.iter().find_map(|effect| match effect {
                 CardEffect::OnPlayChoiceGain { options } => Some(options),

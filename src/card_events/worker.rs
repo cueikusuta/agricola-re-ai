@@ -3891,6 +3891,9 @@ pub fn apply_resolved_spend_option(
     for &(good, amount) in &option.costs {
         updated.supply.pay(good, amount)?;
     }
+    if option.fence_cost > 0 {
+        updated.pay_fence_materials(option.fence_cost)?;
+    }
     for &(good, amount) in &option.gain_goods {
         let next = updated
             .supply

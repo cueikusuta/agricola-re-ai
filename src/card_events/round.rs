@@ -441,6 +441,41 @@ pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
 /// always 1 reed at every player count, so a standing count of exactly 1 is
 /// precisely "the space was empty and received its reed this round" (the
 /// same grew-this-round reading A049 営巣地 uses).
+/// E168 Apprentice Animal Trainer: at the start of each round, gain 1
+/// animal per unoccupied room of the owner's house -- sheep for wood
+/// rooms, boar for clay rooms, cattle for stone rooms. Unoccupied
+/// rooms are rooms minus family (floored at 0); the house material is
+/// the single Player::house value, so every empty room yields the
+/// animal of that material. Animals are placed with the standard
+/// gained-animal auto plan (pasture, stable, pet, then discard), the
+/// same route round-space animal deliveries take
+/// (collect_round_deliveries), and acquisition bonuses are
+/// re-evaluated afterwards since a gain completes here.
+pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
+    ctx: &mut DispatchContext<'_>,
+    wood_animal: Animal,
+    clay_animal: Animal,
+    stone_animal: Animal,
+) -> Result<EffectResult, String> {
+    let player = &mut *ctx.player;
+    let unoccupied = player.rooms().saturating_sub(usize::from(player.family)) as u32;
+    if unoccupied == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let house = player.house;
+    let animal = match house {
+        House::Wood => wood_animal,
+        House::Clay => clay_animal,
+        House::Stone => stone_animal,
+    };
+    let plan = auto_animal_plan(player, animal, unoccupied);
+    let definitions = &ctx.card_set.definitions;
+    crate::engine::place_animals(player, &plan, unoccupied, definitions)?;
+    let card_set = ctx.card_set;
+    award_animal_acquisition_bonuses(card_set, player)?;
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     ctx: &mut DispatchContext<'_>,
     good: &Good,

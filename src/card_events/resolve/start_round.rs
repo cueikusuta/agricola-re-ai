@@ -193,6 +193,16 @@ pub(super) fn resolve_start_round(
         CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => {
             handle_start_round_family_growth_if_stone_space_revealed(ctx, trigger_data)?
         }
+        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+            wood_animal,
+            clay_animal,
+            stone_animal,
+        } => handle_start_round_gain_animal_per_unoccupied_room_by_house(
+            ctx,
+            *wood_animal,
+            *clay_animal,
+            *stone_animal,
+        )?,
         CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
             handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
         }

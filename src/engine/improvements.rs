@@ -59,17 +59,21 @@ pub(super) fn major_cost_with_cards(
     i: Improvement,
     via_minor: bool,
 ) -> Result<Vec<(Good, u32)>> {
-    let base = if via_minor {
-        match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)? {
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
-                return Ok(override_cost);
-            }
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
-            None => i.cost(),
+    // E109 Braid Maker: the Basketry override (1 reed + 1 stone) is the
+    // printed alternative cost of building the workshop, so it prices the
+    // improvement on both the Minor and the Major Improvement action
+    // (spec contract E109-basketry-via-major-action). The override is
+    // still consulted only when some played card sets one; cards with a
+    // None override keep the printed cost on the major action as before.
+    let base = match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)?
+    {
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
+            return Ok(override_cost);
         }
-    } else {
-        i.cost()
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
+        None => i.cost(),
     };
+    let _ = via_minor;
     let scoped_discounts = crate::cards::scoped_major_discounts_for_defs(defs, &p.played_cards, i);
     let after_scoped = if scoped_discounts.is_empty() {
         base
