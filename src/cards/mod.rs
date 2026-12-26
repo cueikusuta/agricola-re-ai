@@ -3305,6 +3305,18 @@ pub enum CardEffect {
     AfterWorkerSpaceGrantSowOnSpace {
         space: Space,
     },
+    /// B128 配管工 (Plumber): each time the owner uses the printed action
+    /// space, grant a discounted renovation through the shared card-triggered
+    /// renovation decision (`RenovateCost::MaterialDiscount`). The discount
+    /// covers that one offer only, never a permanent modifier. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerSpaceGrantRenovation {
+        /// Action space whose use grants the discounted renovation.
+        space: Space,
+        /// Building-resource discount applied to the granted renovation.
+        discount: u32,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -4077,28 +4089,6 @@ pub enum CardEffect {
     /// saved-game bytes and CardSet::content_hash stay byte-identical for
     /// unaffected cards.
     ReturningHomeApiarySowOneField,
-    /// B128 配管工 (Plumber): each time the owner uses `space` (printed: the
-    /// Major Improvement action space), they may afterwards take a `renovate`
-    /// action that costs `discount` fewer building resources (printed: 2 clay
-    /// or 2 stone cheaper). The offer is the shared card-triggered renovation
-    /// decision (`PendingKind::RenovationPayment` / `PendingKind::Renovate`
-    /// carrying `source_card: "B128"`) with the tail cost mode
-    /// [`RenovateCost::MaterialDiscount`], so the granted renovation pays
-    /// through the canonical `renovation_payment` and the discount applies to
-    /// that one offer only (never a permanent modifier). The grant re-arms on
-    /// every use of the space (printed 「使うたびに」); an unpayable
-    /// renovation resolves without a decision (A023/A095 precedent) and the
-    /// one-shot headless path (`pause_permitted == false`) declines the
-    /// optional action (B016/E115 precedent), so headless trajectories stay
-    /// deterministic. Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
-    /// unaffected cards.
-    AfterWorkerSpaceGrantRenovation {
-        /// Action space whose use grants the discounted renovation.
-        space: Space,
-        /// Building-resource discount applied to the granted renovation.
-        discount: u32,
-    },
     /// C048 農園 (Farmstead): after each of the owner's own turns in which
     /// at least one previously unused farmyard space became used — a room
     /// or field tile placed, a stable built, or a cell fenced into a
@@ -5084,8 +5074,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // These offers resolve on worker placement, never when played.
             CardEffect::AfterWorkerSpaceOptionalPlow { .. }
             | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
-            // B128 配管工's granted renovation is opened by the after-worker
-            // handler, so playing the card itself changes nothing.
+            // B128 配管工's granted renovation resolves on worker placement,
+            // never when played, so the on-play projection applies nothing here.
             | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
