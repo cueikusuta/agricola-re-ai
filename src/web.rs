@@ -2797,8 +2797,23 @@ impl Session {
                     if let Ok(mut value) = serde_json::to_value(&hints) {
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
+                        if self.game.offers_swagman(0, space) {
+                            let build = self.game.detail_hints(Space::FarmExpansion);
+                            if !build.room_cells.is_empty() || !build.stable_cells.is_empty() {
+                                value["swagman"] = json!(true);
+                                // The second space may already be occupied; its ordinary
+                                // construction aids are still needed for the A129 option.
+                                if space == Space::GrainSeeds {
+                                    value["room_cells"] = json!(build.room_cells);
+                                    value["stable_cells"] = json!(build.stable_cells);
+                                }
+                            }
+                        }
                         let quote = match space {
                             Space::FarmExpansion => crate::engine::room_quote(player, 0, set),
+                            Space::GrainSeeds if value["swagman"] == true => {
+                                crate::engine::room_quote(player, 0, set)
+                            }
                             Space::HouseRedevelopment | Space::FarmRedevelopment => {
                                 crate::engine::renovation_quote(player, set)
                             }
