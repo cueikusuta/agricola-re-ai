@@ -174,9 +174,14 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
             f"{api_base}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=50",
             token,
         )
+        # Keep the request budget fixed. A partial page can hide busy runners.
+        jobs = data["jobs"]
+        total = data["total_count"]
+        if len(jobs) != total:
+            raise ValueError(f"run {run_id}: received {len(jobs)} of {total} jobs")
         ip = 0
         q = 0
-        for job in data.get("jobs", []):
+        for job in jobs:
             st = job.get("status")
             if st == "in_progress":
                 ip += 1
