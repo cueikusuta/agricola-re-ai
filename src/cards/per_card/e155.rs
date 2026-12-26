@@ -85,7 +85,7 @@ mod tests {
         PostPlayDestination, RoundFilter,
     };
     use crate::engine::Action;
-    use crate::model::{Config, Game, Good, Space};
+    use crate::model::{Config, Game, Good, RoundCard, Space};
 
     const ID: &str = "E155";
 
@@ -161,16 +161,28 @@ mod tests {
                 game.public.players[0].played_cards.push(id);
             }
         }
+        // Reveal the Basic Wish card (and pad earlier rounds) so the
+        // growth space is on the board, then place the game in target round.
+        let index = game
+            .hidden_round_deck
+            .iter()
+            .position(|c| *c == RoundCard::FamilyGrowthWithRoom)
+            .expect("FamilyGrowthWithRoom in round deck");
+        let card = game.hidden_round_deck.remove(index);
+        game.public.revealed.push(card);
+        while game.public.revealed.len() < usize::from(round) {
+            let card = game.hidden_round_deck.pop().expect("round deck");
+            game.public.revealed.push(card);
+        }
         game.public.round = round;
+        game.public.start_player = 0;
+        game.public.active_player = 0;
         game.public.players[1].family = other_family;
-        let cell = game.public.players[0]
-            .farm
-            .iter_mut()
-            .skip(1)
-            .take(1)
-            .next()
-            .unwrap();
-        cell.tile = crate::model::Tile::Room;
+        // Room for a third family member: housing capacity must exceed
+        // the current family size (2) for FamilyGrowthWithRoom to be legal.
+        for cell in game.public.players[0].farm.iter_mut().skip(1).take(3) {
+            cell.tile = crate::model::Tile::Room;
+        }
         game
     }
 
@@ -179,20 +191,57 @@ mod tests {
         fn play_at(round: u8) -> (u32, u32, u32, bool) {
             let set = crate::cards::card_set_for_game(2, true);
             assert!(set.definition(ID).is_some());
+            // from_hands requires exactly 7 occupations + 7 minor
+            // improvements per seat; fill seat 1 likewise.
+            let ids_of = |kind: CardKind, exclude: &str| -> Vec<String> {
+                let mut ids: Vec<String> = set
+                    .definitions
+                    .iter()
+                    .filter(|c| c.kind == kind && c.id != exclude)
+                    .map(|c| c.id.clone())
+                    .collect();
+                ids.sort();
+                ids
+            };
+            let mut occ = ids_of(CardKind::Occupation, ID);
+            let mut minor = ids_of(CardKind::MinorImprovement, "");
             let mut hands = vec![Vec::new(); 2];
             hands[0].push(ID.to_owned());
-            let mut occ: Vec<String> = set
-                .definitions
+            while hands[0]
                 .iter()
-                .filter(|c| c.kind == CardKind::Occupation && c.id != ID)
-                .map(|c| c.id.clone())
-                .collect();
-            occ.sort();
-            while hands[0].len() < 7 {
-                if let Some(id) = occ.pop() {
-                    hands[0].push(id);
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::Occupation)
+                })
+                .count()
+                < 7
+            {
+                hands[0].push(occ.pop().expect("enough occupations"));
+            }
+            while hands[0]
+                .iter()
+                .filter(|id| {
+                    set.definition(id)
+                        .is_some_and(|c| c.kind == CardKind::MinorImprovement)
+                })
+                .count()
+                < 7
+            {
+                hands[0].push(minor.pop().expect("enough minor improvements"));
+            }
+            while hands[1].len() < 14 {
+                if hands[1]
+                    .iter()
+                    .filter(|id| {
+                        set.definition(id)
+                            .is_some_and(|c| c.kind == CardKind::Occupation)
+                    })
+                    .count()
+                    < 7
+                {
+                    hands[1].push(occ.pop().expect("enough occupations"));
                 } else {
-                    break;
+                    hands[1].push(minor.pop().expect("enough minor improvements"));
                 }
             }
             let mut game = Game::with_cards_and_hands_with_start_player(
