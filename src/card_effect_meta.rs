@@ -695,6 +695,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_buy_animal_from_table",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_choice",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",
@@ -1020,6 +1025,18 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomePaidFarmlandUse { .. } => {
             row(TriggerPhase::After, "returning_home_paid_farmland_use", &[])
         }
+        // E023 Apiary: the optional one-field sow is owned by the
+        // returning-home machinery (AfterReturningHome stage).
+        CardEffect::ReturningHomeApiarySowOneField => row(
+            TriggerPhase::After,
+            "returning_home_apiary_sow_one_field",
+            &[],
+        ),
+        CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_farmland_use_if_owner_both_spaces_occupied",
+            &[],
+        ),
         CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
             TriggerPhase::After,
             "returning_home_discard_all_clay_choice",
@@ -1634,6 +1651,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainFromCard { .. } => {
             row(TriggerPhase::After, "start_round_gain_from_card", &[])
         }
+        CardEffect::StartRoundGainAccumulationDifference { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_accumulation_difference",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_accumulation_at_least",

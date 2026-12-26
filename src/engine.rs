@@ -9,9 +9,10 @@ pub(crate) use construction::{
     build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
     build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
     can_renovate_with_cost, check_wood_sites, default_room_build_sites,
-    free_stable_site_candidates, renovate_for_action, renovate_with_cost, renovation_offer,
-    renovation_quote, room_build_candidates, room_quote, settle_renovation_decision,
-    stable_site_available, take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
+    free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
+    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
+    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
+    work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -43,10 +44,12 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
-    payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
+    major_improvement_cost_on_space_for_e123, payable_major_cost, payable_major_cost_with_cards,
+    schedule_after_major_improvement,
 };
 use improvements::{
-    buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_improvement, buy_improvement_on_space_with_e123_stack, buy_improvement_with_e123_stack,
+    can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;
@@ -850,6 +853,12 @@ impl Game {
                     self.public.active_player,
                     s,
                 )
+                && crate::cards::per_card_generated::c051::can_use_space(
+                    &self.card_set,
+                    &self.public,
+                    self.public.active_player,
+                    s,
+                )
         });
         list
     }
@@ -1031,6 +1040,15 @@ impl Game {
             ) {
                 return false;
             }
+            // C051 漁網: a non-owner who cannot pay the Fishing toll may not use it.
+            if !crate::cards::per_card_generated::c051::can_use_space(
+                &self.card_set,
+                &self.public,
+                self.public.active_player,
+                s,
+            ) {
+                return false;
+            }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
@@ -1082,6 +1100,10 @@ impl Game {
                         &self.card_set.definitions,
                         &payer,
                         &self.public.improvement_market,
+                    ) || crate::cards::per_card_generated::e123::can_buy_major_with_stack(
+                        &self.card_set.definitions,
+                        &payer,
+                        &self.public,
                     ) || minor_affordable(&payer)
                 }
                 Space::Lessons => own_cards.iter().any(|c| {
@@ -1539,7 +1561,12 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
-        if self.e155_family_growth_blocked(before.id) {
+        if self.e155_family_growth_blocked(before.id)
+            && matches!(
+                action.space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            )
+        {
             return Err("family growth not permitted".into());
         }
         if matches!(
@@ -1846,7 +1873,9 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         if !four_player_offer
+            && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
+            && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
             // every player count, so it must reach the offer window too.
@@ -2018,6 +2047,12 @@ impl Game {
 
     fn run_returning_home_stages(&mut self, allow_offers: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        // C051 漁網: a round in which another player paid the Fishing toll
+        // refills Fishing with 2 food from the general supply. The round-scoped
+        // flag is consumed, so re-entering these stages cannot refill twice.
+        if self.card_set.enabled() {
+            crate::cards::per_card_generated::c051::return_home_refill(&mut self.public);
+        }
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
         let stages = [
@@ -2039,7 +2074,9 @@ impl Game {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
+                effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
                 let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
                 effects.extend(seed_offers);
@@ -2221,6 +2258,12 @@ impl Game {
             owner,
             space,
         )?;
+        crate::cards::per_card_generated::c051::collect_toll_before_using(
+            &self.card_set,
+            &mut self.public,
+            owner,
+            space,
+        )?;
         let n = self.public.accumulations.remove(&space).unwrap_or(0);
         self.public.players[owner].supply.gain(good, n);
         self.commit_worker_placement(owner, space);
@@ -2291,6 +2334,15 @@ impl Game {
             &self.card_set,
             &self.public,
             self.config.players,
+            player,
+            space,
+        ) {
+            return false;
+        }
+        // C051 漁網: sharing Fishing never bypasses the non-owner toll.
+        if !crate::cards::per_card_generated::c051::can_use_space(
+            &self.card_set,
+            &self.public,
             player,
             space,
         ) {

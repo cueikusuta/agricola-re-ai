@@ -208,6 +208,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
+                        | CardEffect::AfterWorkerDayLaborerChoice { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
@@ -382,6 +383,8 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
+                        // E023 Apiary: exactly one planting per offer.
+                        CardEffect::ReturningHomeApiarySowOneField => 1,
                         // D010 コウノトリの巣: the printed food payment bounds
                         // the sanity check (twin of the registry builder's
                         // amount arm).
@@ -572,6 +575,7 @@ pub(crate) fn has_invalid_card_structure(
                         // occupation play per round; the returning-home
                         // resolver validates the hand choice.
                         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+                        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
@@ -746,6 +750,11 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         } => (*amount).max(*round14_amount),
                         CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        // C159 漁師の友人: the granted amount is the dynamic
+                        // positive difference of two accumulation counts; the
+                        // neutral unit bounds the sanity check like other
+                        // computed round-start gains.
+                        CardEffect::StartRoundGainAccumulationDifference { .. } => 1,
                         // C021 石の心臓: family growth grants no supply good, so
                         // the resource-amount sanity check uses the neutral unit.
                         CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => 1,
