@@ -173,18 +173,22 @@ fn e054_minor_decline() {
     };
     assert!(matches!(decision.kind, PendingKind::SpendResource { .. }));
 
-    s.resolve_pending(PendingResolution::SpendResource {
-        option_index: None,
-    })
-    .expect("decline the offer");
+    s.resolve_pending(PendingResolution::SpendResource { option_index: None })
+        .expect("decline the offer");
     assert_eq!(
         s.good(0, Good::Wood),
         wood_before - 1,
         "only A015's own cost is paid"
     );
-    assert_eq!(s.good(0, Good::Food), food_before, "declining gains nothing");
+    assert_eq!(
+        s.good(0, Good::Food),
+        food_before,
+        "declining gains nothing"
+    );
     assert!(!s.game.has_pending(), "the decision is cleared");
-    s.game.validate().expect("game stays valid after the decline");
+    s.game
+        .validate()
+        .expect("game stays valid after the decline");
 }
 
 /// E054-major-improvement-choice: building ClayOven (printed cost 3 clay +
@@ -219,19 +223,23 @@ fn e054_major_choice() {
         }
         other => panic!("expected SpendResource, got {other:?}"),
     };
-    assert_eq!(s.good(0, Good::Clay), 5, "nothing is paid before the decision");
+    assert_eq!(
+        s.good(0, Good::Clay),
+        5,
+        "nothing is paid before the decision"
+    );
     assert_eq!(s.good(0, Good::Stone), 2);
 
     stamp(&mut s);
-    s.resolve_pending(PendingResolution::SpendResource {
-        option_index: Some(stone_idx),
-    })
-    .expect("accept the stone option");
+    s.resolve_pending(PendingResolution::SpendResource { option_index: Some(stone_idx) })
+        .expect("accept the stone option");
     assert_eq!(s.good(0, Good::Stone), 1, "1 stone paid via E054");
     assert_eq!(s.good(0, Good::Clay), 5, "the clay choice was not taken");
     assert_eq!(s.good(0, Good::Food), food_before + 3, "3 food gained");
     assert!(!s.game.has_pending(), "the decision is cleared");
-    s.game.validate().expect("game stays valid after the major choice");
+    s.game
+        .validate()
+        .expect("game stays valid after the major choice");
 }
 
 /// E054-no-building-resource-cost: B008's printed cost is 1 grain only, so
