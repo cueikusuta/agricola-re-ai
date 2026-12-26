@@ -156,6 +156,18 @@ mod tests {
         assert_eq!(owner.supply.vegetable, before.players[0].supply.vegetable);
         assert!(game.public.used.contains(&Space::Collector));
 
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+        let mut changed: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        let uses = changed
+            .pointer_mut("/public/card_action_spaces/spaces/C104/effect/Collector/uses")
+            .unwrap();
+        assert_eq!(*uses, 1);
+        *uses = 3.into();
+        assert!(Game::load_json(&changed.to_string())
+            .unwrap_err()
+            .contains("C104"));
+
         // Finish each work phase with ordinary placements. The first harvest
         // is after round four, so no feeding can affect the begging counts.
         for round in 2..=4 {
