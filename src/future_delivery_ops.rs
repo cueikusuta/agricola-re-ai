@@ -294,14 +294,15 @@ pub fn build_livestock_delivery_plan(
         }
     }
 
-    for (idx, cell) in player.farm.iter().enumerate() {
+    for idx in 0..player.farm.len() {
         if remaining == 0 {
             break;
         }
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+        let take = player.unfenced_stable_free_for(idx, animal).min(remaining);
+        for _ in 0..take {
             plan.to_stables.push(idx);
-            remaining -= 1;
         }
+        remaining -= take;
     }
 
     if remaining > 0 && player.pet.is_none() {

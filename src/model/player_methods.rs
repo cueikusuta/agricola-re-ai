@@ -1342,6 +1342,18 @@ impl Player {
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
     }
+    /// Free slots for this species in one physical unfenced stable.
+    pub(crate) fn unfenced_stable_free_for(&self, cell: usize, animal: Animal) -> u32 {
+        let Some(stable) = self.farm.get(cell) else { return 0; };
+        if !stable.stable || !matches!(stable.tile, Tile::Empty) {
+            return 0;
+        }
+        if stable.stable_animal.is_some_and(|held| held != animal) {
+            return 0;
+        }
+        let occupied = u32::from(stable.stable_animal.is_some()).saturating_add(stable.stable_extra);
+        self.unfenced_stable_capacity().saturating_sub(occupied)
+    }
     /// Sheep required for one sheep birth in the breeding phase: 2 by the
     /// base rule, 1 while E084 ドリーの母 is played.
     pub fn sheep_breeding_threshold(&self) -> u32 {

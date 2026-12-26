@@ -269,14 +269,15 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             }
         }
     }
-    for (cell_index, cell) in p.farm.iter().enumerate() {
+    for cell_index in 0..p.farm.len() {
         if remaining == 0 {
             break;
         }
-        if matches!(cell.tile, Tile::Empty) && cell.stable && cell.stable_animal.is_none() {
+        let take = p.unfenced_stable_free_for(cell_index, animal).min(remaining);
+        for _ in 0..take {
             plan.to_stables.push(cell_index);
-            remaining -= 1
         }
+        remaining -= take;
     }
     // If none of the animals can be kept, a fire lets the player convert rather than lose them.
     if remaining > 0 && p.improvements.iter().any(|i| i.is_cooking()) {

@@ -316,7 +316,7 @@ pub fn animal_locations(p: &Player, animal: Animal) -> Vec<(AnimalLocation, u32)
     }
     for (index, cell) in p.farm.iter().enumerate() {
         if cell.stable_animal == Some(animal) {
-            out.push((AnimalLocation::Stable(index), 1));
+            out.push((AnimalLocation::Stable(index), 1 + cell.stable_extra));
         }
     }
     out

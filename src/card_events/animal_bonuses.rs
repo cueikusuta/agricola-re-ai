@@ -33,15 +33,16 @@ pub(crate) fn auto_animal_plan(
             remaining -= take;
         }
     }
-    // 2. Empty unfenced stables (one animal each), by cell index.
-    for (i, cell) in p.farm.iter().enumerate() {
+    // 2. Same-species or empty unfenced stable slots, by cell index.
+    for i in 0..p.farm.len() {
         if remaining == 0 {
             break;
         }
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+        let take = p.unfenced_stable_free_for(i, animal).min(remaining);
+        for _ in 0..take {
             plan.to_stables.push(i);
-            remaining -= 1;
         }
+        remaining -= take;
     }
     // 3. The pet slot keeps one animal that would otherwise be lost.
     if remaining > 0 && p.pet.is_none() {
