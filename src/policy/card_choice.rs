@@ -1204,6 +1204,20 @@ fn card_priority(
                                                                                                                                     amount,
                                                                                                                                     ..
                                                                                                                                 } => card_good_value(*gain) * i64::from(*amount) * horizon / 2,
+                                // E143: 1 stone + 1 food when every clay
+                                // accumulation space stays unoccupied from
+                                // round 3 on; value the bundle at the same
+                                // conditional half-weight as B160's arm.
+                                CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { gains, .. } => {
+                                    gains
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .sum::<i64>()
+                                        * horizon
+                                        / 2
+                                }
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,

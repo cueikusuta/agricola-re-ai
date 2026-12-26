@@ -3962,6 +3962,21 @@ pub enum CardEffect {
         clay_animal: Animal,
         stone_animal: Animal,
     },
+    /// E143 Hewer: from round 3 onward, at the end of the work phase,
+    /// if every clay accumulation space on the board (ClayPit in 1-2
+    /// player games; ClayPit + Hollow in 3+ player games) is
+    /// unoccupied, gain `gains` (printed: 1 stone and 1 food). The
+    /// round floor `min_round` is part of the effect (printed: 3);
+    /// the WorkPhaseEnd condition scan enforces it together with the
+    /// all-spaces-unoccupied check and the handler re-checks both
+    /// (the B160 occupied counterpart). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// CardSet::content_hash stay byte-identical for unaffected cards.
+    EndOfWorkPhaseGainIfSpacesUnoccupied {
+        spaces: Vec<Space>,
+        min_round: u8,
+        gains: Vec<(Good, u32)>,
+    },
 }
 
 impl CardEffect {
@@ -4975,6 +4990,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // after the owner's own family-growth placement
             // (`engine/card_hooks.rs`), never while playing the card.
             CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
+            // E143 炭鉱夫: the work-phase-end gain is dispatched by the
+            // EventKind::WorkPhaseEnd scan, never while playing the card.
+            // Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
