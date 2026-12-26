@@ -5021,11 +5021,19 @@ impl Session {
                                 work.frozen_fields = Some(early);
                                 HarvestWork::Mushroom(work)
                             }
-                            HarvestWork::Construction {action,decision_id,offer_id,choice,..} =>
-                                HarvestWork::Construction {
-                                    action:action.clone(),decision_id:*decision_id,offer_id:*offer_id,
-                                    choice:choice.clone(),frozen_fields:Some(early),
-                                },
+                            HarvestWork::Construction {
+                                action,
+                                decision_id,
+                                offer_id,
+                                choice,
+                                ..
+                            } => HarvestWork::Construction {
+                                action: action.clone(),
+                                decision_id: *decision_id,
+                                offer_id: *offer_id,
+                                choice: choice.clone(),
+                                frozen_fields: Some(early),
+                            },
                             _ => return Err("この労働の畑の選択は保持できません。".into()),
                         };
                         work.preview(&next.game, None)?;
