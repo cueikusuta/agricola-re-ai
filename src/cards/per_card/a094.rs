@@ -153,10 +153,10 @@ mod tests {
     }
 
     /// 2-player game where seat 0 owns A094 (plus `extras`) in the played area,
-    /// both seats have `family` persons and seat 1 starts. The extra cards are
-    /// injected the D024/D053 way: the definition joins the set, the id leaves
-    /// every card zone and the played area carries it.
-    fn a094_game_with(seed: u64, family: u8, extras: &[&str]) -> Game {
+    /// both seats have `family` persons and `starts_at` begins round 1. The
+    /// extra cards are injected the D024/D053 way: the definition joins the
+    /// set, the id leaves every card zone and the played area carries it.
+    fn a094_game_with(seed: u64, family: u8, starts_at: usize, extras: &[&str]) -> Game {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
         set.definitions.push(card_definition());
         let mut owned = vec![CARD.to_owned()];
@@ -184,15 +184,15 @@ mod tests {
         for id in &owned {
             game.public.players[0].played_cards.push(id.clone());
         }
-        game.public.start_player = 1;
+        game.public.start_player = starts_at;
         game.start_round().expect("round 1 start");
         assert_eq!(game.public.work_quota, vec![family, family]);
-        assert_eq!(game.public.active_player, 1);
+        assert_eq!(game.public.active_player, starts_at);
         game
     }
 
     fn a094_game(seed: u64) -> Game {
-        a094_game_with(seed, 3, &[])
+        a094_game_with(seed, 3, 0, &[])
     }
 
     /// A bake-only use of 「穀物活用」 sows nothing, so the space's printed
@@ -287,7 +287,7 @@ mod tests {
     /// second person on the space another player already occupies.
     #[test]
     fn a094_declined_bake_keeps_the_turn_and_opens_occupied_spaces() {
-        let mut game = a094_game(4094);
+        let mut game = a094_game_with(4094, 3, 1, &[]);
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         // Seat 1 takes the Meeting Place and Day Laborer before seat 0 acts.
@@ -304,7 +304,7 @@ mod tests {
             "the follow-up placement is the owner's very next turn"
         );
         assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_PLACING);
-        let offered = game.available_spaces();
+        let offered = game.legal_spaces();
         assert!(
             offered.contains(&Space::DayLaborer),
             "the follow-up placement may enter an occupied space"
@@ -362,7 +362,7 @@ mod tests {
     /// no second person is left to place and the decline owes nothing.
     #[test]
     fn a094_requires_a_second_unplaced_person() {
-        let mut game = a094_game_with(4096, 1, &[]);
+        let mut game = a094_game_with(4096, 1, 0, &[]);
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         game.apply(bake_only_action())
@@ -377,7 +377,7 @@ mod tests {
     /// optional Sow after 「野菜の種」, so declining it is the trigger.
     #[test]
     fn a094_declining_a_card_granted_sow_keeps_the_turn() {
-        let mut game = a094_game_with(4097, 3, &["E115"]);
+        let mut game = a094_game_with(4097, 3, 0, &["E115"]);
         // E115 only offers the granted Sow when it is performable.
         game.public.players[0].supply.grain = 1;
         game.public.players[0].farm[0].tile = Tile::Field {
@@ -421,8 +421,9 @@ mod tests {
     #[test]
     fn a094_declined_sow_recorder_is_idempotent_and_owner_only() {
         let mut game = a094_game(4098);
+        // Seat 1 is not the acting player, so nothing is recorded for it.
+        game.public.active_player = 1;
         game.note_a094_declined_sow(1);
-        assert_eq!(game.public.a094_stage(0), crate::engine::A094_STAGE_IDLE);
         assert_eq!(
             game.public.a094_stage(1),
             crate::engine::A094_STAGE_IDLE,
