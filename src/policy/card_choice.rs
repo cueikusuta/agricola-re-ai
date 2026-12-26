@@ -1132,6 +1132,10 @@ fn card_priority(
                                                                     amount,
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                                                // C159 漁師の友人: the dynamic accumulation
+                                                                // difference is valued optimistically as one
+                                                                // printed good per remaining round.
+                                                                CardEffect::StartRoundGainAccumulationDifference { good, .. } => card_good_value(*good) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
                                                                                                 // ongoing value as a built one (~2 wood saved +
                                                                                                 // 2-animal capacity); E001's 3-stable "up to"

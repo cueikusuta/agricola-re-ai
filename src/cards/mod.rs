@@ -3918,6 +3918,23 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C159 漁師の友人 (Fisherman's Friend): at the start of each round, if
+    /// the goods standing on the `higher` accumulation space exceed those on
+    /// `lower`, gain the positive difference in `good` from the general
+    /// supply (printed: 小劇場の食料が漁の食料を上回っていれば、その差分の
+    /// 食料を得る). Both counts are read read-only from the public
+    /// `accumulations` map threaded through `DispatchContext` by the
+    /// round-start dispatcher; the standing goods are never consumed and a
+    /// map-less dispatch grants nothing. The comparison and difference use
+    /// `crate::space_accum::compare_accumulation_spaces` /
+    /// `diff_accumulation_spaces` semantics. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainAccumulationDifference {
+        higher: Space,
+        lower: Space,
+        good: Good,
+    },
 }
 
 impl CardEffect {
@@ -4196,7 +4213,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
             | CardEffect::OnPlayBeneficiaryPlay
-            | CardEffect::ReturningHomeReturnStableForMinorAction { .. } => {}
+            | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
+            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)

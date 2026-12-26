@@ -721,6 +721,11 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         } => (*amount).max(*round14_amount),
                         CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        // C159 漁師の友人: the granted amount is the dynamic
+                        // positive difference of two accumulation counts; the
+                        // neutral unit bounds the sanity check like other
+                        // computed round-start gains.
+                        CardEffect::StartRoundGainAccumulationDifference { .. } => 1,
                         // C021 石の心臓: family growth grants no supply good, so
                         // the resource-amount sanity check uses the neutral unit.
                         CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => 1,

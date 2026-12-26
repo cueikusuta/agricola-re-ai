@@ -1827,6 +1827,11 @@
       "tag": "start_round_gain"
     },
     {
+      "variant": "StartRoundGainAccumulationDifference",
+      "phase": "after",
+      "tag": "start_round_gain_accumulation_difference"
+    },
+    {
       "variant": "StartRoundGainFromCard",
       "phase": "after",
       "tag": "start_round_gain_from_card"
