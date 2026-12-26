@@ -645,8 +645,8 @@ mod tests {
         let mut owner = Player::new(0, 0);
         owner.supply.wood = 12;
         owner.supply.food = 2;
-        for cell in 6..=9 {
-            owner.farm[cell].tile = Tile::Field {
+        for cell in &mut owner.farm[6..=9] {
+            cell.tile = Tile::Field {
                 crop: None,
                 remaining: 0,
             };
