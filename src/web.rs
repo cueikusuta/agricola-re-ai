@@ -2788,13 +2788,22 @@ impl Session {
                 // prepared board for a canonical default-plan quote.
                 let e134_crop_options: Vec<_> = if matches!(action, HarvestWork::Ordinary(_))
                     && projected.card_set.definition("E134").is_some()
-                    && projected.public.players[0].played_cards.iter().any(|id| id == "E134")
+                    && projected.public.players[0]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "E134")
                 {
-                    [Good::Grain, Good::Vegetable].into_iter().filter(|good| {
-                        let mut plans = vec![FeedingPlan::default(); projected.config.players];
-                        plans[0].e134_store_crop = Some(*good);
-                        projected.clone().project_harvest_after_preparation(Some(&plans)).is_ok()
-                    }).collect()
+                    [Good::Grain, Good::Vegetable]
+                        .into_iter()
+                        .filter(|good| {
+                            let mut plans = vec![FeedingPlan::default(); projected.config.players];
+                            plans[0].e134_store_crop = Some(*good);
+                            projected
+                                .clone()
+                                .project_harvest_after_preparation(Some(&plans))
+                                .is_ok()
+                        })
+                        .collect()
                 } else {
                     Vec::new()
                 };
