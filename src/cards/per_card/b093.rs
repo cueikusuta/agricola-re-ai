@@ -204,6 +204,9 @@ mod tests {
                 RoundSpaceGrantedAction::Fence,
             ],
         });
+        // Lessons charges a food fee for playing the occupation, and B093
+        // then moves 3 food from stock onto future round spaces.
+        game.public.players[0].supply.set(Good::Food, 8);
         let food_before = game.public.players[0].supply.food;
         game.apply(Action {
             space: Space::Lessons,
