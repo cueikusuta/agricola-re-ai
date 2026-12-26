@@ -61,7 +61,7 @@ fn game_set() -> CardSet {
         definitions.push(filler_occ(&format!("p0_occ_{index}")));
         definitions.push(filler_occ(&format!("p1_occ_{index}")));
     }
-    for index in 0..6 {
+    for index in 0..7 {
         definitions.push(filler_minor(&format!("p0_minor_{index}")));
     }
     for index in 0..7 {
