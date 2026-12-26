@@ -1223,8 +1223,8 @@ if(decision.type==="b097_play"){
  }else if(decision.type==="d051_archway"){
   $("notice").textContent="門：人物を空いているアクションスペースに移して、そのアクションを使えます。";
   for(const [index,option] of (decision.options??[]).entries()){
-   const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell;
-   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す");
+   const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell,occupation=option.detail?.PlayOccupation?.card_id;
+   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):"");
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:index});$("actions").append(b);
   }
   const b=document.createElement("button");b.type="button";b.textContent="辞退する";

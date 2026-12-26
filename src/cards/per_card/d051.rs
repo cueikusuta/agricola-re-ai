@@ -565,4 +565,69 @@ mod tests {
         assert_eq!(game.public.players[0].supply.food,before.food,"relocation is not a physical placement");
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
     }
+
+    #[test]
+    fn d051_actual_lesson_relocation_blocks_later_a152_night_school() {
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned(),"C158".to_owned()],vec!["A152".to_owned(),"D150".to_owned()],Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"C158"|"A152"|"D150"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:3724,additional_action_space_enabled:false},set,hands,0,
+        ).unwrap();
+        let work=|g:&mut Game,seat,space,detail| {
+            assert_eq!(g.public.active_player,seat);
+            g.apply(Action {space,detail}).unwrap();
+        };
+        work(&mut game,0,Space::ClayPit,Detail::None);
+        work(&mut game,1,Space::Lessons,Detail::PlayOccupation {card_id:"A152".into()});
+        work(&mut game,2,Space::Fishing,Detail::None);
+        work(&mut game,3,Space::Forest,Detail::None);
+        for (seat,space) in [Space::DayLaborer,Space::ReedBank,Space::Copse,Space::Grove].into_iter().enumerate() {
+            work(&mut game,seat,space,Detail::None);
+        }
+        assert_eq!(game.public.round,2);
+        for (seat,space) in [Space::ClayPit,Space::Fishing,Space::ResourceMarket,Space::Forest].into_iter().enumerate() {
+            work(&mut game,seat,space,Detail::None);
+        }
+        work(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()});
+        for (seat,space) in [Space::DayLaborer,Space::Copse,Space::Grove].into_iter().enumerate() {
+            work(&mut game,seat+1,space,Detail::None);
+        }
+        assert_eq!(game.public.round,3);
+        for (seat,space) in [Space::Archway,Space::Fishing,Space::ResourceMarket,Space::Forest,Space::DayLaborer,Space::ReedBank,Space::Copse].into_iter().enumerate() {
+            work(&mut game,seat%4,space,Detail::None);
+        }
+        let step=game.apply_with_decisions(Action {space:Space::Grove,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        assert!(archway_offer_candidates(&game).contains(&Space::Lessons));
+        assert!(!game.public.used.contains(&Space::Lessons));
+        assert!(!game.public.used.contains(&Space::ExtraLessons));
+        let before=game.public.clone();
+        let mut invalid=game.clone();
+        assert!(invalid.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::Lessons,"detail":Detail::PlayOccupation {card_id:"D150".into()}
+        })}).is_err());
+        assert_eq!(invalid.public,before);
+        let mut declined=game.clone();
+        let next=declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert!(matches!(next,Transition::Paused(ref p) if p.player==1&&crate::returning_home::is_night_school_offer(p)));
+        declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(declined.public.round,4);
+        let next=game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::Lessons,"detail":Detail::PlayOccupation {card_id:"C158".into()}
+        })}).unwrap();
+        assert!(matches!(next,Transition::Completed));
+        assert_eq!(game.public.round,4);
+        assert!(!game.has_pending());
+        assert!(game.public.players[0].played_cards.iter().any(|id|id=="C158"));
+        assert!(!game.public.players[1].played_cards.iter().any(|id|id=="D150"));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        assert_eq!(Game::load_json(&declined.save_json().unwrap()).unwrap().public,declined.public);
+    }
 }
