@@ -236,7 +236,9 @@ impl Game {
                             }
                         }
                     }
-                    crate::cards::AnytimeActionKind::Exchange { rates, .. } if card_id != "D159" => {
+                    crate::cards::AnytimeActionKind::Exchange { rates, .. }
+                        if card_id != "D159" =>
+                    {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
