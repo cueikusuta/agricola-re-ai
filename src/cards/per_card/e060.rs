@@ -310,7 +310,7 @@ mod tests {
             material_to: Good::Wood,
             max_per_action: None,
         });
-        p.supply.food = 0; p.supply.wood = 5; p.supply.clay = 2;
+        p.supply.food = 1; p.supply.wood = 5; p.supply.clay = 2;
         let base3 = BTreeMap::from([(Good::Food, 3)]);
         let one_to_one = CostSubstitutionPlan::new(vec![CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Wood, amount: 3 }]);
         let resolved = p.resolve_cost_with_substitution_plan(crate::model::CostSubstitutionScope::OccupationCost, &base3, Some(&one_to_one)).expect("1:1 amount-3 plan stays valid with gloves");
