@@ -1466,6 +1466,12 @@ pub enum PassiveRule {
     BlockedFamilyGrowthUntilRound11 {
         until_round: u8,
     },
+    /// E060 Working Gloves: while in play, when paying an occupation cost
+    /// the owner may pay 1 chosen building resource in place of up to 2 food
+    /// (a 1-food cost also, no change; at most 1 building resource per play).
+    /// Registration copies OccupationCostSubstitution::e060_working_gloves().
+    /// Appended at enum tail for serde stability.
+    WorkingGloves,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

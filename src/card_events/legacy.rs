@@ -330,6 +330,12 @@ pub fn apply_on_play_effects_legacy(
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
                     );
                 }
+                crate::cards::PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+                    );
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
