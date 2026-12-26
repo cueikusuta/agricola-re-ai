@@ -1436,7 +1436,9 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => true,
-        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => false,
+        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
+            trigger.site == EventKind::RoundStart && player.house == crate::model::House::Stone
+        }
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
         }

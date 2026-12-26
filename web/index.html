@@ -954,7 +954,14 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
-if(decision.type==="e152_minor"){
+if(decision.type==="b097_play"){
+ $("notice").textContent="学者: 石の家在住のため、食料1で職業カード1枚を出すか、コストを払って小進歩カード1枚を出せます。";
+ [...decision.options,null].forEach((label,index)=>{
+  const b=document.createElement("button");b.type="button";b.textContent=label===null?"見送る":cardLabel(label);
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b097_play:label===null?null:index});
+  $("actions").append(b);
+ });
+}else if(decision.type==="e152_minor"){
  $("notice").textContent="バーゲンハンター：小劇場に食料1を置き、コストを払って小進歩を出せます。";
  [...decision.options,null].forEach((label,index)=>{
   const b=document.createElement("button");b.type="button";b.textContent=label===null?"見送る":cardLabel(label);
