@@ -2,6 +2,7 @@
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
 use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
+use crate::cards::per_card_generated::c062::CookingExtension;
 use crate::cards::{CardDefinition, CardEffect, CardSet};
 use crate::engine::find_free_fence_site_for_e149;
 use crate::engine::Result;
@@ -2490,7 +2491,13 @@ fn animal_food(p: &Player, animal: Animal) -> Option<u32> {
         None
     }
 }
-fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) {
+fn feed_animals(
+    p: &mut Player,
+    owed: &mut u32,
+    species: Animal,
+    preserve_pair: bool,
+    extension: &mut CookingExtension,
+) {
     if *owed == 0 {
         return;
     }
@@ -2502,7 +2509,9 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     // through the cooking improvement yields 1 additional food per animal.
     // The bonus joins the conversion yield, so it can also cover the
     // remaining meals (BGA commentary: a fireplace cooks a sheep into 3 food).
-    let food = food + crate::d_round_and_cooking_ops::slaughterhouse_bonus_per_animal(p, species);
+    let bonus = crate::d_round_and_cooking_ops::slaughterhouse_bonus_per_animal(p, species);
+    let fireplace = if species == Animal::Cattle { 3 } else { 2 };
+    let mut cook = || extension.cook(food, fireplace) + bonus;
     // E085 皮なめし職人 (Master Tanner): each boar/cattle-to-food conversion
     // lets the owner place 1 of that food on this card. The allowance is
     // resolved once per call (rooms cannot change while feeding); each
@@ -2533,7 +2542,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let e085_placed = u32::from(e085_allowance > 0);
             e085_allowance -= e085_placed;
             p.e085_food_on_card += e085_placed;
-            let yield_food = food - e085_placed;
+            let yield_food = cook() - e085_placed;
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
@@ -2551,7 +2560,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
                 let e085_placed = u32::from(e085_allowance > 0);
                 e085_allowance -= e085_placed;
                 p.e085_food_on_card += e085_placed;
-                let yield_food = food - e085_placed;
+                let yield_food = cook() - e085_placed;
                 let spent = (*owed).min(yield_food);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
@@ -2568,7 +2577,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         let e085_placed = u32::from(e085_allowance > 0);
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
-        use_food(p, owed, food - e085_placed);
+        use_food(p, owed, cook() - e085_placed);
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2581,7 +2590,7 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let e085_placed = u32::from(e085_allowance > 0);
             e085_allowance -= e085_placed;
             p.e085_food_on_card += e085_placed;
-            let yield_food = food - e085_placed;
+            let yield_food = cook() - e085_placed;
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
@@ -2615,6 +2624,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // feeding (fireplace-rate vegetables and slaughtered animals) can be
     // settled as one simultaneous batch after the priority passes below.
     // (Vegetables and animals only ever decrease inside `feed`.)
+    let mut extension = CookingExtension::new(p);
     let vegetables_at_feed_start = p.supply.vegetable;
     let sheep_at_feed_start = p.animal_count(Animal::Sheep);
     let boar_at_feed_start = p.animal_count(Animal::Boar);
@@ -2660,7 +2670,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 };
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
-                    use_food(p, &mut owed, value);
+                    use_food(p, &mut owed, extension.cook(value, 2));
                 }
             }
             FeedSource::Grain => {
@@ -2669,22 +2679,40 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                     owed -= 1;
                 }
             }
-            FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
-            }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
-            FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
-            }
+            FeedSource::Sheep => feed_animals(
+                p,
+                &mut owed,
+                Animal::Sheep,
+                plan.preserve_pairs_first,
+                &mut extension,
+            ),
+            FeedSource::Boar => feed_animals(
+                p,
+                &mut owed,
+                Animal::Boar,
+                plan.preserve_pairs_first,
+                &mut extension,
+            ),
+            FeedSource::Cattle => feed_animals(
+                p,
+                &mut owed,
+                Animal::Cattle,
+                plan.preserve_pairs_first,
+                &mut extension,
+            ),
         }
     }
     if owed > 0 && plan.preserve_pairs_first {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    feed_animals(p, &mut owed, Animal::Sheep, false, &mut extension)
+                }
+                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false, &mut extension),
+                FeedSource::Cattle => {
+                    feed_animals(p, &mut owed, Animal::Cattle, false, &mut extension)
+                }
                 _ => (),
             }
         }
