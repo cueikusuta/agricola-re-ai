@@ -51,6 +51,8 @@ def queue(rows):
         if row.get("state", "").lower() != "open":
             continue
         number = int(row.get("number") or row["issue_number"])
+        if number in tasks:
+            raise ValueError(f"duplicate open PR #{number} in queue input; refresh the PR list and retry")
         body = row.get("body") or ""
         issues = sorted(set(map(int, re.findall(
             r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?))\s+#(\d+)\b", body))))
