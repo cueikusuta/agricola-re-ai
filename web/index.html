@@ -1223,9 +1223,10 @@ if(decision.type==="b097_play"){
  }else if(decision.type==="d051_archway"){
   $("notice").textContent="門：人物を空いているアクションスペースに移して、そのアクションを使えます。";
   for(const [index,option] of (decision.options??[]).entries()){
-   const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell,occupation=option.detail?.PlayOccupation?.card_id??option.detail?.PlayMinor?.card_id??option.detail?.GrowWithMinor?.card_id??option.detail?.RenovateAndPlayMinor?.card_id,major=option.detail?.Buy?.improvement??option.detail?.Renovate?.bonus_improvement,market=option.detail?.MarketChoice??option.detail?.DayLaborerGain;
+   const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell,occupation=option.detail?.PlayOccupation?.card_id??option.detail?.PlayMinor?.card_id??option.detail?.GrowWithMinor?.card_id??option.detail?.RenovateAndPlayMinor?.card_id,major=option.detail?.Buy?.improvement??option.detail?.BuyWithMode?.improvement??option.detail?.Renovate?.bonus_improvement,market=option.detail?.MarketChoice??option.detail?.DayLaborerGain;
    const cultivate=option.detail?.Cultivate;
-   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):major?"："+(improvements[major]??major):market?"："+(goods[market]??market):"")+(cultivate?"：マス"+cultivate.plow+"を耕す"+((cultivate.plantings??[]).map(p=>"・"+(goods[p.crop]??p.crop)+"をまく").join("")):"")+(option.detail?.Renovate&&!major?"：改築のみ":"");
+   const purchase=option.detail?.BuyWithMode?.mode;
+   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):major?"："+(improvements[major]??major):market?"："+(goods[market]??market):"")+(cultivate?"：マス"+cultivate.plow+"を耕す"+((cultivate.plantings??[]).map(p=>"・"+(goods[p.crop]??p.crop)+"をまく").join("")):"")+(option.detail?.Renovate&&!major?"：改築のみ":"")+(purchase==="Pay"?"（資材を払う）":purchase?.Exchange?"（"+(improvements[purchase.Exchange]??purchase.Exchange)+"と交換）":"");
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:index});$("actions").append(b);
   }
   for(const space of decision.animal_markets??[]){

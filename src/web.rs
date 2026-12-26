@@ -1798,12 +1798,18 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     })
                     .collect();
                 if space == Space::MajorImprovement {
-                    choices.extend(game.public.improvement_market.iter().map(|improvement| {
-                        Detail::Buy {
-                            improvement: *improvement,
-                            instant_bake: 0,
+                    for &improvement in &game.public.improvement_market {
+                        if matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+                            choices.push(Detail::BuyWithMode { improvement, instant_baking: vec![], mode: crate::engine::PurchaseMode::Pay });
+                            choices.extend(game.public.players[0].improvements.iter().copied().filter(|owned|
+                                matches!(owned, Improvement::Fireplace2 | Improvement::Fireplace3)
+                            ).map(|owned|Detail::BuyWithMode {
+                                improvement, instant_baking: vec![], mode: crate::engine::PurchaseMode::Exchange(owned),
+                            }));
+                        } else {
+                            choices.push(Detail::Buy {improvement, instant_bake:0});
                         }
-                    }));
+                    }
                 } else {
                     choices.push(Detail::None);
                 }

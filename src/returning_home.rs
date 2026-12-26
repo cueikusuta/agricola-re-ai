@@ -2695,6 +2695,12 @@ pub fn apply_returning_home_resolution(
                         },
                     )
                     | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                    Ok(detail @ crate::engine::Detail::BuyWithMode { .. })
+                        if matches!(&detail, crate::engine::Detail::BuyWithMode {
+                            improvement: crate::model::Improvement::Hearth4 | crate::model::Improvement::Hearth5,
+                            instant_baking,
+                            mode: crate::engine::PurchaseMode::Pay | crate::engine::PurchaseMode::Exchange(_),
+                        } if instant_baking.is_empty()) => detail,
                     _ => {
                         return Err(
                             "Archway improvement requires an explicit purchase or minor".into()
