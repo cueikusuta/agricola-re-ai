@@ -8522,49 +8522,91 @@ fn e134_actual_r7_seed_almanac_paid_plow_preserves_crop_choice() {
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config { players:2, seed:19, additional_action_space_enabled:false },
-        set,hands,0,
-    ).unwrap();
-    let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
-    for (space,detail) in [
-        (Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
-        (Space::ClayPit,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::Lessons,Detail::PlayOccupation {card_id:"A101".into()}),
-        (Space::ClayPit,Detail::None),
-        (Space::ReedBank,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::Lessons,Detail::PlayOccupation {card_id:"B101".into()}),
-        (Space::ClayPit,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::Lessons,Detail::PlayOccupation {card_id:"E107".into()}),
-        (Space::ClayPit,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::MeetingPlace,Detail::PlayMinor {card_id:"E018".into()}),
-        (Space::ClayPit,Detail::None),
-        (Space::Farmland,Detail::Plow {cell:field}),
-        (Space::Fishing,Detail::None),
-        (Space::GrainSeeds,Detail::None),
-        (Space::MeetingPlace,Detail::None),
-        (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:Crop::Grain,extra:false}], bake:0}),
-        (Space::ClayPit,Detail::None),
-        (Space::Forest,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::Fishing,Detail::None),
+        Config {
+            players: 2,
+            seed: 19,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let field = crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space, detail) in [
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E134".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A101".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "B101".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E107".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "E018".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::Farmland, Detail::Plow { cell: field }),
+        (Space::Fishing, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::MeetingPlace, Detail::None),
+        (
+            Space::GrainUtilization,
+            Detail::Sow {
+                plantings: vec![Plant {
+                    cell: field,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
     ] {
-        game.apply(Action {space,detail}).unwrap();
+        game.apply(Action { space, detail }).unwrap();
     }
-    assert_eq!(game.public.round,7);
-    assert_eq!(game.public.active_player,0);
+    assert_eq!(game.public.round, 7);
+    assert_eq!(game.public.active_player, 0);
     assert!(game.will_harvest_after_work());
-    let owner=&game.public.players[0];
-    assert!(owner.played_cards.iter().any(|id|id=="E018"));
-    assert!(owner.supply.food>=1);
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
+    let owner = &game.public.players[0];
+    assert!(owner.played_cards.iter().any(|id| id == "E018"));
+    assert!(owner.supply.food >= 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
     session.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor {card_id:"D066".into()}})).unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "paid_plow");
@@ -8575,15 +8617,24 @@ fn e134_actual_r7_seed_almanac_paid_plow_preserves_crop_choice() {
     for plow in [false, true] {
         let mut prepared = session.clone();
         prepared.resolve_decision(&json!({"paid_plow":true,"decision_id":offer["decision_id"],"cell":plow.then_some(extra)})).unwrap();
-        let Some(PendingHarvest::Feeding(work @ HarvestWork::PaidPlow {
-            source: OwnerPlowSource::SeedAlmanac,
-            ..
-        })) = &prepared.pending else { panic!("expected actual E018 paid plow"); };
+        let Some(PendingHarvest::Feeding(
+            work @ HarvestWork::PaidPlow {
+                source: OwnerPlowSource::SeedAlmanac,
+                ..
+            },
+        )) = &prepared.pending
+        else {
+            panic!("expected actual E018 paid plow");
+        };
         let projection = work.final_work_projection(&prepared.game).unwrap();
-        assert_eq!(projection.public.players[0].supply.food,
-            prepared.game.public.players[0].supply.food + 1 - u32::from(plow));
-        assert_eq!(projection.public.players[1].supply.food,
-            prepared.game.public.players[1].supply.food + u32::from(plow));
+        assert_eq!(
+            projection.public.players[0].supply.food,
+            prepared.game.public.players[0].supply.food + 1 - u32::from(plow)
+        );
+        assert_eq!(
+            projection.public.players[1].supply.food,
+            prepared.game.public.players[1].supply.food + u32::from(plow)
+        );
         assert_eq!(
             prepared.view()["harvest"]["e134_crop_options"],
             json!([Good::Grain])
