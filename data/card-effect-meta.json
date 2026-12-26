@@ -1042,6 +1042,11 @@
       "tag": "end_of_work_phase_gain_if_spaces_occupied"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfSpacesUnoccupied",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_spaces_unoccupied"
+    },
+    {
       "variant": "EndScoringGainVegetablesByCardSets",
       "phase": "after",
       "tag": "end_scoring_gain_vegetables_by_card_sets"
@@ -1845,6 +1850,11 @@
       "variant": "StartRoundGain",
       "phase": "after",
       "tag": "start_round_gain"
+    },
+    {
+      "variant": "StartRoundGainAccumulationDifference",
+      "phase": "after",
+      "tag": "start_round_gain_accumulation_difference"
     },
     {
       "variant": "StartRoundGainAnimalPerUnoccupiedRoomByHouse",
