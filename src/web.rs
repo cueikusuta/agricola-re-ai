@@ -2813,9 +2813,31 @@ impl Session {
                 | PendingHarvest::PlowFields { .. },
             ) => Value::Null,
             Some(PendingHarvest::CubeCutter(stage)) => stage.phase().map_or(Value::Null, |phase| {
-                json!({
+                let mut view = json!({
                     "phase":phase,"preview":&stage.staged.public,"decision_id":stage.id,
-                })
+                });
+                if phase == "breeding" && stage.work.is_ordinary() {
+                    let owner = &stage.staged.public.players[0];
+                    if stage.staged.card_set.definition("E134").is_some()
+                        && owner.played_cards.iter().any(|id| id == "E134")
+                        && !owner.c108_next_harvest_skip.armed
+                        && stage.staged.pending().is_some_and(|pending| {
+                            pending.player == 0 && matches!(&pending.continuation,
+                                crate::pending::Continuation::HarvestReplan(replan)
+                                if replan.allows_e134_newborn(0))
+                        })
+                    {
+                        let species: Vec<_> = crate::hints::breeding_hints(owner)
+                            .eligible
+                            .into_iter()
+                            .map(|hint| hint.species)
+                            .collect();
+                        if !species.is_empty() {
+                            view["e134_newborn_options"] = json!(species);
+                        }
+                    }
+                }
+                view
             }),
             Some(PendingHarvest::Feeding(action)) => {
                 let mut projected = action
@@ -4498,6 +4520,8 @@ impl Session {
                 &pending,
                 PendingHarvest::Breeding(work, _) if work.is_ordinary()
             )
+            && !matches!(&pending, PendingHarvest::CubeCutter(stage)
+                if stage.phase() == Some("breeding") && stage.work.is_ordinary())
         {
             return Err("E134 newborn selection is not available in this harvest stage".into());
         }
@@ -4564,9 +4588,23 @@ impl Session {
                             .map(BreedingPlan::simple)
                             .collect();
                         plans[0] = choice;
-                        let transition = stage.staged.resolve_pending_and_resume(
-                            PendingResolution::HarvestBreedingPlans { plans },
-                        )?;
+                        let selected: Option<Animal> = input
+                            .get("e134_store_newborn")
+                            .map(|raw| serde_json::from_value::<Option<Animal>>(raw.clone()))
+                            .transpose()
+                            .map_err(|e| e.to_string())?
+                            .flatten();
+                        let answer = if let Some(species) = selected {
+                            if !stage.work.is_ordinary() {
+                                return Err("E134 requires an ordinary replan breeding stage".into());
+                            }
+                            PendingResolution::Custom {
+                                payload: json!({"plans":plans, "e134_store_newborn":species}),
+                            }
+                        } else {
+                            PendingResolution::HarvestBreedingPlans { plans }
+                        };
+                        let transition = stage.staged.resolve_pending_and_resume(answer)?;
                         finish_web_followups(&mut stage.staged, transition)?;
                         next.game = *stage.staged;
                         finish_cpu_final_bonus(&mut next.game)?;

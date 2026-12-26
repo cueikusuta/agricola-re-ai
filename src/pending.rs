@@ -2352,6 +2352,15 @@ impl PendingDecision {
             {
                 Ok(())
             }
+            (PendingKind::HarvestBreedingPlans, PendingResolution::Custom { payload })
+                if matches!(self.continuation, Continuation::HarvestReplan(_)) =>
+            {
+                serde_json::from_value::<crate::harvest::E134HarvestBreedingSelection>(
+                    payload.clone(),
+                )
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+            }
             (PendingKind::HarvestFeedingPlans, PendingResolution::HarvestFeedingPlans { .. })
             | (PendingKind::HarvestBreedingPlans, PendingResolution::HarvestBreedingPlans { .. }) => {
                 Ok(())

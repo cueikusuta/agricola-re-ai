@@ -443,7 +443,22 @@ pub struct HarvestReplanContinuation {
     c063_field_cell: Vec<Option<usize>>,
 }
 
+/// Scoped, strictly decoded late E134 selection for the existing replan
+/// breeding window. Ordinary typed breeding plans remain unchanged.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct E134HarvestBreedingSelection {
+    pub plans: Vec<BreedingPlan>,
+    pub e134_store_newborn: crate::model::Animal,
+}
+
 impl HarvestReplanContinuation {
+    pub(crate) fn allows_e134_newborn(&self, player: usize) -> bool {
+        self.feeding.get(player).is_some_and(|plan| {
+            plan.e134_store_crop.is_none() && plan.e134_store_newborn.is_none()
+        })
+    }
+
     pub(crate) fn e134_stored_crop(&self, player: usize) -> Option<Good> {
         self.feeding
             .get(player)
@@ -2408,6 +2423,25 @@ impl Game {
                         ..state
                     },
                 )
+            }
+            PendingResolution::Custom { payload } => {
+                let selection: E134HarvestBreedingSelection =
+                    serde_json::from_value(payload.clone()).map_err(|e| e.to_string())?;
+                if selection.plans.len() != seats || !state.allows_e134_newborn(owner) {
+                    return Err("E134 cannot change frozen storage or breeding plan count".into());
+                }
+                let mut feeding = state.feeding;
+                feeding[owner].e134_store_newborn = Some(selection.e134_store_newborn);
+                // The normal breeding kernel verifies actual owner, skip,
+                // a kept birth, and exact destination; field/feeding data stay frozen.
+                self.run_harvest_from_stage(
+                    HarvestSubStage::FeedingPhaseAfterFeed,
+                    &feeding,
+                    &selection.plans,
+                    Some(state.c063_field_cell),
+                    false,
+                )?;
+                self.finish_harvest_resume()
             }
             PendingResolution::HarvestBreedingPlans { plans } => {
                 if plans.len() != seats {
