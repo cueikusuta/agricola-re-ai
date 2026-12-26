@@ -4852,7 +4852,6 @@ mod verified_band_d_tests {
         );
     }
 
-
     // ---- D138 Pet Lover (Issue #2262, successors of PRs #1613/#2163) ----
     // Contract: data/bga-card-tests/D138.json (sheep/boar/cattle exact-one
     // gain, optional decline, not-triggered on 2). Ledger card_text
@@ -5079,9 +5078,11 @@ mod verified_band_d_tests {
             })
             .unwrap();
         assert!(matches!(t, crate::pending::Transition::Paused(_)));
-        let done = game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
-            payload: serde_json::json!({"confirmed": false}),
-        }).unwrap();
+        let done = game
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
+            })
+            .unwrap();
         assert!(matches!(done, crate::pending::Transition::Completed));
         let p = &game.public.players[0];
         assert_eq!(p.supply.food, food0);
