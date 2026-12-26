@@ -1428,10 +1428,17 @@ impl Game {
                     choice,
                     &self.card_set.definitions,
                 )?;
-                if matches!(window, ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork)
-                    && matches!(&choice.destination,
-                        Some(AnimalLocation::Pet | AnimalLocation::Stable(_) | AnimalLocation::Pasture(_)))
-                {
+                if matches!(
+                    window,
+                    ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                ) && matches!(
+                    &choice.destination,
+                    Some(
+                        AnimalLocation::Pet
+                            | AnimalLocation::Stable(_)
+                            | AnimalLocation::Pasture(_)
+                    )
+                ) {
                     // The successful native exchange placed exactly one new
                     // animal from supply at this explicit physical destination.
                     // The paid animal makes a net-count receipt insufficient.
