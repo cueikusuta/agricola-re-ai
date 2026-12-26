@@ -545,6 +545,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
