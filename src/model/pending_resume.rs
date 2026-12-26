@@ -5484,6 +5484,7 @@ impl Game {
 mod e097_live_followup_tests {
     use super::*;
     use crate::cards::{all_per_card_definitions, card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
 
     // No preplayed cards or injected goods. E097 is included explicitly in
     // this fixed fixture because its normal deal eligibility is unresolved.
