@@ -305,8 +305,8 @@ mod tests {
         game.public.players[1].supply.food = 0;
 
         // Drive the round's placements through the headless engine path:
-        // seat 0 takes the Meeting Place, seat 1 takes Fishing (food-neutral,
-        // unlike the Day Laborer space which pays food itself), seat 0
+        // seat 0 takes the Meeting Place, seat 1 takes the Clay Pit
+        // (food-neutral, unlike Fishing/Day Laborer which pay food), seat 0
         // takes the Forest, and seat 1 takes the Grain Seeds. Those four
         // placements fill the round-1 quota (two workers per seat), so the
         // engine runs its own work-phase-end dispatch before returning
@@ -317,7 +317,7 @@ mod tests {
         })
         .expect("seat 0 placement resolves");
         game.apply(Action {
-            space: Space::Fishing,
+            space: Space::ClayPit,
             detail: Detail::None,
         })
         .expect("seat 1 placement resolves");
