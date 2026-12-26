@@ -1738,6 +1738,11 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
             Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth => {
                 vec![Detail::None]
             }
+            Space::HouseRedevelopment => vec![Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            }],
             Space::MajorImprovement | Space::MeetingPlace => {
                 let mut choices: Vec<_> = game.cards.hands[0]
                     .iter()

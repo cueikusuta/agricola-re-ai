@@ -2626,6 +2626,12 @@ pub fn apply_returning_home_resolution(
                         )
                     }
                 }
+            } else if target == Space::HouseRedevelopment {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Renovate { bonus_improvement: None, instant_bake: 0, .. })
+                        if matches!(&detail, crate::engine::Detail::Renovate { pastures, .. } if pastures.is_empty()) => detail,
+                    _ => return Err("Archway house redevelopment requires ordinary renovation only".into()),
+                }
             } else if target == Space::MajorImprovement {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(
@@ -2685,7 +2691,7 @@ pub fn apply_returning_home_resolution(
                     },
                 )?;
             }
-            if matches!(target, Space::GrainUtilization | Space::Cultivation)
+            if matches!(target, Space::GrainUtilization | Space::Cultivation | Space::HouseRedevelopment)
                 && crate::card_events::dispatch_before_work_step(
                     &game.card_set,
                     occupant,
@@ -2739,6 +2745,7 @@ pub fn apply_returning_home_resolution(
                             | Space::Fencing
                             | Space::GrainUtilization
                             | Space::Cultivation
+                            | Space::HouseRedevelopment
                             | Space::SheepMarket
                             | Space::PigMarket
                             | Space::CattleMarket
