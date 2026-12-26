@@ -231,8 +231,10 @@ fn e054_major_choice() {
     assert_eq!(s.good(0, Good::Stone), 2);
 
     stamp(&mut s);
-    s.resolve_pending(PendingResolution::SpendResource { option_index: Some(stone_idx) })
-        .expect("accept the stone option");
+    s.resolve_pending(PendingResolution::SpendResource {
+        option_index: Some(stone_idx),
+    })
+    .expect("accept the stone option");
     assert_eq!(s.good(0, Good::Stone), 1, "1 stone paid via E054");
     assert_eq!(s.good(0, Good::Clay), 5, "the clay choice was not taken");
     assert_eq!(s.good(0, Good::Food), food_before + 3, "3 food gained");
