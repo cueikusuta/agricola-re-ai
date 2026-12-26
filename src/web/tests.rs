@@ -3520,6 +3520,41 @@ fn e112_before_r4_web_harvest(second_occupation: Option<&str>, human_last: bool)
 }
 
 #[test]
+fn e134_ordinary_web_quotes_actual_crop_storage_and_replays() {
+    let session = e112_before_r4_web_harvest(Some("E134"), false);
+    assert_eq!(session.view()["harvest"]["e134_crop_options"], json!([Good::Grain]));
+    let mut invalid = session.clone();
+    assert!(invalid.harvest(&json!({"feeding": FeedingPlan {
+        e112_leave_crop_fields: vec![2,3], e134_store_crop: Some(Good::Grain),
+        ..FeedingPlan::default()
+    }})).is_err());
+    assert_eq!(invalid.game.public, session.game.public);
+    assert_eq!(invalid.view()["harvest"]["phase"], "feeding");
+    for accepted in [false, true] {
+        let mut branch = session.clone();
+        branch.harvest(&json!({"feeding": FeedingPlan {
+            e112_leave_crop_fields: vec![2], e134_store_crop: accepted.then_some(Good::Grain),
+            ..FeedingPlan::default()
+        }})).unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual E134 crop storage");
+        };
+        let preview = work.preview(&branch.game, Some(feeding)).unwrap();
+        let stored = |public: &PublicState| public.card_storage(0,"E134")
+            .map(|s| s.stack.clone()).unwrap_or_default();
+        let expected = if accepted {vec![crate::card_storage::CardStorageItem::Good(Good::Grain)]} else {vec![]};
+        assert_eq!(stored(&preview), expected);
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round,5);
+        assert_eq!(stored(&branch.game.public), expected);
+        let save = branch.export_save().unwrap();
+        let actual = branch.game.public.clone();
+        branch.import_save(&save).unwrap();
+        assert_eq!(branch.game.public,actual);
+    }
+}
+
+#[test]
 fn e112_normal_web_only_fires_d126_for_fields_actually_harvested_and_replays() {
     use crate::model::{Crop, Tile};
     let mut session = e112_before_r4_web_harvest(Some("D126"), false);

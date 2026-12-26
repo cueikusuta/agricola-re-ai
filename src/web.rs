@@ -2784,12 +2784,29 @@ impl Session {
                 } else {
                     Vec::new()
                 };
+                // E134's crop is chosen before feeding. Clone the same
+                // prepared board for a canonical default-plan quote.
+                let e134_crop_options: Vec<_> = if matches!(action, HarvestWork::Ordinary(_))
+                    && projected.card_set.definition("E134").is_some()
+                    && projected.public.players[0].played_cards.iter().any(|id| id == "E134")
+                {
+                    [Good::Grain, Good::Vegetable].into_iter().filter(|good| {
+                        let mut plans = vec![FeedingPlan::default(); projected.config.players];
+                        plans[0].e134_store_crop = Some(*good);
+                        projected.clone().project_harvest_after_preparation(Some(&plans)).is_ok()
+                    }).collect()
+                } else {
+                    Vec::new()
+                };
                 let mut view = json!({
                     "phase": "feeding",
                     "preview": projected.project_harvest_after_preparation(None).expect("validated harvest"),
                 });
                 if !e112_fields.is_empty() {
                     view["e112_fields"] = json!(e112_fields);
+                }
+                if !e134_crop_options.is_empty() {
+                    view["e134_crop_options"] = json!(e134_crop_options);
                 }
                 view
             }
