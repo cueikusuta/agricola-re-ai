@@ -61,23 +61,30 @@ mod tests {
     use crate::cards::{all_per_card_definitions, card_set_for_game, CardEffect, CardKind};
     use crate::engine::{Action, Detail, Plant};
     use crate::harvest::SimpleHarvestDetails;
-    use crate::model::{Config, Crop, Game, Good, Space, Tile};
+    use crate::model::{Config, Crop, Game, Good, RoundCard, Space, Tile};
     use crate::registry::{build_default_registry, EventKind};
 
-    fn b140_game(seed: u64) -> Game {
-        let set = card_set_for_game(2, true);
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed,
-                additional_action_space_enabled: false,
-            },
-            set,
-        )
-        .expect("B140 scenario game setup");
-        game.start_round().expect("round 1 start");
-        own(&mut game, 0, "B140");
-        game
+    /// Grain Utilization is a round-card space, so it is only a legal action
+    /// when the round deck reveals it. Pick the first seed whose round 1
+    /// reveals it, as the B021 scenario tests do, so the sow is always legal.
+    fn b140_game() -> Game {
+        for seed in 1..=512 {
+            let mut game = Game::with_cards(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                card_set_for_game(2, true),
+            )
+            .expect("B140 scenario game setup");
+            game.start_round().expect("round 1 start");
+            if game.public.revealed.contains(&RoundCard::GrainUtilization) {
+                own(&mut game, 0, "B140");
+                return game;
+            }
+        }
+        panic!("no seed in 1..=512 reveals Grain Utilization in round 1");
     }
 
     fn own(game: &mut Game, player: usize, card_id: &str) {
@@ -146,7 +153,7 @@ mod tests {
     /// per-phase counter clears when round 2 starts.
     #[test]
     fn b140_gains_two_food_after_a_worker_action_places_a_farmyard_good() {
-        let mut game = b140_game(140);
+        let mut game = b140_game();
         let cell = plow_one_field(&mut game);
         game.public.players[0].supply.grain = 1;
         game.public.players[0].supply.food = 0;
@@ -179,7 +186,7 @@ mod tests {
     /// is not a farmyard placement, so no food is gained at the work-phase end.
     #[test]
     fn b140_gains_nothing_when_no_farmyard_good_is_placed() {
-        let mut game = b140_game(141);
+        let mut game = b140_game();
         game.public.players[0].supply.food = 0;
         leave_one_worker_for_player0(&mut game);
 
