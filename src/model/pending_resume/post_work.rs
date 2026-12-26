@@ -756,6 +756,9 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
+                    // On resume the triggering placement has already committed.
+                    let worker_is_last =
+                        next.public.workers_placed[player] >= next.public.work_quota[player];
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -820,7 +823,7 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
-                        worker_is_last: false,
+                        worker_is_last,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

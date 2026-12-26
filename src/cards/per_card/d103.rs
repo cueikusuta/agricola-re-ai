@@ -265,6 +265,97 @@ mod tests {
         assert_eq!(hosted_count(&game), 0);
     }
 
+    fn take(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn d103_last_person_never_gets_an_unusable_offer() {
+        for space in [Space::Fishing, Space::ReedBank] {
+            let (mut game, owner) = fishing_ready_game();
+            game.apply(take(Space::Forest)).unwrap();
+            game.apply(take(Space::ClayPit)).unwrap();
+            assert_eq!(game.public.active_player, owner);
+            assert_eq!(game.public.workers_placed[owner], 1);
+            let step = game.apply_with_decisions(take(space)).unwrap();
+            assert_eq!(step, Transition::Completed);
+            assert_eq!(game.public.workers_placed[owner], 2);
+            assert_eq!(hosted_count(&game), 0);
+            assert!(game.public.players[owner].supply.food >= 2);
+            game.validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn d103_returned_person_counts_through_harvest_and_final_scoring() {
+        use crate::harvest_window_and_adjacency::{
+            HarvestDecisionChoice, HarvestDecisionOffer, HarvestSubStage, QueuedHarvestOffer,
+        };
+
+        for round in [4, 14] {
+            let (mut game, owner) = fishing_ready_game();
+            while game.public.round < round {
+                game.start_round().unwrap();
+            }
+            for player in &mut game.public.players {
+                player.supply.food = 10;
+            }
+            let step = game.apply_with_decisions(take(Space::Fishing)).unwrap();
+            assert!(matches!(step, Transition::Paused(_)));
+            game.resolve_pending_and_resume(confirm("stone_3")).unwrap();
+            assert_eq!(hosted_count(&game), 1);
+            game.apply(take(Space::Forest)).unwrap();
+            game.enqueue_harvest_offer(QueuedHarvestOffer {
+                offer: HarvestDecisionOffer {
+                    offer_id: "pause-before-fields".into(),
+                    card_id: "fixture".into(),
+                    player: owner,
+                    stage: HarvestSubStage::FieldPhase,
+                    discard_down_to: vec![],
+                    follow_up: None,
+                    optional: true,
+                },
+                follow_up_choices: vec![],
+            });
+            let step = game.apply_with_decisions(take(Space::ClayPit)).unwrap();
+            assert!(matches!(step, Transition::Paused(_)));
+            assert_eq!(hosted_count(&game), 0);
+            assert_eq!(game.public.workers_placed, vec![2, 2]);
+            assert_eq!(game.public.used.len(), 3);
+            let history = &game.public.round_placement_history;
+            assert_eq!(history.returned_card_workers.len(), 1);
+            assert_eq!(history.returned_card_workers[0].card_id, CARD);
+            let json = serde_json::to_string(history).unwrap();
+            let restored: crate::worker_relocation::RoundPlacementHistory =
+                serde_json::from_str(&json).unwrap();
+            assert_eq!(&restored, history);
+            game.validate().unwrap();
+
+            let step = game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice: HarvestDecisionChoice::Decline,
+                    chosen_follow_up: None,
+                    sites: vec![],
+                })
+                .unwrap();
+            assert_eq!(step, Transition::Completed);
+            game.validate().unwrap();
+            let history = &game.public.round_placement_history;
+            if round == 14 {
+                assert!(game.public.finished);
+                assert_eq!(history.returned_card_workers.len(), 1);
+                game.public.round_placement_history.clear();
+                assert!(game.validate().is_err(), "missing card placement");
+            } else {
+                assert_eq!(game.public.round, round + 1);
+                assert!(history.returned_card_workers.is_empty());
+            }
+        }
+    }
+
     #[test]
     fn d103_other_spaces_stay_silent_and_headless_declines() {
         let (mut other, op0) = fishing_ready_game();

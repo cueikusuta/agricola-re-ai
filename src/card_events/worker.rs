@@ -4708,7 +4708,7 @@ pub(super) fn handle_after_worker_space_extra_accumulation_placement(
 /// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`
 /// (printed: Fishing or Reed Bank), offer the optional 1-food payment that
 /// places another unplaced person on this card and grants the chosen
-/// reward. The offer is made only while the owner can pay the food. The
+/// reward. The owner needs food and another worker at home. The
 /// payment, placement, and reward are applied in
 /// `model::pending_resume` (`apply_d103_place_person_on_card`).
 pub(super) fn handle_after_worker_space_place_person_on_card_for_resources(
@@ -4721,7 +4721,7 @@ pub(super) fn handle_after_worker_space_place_person_on_card_for_resources(
     let Some(space) = trigger.space else {
         return Ok(EffectResult::Resolved);
     };
-    if !spaces.contains(&space) {
+    if trigger.worker_is_last || !spaces.contains(&space) {
         return Ok(EffectResult::Resolved);
     }
     if ctx.player.supply.get(Good::Food) < food_cost {

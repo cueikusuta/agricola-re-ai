@@ -257,6 +257,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
+                && !trigger.worker_is_last
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { spaces, .. } => {
