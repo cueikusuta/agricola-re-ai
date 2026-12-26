@@ -6859,34 +6859,54 @@ fn d051_ordinary_web_archway_builds_two_stables_before_manual_harvest() {
 #[test]
 fn d051_ordinary_web_archway_places_actual_sheep_before_manual_harvest() {
     use crate::engine::AnimalPlan;
-    let mut session=d051_real_r4_archway_web_session();
-    let offer=session.view()["decision"].clone();
-    let id=offer["decision_id"].as_u64().unwrap();
-    assert!(offer["animal_markets"].as_array().unwrap().contains(&json!(Space::SheepMarket)));
-    let quantity=session.game.public.animal_accumulations[&Space::SheepMarket];
-    assert!(quantity>=1);
-    let mut plan=AnimalPlan::discard_all(Animal::Sheep,quantity-1);
-    plan.pet=true;
-    let mut wrong=plan.clone();
-    wrong.animal=Animal::Boar;
-    let before=session.game.public.clone();
-    let answer=|decision_id,plan|json!({"decision_id":decision_id,"d051_archway_animal":
-        Action {space:Space::SheepMarket,detail:Detail::Animals(plan)}});
-    assert!(session.resolve_decision(&answer(id,wrong)).is_err());
-    assert!(session.resolve_decision(&answer(id+1,plan.clone())).is_err());
-    assert_eq!(session.game.public,before);
-    session.resolve_decision(&answer(id,plan)).unwrap();
-    assert_eq!(session.view()["harvest"]["phase"],"feeding");
-    assert_eq!(session.game.public.workers_placed,before.workers_placed);
-    assert_eq!(session.game.public.players[0].pet,Some(Animal::Sheep));
-    assert!(!session.game.public.animal_accumulations.contains_key(&Space::SheepMarket));
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding))=&session.pending else {
+    let mut session = d051_real_r4_archway_web_session();
+    let offer = session.view()["decision"].clone();
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(offer["animal_markets"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(Space::SheepMarket)));
+    let quantity = session.game.public.animal_accumulations[&Space::SheepMarket];
+    assert!(quantity >= 1);
+    let mut plan = AnimalPlan::discard_all(Animal::Sheep, quantity - 1);
+    plan.pet = true;
+    let mut wrong = plan.clone();
+    wrong.animal = Animal::Boar;
+    let before = session.game.public.clone();
+    let answer = |decision_id, plan| {
+        json!({"decision_id":decision_id,"d051_archway_animal":
+        Action {space:Space::SheepMarket,detail:Detail::Animals(plan)}})
+    };
+    assert!(session.resolve_decision(&answer(id, wrong)).is_err());
+    assert!(session
+        .resolve_decision(&answer(id + 1, plan.clone()))
+        .is_err());
+    assert_eq!(session.game.public, before);
+    session.resolve_decision(&answer(id, plan)).unwrap();
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    assert_eq!(session.game.public.players[0].pet, Some(Animal::Sheep));
+    assert!(!session
+        .game
+        .public
+        .animal_accumulations
+        .contains_key(&Space::SheepMarket));
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual breeding");
     };
-    let fed=work.preview(&session.game,Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,5);
-    assert_eq!(session.game.public.players[0].pet,Some(Animal::Sheep));
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public,session.game.public);
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 5);
+    assert_eq!(session.game.public.players[0].pet, Some(Animal::Sheep));
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }

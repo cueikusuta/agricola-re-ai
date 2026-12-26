@@ -1805,7 +1805,10 @@ fn d051_archway_build_hints(
 /// These actual animal-market routes support the native explicit placement
 /// editor. Quote a legal canonical discard plan (not a forced policy):
 /// the owner may keep/cook/return using the normal placement validator.
-fn d051_archway_animal_markets(game: &Game, pending: &crate::pending::PendingDecision) -> Vec<Space> {
+fn d051_archway_animal_markets(
+    game: &Game,
+    pending: &crate::pending::PendingDecision,
+) -> Vec<Space> {
     if pending.player != 0 || !crate::returning_home::is_archway_offer(pending) {
         return Vec::new();
     }
@@ -5340,12 +5343,13 @@ impl Session {
                 return Err("現在の門の移動選択ではありません。".into());
             }
             if let Some(raw) = input.get("d051_archway_animal") {
-                if input.get("d051_archway").is_some() || input.get("d051_archway_build").is_some() {
+                if input.get("d051_archway").is_some() || input.get("d051_archway_build").is_some()
+                {
                     return Err("移動先は一つだけ指定してください。".into());
                 }
-                let action: Action = serde_json::from_value(raw.clone())
-                    .map_err(|e| e.to_string())?;
-                if !d051_archway_animal_markets(&self.game,pending).contains(&action.space)
+                let action: Action =
+                    serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !d051_archway_animal_markets(&self.game, pending).contains(&action.space)
                     || !matches!(&action.detail, Detail::Animals(_))
                 {
                     return Err("現在の門の家畜市場選択ではありません。".into());
