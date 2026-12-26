@@ -6959,29 +6959,37 @@ fn c147_actual_final_web_market_stages_native_animal_before_harvest() {
     };
     for round in 1..=11 {
         assert_eq!(game.public.round, round);
-        for (seat, space) in [
-            (1, Space::Forest),
-            (2, Space::Grove),
-            (3, Space::Copse),
-        ] {
+        for (seat, space) in [(1, Space::Forest), (2, Space::Grove), (3, Space::Copse)] {
             work(&mut game, seat, space, Detail::None);
         }
         if round == 1 {
-            work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "C147".into() });
+            work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "C147".into(),
+                },
+            );
         } else {
             work(&mut game, 0, Space::DayLaborer, Detail::None);
         }
-        for (seat, space) in [
-            (1, Space::Fishing),
-            (2, Space::ClayPit),
-            (3, Space::Hollow),
-        ] {
+        for (seat, space) in [(1, Space::Fishing), (2, Space::ClayPit), (3, Space::Hollow)] {
             work(&mut game, seat, space, Detail::None);
         }
         if round == 11 {
             break;
         }
-        work(&mut game, 0, if round == 1 { Space::DayLaborer } else { Space::GrainSeeds }, Detail::None);
+        work(
+            &mut game,
+            0,
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::GrainSeeds
+            },
+            Detail::None,
+        );
     }
     assert!(game.available_spaces().contains(&Space::CattleMarket));
     assert_eq!(game.public.active_player, 0);
@@ -6998,24 +7006,56 @@ fn c147_actual_final_web_market_stages_native_animal_before_harvest() {
         assert_eq!(offer["animal"], json!(Animal::Cattle));
         assert!(branch.view()["harvest"].is_null());
         let options = offer["options"].as_array().unwrap();
-        let index = options.iter().position(|p| if keep { p["pet"] == true } else {p["discard"] == 1}).unwrap();
-        assert!(branch.resolve_decision(&json!({"decision_id":offer["decision_id"],"c147_animal_option":options.len()})).is_err());
+        let index = options
+            .iter()
+            .position(|p| {
+                if keep {
+                    p["pet"] == true
+                } else {
+                    p["discard"] == 1
+                }
+            })
+            .unwrap();
+        assert!(branch
+            .resolve_decision(
+                &json!({"decision_id":offer["decision_id"],"c147_animal_option":options.len()})
+            )
+            .is_err());
         assert_eq!(branch.game.public, before);
-        branch.resolve_decision(&json!({"decision_id":offer["decision_id"],"c147_animal_option":index})).unwrap();
+        branch
+            .resolve_decision(
+                &json!({"decision_id":offer["decision_id"],"c147_animal_option":index}),
+            )
+            .unwrap();
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("manual feeding must follow C147");
         };
         let preview = work.preview(&branch.game, None).unwrap();
-        assert_eq!(preview.players[0].animal_count(Animal::Cattle), u32::from(keep));
+        assert_eq!(
+            preview.players[0].animal_count(Animal::Cattle),
+            u32::from(keep)
+        );
         assert_eq!(branch.game.public, before);
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
         let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
             panic!("manual breeding follows feeding");
         };
         let fed = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
         assert_eq!(branch.game.public.round, 12);
-        assert_eq!(branch.game.public.players[0].animal_count(Animal::Cattle), u32::from(keep));
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+        assert_eq!(
+            branch.game.public.players[0].animal_count(Animal::Cattle),
+            u32::from(keep)
+        );
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }

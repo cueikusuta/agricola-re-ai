@@ -1114,7 +1114,10 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
-    if game.pending().is_some_and(|p| c147_animal_options(game, p).is_some()) {
+    if game
+        .pending()
+        .is_some_and(|p| c147_animal_options(game, p).is_some())
+    {
         return game.preview_resume_c147_animal(choice, space);
     }
     if game
@@ -1251,7 +1254,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(c016_view(game, id, true));
     }
     if let Some(plans) = c147_animal_options(game, decision) {
-        let PendingKind::ChooseAnimalPlacement { source_card, animal, amount } = &decision.kind else {
+        let PendingKind::ChooseAnimalPlacement {
+            source_card,
+            animal,
+            amount,
+        } = &decision.kind
+        else {
             return None;
         };
         return Some(json!({"type":"c147_animal_placement","decision_id":id,
@@ -1420,8 +1428,8 @@ impl Session {
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
-                let plans = c147_animal_options(game, pending)
-                    .ok_or("家畜追加の選択がありません。")?;
+                let plans =
+                    c147_animal_options(game, pending).ok_or("家畜追加の選択がありません。")?;
                 let plan = input["c147_animal_option"]
                     .as_u64()
                     .and_then(|index| usize::try_from(index).ok())
@@ -4854,7 +4862,10 @@ impl Session {
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
         if let Some(value) = input.get("c147_animal_option") {
             if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
-                if game.pending().is_some_and(|p| c147_animal_options(game, p).is_some()) {
+                if game
+                    .pending()
+                    .is_some_and(|p| c147_animal_options(game, p).is_some())
+                {
                     return self.resolve_post_work_sequence(input);
                 }
             }
