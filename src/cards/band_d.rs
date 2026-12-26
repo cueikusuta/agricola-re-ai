@@ -496,6 +496,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             vec![],
             vec![
                 gain(Space::ClayPit, Good::Food, 1),
+                gain(Space::Hollow, Good::Food, 1),
                 gain(Space::WesternQuarry, Good::Grain, 1),
                 gain(Space::EasternQuarry, Good::Grain, 1),
             ],
