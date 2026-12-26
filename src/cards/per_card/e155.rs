@@ -81,7 +81,7 @@ pub fn family_growth_blocked(
 mod tests {
     use super::{card_definition, family_growth_blocked};
     use crate::cards::{
-        all_per_card_definitions, CardEffect, CardKind, CardSet, PassiveRule,
+        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PassiveRule,
         PostPlayDestination, RoundFilter,
     };
     use crate::engine::Action;
@@ -135,20 +135,33 @@ mod tests {
     }
 
     fn game_with_e155(round: u8, other_family: u8) -> Game {
-        let set = CardSet {
-            definitions: vec![card_definition()],
-        };
         let mut game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 3737,
                 ..Config::default()
             },
-            set,
+            card_set_for_game(2, true),
         )
         .expect("game");
+        // Move E155 into player 0's played area from wherever the deal put it.
+        if !game.public.players[0].played_cards.iter().any(|id| id == ID) {
+            if let Some(index) = game.cards.undealt.iter().position(|id| id == ID) {
+                let id = game.cards.undealt.remove(index);
+                game.public.players[0].played_cards.push(id);
+            } else {
+                let mut moved = None;
+                for hand in &mut game.cards.hands {
+                    if let Some(index) = hand.iter().position(|id| id == ID) {
+                        moved = Some(hand.remove(index));
+                        break;
+                    }
+                }
+                let id = moved.expect("E155 must be present in the scenario card partition");
+                game.public.players[0].played_cards.push(id);
+            }
+        }
         game.public.round = round;
-        game.public.players[0].played_cards.push(ID.to_owned());
         game.public.players[1].family = other_family;
         let cell = game.public.players[0]
             .farm
