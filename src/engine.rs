@@ -805,6 +805,15 @@ impl Game {
     /// while the decision is still stored, so it needs the revealed/unused/
     /// mutual-exclusion filter on its own (Issue #268 R2-P1-1).
     pub(crate) fn available_spaces_for_resume(&self) -> Vec<Space> {
+        self.available_spaces_with_sharing(|_| false)
+    }
+
+    /// Additional sharing permissions only affect the occupancy gate. Keep the
+    /// board, per-player restrictions and card-space access checks in one place.
+    pub(crate) fn available_spaces_with_sharing(
+        &self,
+        may_share: impl Fn(Space) -> bool,
+    ) -> Vec<Space> {
         if self.public.finished {
             return vec![];
         }
@@ -819,6 +828,7 @@ impl Game {
                 return self.card_space_available_for(s, self.public.active_player);
             }
             (!self.public.used.contains(&s)
+                || may_share(s)
                 || (s == Space::ForestClayGap
                     && self.a162_bassinet_share_allowed(self.public.active_player))
                 // D024: while the 4th person of a declared simultaneous
@@ -1434,7 +1444,11 @@ impl Game {
     }
 
     // Regular, resumed and preview placements all operate on a speculative copy.
-    fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_growth_checked_worker(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         if matches!(
             action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
