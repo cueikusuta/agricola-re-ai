@@ -1041,6 +1041,17 @@ if(decision.type==="b097_play"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="archway_c080_purchase"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：耕した畑の分、食料を石材に交換できます。";
+  for(let i=0;i<decision.options.length;i++){
+   const option=decision.options[i], b=document.createElement("button");b.type="button";
+   const quantity=option.costs[0][1];b.textContent=`食料${quantity}で石材${quantity}を購入`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:i});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:null});
+  $("actions").append(decline);
  }else if(decision.type==="farmland_plow"||decision.type==="archway_b091_plow"){
   const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
   $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;

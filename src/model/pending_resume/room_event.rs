@@ -388,6 +388,7 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let archway = crate::returning_home::is_archway_offer(&pending);
                 let archway_b091 = crate::returning_home::is_archway_b091_child(&pending);
+                let archway_c080 = crate::returning_home::is_archway_c080_child(&pending);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
@@ -458,7 +459,22 @@ impl Game {
                             let mut probe = self.clone();
                             let before = probe.clone();
                             probe.apply_pending_with_field_gains(&child, &resolution, &before)?;
-                            crate::returning_home::finish_archway_b091_child(&mut probe, &child)
+                            if let Some(purchase) = crate::returning_home::finish_archway_b091_child(&mut probe, &child)? {
+                                let PendingKind::SpendResource { options, .. } = &purchase.kind else {
+                                    return Err("invalid Archway C080 quote".into());
+                                };
+                                // Preflight every advertised purchase and the
+                                // printed decline through the real payment.
+                                for option_index in std::iter::once(None).chain((0..options.len()).map(Some)) {
+                                    let answer=PendingResolution::SpendResource { option_index };
+                                    purchase.validate_resolution(&answer)?;
+                                    let mut test=probe.clone();
+                                    let before=test.clone();
+                                    test.apply_pending_with_field_gains(&purchase,&answer,&before)?;
+                                    if test.pending.is_some() {return Err("unsupported Archway C080 child".into());}
+                                }
+                            }
+                            Ok(())
                         };
                         can_finish(PendingResolution::PlowFields {
                             site_indices: vec![],
@@ -484,7 +500,16 @@ impl Game {
                         return Ok(Transition::Paused(Box::new(child)));
                     }
                     if archway_b091 {
-                        crate::returning_home::finish_archway_b091_child(self, &pending)?;
+                        if let Some(mut child)=crate::returning_home::finish_archway_b091_child(self, &pending)? {
+                            child.id=self.next_decision_id;
+                            self.next_decision_id=child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before=self.state_hash();
+                            child.context["archway_c080_child"]=serde_json::Value::Bool(true);
+                            child.context["archway_manual"]=serde_json::Value::Bool(manual_harvest);
+                            child.continuation=crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending=Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
                     }
                     if night_school || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
@@ -596,6 +621,7 @@ impl Game {
                     if (copy
                         || archway
                         || archway_b091
+                        || archway_c080
                         || night_school
                         || farmland
                         || apiary
@@ -604,7 +630,7 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy || archway || archway_b091 {
+                        if copy || archway || archway_b091 || archway_c080 {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }

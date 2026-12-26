@@ -1703,10 +1703,16 @@ pub(crate) fn is_archway_b091_child(pending: &PendingDecision) -> bool {
         } if source_card=="B091")
 }
 
+pub(crate) fn is_archway_c080_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["archway_c080_child"] == true
+        && matches!(&pending.kind, PendingKind::SpendResource { source_card, optional:true, .. } if source_card=="C080")
+}
+
 pub(crate) fn finish_archway_b091_child(
     game: &mut Game,
     pending: &PendingDecision,
-) -> Result<(), String> {
+) -> Result<Option<PendingDecision>, String> {
     if !is_archway_b091_child(pending) || game.pending.is_some() {
         return Err("not a resolved Archway B091 child".into());
     }
@@ -1743,7 +1749,12 @@ pub(crate) fn finish_archway_b091_child(
     game.public
         .returning_home
         .increment_stage_use("D051", ReturningHomeStage::ReturningHomeStart);
-    Ok(())
+    // Match the ordinary native post-work C080 quote. The real relocated
+    // person has already completed their suffix; no second worker placement
+    // or B091 offer is needed for this optional after-field purchase.
+    Ok(crate::cards::per_card_generated::c080::plow_purchase_offer(
+        &game.public.players[owner], &resume.previous_player,
+    ))
 }
 
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
@@ -1831,6 +1842,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_copy_offer(pending)
         || is_archway_offer(pending)
         || is_archway_b091_child(pending)
+        || is_archway_c080_child(pending)
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
