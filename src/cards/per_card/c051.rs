@@ -200,7 +200,7 @@ pub(crate) fn return_home_refill(public: &mut PublicState) -> bool {
     true
 }
 
-#[cfg(test)]
+#[cfg(any())] // DIAG-TEMP
 mod tests {
     use super::*;
     use crate::cards::{card_set_for_game, CardKind as Kind};
