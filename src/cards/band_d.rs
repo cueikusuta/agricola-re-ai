@@ -49,22 +49,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 first_person_only: false,
             }],
         ),
-        // D112 若い農夫 (Young Farmer, PR #809): occupation, no cost, 0
-        // points. Each time the owner uses the Major Improvement space,
-        // gain 1 grain and afterwards take a Sow action (granted-action
-        // store, gated on `can_sow`). Spec: data/bga-card-specs/D112.json
-        // (BGA wiki p=2809).
-        card(
-            "D112",
-            CardKind::Occupation,
-            vec![],
-            vec![
-                gain(Space::MajorImprovement, Good::Grain, 1),
-                CardEffect::AfterWorkerSpaceGrantSowOnSpace {
-                    space: Space::MajorImprovement,
-                },
-            ],
-        ),
+        // D112 若い農夫 (Young Farmer) moved to src/cards/per_card/d112.rs
+        // (Issue #3564): a second literal here would be a duplicate
+        // definition site. build.rs collects the per-card file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114/D145 precedent), so the default registry
+        // still receives D112 exactly once.
         CardDefinition {
             use_limit: None,
             id: "D037".to_owned(),
@@ -1689,7 +1679,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
     // Issue #3113, D114 種商人 since Issue #3155, D145 Roof Examiner
-    // since Issue #3549, and D022 労働許可証 since Issue #3591. Only those
+    // since Issue #3549, D022 労働許可証 since Issue #3591, and D112 若い農夫
+    // since Issue #3564. Only those
     // ids are chained — every other protected consumer of this function must
     // keep seeing exactly today's card list — and verified_band_a_cards()
     // drops the ids by exact id, so the registered pools collect each card
@@ -1705,6 +1696,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     || card.id == "D145"
                     || card.id == "D125"
                     || card.id == "D022"
+                    || card.id == "D112"
             }),
     )
     .collect()

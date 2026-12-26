@@ -578,6 +578,9 @@ pub fn end_game_bonus_for_definitions(
                 }
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
+                // E154 needs the other seats' houses; only the cross-player
+                // pass in `compute_cross_player_end_game_bonuses` scores it.
+                ScoreBonusRule::StoneHouseWoodClayOpponents => 0,
                 ScoreBonusRule::NoNegativePoints => {
                     // C135 村長: at end-game scoring, 3 bonus points to all players
                     // who have never had negative points. This is computed
@@ -893,6 +896,25 @@ pub fn compute_cross_player_end_game_bonuses(
     for (i, is_winner) in e135_winners.into_iter().enumerate() {
         if is_winner {
             bonuses[i] += 3;
+        }
+    }
+
+    // E154 辺境伯 (Margrave): while the holder lives in a stone house, +1 VP
+    // per player (any seat) living in a wood or clay house. The holder lives
+    // in stone, so it never counts itself.
+    let wood_or_clay_houses = players
+        .clone()
+        .filter(|player| matches!(player.house, House::Wood | House::Clay))
+        .count() as i32;
+    for (i, player) in players.clone().enumerate() {
+        if player.house == House::Stone
+            && player_holds_end_game_bonus(
+                player,
+                definitions,
+                ScoreBonusRule::StoneHouseWoodClayOpponents,
+            )
+        {
+            bonuses[i] += wood_or_clay_houses;
         }
     }
 

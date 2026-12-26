@@ -89,6 +89,7 @@ pub fn card_definition() -> CardDefinition {
                     gain_animal: None,
                     gain_animals: Vec::new(),
                     gain_points: 0,
+                    fence_cost: 0,
                 },
                 SpendResourceOption {
                     costs: vec![(Good::Grain, ResourceAmount::Fixed(1))],
@@ -96,6 +97,7 @@ pub fn card_definition() -> CardDefinition {
                     gain_animal: None,
                     gain_animals: Vec::new(),
                     gain_points: 1,
+                    fence_cost: 0,
                 },
             ],
             optional: true,

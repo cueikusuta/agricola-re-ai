@@ -395,8 +395,60 @@ pub fn trigger_claypit_owner_for_new_improvements(
     let gained: Vec<crate::model::Improvement> = p.improvements[improvements_before..].to_vec();
     for item in gained {
         trigger_claypit_owner_improvement(player, players, &item.cost())?;
+        trigger_charcoal_burner_for_major(players, item)?;
     }
     Ok(())
+}
+
+/// C137 炭焼き (Charcoal Burner): the reaction every MAJOR build can trigger.
+///
+/// The printed text (ledger `card_text`) grants the owner 1 wood and 1 food
+/// each time ANY player — the owner included (「あなたも含む」) — plays or builds
+/// a baking improvement (one carrying the Bake Bread symbol, see
+/// `cards::per_card_generated::c137`). Major improvements are typed
+/// (`Improvement`), so the category is `predicate_expr::is_baking_major_improvement`;
+/// the two Fireplaces, the two Cooking Hearths and the Clay/Stone Ovens match.
+///
+/// Every major build funnel reports the built improvement (the market purchase,
+/// the granted/on-play builds, the discounted Site Manager build, and the
+/// card-effect free builds reported through
+/// [`trigger_claypit_owner_for_new_improvements`]). The grant is unconditional and
+/// uncapped (printed 「たびに」), so no event budget or use-limit accounting is
+/// charged — the same treatment the E156/E144 sites get. Baking bread with an
+/// owned oven never reaches this hook ("plays or builds" is the improvement's
+/// entry into play, BGG thread 2327072), and the D027 再教育 major swap is an
+/// exchange, not a build (D080 2026-12-22 ruling), so neither fires.
+pub fn trigger_charcoal_burner_for_major(
+    players: &mut [Player],
+    improvement: crate::model::Improvement,
+) -> Result<(), String> {
+    if !crate::predicate_expr::is_baking_major_improvement(improvement) {
+        return Ok(());
+    }
+    crate::cards::per_card_generated::c137::grant_to_owners(players)
+}
+
+/// C137 炭焼き (Charcoal Burner): the reaction every minor/multi-type improvement
+/// PLAY can trigger.
+///
+/// Played improvements are identified by card id, so the category is the
+/// documented `BAKING_NON_MAJOR_IMPROVEMENTS` list in
+/// `cards::per_card_generated::c137` (A060/D059/D064/E063/E064 — the
+/// non-major cards that print their own 「パンを焼く」 grain -> food rate). The
+/// engine has no per-card bake capability yet (the V04
+/// `counts_as_baking_improvement` gap recorded in the E063/E064 specs), so the
+/// id list is the card-specific stand-in and widening it is a vocabulary task.
+///
+/// The owner's own play fires the owner too, so every seat is scanned, including
+/// the acting one; the grant is uncapped per event.
+pub fn trigger_charcoal_burner_for_minor(
+    players: &mut [Player],
+    card_id: &str,
+) -> Result<(), String> {
+    if !crate::cards::per_card_generated::c137::is_baking_non_major_improvement(card_id) {
+        return Ok(());
+    }
+    crate::cards::per_card_generated::c137::grant_to_owners(players)
 }
 
 // Dispatch the after-sow trigger (`EventKind::AfterSow`) for the player who
@@ -748,6 +800,7 @@ pub fn dispatch_work_phase_end(
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
     let mut card_accumulations = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
     dispatch_work_phase_end_with_accumulations(
         card_set,
         cards,
@@ -757,6 +810,7 @@ pub fn dispatch_work_phase_end(
         delayed_well,
         round,
         used_spaces,
+        &mut accumulations,
         event_budget,
         card_uses,
         card_uses_game,
@@ -775,6 +829,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
+    accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -794,7 +849,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             delayed_well,
             round,
             used_spaces,
-            accumulations: None,
+            accumulations: Some(accumulations),
             well_food_schedule: None,
             start_player: player,
             animal_accumulations: None,

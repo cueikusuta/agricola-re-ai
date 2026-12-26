@@ -132,12 +132,13 @@ pub(crate) fn finish_dwelling_plan(
     player: usize,
     choice: &PendingResolution,
 ) -> Result<(), String> {
-    crate::engine::settle_renovation_decision(
+    crate::engine::settle_renovation_decision_with_e123_stack(
         &mut game.public.players[player],
         &game.card_set,
         RenovateCost::Normal,
         None,
         choice,
+        &mut game.public.card_stacks,
     )?;
     let mut ctx = CardMoveCtx {
         cards: &mut game.cards,
@@ -340,6 +341,7 @@ pub(crate) fn post_play_offer(
                 gain_animal: None,
                 gain_animals: Vec::new(),
                 gain_points: 0,
+                fence_cost: 0,
             };
             return Some(crate::pending::PendingDecision::new(
                 0,

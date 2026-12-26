@@ -122,6 +122,7 @@ fn option_for(items: &[Item]) -> SpendResourceOption {
         gain_animal: None,
         gain_animals,
         gain_points: 0,
+                    fence_cost: 0,
     }
 }
 

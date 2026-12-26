@@ -157,6 +157,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d159(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D159".into(),
+                effect_index: 1,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -229,7 +236,12 @@ impl Game {
                             }
                         }
                     }
+                    // D159's Exchange is enumerated only via can_declare_d159
+                    // above; the generic enumeration would bypass the buyout.
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                        if card_id == "D159" {
+                            continue;
+                        }
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
@@ -754,6 +766,26 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                        let distinct = self
+                            .public
+                            .card_storage(player, card_id)
+                            .map(|s| {
+                                let mut seen = std::collections::BTreeSet::new();
+                                for it in &s.stack {
+                                    seen.insert(*it);
+                                }
+                                seen.len() as u32
+                            })
+                            .unwrap_or(0);
+                        if tiers.iter().any(|(n, _)| *n == distinct) {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
                         allowed_goods,
                         ..
@@ -1197,6 +1229,95 @@ impl Game {
         Ok(())
     }
 
+    /// D159 葦売り (Reed Seller): declare the printed exchange. With no other
+    /// player able to pay the 2-food buyout, the 1 reed -> 3 food conversion
+    /// resolves immediately. Otherwise a Custom decision queue pauses the
+    /// free action: the owner is asked whether to offer the reed, each
+    /// other player who can pay is asked in clockwise order whether to
+    /// volunteer, and -- when several volunteer -- the owner chooses the
+    /// buyer (Compendium v4.1, secondary). Resolution lives in
+    /// `model::pending_resume::apply_d159_reed_seller` (E167 queue shape).
+    // D159 legality probe for legal_anytime_actions: the dedicated
+    // Simple declaration below (not the generic Exchange Quantity(1)
+    // enumeration, which would bypass the buyout queue).
+    pub(crate) fn can_declare_d159(&self, player: usize) -> bool {
+        self.current_action_window(player) != crate::engine::ActionWindow::Closed
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner.played_cards.iter().any(|c| c == "D159")
+                    && owner.supply.get(crate::model::Good::Reed) >= 1
+            })
+    }
+
+    pub(super) fn declare_d159(&mut self, player: usize) -> Result<()> {
+        if crate::engine::ActionWindow::Closed == self.current_action_window(player) {
+            return Err("D159 anytime window is closed for this player".into());
+        }
+        if player >= self.public.players.len()
+            || !self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|c| c == "D159")
+        {
+            return Err(format!("player {player} does not own played card D159"));
+        }
+        if self.public.players[player]
+            .supply
+            .get(crate::model::Good::Reed)
+            < 1
+        {
+            return Err("D159 requires 1 reed".into());
+        }
+        let n = self.public.players.len();
+        let candidates: Vec<usize> = (1..n)
+            .map(|step| (player + step) % n)
+            .filter(|&seat| {
+                self.public.players[seat]
+                    .supply
+                    .get(crate::model::Good::Food)
+                    >= 2
+            })
+            .collect();
+        if candidates.is_empty() {
+            let owner = &mut self.public.players[player];
+            owner.supply.pay(crate::model::Good::Reed, 1)?;
+            owner.supply.gain(crate::model::Good::Food, 3);
+            return Ok(());
+        }
+        let (next_player, rest) = candidates
+            .split_first()
+            .expect("candidates checked non-empty");
+        let context = serde_json::json!({
+            "type": "d159_reed_seller",
+            "phase": "offer_reed",
+            "owner": player,
+            "first_candidate": *next_player,
+            "remaining_players": rest,
+            "volunteers": [],
+        });
+        let mut child = PendingDecision::new(
+            self.next_decision_id,
+            player,
+            PendingKind::Custom {
+                source_card: "D159".to_owned(),
+                payload: serde_json::json!({
+                    "action": "offer_reed",
+                    "cost_reed": 1,
+                    "gain_food": 3,
+                    "buyout_food": 2,
+                }),
+            },
+            String::new(),
+            context.clone(),
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn execute_card_anytime(
         &mut self,
         id: usize,
@@ -1212,6 +1333,9 @@ impl Game {
         }
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
+        }
+        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d159(id);
         }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
@@ -1597,6 +1721,12 @@ impl Game {
                     id,
                     &mut self.public.players,
                     &imp.cost(),
+                )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    imp,
                 )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
@@ -2189,6 +2319,39 @@ impl Game {
                         return Err("a card-stack marker cannot be taken".into());
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for E134 exchange".into());
+                }
+                let storage = self
+                    .public
+                    .card_storage(id, card_id)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut distinct_items: Vec<crate::card_storage::CardStorageItem> = Vec::new();
+                for it in &storage.stack {
+                    if !distinct_items.contains(it) {
+                        distinct_items.push(*it);
+                    }
+                }
+                let count = distinct_items.len() as u32;
+                let Some(&(_, points)) = tiers.iter().find(|(n, _)| *n == count) else {
+                    return Err("e134 exchange requires 2..=5 distinct stored types".into());
+                };
+                let mut next_storage = storage.clone();
+                for it in &distinct_items {
+                    if let Some(pos) = next_storage.stack.iter().position(|x| x == it) {
+                        next_storage.stack.remove(pos);
+                    }
+                }
+                let next_points = self.public.players[id]
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("e134 bonus overflow")?;
+                self.public.players[id].bonus_points = next_points;
+                *self.public.card_storage_mut(id, card_id) = next_storage;
+                self.public.prune_empty_card_storage(id, card_id);
             }
             crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
                 allowed_goods,

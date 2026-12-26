@@ -73,6 +73,7 @@ impl Game {
                     // Same shared bookkeeping as the one-shot apply path (A025
                     // chronological-first record, occupant counts, used set).
                     next.consume_bassinet_share(player, completion.action.space);
+                    next.consume_c150_share(player, completion.action.space);
                     next.commit_work_action(player, &completion.action)?;
                     next.record_work_phase_commit(
                         player,

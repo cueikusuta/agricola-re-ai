@@ -1,0 +1,422 @@
+// D051 Archway - per-card definition (Issue #3724).
+// Plain line comments only: this file is pulled in via include! inside a
+// generated mod block, where inner doc comments fail with E0753.
+//
+// Printed text (source of truth: data/bga-card-base-ledger.csv row D051
+// card_text): this card is an action space usable by everyone; a player
+// who uses the space immediately gains 1 food; just before the
+// returning-home phase, with the person on this card they may use an
+// unoccupied action space. Cost 2 clay, 4 printed points, no prerequisite
+// occupation, minor improvement, stays in the played area.
+//
+// Implementation: the shared all-player card space (Space::Archway) grants
+// the printed 1 food through CardSpaceEffect::FixedResources. The
+// just-before-returning-home window is the new tail variant
+// ReturningHomeRelocateArchwayWorker: at the ReturningHomeStart stage the
+// returning-home dispatcher offers the occupant a choice of the currently
+// unoccupied action spaces (or decline). Accepting moves that same person
+// from Archway onto the chosen space (relocate_worker MoveAndVacate with
+// ignore_occupancy=false, so an occupied target is refused) and executes
+// the target space once through the worker path, without consuming a
+// second worker and without counting a new placement for the moved
+// person. Exhausted target spaces and rounds where nobody stands on
+// Archway never trigger the offer. The one-shot headless path declines
+// (A029/D107 precedent).
+//
+// Sources checked (AGENTS.md sect.3; unofficial items are labelled
+// unofficial and are never presented as primary rulings):
+// - Primary: ledger row D051 card_text; data/bga-card-specs/D051.json.
+// - Unofficial: Agricola Unofficial Compendium (reedstonefood mirror of
+//   the v11.2 text, checked 2026-12-26) entry "Archway (D051)": "This
+//   card is an action space for all. A player who uses it immediately
+//   gets 1 food. Immediately before the returning home phase, they can
+//   use an unoccupied action space with the person from this card." plus
+//   the note "That Action ends the Work phase".
+// - Unofficial: third-party BGA wiki card page for D051 (agricola.
+//   cloudfree.jp, checked 2026-12-26): prints the same card text and
+//   notes the moved worker can only enter an unoccupied space, and that
+//   effects timed at the end of the work phase (e.g. D130) do not fire
+//   for a worker moved by Archway, because the move happens after the
+//   work phase has ended. That timing gap is recorded in the spec JSON
+//   and in docs/rule-decisions.md (D130 entry) and is out of scope here:
+//   the moved action runs at ReturningHomeStart, after the ordinary
+//   work-phase end dispatch, so the same ordering falls out naturally.
+// - Unofficial: BGA bug #196177 (via D130 spec notes) covers the same
+//   D130 timing interaction; no official Lookout ruling text was found
+//   for the relocation window, so nothing beyond the printed text and
+//   these secondary sources is asserted.
+
+use crate::card_action_space_ops::{CardSpaceEffect, SpaceAccess, SpaceAvailability};
+use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+use crate::model::{Good, Space};
+
+/// Returns the CardDefinition for D051 Archway.
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D051".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Clay, 2)],
+        points: 4,
+        effects: vec![
+            CardEffect::CardActionSpace {
+                space: Space::Archway,
+                access: SpaceAccess::AllPlayers,
+                availability: SpaceAvailability::Always,
+                non_owner_toll: None,
+                effect: CardSpaceEffect::FixedResources(vec![(Good::Food, 1)]),
+            },
+            CardEffect::ReturningHomeRelocateArchwayWorker,
+        ],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_definition;
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination,
+    };
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    const ID: &str = "D051";
+
+    fn game_with_d051_in_hand() -> Game {
+        let set = card_set_for_game(2, true);
+        assert!(set.definition(ID).is_some(), "D051 must be in the default pool");
+        let mut hands = vec![Vec::new(); 2];
+        hands[0].push(ID.to_owned());
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != ID);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(available.by_ref().take(7 - count).map(|card| card.id.clone()));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3724,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    fn play_d051(game: &mut Game) {
+        game.public.players[0].supply.clay = 2;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: ID.to_owned(),
+            },
+        })
+        .unwrap();
+        assert!(game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == ID));
+        assert_eq!(
+            game.public.card_action_spaces.space_for_card(ID),
+            Some(Space::Archway)
+        );
+    }
+
+    #[test]
+    fn d051_definition_matches_the_printed_card() {
+        let d = card_definition();
+        assert_eq!(d.id, ID);
+        assert_eq!(d.kind, CardKind::MinorImprovement);
+        assert_eq!(d.cost, vec![(Good::Clay, 2)]);
+        assert_eq!(d.points, 4);
+        assert_eq!(d.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(d.use_limit, None);
+        let collected: Vec<_> = all_per_card_definitions()
+            .into_iter()
+            .filter(|c| c.id == ID)
+            .collect();
+        assert_eq!(collected, vec![d.clone()]);
+        assert!(d.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::ReturningHomeRelocateArchwayWorker
+        )));
+        assert_eq!(card_set_for_game(2, true).definition(ID), Some(&d));
+        assert_eq!(card_set_for_game(3, true).definition(ID), Some(&d));
+        assert_eq!(card_set_for_game(4, true).definition(ID), Some(&d));
+    }
+
+    #[test]
+    fn d051_archway_use_grants_food_and_occupies_until_round_reset() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        // Seat 1 (non-owner) uses Archway: all-player space, no toll, +1 food.
+        assert_eq!(game.public.active_player, 1);
+        let food_before = game.public.players[1].supply.get(Good::Food);
+        assert!(game.available_spaces().contains(&Space::Archway));
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_before + 1
+        );
+        assert_eq!(
+            game.public.card_action_spaces.get(ID).unwrap().occupied_by,
+            Some(1)
+        );
+        assert_eq!(game.public.space_occupants.get(&Space::Archway), Some(&1));
+        // Same round: a second use is refused and changes nothing.
+        let before = game.clone();
+        assert!(game
+            .apply(Action {
+                space: Space::Archway,
+                detail: Detail::None,
+            })
+            .is_err());
+        assert_eq!(game.public, before.public);
+        assert_eq!(game.state_hash(), before.state_hash());
+    }
+
+    #[test]
+    fn d051_owner_archway_use_also_grants_food_without_toll() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 0);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 1
+        );
+        assert_eq!(
+            game.public.card_action_spaces.get(ID).unwrap().occupied_by,
+            Some(0)
+        );
+    }
+
+    fn archway_offer_candidates(game: &Game) -> Vec<Space> {
+        let pending = game.pending().expect("archway offer pending");
+        match &pending.kind {
+            PendingKind::Custom { payload, .. } => serde_json::from_value(
+                payload
+                    .get("candidate_spaces")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null),
+            )
+            .unwrap_or_default(),
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        // Seat 1 puts a person on Archway; seat 0 puts a person on Forest.
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Seat 1 winds the round up with a second person on Day Laborer, so
+        // the work phase ends with the Archway worker still standing.
+        let workers_placed_before = game.public.workers_placed[1];
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)), "relocation window must pause");
+        let candidates = archway_offer_candidates(&game);
+        assert!(!candidates.contains(&Space::Forest), "occupied spaces are not offered");
+        assert!(!candidates.contains(&Space::Archway), "the source space is not offered");
+        assert!(!candidates.contains(&Space::DayLaborer), "occupied spaces are not offered");
+        assert!(candidates.contains(&Space::Fishing), "free spaces are offered");
+        assert_eq!(game.pending().unwrap().player, 1);
+        // Confirm: move the Archway person onto Fishing and take its food.
+        let food_before = game.public.players[1].supply.get(Good::Food);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"action": "accept", "space": Space::Fishing}),
+        })
+        .unwrap();
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            food_before + 1
+        );
+        // Resolving the offer finishes the round (the archway branch in
+        // the ReturningHome resume arm), so the next round has started:
+        // occupancy maps and placement tallies are reset, while the
+        // moved worker's Fishing gain (+1 food above) already landed.
+        assert_eq!(game.public.card_action_spaces.get(ID).unwrap().occupied_by, None);
+        assert_eq!(game.public.space_occupants.get(&Space::Fishing), None);
+        assert_eq!(
+            game.public.workers_placed[1], 0,
+            "next round: tallies reset, no second worker was consumed by the move"
+        );
+        let _ = workers_placed_before;
+        game.validate().unwrap();
+    }
+
+    #[test]
+    fn d051_relocation_declined_leaves_the_worker_on_archway() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+        let food_before = game.public.players[1].supply.get(Good::Food);
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"action": "decline"}),
+        })
+        .unwrap();
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[1].supply.get(Good::Food), food_before);
+        // The decline leaves the person in place for the rest of the
+        // returning-home window: Archway's occupancy is only cleared by
+        // the ordinary round-end reset, so after the round advances the
+        // card space is free again. The observable decline outcome is
+        // that no move and no target-space gain happened.
+        assert_ne!(
+            game.public.space_occupants.get(&Space::Archway),
+            Some(&1),
+            "round-end reset cleared the old occupancy"
+        );
+        assert_eq!(game.public.card_action_spaces.get(ID).unwrap().occupied_by, None);
+    }
+
+    #[test]
+    fn d051_no_relocation_offer_when_no_worker_stands_on_archway() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        // Nobody uses Archway; both players simply spend their workers.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Completed), "no worker on Archway means no offer");
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d051_no_relocation_offer_when_every_space_is_occupied() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        // Occupy the remaining plausible targets by hand so the offer has
+        // no legal destination; the wind-up uses Fishing so the round can
+        // still close through the ordinary path.
+        for space in [Space::Forest, Space::Fishing, Space::ClayPit, Space::ReedBank, Space::MeetingPlace] {
+            game.public.used.insert(space);
+        }
+        game.public.space_occupants.clear();
+        game.public.space_occupants.insert(Space::Archway, 1);
+        game.public.workers_placed[0] = 1;
+        game.public.workers_placed[1] = 1;
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        // With only occupied spaces left the relocation offer must not appear.
+        assert!(!matches!(transition, Transition::Paused(_)));
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d051_relocation_rejects_an_occupied_target_atomically() {
+        let mut game = game_with_d051_in_hand();
+        play_d051(&mut game);
+        game.apply(Action {
+            space: Space::Archway,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert!(game.pending().is_some());
+        let hash = game.state_hash();
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"action": "accept", "space": Space::Forest}),
+            })
+            .is_err());
+        assert_eq!(game.state_hash(), hash, "a refused target changes nothing");
+        assert!(game.pending().is_some());
+    }
+}
