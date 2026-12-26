@@ -317,6 +317,15 @@ impl CubeCutterHarvest {
         }
     }
 
+    fn permits_e134_late_breeding(&self) -> bool {
+        self.phase() == Some("breeding")
+            && (self.work.is_ordinary() || matches!(self.work, HarvestWork::NightSchool(_)))
+            && self.staged.pending().is_some_and(|pending| {
+                pending.player == 0
+                    && matches!(&pending.continuation, crate::pending::Continuation::HarvestReplan(_))
+            })
+    }
+
     fn check_id(&self, input: &Value) -> Result<(), String> {
         if self.id.is_none() || input.get("decision_id").and_then(Value::as_u64) != self.id {
             return Err(
@@ -2827,7 +2836,7 @@ impl Session {
                 let mut view = json!({
                     "phase":phase,"preview":&stage.staged.public,"decision_id":stage.id,
                 });
-                if phase == "breeding" && stage.work.is_ordinary() {
+                if stage.permits_e134_late_breeding() {
                     let owner = &stage.staged.public.players[0];
                     if stage.staged.card_set.definition("E134").is_some()
                         && owner.played_cards.iter().any(|id| id == "E134")
@@ -4534,7 +4543,7 @@ impl Session {
                 PendingHarvest::Breeding(work, _) if work.permits_e134_manual_storage(&next.game)
             )
             && !matches!(&pending, PendingHarvest::CubeCutter(stage)
-                if stage.phase() == Some("breeding") && stage.work.is_ordinary())
+                if stage.permits_e134_late_breeding())
         {
             return Err("E134 newborn selection is not available in this harvest stage".into());
         }
@@ -4608,7 +4617,7 @@ impl Session {
                             .map_err(|e| e.to_string())?
                             .flatten();
                         let answer = if let Some(species) = selected {
-                            if !stage.work.is_ordinary() {
+                            if !stage.permits_e134_late_breeding() {
                                 return Err(
                                     "E134 requires an ordinary replan breeding stage".into()
                                 );

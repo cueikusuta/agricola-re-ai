@@ -7585,14 +7585,11 @@ fn c098_quotes_e112_learned_on_final_human_work() {
     );
 }
 
-#[test]
-fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection() {
-    use crate::breeding::{BirthChoice, BirthDestination};
+fn e134_real_r7_returning_home_session(c098: bool) -> Session {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::AnimalPlan;
     let mut set = card_set_for_game(4, true);
-    set.definitions
-        .sort_by_key(|card| !matches!(card.id.as_str(), "E134" | "A152"));
+    set.definitions.sort_by_key(|card| !matches!(card.id.as_str(), "E134" | "A152") && (!c098 || card.id != "C098"));
     let mut hands = vec![Vec::new(); 4];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
@@ -7730,6 +7727,9 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
                         bake: 0,
                     },
                 );
+            } else if c098 && round == 6 && seat == 4 {
+                assert!(game.public.players[0].supply.food >= 1);
+                work(&mut game,0,Space::Lessons,Detail::PlayOccupation {card_id:"C098".into()});
             } else {
                 work(&mut game, seat % 4, space, Detail::None);
             }
@@ -7750,6 +7750,13 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
     session
         .resolve_decision(&json!({"decision_id":id,"occupation":null}))
         .unwrap();
+    session
+}
+
+#[test]
+fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection() {
+    use crate::breeding::{BirthChoice,BirthDestination};
+    let session=e134_real_r7_returning_home_session(false);
     assert_eq!(
         session.view()["harvest"]["e134_crop_options"],
         json!([Good::Grain])
@@ -7797,5 +7804,41 @@ fn e134_direct_returning_home_harvest_preserves_owner_crop_or_newborn_selection(
                 .public,
             branch.game.public
         );
+    }
+}
+
+#[test]
+fn e134_returning_home_c098_replan_retains_late_birth_choice() {
+    use crate::breeding::{BirthChoice,BirthDestination};
+    let mut session=e134_real_r7_returning_home_session(true);
+    session.bind_stage_id();
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["source_card"],"C098");
+    let id=offer["decision_id"].as_u64().unwrap();
+    for confirmed in [false,true] {
+        let mut branch=session.clone();
+        branch.resolve_decision(&json!({"cube_cutter":true,"decision_id":id,"confirmed":confirmed})).unwrap();
+        let feeding_id=branch.view()["harvest"]["decision_id"].as_u64().unwrap();
+        branch.harvest(&json!({"cube_cutter":true,"decision_id":feeding_id,"feeding":FeedingPlan::default()})).unwrap();
+        let view=branch.view()["harvest"].clone();
+        assert_eq!(view["phase"],"breeding");
+        assert_eq!(view["e134_newborn_options"],json!([Animal::Sheep]));
+        let id=view["decision_id"].as_u64().unwrap();
+        let birth=|destination|BreedingPlan {
+            births:vec![BirthChoice {species:Animal::Sheep,destination}],
+            before_birth:None,e090_plows:0
+        };
+        assert!(branch.harvest(&json!({
+            "cube_cutter":true,"decision_id":id,"breeding":birth(BirthDestination::Discard),
+            "e134_store_newborn":Animal::Sheep
+        })).is_err());
+        branch.harvest(&json!({
+            "cube_cutter":true,"decision_id":id,"breeding":birth(BirthDestination::Stable(11)),
+            "e134_store_newborn":Animal::Sheep
+        })).unwrap();
+        assert_eq!(branch.game.public.round,8);
+        assert_eq!(branch.game.public.players[0].farm[11].stable_animal,None);
+        assert_eq!(branch.game.public.card_storage(0,"E134").unwrap().stack.len(),1);
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
     }
 }
