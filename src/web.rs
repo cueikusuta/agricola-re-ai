@@ -1232,19 +1232,30 @@ fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Valu
 }
 
 fn b027_workshop_view(decision: &PendingDecision, id: u64) -> Option<Value> {
-    let PendingKind::AfterTurnBuildWorkshop { source_card, options } = &decision.kind else {
+    let PendingKind::AfterTurnBuildWorkshop {
+        source_card,
+        options,
+    } = &decision.kind
+    else {
         return None;
     };
     if decision.player != 0 || source_card != "B027" {
         return None;
     }
-    Some(json!({"type":"b027_workshop","decision_id":id,"source_card":source_card,"options":options}))
+    Some(
+        json!({"type":"b027_workshop","decision_id":id,"source_card":source_card,"options":options}),
+    )
 }
 
 fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
-    let option = serde_json::from_value(input.get("option").cloned().ok_or("工房を選んでください。")?)
-        .map_err(|_| "工房の選択が不正です。")?;
+    let option = serde_json::from_value(
+        input
+            .get("option")
+            .cloned()
+            .ok_or("工房を選んでください。")?,
+    )
+    .map_err(|_| "工房の選択が不正です。")?;
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
@@ -5348,8 +5359,9 @@ impl Session {
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
             }
-            _ if b027_workshop_view(pending, pending.id).is_some() =>
-                b027_workshop_answer(input, pending.id)?,
+            _ if b027_workshop_view(pending, pending.id).is_some() => {
+                b027_workshop_answer(input, pending.id)?
+            }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
             PendingKind::ChooseGain { options, .. }
