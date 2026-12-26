@@ -157,6 +157,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d159(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D159".into(),
+                effect_index: 1,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -229,7 +236,7 @@ impl Game {
                             }
                         }
                     }
-                    crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                    crate::cards::AnytimeActionKind::Exchange { rates, .. } if card_id != "D159" => {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
@@ -1225,6 +1232,17 @@ impl Game {
     /// volunteer, and -- when several volunteer -- the owner chooses the
     /// buyer (Compendium v4.1, secondary). Resolution lives in
     /// `model::pending_resume::apply_d159_reed_seller` (E167 queue shape).
+    // D159 legality probe for legal_anytime_actions: the dedicated
+    // Simple declaration below (not the generic Exchange Quantity(1)
+    // enumeration, which would bypass the buyout queue).
+    pub(crate) fn can_declare_d159(&self, player: usize) -> bool {
+        self.current_action_window(player) != crate::engine::ActionWindow::Closed
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner.played_cards.iter().any(|c| c == "D159")
+                    && owner.supply.get(crate::model::Good::Reed) >= 1
+            })
+    }
+
     pub(super) fn declare_d159(&mut self, player: usize) -> Result<()> {
         if crate::engine::ActionWindow::Closed == self.current_action_window(player) {
             return Err("D159 anytime window is closed for this player".into());
