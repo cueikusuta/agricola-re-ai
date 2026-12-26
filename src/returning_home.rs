@@ -2555,6 +2555,21 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::PlayOccupation { .. }) => detail,
                     _ => return Err("Archway Lessons requires an explicit occupation".into()),
                 }
+            } else if target == Space::MajorImprovement {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Buy { instant_bake: 0, .. })
+                    | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                    _ => return Err("Archway improvement requires an explicit purchase or minor".into()),
+                }
+            } else if target == Space::MeetingPlace {
+                match payload.get("detail") {
+                    None | Some(serde_json::Value::Null) => crate::engine::Detail::None,
+                    Some(value) => match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
+                        Ok(detail @ crate::engine::Detail::None)
+                        | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                        _ => return Err("Archway Meeting Place requires a minor or no improvement".into()),
+                    },
+                }
             } else {
                 if payload.get("detail").is_some_and(|value| {
                     !value.is_null()
@@ -2603,6 +2618,9 @@ pub fn apply_returning_home_resolution(
             let goods = game.public.accumulations.clone();
             let animals = game.public.animal_accumulations.clone();
             game.execute_relocated_worker_with_field_gains(&before, &second)?;
+            if game.pending.is_some() {
+                return Err("Archway target requires a nested decision".into());
+            }
             let (transition, _) = game.apply_post_work_card_effects(
                 occupant,
                 &second,

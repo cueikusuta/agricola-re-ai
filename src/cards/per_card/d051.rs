@@ -630,4 +630,60 @@ mod tests {
         assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
         assert_eq!(Game::load_json(&declined.save_json().unwrap()).unwrap().public,declined.public);
     }
+    #[test]
+    fn d051_archway_actual_major_purchase_without_second_placement() {
+        use crate::model::{Improvement, RoundCard};
+        let set=card_set_for_game(4,true);
+        let mut hands=vec![vec![ID.to_owned()],Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card| card.kind==kind&&card.id!=ID);
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id| set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=(1..=128).find_map(|seed| {
+            let game=Game::with_cards_and_hands_with_start_player(
+                Config {players:4,seed,additional_action_space_enabled:false},set.clone(),hands.clone(),0,
+            ).unwrap();
+            (game.public.revealed.contains(&RoundCard::MajorImprovement)
+             || game.hidden_round_deck.iter().rev().take(2).any(|card|*card==RoundCard::MajorImprovement)).then_some(game)
+        }).unwrap();
+        for round in 1..=2 {
+            game.apply(Action {space:Space::ClayPit,detail:Detail::None}).unwrap();
+            for space in [Space::Fishing,Space::Forest,Space::ReedBank] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+            let (space,detail)=if round==1 {(Space::DayLaborer,Detail::None)}
+                else {(Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()})};
+            game.apply(Action {space,detail}).unwrap();
+            for space in [Space::Copse,Space::Grove,Space::ResourceMarket] {
+                game.apply(Action {space,detail:Detail::None}).unwrap();
+            }
+        }
+        assert_eq!(game.public.round,3);
+        for space in [Space::Archway,Space::Fishing,Space::Forest,Space::ReedBank,Space::ClayPit,Space::Copse,Space::Grove] {
+            game.apply(Action {space,detail:Detail::None}).unwrap();
+        }
+        let step=game.apply_with_decisions(Action {space:Space::ResourceMarket,detail:Detail::None}).unwrap();
+        assert!(matches!(step,Transition::Paused(ref p) if p.player==0&&crate::returning_home::is_archway_offer(p)));
+        assert!(archway_offer_candidates(&game).contains(&Space::MajorImprovement));
+        let before=game.public.players[0].clone();
+        let mut declined=game.clone();
+        declined.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"action":"decline"})}).unwrap();
+        assert_eq!(declined.public.players[0].supply.clay,before.supply.clay);
+        let mut invalid=game.clone();
+        assert!(invalid.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::MajorImprovement,"detail":Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:1}
+        })}).is_err());
+        assert_eq!(invalid.public,game.public);
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
+            "action":"accept","space":Space::MajorImprovement,"detail":Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:0}
+        })}).unwrap();
+        assert_eq!(game.public.round,4);
+        assert_eq!(game.public.players[0].supply.clay,before.supply.clay-2);
+        assert!(game.public.players[0].improvements.contains(&Improvement::Fireplace2));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }

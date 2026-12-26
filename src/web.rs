@@ -1707,6 +1707,23 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
                     card_id: id.clone(),
                 })
                 .collect(),
+            Space::MajorImprovement | Space::MeetingPlace => {
+                let mut choices: Vec<_> = game.cards.hands[0]
+                    .iter()
+                    .filter(|id| game.card_set.definition(id).is_some_and(|card| {
+                        card.kind == crate::cards::CardKind::MinorImprovement
+                    }))
+                    .map(|id| Detail::PlayMinor { card_id: id.clone() })
+                    .collect();
+                if space == Space::MajorImprovement {
+                    choices.extend(game.public.improvement_market.iter().map(|improvement| {
+                        Detail::Buy { improvement: *improvement, instant_bake: 0 }
+                    }));
+                } else {
+                    choices.push(Detail::None);
+                }
+                choices
+            }
             Space::Forest
             | Space::ClayPit
             | Space::ReedBank
