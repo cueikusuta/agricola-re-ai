@@ -67,13 +67,18 @@ pub fn c062_doubling_slots(owner: &Player) -> u32 {
     if !owner.played_cards.iter().any(|id| id == "C062") {
         return 0;
     }
-    owner.improvements
+    owner
+        .improvements
         .iter()
-        .filter(|i| matches!(
-            i,
-            Improvement::Hearth4 | Improvement::Hearth5
-            | Improvement::Fireplace2 | Improvement::Fireplace3
-        ))
+        .filter(|i| {
+            matches!(
+                i,
+                Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::Fireplace2
+                    | Improvement::Fireplace3
+            )
+        })
         .count() as u32
 }
 
