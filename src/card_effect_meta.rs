@@ -1717,6 +1717,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_move_same_person_to_choice_space",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_extra_placement_any_space",
+            &[WorkerPlaced],
+        ),
         CardEffect::WorkPhaseStartGain { .. } => row(
             TriggerPhase::After,
             "work_phase_start_gain",
