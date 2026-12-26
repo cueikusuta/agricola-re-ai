@@ -612,6 +612,15 @@ impl HarvestWork {
         matches!(self, Self::Ordinary(_) | Self::OrdinaryFrozenFields { .. })
     }
 
+    /// The direct returning-home harvest window has already committed its
+    /// actual work, but no field/feeding decisions. It uses the same full
+    /// canonical plans as ordinary harvests.
+    fn permits_e134_manual_storage(&self, game: &Game) -> bool {
+        self.is_ordinary()
+            || matches!(self, Self::NightSchool(_))
+                && game.pending().is_some_and(crate::returning_home::is_night_school_harvest)
+    }
+
     fn frozen_field_plans(
         &self,
         game: &Game,
@@ -2860,7 +2869,8 @@ impl Session {
                 };
                 // E134's crop is chosen before feeding. Clone the same
                 // prepared board for a canonical default-plan quote.
-                let e134_crop_options: Vec<_> = if matches!(action, HarvestWork::Ordinary(_))
+                let e134_crop_options: Vec<_> = if action.permits_e134_manual_storage(&self.game)
+                    && !matches!(action, HarvestWork::OrdinaryFrozenFields { .. })
                     && projected.card_set.definition("E134").is_some()
                     && projected.public.players[0]
                         .played_cards
@@ -2905,7 +2915,7 @@ impl Session {
                     .expect("validated plans");
                 let owner = &preview.players[0];
                 let mut view = json!({"phase":"breeding","preview": &preview});
-                if action.is_ordinary()
+                if action.permits_e134_manual_storage(&self.game)
                     && self.game.card_set.definition("E134").is_some()
                     && owner.played_cards.iter().any(|id| id == "E134")
                     && !owner.c108_next_harvest_skip.armed
@@ -4519,7 +4529,7 @@ impl Session {
         if input.get("e134_store_newborn").is_some()
             && !matches!(
                 &pending,
-                PendingHarvest::Breeding(work, _) if work.is_ordinary()
+                PendingHarvest::Breeding(work, _) if work.permits_e134_manual_storage(&next.game)
             )
             && !matches!(&pending, PendingHarvest::CubeCutter(stage)
                 if stage.phase() == Some("breeding") && stage.work.is_ordinary())
@@ -4656,8 +4666,8 @@ impl Session {
                 .map_err(|e| e.to_string())?;
                 let preview = action.preview(&next.game, Some(&feeding))?;
                 if let Some(raw) = input.get("e134_store_newborn") {
-                    if !action.is_ordinary() {
-                        return Err("E134 newborn selection requires an ordinary harvest".into());
+                    if !action.permits_e134_manual_storage(&next.game) {
+                        return Err("E134 newborn selection requires a manual harvest".into());
                     }
                     let selected: Option<Animal> =
                         serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
