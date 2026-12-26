@@ -618,7 +618,9 @@ impl HarvestWork {
     fn permits_e134_manual_storage(&self, game: &Game) -> bool {
         self.is_ordinary()
             || matches!(self, Self::NightSchool(_))
-                && game.pending().is_some_and(crate::returning_home::is_night_school_harvest)
+                && game
+                    .pending()
+                    .is_some_and(crate::returning_home::is_night_school_harvest)
     }
 
     fn frozen_field_plans(
