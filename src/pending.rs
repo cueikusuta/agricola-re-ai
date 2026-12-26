@@ -2368,6 +2368,7 @@ impl PendingDecision {
                 let follow_up_choices = &payload.follow_up_choices;
                 let valid_room_sites = &payload.valid_room_sites;
                 let valid_stable_sites = &payload.valid_stable_sites;
+                let valid_sow_plantings = &payload.valid_sow_plantings;
                 use crate::harvest_window_and_adjacency::{
                     HarvestDecisionChoice, HarvestFollowUpAction,
                 };
@@ -2451,6 +2452,17 @@ impl PendingDecision {
                     }
                     Some(HarvestFollowUpAction::BonusPointExchange) if !sites.is_empty() => {
                         return Err("a bonus-point exchange does not take farm sites".into());
+                    }
+                    Some(HarvestFollowUpAction::Sow) => {
+                        // C071: every chosen site must be an offered planting cell.
+                        for site in sites {
+                            if !valid_sow_plantings.iter().any(|p| &p.cell == site) {
+                                return Err(
+                                    "chosen sow site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
                     }
                     Some(_) => {}
                 }
