@@ -40,13 +40,8 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{
-        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, CardRequirement,
-        CardSet, PostPlayDestination, RoundFilter,
-    };
-    use crate::model::{Config, Game, Good, Player, Space};
-
-    const ID: &str = "B023";
+    use crate::cards::{CardEffect, CardKind, CardRequirement, PostPlayDestination};
+    use crate::model::Good;
 
     const CONTRACT: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -79,7 +74,7 @@ mod tests {
                 // RoundFilter::range(1, 13) creates rounds 1..=13
                 assert_eq!(range.rounds.len(), 13, "prerequisite should have 13 rounds (1-13)");
                 assert!(
-                    range.rounds.iter().all(|&r| r >= 1 && r <= 13),
+                    range.rounds.iter().all(|&r| (1..=13).contains(&r)),
                     "all rounds should be in range 1-13"
                 );
             }
