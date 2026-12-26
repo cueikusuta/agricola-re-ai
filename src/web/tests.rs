@@ -7059,3 +7059,113 @@ fn c147_actual_final_web_market_stages_native_animal_before_harvest() {
         );
     }
 }
+
+#[test]
+fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harvest() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let set = card_set_for_game(4, true);
+    let mut hands = vec![Vec::new(), Vec::new(), Vec::new(), vec!["C147".to_owned()]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C147");
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 19,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=11 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [
+            (0, Space::Forest),
+            (1, Space::Grove),
+            (2, Space::Copse),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 1 {
+            work(
+                &mut game,
+                3,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "C147".into(),
+                },
+            );
+        } else {
+            work(&mut game, 3, Space::DayLaborer, Detail::None);
+        }
+        for (seat, space) in [
+            (0, Space::Fishing),
+            (1, Space::ClayPit),
+            (2, Space::Hollow),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 11 {
+            break;
+        }
+        work(
+            &mut game,
+            3,
+            if round == 1 { Space::DayLaborer } else { Space::GrainSeeds },
+            Detail::None,
+        );
+    }
+    assert!(game.available_spaces().contains(&Space::CattleMarket));
+    assert_eq!(game.public.active_player, 3);
+    assert!(game.will_harvest_after_work());
+    let total = game.public.animal_accumulations[&Space::CattleMarket];
+    let market = Action {
+        space: Space::CattleMarket,
+        detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+    };
+    // The committed native headless action is the authority. The Web
+    // projection and manually committed harvest must preserve its C147 gain.
+    let mut native = game.clone();
+    native.apply(market.clone()).unwrap();
+    assert_eq!(native.public.round, 12);
+    assert_eq!(native.public.players[3].pet, Some(Animal::Cattle));
+    assert_eq!(native.public.players[3].animal_count(Animal::Cattle), 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+    assert!(session.try_cpu_candidate(&market));
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU final market must offer manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[3].pet, Some(Animal::Cattle));
+    assert_eq!(projected.players[3].animal_count(Animal::Cattle), 1);
+    assert_eq!(session.game.public, before);
+    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding follows feeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+    assert_eq!(session.game.public.round, 12);
+    assert_eq!(session.game.public.players[3].pet, native.public.players[3].pet);
+    assert_eq!(session.game.public.players[3].animal_count(Animal::Cattle), native.public.players[3].animal_count(Animal::Cattle));
+    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public, session.game.public);
+}
