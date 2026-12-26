@@ -405,8 +405,9 @@ fn dispatch_after_worker_any_player(
                         // on the farmyard and cannot trigger B140.
                         if card_owner != actor {
                             let placed = owner.farmyard_goods_count().1.saturating_sub(before);
-                            owner.work_phase_farmyard_goods_placed =
-                                owner.work_phase_farmyard_goods_placed.saturating_add(placed);
+                            owner.work_phase_farmyard_goods_placed = owner
+                                .work_phase_farmyard_goods_placed
+                                .saturating_add(placed);
                         }
                         crate::card_events::award_animal_acquisition_bonuses(card_set, owner)?;
                     }
