@@ -387,6 +387,14 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing here (the legacy
             // `cards::play` helper never re-scans after-worker effects).
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // C048 農園: the mandatory food grant belongs to the owner's
+            // after-worker snapshot diff (the
+            // `handle_after_turn_unused_farm_space_gain` path), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects). Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.

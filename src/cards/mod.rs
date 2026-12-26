@@ -4077,6 +4077,25 @@ pub enum CardEffect {
     /// saved-game bytes and CardSet::content_hash stay byte-identical for
     /// unaffected cards.
     ReturningHomeApiarySowOneField,
+    /// C048 農園 (Farmstead): after each of the owner's own turns in which
+    /// at least one previously unused farmyard space became used — a room
+    /// or field tile placed, a stable built, or a cell fenced into a
+    /// pasture — gain `amount` of `good` (printed: 1 food; ledger
+    /// card_text row C048: 「未使用の農場スペースを使った各手番の後に食料1
+    /// を得る」, spec `data/bga-card-specs/C048.json` trigger
+    /// `unused_farm_space_used`). "Unused" is the reading shared with
+    /// scoring (`crate::cards::unused_farm_spaces`: `Tile::Empty` with no
+    /// stable; fencing flips the cell to `Tile::Pasture`, so a fenced cell
+    /// counts as used). The trigger is the after-worker snapshot diff
+    /// (`EventKind::WorkerPlaced` with `previous_player`, the B027 family),
+    /// so several spaces used inside one action still grant once per turn.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterTurnUnusedFarmSpaceGain {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -5021,6 +5040,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterTurnBuildWorkshop`), so the on-play
             // projection intentionally does nothing here.
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // C048 農園: the mandatory food grant resolves on the owner's
+            // own after-worker snapshot diff, never while playing.
+            CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {}
             // D027 再教育: the post-renovation-turn swap offer is an
             // after-worker decision
             // (`PendingKind::AfterTurnRetrainingSwapOffer`), so the on-play
