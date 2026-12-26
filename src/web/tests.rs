@@ -3832,7 +3832,7 @@ fn e134_crop_storage_precedes_c098_and_remains_frozen_during_feeding() {
         );
         assert_eq!(
             branch.game.public.players[0].bonus_points,
-            before.players[0].bonus_points + u32::from(confirmed)
+            before.players[0].bonus_points + i32::from(confirmed)
         );
         assert_eq!(
             Game::load_json(&branch.game.save_json().unwrap())
