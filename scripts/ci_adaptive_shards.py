@@ -203,11 +203,25 @@ def _write_github_outputs(outputs: dict[str, str]) -> None:
         print(f"[adaptive-shards] {k}={v}")
 
 
+def _positive_limit(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        print(f"warning: {name} must be a positive integer, using 1", file=sys.stderr)
+        return 1
+    return value
+
+
 def cmd_plan_build() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS", str(DEFAULT_MAX_CONCURRENT_JOBS)))
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
     allow_split = os.environ.get("CI_ALLOW_SPLIT_BUILD", "true").strip().lower() not in ("0", "false", "no")
     allow_split3 = os.environ.get("CI_ALLOW_SPLIT3_BUILD", "true").strip().lower() not in ("0", "false", "no")
 
@@ -243,8 +257,8 @@ def cmd_plan_build() -> int:
 
 
 def cmd_plan() -> int:
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS") or DEFAULT_MAX_CONCURRENT_JOBS)
-    max_shards = int(os.environ.get("CI_MAX_SHARDS") or DEFAULT_MAX_SHARDS)
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
+    max_shards = _positive_limit("CI_MAX_SHARDS", DEFAULT_MAX_SHARDS)
     forced = (os.environ.get("CI_FORCE_SHARDS") or "").strip()
 
     if forced:
