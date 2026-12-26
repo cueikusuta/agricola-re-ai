@@ -1763,6 +1763,30 @@ fn d051_archway_web_options(game: &Game, pending: &crate::pending::PendingDecisi
     options
 }
 
+/// Quote the ordinary construction editor only when at least one simple
+/// actual room/stable plan succeeds. The submitted multi-site plan is
+/// independently validated by the real relocation transaction.
+fn d051_archway_build_hints(game: &Game, pending: &crate::pending::PendingDecision) -> Option<Value> {
+    if pending.player != 0 || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()?
+            .iter().any(|space| *space == json!(Space::FarmExpansion))
+    {
+        return None;
+    }
+    let mut quote = game.search_clone();
+    quote.public.active_player = 0;
+    let hints = quote.detail_hints(Space::FarmExpansion);
+    let details = hints.room_cells.iter().map(|site| Detail::Build { rooms: vec![*site], stables: vec![] })
+        .chain(hints.stable_cells.iter().map(|site| Detail::Build { rooms: vec![], stables: vec![*site] }));
+    let payable = details.into_iter().any(|detail| {
+        let mut probe = game.clone();
+        probe.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({"action":"accept","space":Space::FarmExpansion,"detail":detail,"manual_harvest":true}),
+        }).is_ok()
+    });
+    payable.then(|| json!({"room_cells":hints.room_cells,"stable_cells":hints.stable_cells}))
+}
+
 /// CPU-only final bonus offers are resolved without touching the human's
 /// offer, regardless of which seat placed the final worker.
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
@@ -2810,7 +2834,8 @@ impl Session {
                     if pending.player == 0 && crate::returning_home::is_archway_offer(pending) =>
                 {
                     json!({"type":"d051_archway","source_card":"D051","player":0,
-                        "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending)})
+                        "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending),
+                        "build_hints":d051_archway_build_hints(&self.game,pending)})
                 }
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.asset_value_options().is_some() =>
@@ -5267,6 +5292,25 @@ impl Session {
         if crate::returning_home::is_archway_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の門の移動選択ではありません。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_build") {
+                if input.get("d051_archway").is_some()
+                    || d051_archway_build_hints(&self.game, pending).is_none()
+                {
+                    return Err("現在の門の建築選択ではありません。".into());
+                }
+                let detail: Detail = serde_json::from_value(raw.clone())
+                    .map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Build { rooms, stables } if !rooms.is_empty() || !stables.is_empty()) {
+                    return Err("建てる部屋または厩を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::FarmExpansion,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
             }
             let option = input
                 .get("d051_archway")

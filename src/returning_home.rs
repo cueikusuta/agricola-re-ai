@@ -2575,6 +2575,11 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::PlayOccupation { .. }) => detail,
                     _ => return Err("Archway Lessons requires an explicit occupation".into()),
                 }
+            } else if target == Space::FarmExpansion {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Build { .. }) => detail,
+                    _ => return Err("Archway construction requires explicit rooms and stables".into()),
+                }
             } else if target == Space::MajorImprovement {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(
@@ -2660,7 +2665,7 @@ pub fn apply_returning_home_resolution(
                 occupant,
                 &second,
                 &before,
-                crate::engine::PostWorkMode::Commit(false),
+                crate::engine::PostWorkMode::Commit(target == Space::FarmExpansion),
                 &goods,
                 &animals,
             )?;

@@ -1224,8 +1224,11 @@ if(decision.type==="b097_play"){
   $("notice").textContent="門：人物を空いているアクションスペースに移して、そのアクションを使えます。";
   for(const [index,option] of (decision.options??[]).entries()){
    const b=document.createElement("button");b.type="button";const cell=option.detail?.Plow?.cell,occupation=option.detail?.PlayOccupation?.card_id??option.detail?.PlayMinor?.card_id,major=option.detail?.Buy?.improvement;
-   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):major?"："+cardLabel(major):"");
+   b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):major?"："+(improvements[major]??major):"");
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:index});$("actions").append(b);
+  }
+  if(decision.build_hints){
+   const build=document.createElement("button");build.type="button";build.textContent="農場拡張：部屋・厩を建てる";build.onclick=openD051Build;$("actions").append(build);
   }
   const b=document.createElement("button");b.type="button";b.textContent="辞退する";
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:null});$("actions").append(b);
@@ -1944,6 +1947,12 @@ if(hints.stable_cells&&hints.stable_cells.length)parts.push("厩を建てられ�
 if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.map(cell=>cell>=15?cell+":木材":cell).join(","));
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
+function openD051Build(){
+ const hints=state?.decision?.build_hints;if(!hints)return;
+ openEditor("門：農場拡張","通常支払いで建てる部屋・厩を指定してください。","d051_build","farm_expansion");
+ workFields("farm_expansion",hints);
+ attachFarmPicker("farm_expansion");
+}
 function openWork(space){const hints=(state.detail_hints&&state.detail_hints[space])||{};openEditor(names[space]||space,"各選択は任意ではなく、エンジンにそのまま渡されます。","work",space);appendHint(space,hints);workFields(space,hints);
  if(hints.renovation_payments?.length){
    renovationFields(hints.renovation_payments);
@@ -2207,6 +2216,11 @@ function editorPayload(){
   if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
    ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
+  if(mode==="d051_build"){
+    const decision=state?.decision,detail=workDetail("farm_expansion");
+    if(decision?.type!=="d051_archway"||!decision.build_hints||!(detail.Build.rooms.length||detail.Build.stables.length))throw Error("建てる部屋・厩を指定してください。");
+    return {decision_id:decision.decision_id,d051_archway_build:detail};
+  }
   if(mode==="build_rooms"){
     const id=state.decision.decision_id;
     return {sites:roomBuildSelection,...(id!==undefined?{decision_id:id}:{}),...(woodRoomSites.size?{wood_sites:[...woodRoomSites]}:{})};
@@ -2365,7 +2379,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
