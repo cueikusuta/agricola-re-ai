@@ -24,8 +24,12 @@ class TaskTests(unittest.TestCase):
         for text in ["完了条件", "触る範囲", "検証コマンド", "A001, C123", "割引は一度"]:
             self.assertIn(text, draft["body"])
 
-    def test_reject_single_card_and_empty_criteria(self):
-        for args in [("--cards", "A001", "a001"), ("--accept", " ")]:
+    def test_single_card_issue(self):
+        self.assertIn("対象カード A001", self.draft("--cards", "a001")["body"])
+
+    def test_reject_invalid_cards_and_empty_criteria(self):
+        for args in [("--cards", "A001", "a001"), ("--cards", "A01"),
+                     ("--cards", "A００１"), ("--accept", " ")]:
             with self.assertRaises(SystemExit):
                 self.draft(*args)
 
