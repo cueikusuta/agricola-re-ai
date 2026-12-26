@@ -1602,13 +1602,20 @@ pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect>
 fn archway_free_spaces(game: &Game, occupant: usize) -> Vec<Space> {
     let mut quote = game.search_clone();
     quote.public.active_player = occupant;
-    quote.available_spaces_for_resume().into_iter().filter(|space| {
-        !space.is_virtual_action_space()
-            && *space != Space::Archway
-            && !game.public.used.contains(space)
-            && !game.public.space_occupants.contains_key(space)
-            && !game.public.round_placement_history.is_blocked_after_retrieval(*space)
-    }).collect()
+    quote
+        .available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| {
+            !space.is_virtual_action_space()
+                && *space != Space::Archway
+                && !game.public.used.contains(space)
+                && !game.public.space_occupants.contains_key(space)
+                && !game
+                    .public
+                    .round_placement_history
+                    .is_blocked_after_retrieval(*space)
+        })
+        .collect()
 }
 
 pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
@@ -2491,7 +2498,9 @@ pub fn apply_returning_home_resolution(
             }
             let occupant = effect.owner;
             if !archway_free_spaces(game, occupant).contains(&target) {
-                return Err("Archway relocation target is no longer available to its occupant".into());
+                return Err(
+                    "Archway relocation target is no longer available to its occupant".into(),
+                );
             }
             // Explicit ordinary Farmland choice. Other target detail kinds
             // remain on their existing route until their continuation is wired.
@@ -2501,13 +2510,19 @@ pub fn apply_returning_home_resolution(
                     _ => return Err("Archway Farmland requires an explicit plow cell".into()),
                 }
             } else {
-                if payload.get("detail").is_some_and(|value| !value.is_null()
-                    && serde_json::from_value::<crate::engine::Detail>(value.clone()).ok() != Some(crate::engine::Detail::None)) {
+                if payload.get("detail").is_some_and(|value| {
+                    !value.is_null()
+                        && serde_json::from_value::<crate::engine::Detail>(value.clone()).ok()
+                            != Some(crate::engine::Detail::None)
+                }) {
                     return Err("Archway target detail is not supported by this route".into());
                 }
                 crate::engine::Detail::None
             };
-            let second = crate::engine::Action { space:target,detail };
+            let second = crate::engine::Action {
+                space: target,
+                detail,
+            };
             // Validate the target before mutating anything so a refused
             // move leaves the live game (and pending) untouched.
             {
