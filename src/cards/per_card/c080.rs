@@ -96,6 +96,7 @@ pub(crate) fn purchase_options(fields_plowed: u32, food: u32) -> Vec<ResolvedSpe
             gain_animal: None,
             gain_animals: Vec::new(),
             gain_points: 0,
+            fence_cost: 0,
         })
         .collect()
 }
