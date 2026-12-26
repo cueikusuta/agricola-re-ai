@@ -1608,6 +1608,25 @@ impl PendingKind {
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
             }
+            // E097 受益者 (Beneficiary): both follow-up halves are optional
+            // (printed "may"), so the one-shot headless path DECLINES them
+            // (the B028/E115/B016 precedent). The decline payload names both
+            // halves as null so the resolver commits no play; interactive
+            // callers still receive the owner's choice, and the decline
+            // travels as a real `pending_resolution` event so replay stays
+            // exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E097" && payload["type"] == "e097_beneficiary_play" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e097_beneficiary_play",
+                        "occupation": null,
+                        "minor": null,
+                    }),
+                })
+            }
             // A131 工芸指南: the printed 「〜出せる」 is DECLINED on the
             // one-shot headless path (E115/B016/E015/B028 precedent), so
             // simulations never play an occupation without a decision. When

@@ -748,6 +748,168 @@ impl Game {
         Ok(())
     }
 
+    /// E097 受益者 (Beneficiary): resolve the 3rd-occupation follow-up offer.
+    /// The resolution payload names at most one occupation
+    /// (`{"card_id": ..., "option": ...?}`) and at most one minor
+    /// (`{"card_id": ...}`); each half is independently optional, so both may
+    /// be `null` (decline). The chosen cards must still be in the offered
+    /// candidate lists stored in the decision context. The occupation play
+    /// runs through the canonical additive helper at fee 1 — the printed
+    /// individual cost plus the 1-food occupation cost stated on E097's own
+    /// text (2016 Lookout appendix: a card effect states the occupation cost;
+    /// the card's printed cost is the separate individual cost and a food
+    /// individual cost cannot be removed). The minor play runs through the
+    /// ordinary hand→played minor chain at normal cost. Both execute inside
+    /// one snapshot transaction: any error or nested decision from either
+    /// play restores the paused state unchanged (the B028/D028/E131 shape).
+    fn apply_e097_beneficiary_play(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "E097")
+        {
+            return Err("stale E097 decision".into());
+        }
+        // The offer must still be the one this decision was created for: the
+        // candidate lists are frozen at offer time and the resolution may only
+        // name cards from them.
+        let occupation_candidates: Vec<String> = pending
+            .context
+            .get("occupation_candidates")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let minor_candidates: Vec<String> = pending
+            .context
+            .get("minor_candidates")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let occupation_choice = payload.get("occupation").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                Some((
+                    v.get("card_id")?.as_str()?.to_owned(),
+                    v.get("option").and_then(serde_json::Value::as_u64),
+                ))
+            }
+        });
+        let minor_choice = payload.get("minor").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                v.get("card_id")?.as_str().map(str::to_owned)
+            }
+        });
+        if let Some((card_id, _)) = &occupation_choice {
+            if !occupation_candidates.contains(card_id) {
+                return Err("E097 occupation choice is not an offered candidate".into());
+            }
+        }
+        if let Some(card_id) = &minor_choice {
+            if !minor_candidates.contains(card_id) {
+                return Err("E097 minor choice is not an offered candidate".into());
+            }
+        }
+        let original = self.clone();
+        let result = (|| -> Result<(), String> {
+            // (a) the extra occupation: occupation cost 1 food (additive) plus
+            // the selected card's printed individual cost.
+            if let Some((card_id, option)) = &occupation_choice {
+                let option = option.map(|o| usize::try_from(o).map_err(|_| "option overflow"));
+                let option = option.transpose()?;
+                self.play_occupation_with_fee(owner, card_id, option, 1, None, None)?;
+                if self.pending.is_some() {
+                    return Err(
+                        "nested decision from the E097 occupation play is not supported".into(),
+                    );
+                }
+            }
+            // (b) the minor at its normal cost. (a) may have changed the
+            // supply, so the minor is validated and paid after (a) resolves.
+            if let Some(card_id) = &minor_choice {
+                crate::cards::play_validate_pay(
+                    &self.card_set,
+                    &mut self.cards.hands[owner],
+                    &mut self.public.players[owner],
+                    card_id,
+                    crate::cards::CardKind::MinorImprovement,
+                    self.public.round,
+                    0,
+                )?;
+                let mut ctx = crate::card_zones::CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::play_from_hand_in_round(
+                    &mut ctx,
+                    owner,
+                    card_id,
+                    self.public.round,
+                )
+                .map_err(|e| e.to_string())?;
+                self.load_played_card_stacks(owner, card_id);
+                crate::card_events::dispatch_play_with_accumulations_and_space(
+                    &self.card_set,
+                    owner,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    self.public.round,
+                    crate::model::owned_card_play_spaces(
+                        &self.public.used_by_player,
+                        &self.public.space_occupancy_ledger,
+                        owner,
+                        card_id,
+                        None,
+                    ),
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                    false, // card-granted minor play, not a Major-or-Minor action
+                    None,
+                    &self.public.accumulations,
+                    &mut self.public.card_stacks,
+                    &mut self.public.card_uses_game,
+                )?;
+                if self.pending.is_some() {
+                    return Err("nested decision from the E097 minor play is not supported".into());
+                }
+                let num_players = self.public.players.len();
+                let card_set = self.card_set.clone();
+                let mut ctx = crate::card_zones::CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::handle_post_play_destination(
+                    &mut ctx,
+                    &card_set,
+                    owner,
+                    card_id,
+                    num_players,
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            *self = original;
+        }
+        result
+    }
+
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
     /// execute the sibling space's core action with the same person, run its
     /// post-work card effects, and rewrite the pending completion onto the
@@ -1418,6 +1580,20 @@ impl Game {
                 PendingResolution::Custom { payload },
             ) if pending.is_d093_return_placed_person_home_offer() => {
                 self.apply_d093_return_placed_person_home(pending, offers, payload)
+            }
+            // E097 受益者 (Beneficiary): the owner's answer to the 3rd-
+            // occupation follow-up offer. The resolution names at most one
+            // occupation and at most one minor; each half is independently
+            // optional. Both runs go through the canonical play helpers with
+            // snapshot rollback, and a nested decision from either play is
+            // refused (the B028/D028/E131 shape) so the resume never strands
+            // a second decision inside this one.
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if source_card == "E097"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("e097_beneficiary_play") =>
+            {
+                self.apply_e097_beneficiary_play(pending, payload)
             }
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the
