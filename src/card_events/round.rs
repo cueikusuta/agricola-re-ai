@@ -706,6 +706,38 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
     Ok(EffectResult::Resolved)
 }
 
+// E158 Stone Custodian: at the end of each work phase, gain `amount` of
+// `good` per listed accumulation space currently holding at least 1 unit
+// (counted per space, not per unit). The condition scan already gated the
+// site to `EventKind::WorkPhaseEnd` with the live accumulation snapshot;
+// re-counted here for defense in depth (chosen-order executor parity).
+pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(board) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let count = spaces
+        .iter()
+        .filter(|space| board.get(*space).copied().unwrap_or(0) > 0)
+        .count() as u32;
+    let gain = amount.checked_mul(count).ok_or("resource overflow")?;
+    if gain == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(gain)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
 // B160 飲み屋の亭主 (Pub Owner): the end-of-work-phase gain. The condition
 // scan already gated the site to `EventKind::WorkPhaseEnd` and required
 // every listed space inside the round's used set (the handler threads the
@@ -731,6 +763,39 @@ pub(super) fn handle_end_of_work_phase_gain_if_spaces_occupied(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E143 炭鉱夫 (Hewer): from round 3 onward, if every clay accumulation
+// space is unoccupied at the work-phase end, gain the printed goods.
+// The condition scan already gated the site to WorkPhaseEnd, the round
+// floor and the all-unoccupied check; re-checked here for defense in
+// depth (chosen-order executor parity), mirroring the B160 handler.
+pub(super) fn handle_end_of_work_phase_gain_if_spaces_unoccupied(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    min_round: u8,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    if spaces
+        .iter()
+        .any(|space| trigger.used_spaces.contains(space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    for (good, amount) in gains {
+        let next = ctx
+            .player
+            .supply
+            .get(*good)
+            .checked_add(*amount)
+            .ok_or("resource overflow")?;
+        ctx.player.supply.set(*good, next);
+    }
     Ok(EffectResult::Resolved)
 }
 
