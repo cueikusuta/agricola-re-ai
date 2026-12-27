@@ -779,19 +779,23 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // headless path declines through `PendingDecision::default_resolution`.
     if new_card_id == "E106" && ctx.pending.is_none() {
         let cap = ctx.player.family;
-        let available: Vec<serde_json::Value> =
-            [crate::model::Good::Wood, crate::model::Good::Clay, crate::model::Good::Reed, crate::model::Good::Stone]
-                .into_iter()
-                .filter(|good| ctx.player.supply.get(*good) > 0)
-                .map(|good| {
-                    serde_json::json!({
-                        "good": good,
-                        "count": ctx.player.supply.get(good),
-                        "food_each": crate::on_play_immediate_ops::emergency_seller_food_rate(good)
-                            .unwrap_or(0),
-                    })
-                })
-                .collect();
+        let available: Vec<serde_json::Value> = [
+            crate::model::Good::Wood,
+            crate::model::Good::Clay,
+            crate::model::Good::Reed,
+            crate::model::Good::Stone,
+        ]
+        .into_iter()
+        .filter(|good| ctx.player.supply.get(*good) > 0)
+        .map(|good| {
+            serde_json::json!({
+                "good": good,
+                "count": ctx.player.supply.get(good),
+                "food_each": crate::on_play_immediate_ops::emergency_seller_food_rate(good)
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
         if cap >= 1 && !available.is_empty() {
             *ctx.pending = Some(PendingDecision::new(
                 0,
