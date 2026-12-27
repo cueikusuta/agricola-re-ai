@@ -6785,7 +6785,11 @@ fn d130_b145_actual_web_wood_substitution_only_room_offer() {
         work(
             &mut game,
             0,
-            if round == 1 { Space::DayLaborer } else { Space::Forest },
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::Forest
+            },
             Detail::None,
         );
         work(&mut game, 1, Space::Grove, Detail::None);
@@ -6798,7 +6802,10 @@ fn d130_b145_actual_web_wood_substitution_only_room_offer() {
     work(&mut game, 0, Space::DayLaborer, Detail::None);
     work(&mut game, 1, Space::Grove, Detail::None);
     let owner = &game.public.players[0];
-    assert!(featured.iter().all(|id| owner.played_cards.iter().any(|played| played.as_str() == *id)));
+    assert!(featured.iter().all(|id| owner
+        .played_cards
+        .iter()
+        .any(|played| played.as_str() == *id)));
     assert_eq!(owner.supply.reed, 0);
     assert_eq!(owner.supply.wood, 9);
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -6835,7 +6842,9 @@ fn d130_b145_actual_web_wood_substitution_only_room_offer() {
         assert_eq!(owner.supply.wood, 9 - 7 * u32::from(build));
         assert_eq!(owner.supply.reed, 0);
         assert_eq!(
-            Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
             branch.game.public
         );
     }
