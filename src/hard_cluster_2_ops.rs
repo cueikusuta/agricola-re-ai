@@ -286,7 +286,6 @@ pub fn e090_breeding_plow(
 
 /// Experimental definitions for explicit card sets, not the verified pool.
 pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
-    use crate::cards::{CardDefinition, CardEffect, CardKind};
     vec![
         // Keep the experimental set on the same single definition as the
         // representative per-card implementation. The old HardCluster2Card
