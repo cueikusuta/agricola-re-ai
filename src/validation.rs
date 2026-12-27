@@ -1408,10 +1408,7 @@ pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Resu
         && post.public.work_quota == pre.public.work_quota
         && post.public.workers_placed[post.public.active_player]
             < post.public.work_quota[post.public.active_player];
-    if post.public.active_player != pre.public.active_player
-        && !is_d053_skip
-        && !is_e062_skip
-    {
+    if post.public.active_player != pre.public.active_player && !is_d053_skip && !is_e062_skip {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {
