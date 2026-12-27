@@ -60,9 +60,10 @@
           }
         },
         {
-          "operation": "place_person_from_supply",
+          "operation": "other",
           "target": "owner",
           "params": {
+            "action": "place_person_from_supply",
             "amount": 1,
             "return_policy": "remove_from_game_at_next_return_home"
           }

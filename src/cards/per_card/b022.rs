@@ -73,7 +73,7 @@ mod tests {
     fn game_with_b022(family: u8) -> Game {
         let set = card_set_for_game(2, true);
         assert!(set.definition(CARD).is_some(), "B022 must join the game pool");
-        let mut minors: Vec<String> = set.definitions.iter().filter(|c| c.kind == CardKind::MinorImprovement && c.id != CARD).map(|c| c.id.clone()).collect();
+        let minors: Vec<String> = set.definitions.iter().filter(|c| c.kind == CardKind::MinorImprovement && c.id != CARD).map(|c| c.id.clone()).collect();
         let mut occs: Vec<String> = set.definitions.iter().filter(|c| c.kind == CardKind::Occupation).map(|c| c.id.clone()).collect();
         assert!(minors.len() >= 13 && occs.len() >= 14, "pool must supply both hands");
         let mut hand0: Vec<String> = vec![occs.remove(0)];
@@ -158,7 +158,7 @@ mod tests {
         let mut game = game_with_b022(5);
         let set = game.card_set.clone();
         let card = set.definition(CARD).expect("def").clone();
-        assert!(!can_play(&set, &card, &game.public.players[0], 1), "prerequisite must fail at 5");
+        assert!(!can_play(&set, &card, &game.public.players[0], 1, 0), "prerequisite must fail at 5");
         let res = game.apply(Action { space: Space::MeetingPlace, detail: Detail::PlayMinor { card_id: CARD.to_owned() } });
         assert!(res.is_err(), "play at family 5 must be rejected, got {res:?}");
         assert_eq!(game.public.players[0].supply.food, 0);
