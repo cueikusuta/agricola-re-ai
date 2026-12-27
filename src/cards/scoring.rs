@@ -20,10 +20,7 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
                         .played_cards
                         .iter()
                         .filter(|id| {
-                            crate::multi_role_card_ops::counts_as_major_improvement(
-                                definitions,
-                                id,
-                            )
+                            crate::multi_role_card_ops::counts_as_major_improvement(definitions, id)
                         })
                         .count() as u32;
                     let majors = player.improvements.len() as u32;
