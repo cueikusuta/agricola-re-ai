@@ -1095,6 +1095,12 @@ mod tests {
             .push(Improvement::Fireplace2);
         game.public.players[seat].supply.grain = 1;
         let food_before = game.public.players[seat].supply.food;
+        let meeting_food = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
         assert_eq!(
             serde_json::from_value::<Detail>(serde_json::json!("substitute_bake_bread")).unwrap(),
             Detail::SubstituteBakeBread
@@ -1107,7 +1113,10 @@ mod tests {
         .expect("C140 substitution must execute through Game::apply");
 
         assert_eq!(game.public.players[seat].supply.grain, 0);
-        assert_eq!(game.public.players[seat].supply.food, food_before + 2);
+        assert_eq!(
+            game.public.players[seat].supply.food,
+            food_before + meeting_food + 2
+        );
         assert_eq!(game.public.workers_placed[seat], 1);
         assert_eq!(game.public.start_player, seat);
     }
