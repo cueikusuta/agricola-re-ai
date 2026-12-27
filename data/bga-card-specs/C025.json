@@ -104,7 +104,7 @@
     ],
     "checked_by": "secondary source cross-reference (Compendium v4.1, BGA #87102, BGA wiki)",
     "checked_on": "2026-12-13",
-    "implementation_status": "tested",
+    "implementation_status": "implemented",
     "notes": "After using an accumulation space as your last action: one immediate Bake Bread action. 1 point. RESOLVED (Issue #3454): CardEffect::AfterLastAccumulationSpaceBakeBread expresses worker_placement_ordinal(n=last, scope=owner) via the engine worker_is_last quota gate and any_accumulation_space via Space::is_accumulation_space (player-count/cards aware, MeetingPlace excluded, animal markets included). Rule reading from the ledger card_text (primary); secondary: BGA wiki p=3064, Unofficial Compendium v4.1, BGA bug #87102. No Lookout ruling specific to C025 located."
   }
 }
