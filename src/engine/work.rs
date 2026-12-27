@@ -726,9 +726,8 @@ impl Game {
             .iter()
             .any(|id| id == "E062")
             && !self.public.card_uses.contains_key("E062")
-            && (0..self.public.players.len()).all(|seat| {
-                self.public.workers_placed[seat] < self.public.work_quota[seat]
-            })
+            && (0..self.public.players.len())
+                .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
             && crate::engine::can_bake_bread(&self.public.players[player])
     }
 
