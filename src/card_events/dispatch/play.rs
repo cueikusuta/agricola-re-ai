@@ -223,7 +223,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         );
     }
     let placements = used_spaces.into();
-    let used_spaces = placements.spaces;
+    let used_spaces = placements.spaces.as_ref();
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
