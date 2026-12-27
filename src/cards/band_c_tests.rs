@@ -6688,7 +6688,7 @@ mod c094_stable_cleaner_tests {
 
         fn play_c003(game: &mut Game) -> Transition {
             game.apply_with_decisions(Action {
-                space: Space::MinorImprovement,
+                space: Space::MajorImprovement,
                 detail: Detail::PlayMinor {
                     card_id: CARD.to_owned(),
                 },
@@ -6758,7 +6758,7 @@ mod c094_stable_cleaner_tests {
             until_active(&mut game, 0);
             game.public.workers_placed[0] = game.public.work_quota[0];
             let result = game.apply_with_decisions(Action {
-                space: Space::MinorImprovement,
+                space: Space::MajorImprovement,
                 detail: Detail::PlayMinor {
                     card_id: CARD.to_owned(),
                 },
