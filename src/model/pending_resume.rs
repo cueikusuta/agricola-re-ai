@@ -1552,6 +1552,68 @@ impl Game {
     /// `count == 0` is the printed decline and changes nothing. The converted
     /// boars are removed from the owner's livestock directly, so the
     /// conversion never needs pasture/house capacity (the printed bypass).
+    /// E103 Wolf: confirmed top-good take. `accept == false` is the printed
+    /// decline and changes nothing. Accepting pops the current top good of
+    /// this card's pile into the owner's supply (credited directly, so the
+    /// moved good never re-fires the trigger) and places 1 wild boar through
+    /// the ordinary `place_animals` funnel, so accommodation rules apply.
+    /// The offer payload's good is re-checked against the live top, an
+    /// emptied stack entry is pruned, and a shortage anywhere errors with
+    /// the caller's snapshot transaction leaving the paused state intact.
+    fn apply_e103_wolf_take(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("E103 requires a custom offer".into());
+        };
+        let accept = payload
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("E103 resolution missing accept flag")?;
+        if !accept {
+            return Ok(());
+        }
+        let good_name = offer
+            .get("good")
+            .and_then(serde_json::Value::as_str)
+            .ok_or("E103 offer missing good")?;
+        let good = crate::cards::per_card_generated::e103::good_from_name(good_name)
+            .ok_or("E103 offer carries an unknown good")?;
+        let player_idx = pending.player;
+        let top = crate::cards::per_card_generated::e103::top_good(
+            &self.public.card_stacks,
+            player_idx,
+        )
+        .ok_or("E103 pile is empty")?;
+        if top != good {
+            return Err("E103 top good changed since the offer".into());
+        }
+        let key = crate::card_stack::CardStackKey {
+            player: player_idx,
+            card_id: crate::cards::per_card_generated::e103::CARD_ID.to_owned(),
+        };
+        let stack = self
+            .public
+            .card_stacks
+            .get_mut(&key)
+            .ok_or("E103 pile is missing")?;
+        let popped = stack.pop().map_err(|e| e.to_string())?;
+        if !matches!(popped, crate::card_stack::CardStackToken::Good(g) if g == good) {
+            return Err("E103 pile top is not the offered good".into());
+        }
+        let emptied = stack.is_empty();
+        if emptied {
+            self.public.card_stacks.remove(&key);
+        }
+        let owner = &mut self.public.players[player_idx];
+        let next = owner.supply.get(good).checked_add(1).ok_or("resource overflow")?;
+        owner.supply.set(good, next);
+        let plan = crate::card_events::auto_animal_plan(owner, crate::model::Animal::Boar, 1);
+        crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions)
+            .map_err(|e| format!("E103 boar placement failed: {e}"))
+    }
     fn apply_e053_boar_spear_convert(
         &mut self,
         pending: &PendingDecision,
@@ -2162,6 +2224,9 @@ impl Game {
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
+                }
+                if pending.is_e103_wolf_offer() {
+                    return self.apply_e103_wolf_take(pending, payload);
                 }
                 if matches!(
                     &pending.kind,

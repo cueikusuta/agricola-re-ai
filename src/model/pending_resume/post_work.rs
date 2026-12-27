@@ -1012,6 +1012,25 @@ impl Game {
                     &completion,
                 );
             }
+            // E103 Wolf: the top-good take rides the same FinishPlacement
+            // tail as the E053 offer above, so an action that paused at an
+            // earlier chain step still offers the take for a good gained by
+            // this action. The pre-action snapshot is the completion's
+            // previous player state.
+            if let Some(offer) = crate::cards::per_card_generated::e103::wolf_offer(
+                &next.public.players[player],
+                &completion.previous_player,
+                &next.public.card_stacks,
+            ) {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+
         }
 
         if let Some(expected_space) = stop_before_harvest {

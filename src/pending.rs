@@ -1233,6 +1233,14 @@ impl PendingDecision {
             if source_card == "E053" && payload["type"] == "boar_spear_convert")
     }
 
+    /// E103 Wolf: true for the engine's optional top-good take offer
+    /// (the E103 post-work hook in engine/card_hooks.rs). The payload
+    /// carries the matched top good's name.
+    pub(crate) fn is_e103_wolf_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "E103" && payload["type"] == "wolf_take_top")
+    }
+
     pub(crate) fn is_junior_artist_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B152" && payload["type"] == "junior_artist_followup")
@@ -1427,6 +1435,15 @@ impl PendingDecision {
             });
         }
 
+        // E103 Wolf: the printed optional top-good take is DECLINED on the
+        // one-shot headless path (the E053 precedent), so simulations never
+        // move the pile item or gain the boar without a decision.
+        // Interactive callers still receive the offer and may accept.
+        if self.is_e103_wolf_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"accept":false}),
+            });
+        }
         // B152 駆け出し画家: same one-shot decline default as B130 — the
         // printed 「〜できる」 move must never spend the food without a
         // decision, and the Lessons target would need an explicit
