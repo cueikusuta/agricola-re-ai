@@ -10,7 +10,6 @@ pub(crate) fn take_missing_headless_default() -> Option<String> {
     MISSING_HEADLESS_DEFAULT.with(|slot| slot.borrow_mut().take())
 }
 
-
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
