@@ -1423,12 +1423,7 @@ impl Game {
         // `immediate_extra_worker_player`.
         if self.pending.is_none()
             && self.public.active_player == player
-            && self
-                .public
-                .work_quota
-                .get(player)
-                .copied()
-                .unwrap_or(0)
+            && self.public.work_quota.get(player).copied().unwrap_or(0)
                 > self
                     .public
                     .workers_placed
