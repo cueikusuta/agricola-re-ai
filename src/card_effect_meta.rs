@@ -1082,6 +1082,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "returning_home_relocate_archway_worker",
             &[],
         ),
+        CardEffect::ReturningHomeStrawHatRelocateOrFood => row(
+            TriggerPhase::After,
+            "returning_home_straw_hat_relocate_or_food",
+            &[],
+        ),
         CardEffect::ExchangeCardCounterForBoarOnCard { .. } => row(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",

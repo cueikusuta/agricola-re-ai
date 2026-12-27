@@ -154,6 +154,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
+        | CardEffect::ReturningHomeStrawHatRelocateOrFood
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }

@@ -3979,6 +3979,18 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes stay unaffected.
     ReturningHomeRelocateArchwayWorker,
+    /// E010 Straw Hat (Issue #3605): at the end of the work phases of
+    /// rounds 3 and 6, the owner may move their person from the
+    /// "Farmland" action space onto an unoccupied action space and take
+    /// that action, or gain 1 food instead. Offered at the
+    /// ReturningHomeStart stage through
+    /// ReturningHomeOp::RelocateFarmlandWorkerOrFood; accepting a target
+    /// runs relocate_worker(MoveAndVacate, ignore_occupancy=false) and
+    /// executes the target space once, accepting the food alternative
+    /// grants 1 food and leaves the person on Farmland, and declining
+    /// grants nothing. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes stay unaffected.
+    ReturningHomeStrawHatRelocateOrFood,
     /// E020 Iron Hoe: at the end of each work phase, if the OWNER's own
     /// people are on both `first` and `second` (printed: Grain Seeds and
     /// Vegetable Seeds), the owner may plow 1 field. Scheduled and resolved
@@ -4423,6 +4435,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::ReturningHomeRelocateArchwayWorker
+            | CardEffect::ReturningHomeStrawHatRelocateOrFood
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

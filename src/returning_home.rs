@@ -759,6 +759,14 @@ pub enum ReturningHomeOp {
     /// sow. Appended at the enum tail so existing op-tagged serde payloads
     /// stay byte-identical.
     ApiarySowOneField { options: Vec<crate::engine::Plant> },
+    /// E010 Straw Hat (Issue #3605): at the end of the work phases of
+    /// rounds 3 and 6, the person standing on Farmland may move onto one
+    /// of the currently unoccupied action spaces and use it once, or
+    /// gain 1 food instead. The effect owner is the E010 card owner (who
+    /// must be the person on Farmland); declining grants nothing.
+    /// Appended at the enum tail so existing op-tagged serde payloads
+    /// stay byte-identical.
+    RelocateFarmlandWorkerOrFood { candidate_spaces: Vec<Space> },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -1608,6 +1616,73 @@ pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
 }
 
+/// E010 Straw Hat (Issue #3605): at the end of the work phases of rounds
+/// 3 and 6, if the E010 owner's own person stands on the Farmland
+/// action space, offer that owner the choice of the currently
+/// unoccupied action spaces (taking that action), 1 food instead, or
+/// decline. The printed trigger is rounds 3 and 6 only; other rounds
+/// an absent owner person on Farmland, and the unplayed case never
+/// offer. Candidates exclude virtual card spaces and Farmland itself;
+/// an empty candidate list still offers the food alternative.
+pub(crate) fn straw_hat_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut offers = Vec::new();
+    if !matches!(game.public.round, 3 | 6) {
+        return offers;
+    }
+    let free_spaces: Vec<Space> = game
+        .available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| !space.is_virtual_action_space())
+        .collect();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for id in &player.played_cards {
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeStrawHatRelocateOrFood = effect else {
+                    continue;
+                };
+                if !game
+                    .public
+                    .round_placement_history
+                    .has_active_worker_on(owner, Space::Farmland)
+                    && game
+                        .public
+                        .space_occupant_owner
+                        .get(&Space::Farmland)
+                        .copied()
+                        != Some(owner)
+                {
+                    continue;
+                }
+                let candidates: Vec<Space> = free_spaces
+                    .iter()
+                    .copied()
+                    .filter(|space| *space != Space::Farmland)
+                    .collect();
+                offers.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::ReturningHomeStart,
+                    owner,
+                    card_id: id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::RelocateFarmlandWorkerOrFood {
+                        candidate_spaces: candidates,
+                    },
+                });
+            }
+        }
+    }
+    offers
+}
+
+pub(crate) fn is_straw_hat_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "relocate_farmland_worker_or_food"
+}
+
 /// Whether `pending` is the D102 厩の見本作り return-stable choice: a
 /// declinable `ReturningHomeOp::Choice` whose options are all
 /// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
@@ -1693,6 +1768,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || pending.is_work_phase_rooms()
         || is_copy_offer(pending)
         || is_archway_offer(pending)
+        || is_straw_hat_offer(pending)
         || is_ale_benches_offer(pending)
         || is_d102_return_stable_offer(pending)
         || is_d102_minor_child(pending)
@@ -2326,6 +2402,28 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::RelocateFarmlandWorkerOrFood { .. } => {
+                let decision = build_returning_home_pending(
+                    game,
+                    effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                // E010: expose the relocation candidates on the pending
+                // payload so the deciding player (and tests) can read them.
+                let mut decision = decision;
+                if let PendingKind::Custom { payload, .. } = &mut decision.kind {
+                    if let ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } =
+                        &effect.op
+                    {
+                        payload["candidate_spaces"] =
+                            serde_json::to_value(candidate_spaces).unwrap_or(serde_json::Value::Null);
+                    }
+                }
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::RelocateArchwayWorker { .. } => {
                 let decision = build_returning_home_pending(
                     game,
@@ -2535,6 +2633,89 @@ pub fn apply_returning_home_resolution(
             if !matches!(transition, Transition::Completed) {
                 return Err("unresolved Archway relocation follow-up choice".into());
             }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (ReturningHomeOp::RelocateFarmlandWorkerOrFood { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces },
+            ReturningHomeResolution::Accept,
+        ) => {
+            // E010 Straw Hat (Issue #3605): the person on Farmland moves
+            // onto the chosen unoccupied space and uses it once. The
+            // target must still be in the offered candidate list; the
+            // relocation itself refuses an occupied target, keeping the
+            // whole resolution atomic on the caller's transaction clone.
+            let target: Space = serde_json::from_value(payload["space"].clone())
+                .map_err(|e| format!("invalid Straw Hat relocation target: {e}"))?;
+            if !candidate_spaces.contains(&target) {
+                return Err("Straw Hat relocation target was not offered".into());
+            }
+            let owner = effect.owner;
+            let second = crate::engine::Action {
+                space: target,
+                detail: crate::engine::Detail::None,
+            };
+            // Validate the target before mutating anything so a refused
+            // move leaves the live game (and pending) untouched.
+            {
+                let probe = game.public.clone();
+                let mut probe_game_public = probe;
+                crate::worker_relocation::relocate_worker(
+                    &mut probe_game_public,
+                    owner,
+                    Space::Farmland,
+                    target,
+                    crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                        ignore_occupancy: false,
+                    },
+                )?;
+            }
+            crate::worker_relocation::relocate_worker(
+                &mut game.public,
+                owner,
+                Space::Farmland,
+                target,
+                crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                    ignore_occupancy: false,
+                },
+            )?;
+            game.public
+                .space_occupancy_ledger
+                .move_latest_worker(Space::Farmland, target, owner);
+            let before = game.public.players[owner].clone();
+            let goods = game.public.accumulations.clone();
+            let animals = game.public.animal_accumulations.clone();
+            game.execute_worker_with_field_gains(&before, &second)?;
+            let (transition, _) = game.apply_post_work_card_effects(
+                owner,
+                &second,
+                &before,
+                crate::engine::PostWorkMode::Commit(false),
+                &goods,
+                &animals,
+            )?;
+            if !matches!(transition, Transition::Completed) {
+                return Err("unresolved Straw Hat relocation follow-up choice".into());
+            }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (
+            ReturningHomeOp::RelocateFarmlandWorkerOrFood { .. },
+            ReturningHomeResolution::ChooseOption { index: 0 },
+        ) => {
+            // E010 Straw Hat (Issue #3605): the printed food alternative
+            // (option 0 is the food choice offered alongside the
+            // relocation targets). The person stays on Farmland and the
+            // owner gains 1 food; no second action is taken.
+            let player = &mut game.public.players[effect.owner];
+            let food = player.supply.get(crate::model::Good::Food);
+            player.supply.set(crate::model::Good::Food, food + 1);
             game.public
                 .returning_home
                 .increment_stage_use(&effect.card_id, effect.stage);

@@ -1,0 +1,243 @@
+// E010 Straw Hat - per-card definition (Issue #3605).
+// Plain line comments only: this file is pulled in via include! inside a
+// generated mod block, where inner doc comments fail with E0753.
+//
+// Printed text (ledger card_text in data/bga-card-base-ledger.csv, read in
+// our own words): minor improvement, cost 1 reed, 0 printed points, no
+// prerequisite. At the end of the work phases of rounds 3 and 6, move
+// your person from the Farmland action space onto an unoccupied action
+// space and take that action, or gain 1 food.
+//
+// Mechanism: the tail variant
+// `CardEffect::ReturningHomeStrawHatRelocateOrFood`. At the
+// ReturningHomeStart stage (just before the returning-home phase, after
+// the ordinary work-phase-end dispatch) the returning-home machinery
+// offers the owner, when the owner's own person stands on Farmland in
+// round 3 or 6, the currently unoccupied action spaces, the food
+// alternative, or decline (ReturningHomeOp::RelocateFarmlandWorkerOrFood,
+// the D051 Archway shape). Accepting a target relocates the same person
+// with worker_relocation MoveAndVacate (ignore_occupancy=false) and
+// executes the target space once without consuming a second worker;
+// option 0 grants 1 food and leaves the person on Farmland; declining
+// grants nothing. Other rounds, no owner person on Farmland, and the
+// unplayed case never offer. The one-shot headless path declines.
+//
+// Sources: ledger row E010 card_text (primary); data/bga-card-specs/E010.json
+// and data/bga-card-tests/E010.json. Non-official cross-check (accessed
+// 2026-12-27): third-party BGA wiki card list (agricola.cloudfree.jp)
+// records the identical English text ("At the end of the work phases of
+// rounds 3 and 6, you can move your person from the Farmland action space
+// to an unoccupied action space and take that action, or get 1 food");
+// the warehouse compendium Large Sunhat entry (agricola.no) corroborates
+// the round 3/6 Farmland-relocation-or-food shape. No official Lookout
+// ruling specific to this card was found; the printed ledger text
+// remains authoritative.
+
+use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+use crate::model::Good;
+
+/// Returns the CardDefinition for E010 Straw Hat.
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E010".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Reed, 1)],
+        points: 0,
+        effects: vec![CardEffect::ReturningHomeStrawHatRelocateOrFood],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_definition;
+    use crate::cards::{all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    use crate::registry::build_default_registry;
+
+    const CARD: &str = "E010";
+    const SPEC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/bga-card-specs/E010.json"));
+    const CONTRACT: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/bga-card-tests/E010.json"));
+
+    #[test]
+    fn e010_definition_matches_the_printed_card() {
+        let definition = card_definition();
+        assert_eq!(definition.id, CARD);
+        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(definition.points, 0);
+        assert!(definition.use_limit.is_none());
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(definition.effects, vec![CardEffect::ReturningHomeStrawHatRelocateOrFood]);
+    }
+
+    #[test]
+    fn e010_spec_and_contract_describe_the_round_3_6_farmland_offer() {
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("E010 spec JSON");
+        assert_eq!(spec["identity"]["kind"], "minor_improvement");
+        assert_eq!(spec["identity"]["name_en"], "Straw Hat");
+        assert_eq!(spec["play"]["action"], "minor_improvement");
+        assert_eq!(spec["play"]["cost"][0]["good"], "reed");
+        assert_eq!(spec["play"]["cost"][0]["amount"], 1);
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+        let effect = &spec["effects"][0];
+        assert_eq!(effect["trigger"], "after_work_phase");
+        assert_eq!(effect["optional"], true);
+        assert_eq!(effect["conditions"][0]["predicate"], "round_in");
+        assert_eq!(effect["conditions"][0]["params"]["values"], serde_json::json!([3, 6]));
+        assert_eq!(effect["conditions"][1]["predicate"], "worker_on_space");
+        assert_eq!(effect["conditions"][1]["params"]["space"], "farmland");
+
+        let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("E010 contract JSON");
+        let cases: Vec<&str> = contract["cases"].as_array().expect("contract cases").iter().map(|case| case["id"].as_str().expect("case id")).collect();
+        let spec_ids: Vec<&str> = spec["review"]["test_case_ids"].as_array().expect("spec ids").iter().map(|id| id.as_str().expect("spec id")).collect();
+        assert_eq!(cases, spec_ids, "spec ids must match the contract");
+        assert_eq!(cases, vec!["E010-move", "E010-food", "E010-round4"]);
+        assert_eq!(contract["cases"][0]["expected"]["person_moved"], true);
+        assert_eq!(contract["cases"][1]["expected"]["food_delta"], 1);
+        assert_eq!(contract["cases"][2]["expected"]["food_delta"], 0);
+    }
+
+    #[test]
+    fn e010_effect_meta_is_registered() {
+        use crate::card_effect_meta::{meta as effect_meta, TriggerPhase};
+        let meta = effect_meta(&card_definition().effects[0]);
+        assert_eq!(meta.phase, TriggerPhase::After);
+        assert_eq!(meta.tag, "returning_home_straw_hat_relocate_or_food");
+    }
+
+    #[test]
+    fn e010_is_collected_once_and_registered() {
+        assert_eq!(all_per_card_definitions().iter().filter(|card| card.id == CARD).count(), 1, "build.rs must collect E010 exactly once");
+        let registry = build_default_registry().expect("default registry must build");
+        let card_id = registry.card_id(CARD).expect("E010 must be registered in the default registry");
+        assert_eq!(registry.get_by_external(CARD).expect("E010 must stay catalogued").to_card_definition(), card_definition());
+        let _ = card_id;
+    }
+
+    fn e010_game(round: u8, played: bool) -> Game {
+        let mut game = Game::with_cards(Config { players: 2, seed: 3605, additional_action_space_enabled: false }, card_set_for_game(2, true)).expect("valid card-enabled game");
+        for hand in game.cards.hands.iter_mut() { hand.retain(|id| id != CARD); }
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game.public.round = round;
+        if played { game.public.players[0].played_cards.push(CARD.to_owned()); }
+        game
+    }
+
+    fn offer_candidates(game: &Game) -> Vec<Space> {
+        let pending = game.pending().expect("straw hat offer pending");
+        match &pending.kind {
+            PendingKind::Custom { payload, .. } => serde_json::from_value(payload.get("candidate_spaces").cloned().unwrap_or(serde_json::Value::Null)).unwrap_or_default(),
+            other => panic!("unexpected pending kind: {other:?}"),
+        }
+    }
+
+    fn fill_round_with_farmland(game: &mut Game, owner_on_farmland: bool) -> Transition {
+        if owner_on_farmland {
+            game.apply(Action { space: Space::Farmland, detail: Detail::Plow { cell: 2 } }).expect("seat 0 Farmland placement resolves");
+        } else {
+            game.apply(Action { space: Space::Forest, detail: Detail::None }).expect("seat 0 Forest placement resolves");
+        }
+        game.apply(Action { space: Space::ClayPit, detail: Detail::None }).expect("seat 1 placement resolves");
+        if owner_on_farmland {
+            game.apply(Action { space: Space::Forest, detail: Detail::None }).expect("seat 0 second placement resolves");
+        } else {
+            game.apply(Action { space: Space::GrainSeeds, detail: Detail::None }).expect("seat 0 second placement resolves");
+        }
+        game.apply_with_decisions(Action { space: Space::DayLaborer, detail: Detail::None }).expect("final placement resolves")
+    }
+
+    #[test]
+    fn e010_move_offers_only_unoccupied_spaces_and_takes_the_action() {
+        let mut game = e010_game(3, true);
+        let transition = fill_round_with_farmland(&mut game, true);
+        assert!(matches!(transition, Transition::Paused(_)), "round 3 Farmland window must pause");
+        let candidates = offer_candidates(&game);
+        assert!(!candidates.contains(&Space::Farmland), "the source space is not offered");
+        assert!(!candidates.contains(&Space::Forest), "occupied spaces are not offered");
+        assert!(!candidates.contains(&Space::DayLaborer), "occupied spaces are not offered");
+        assert!(!candidates.is_empty(), "free spaces are offered");
+        assert_eq!(game.pending().unwrap().player, 0);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "accept", "space": Space::Fishing}) }).unwrap();
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before + 1, "E010-move: the moved person takes the Fishing action");
+    }
+
+    #[test]
+    fn e010_food_choice_grants_one_food_without_moving() {
+        let mut game = e010_game(3, true);
+        let transition = fill_round_with_farmland(&mut game, true);
+        assert!(matches!(transition, Transition::Paused(_)));
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "choose_option", "index": 0}) }).unwrap();
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before + 1, "E010-food: the food alternative grants exactly 1 food");
+    }
+
+    #[test]
+    fn e010_declined_grants_nothing() {
+        let mut game = e010_game(3, true);
+        let transition = fill_round_with_farmland(&mut game, true);
+        assert!(matches!(transition, Transition::Paused(_)));
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "decline"}) }).unwrap();
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before, "declining grants no food and takes no action");
+    }
+
+    #[test]
+    fn e010_no_offer_outside_rounds_3_and_6() {
+        let mut game = e010_game(1, true);
+        let transition = fill_round_with_farmland(&mut game, true);
+        assert!(matches!(transition, Transition::Completed), "round 1 must not open the Straw Hat window");
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e010_no_offer_without_owner_person_on_farmland() {
+        let mut game = e010_game(3, true);
+        let transition = fill_round_with_farmland(&mut game, false);
+        assert!(matches!(transition, Transition::Completed), "no owner person on Farmland means no offer");
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e010_no_offer_when_unplayed_and_round_gate_predicate() {
+        let mut unplayed = e010_game(3, false);
+        unplayed.commit_worker_placement(0, Space::Farmland);
+        assert!(crate::returning_home::straw_hat_relocation_offers(&unplayed).is_empty(), "unplayed E010 never offers");
+
+        let mut round4 = e010_game(4, true);
+        round4.commit_worker_placement(0, Space::Farmland);
+        assert!(crate::returning_home::straw_hat_relocation_offers(&round4).is_empty(), "E010-round4: round 4 never offers");
+
+        let mut round6 = e010_game(6, true);
+        round6.commit_worker_placement(0, Space::Farmland);
+        let offers = crate::returning_home::straw_hat_relocation_offers(&round6);
+        assert_eq!(offers.len(), 1, "round 6 offers exactly once");
+        assert_eq!(offers[0].max_per_round, Some(1), "the offer is capped at once per round");
+        let candidates: Vec<Space> = match &offers[0].op {
+            crate::returning_home::ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } => candidate_spaces.clone(),
+            other => panic!("unexpected op: {other:?}"),
+        };
+        assert!(!candidates.contains(&Space::Farmland), "the source space is never a candidate");
+    }
+
+    #[test]
+    fn e010_rejects_an_occupied_target_atomically() {
+        let mut game = e010_game(3, true);
+        let transition = fill_round_with_farmland(&mut game, true);
+        assert!(matches!(transition, Transition::Paused(_)));
+        let hash = game.state_hash();
+        assert!(game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "accept", "space": Space::Forest}) }).is_err());
+        assert_eq!(game.state_hash(), hash, "a refused target changes nothing");
+        assert!(game.pending().is_some());
+    }
+}

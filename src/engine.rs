@@ -2019,7 +2019,8 @@ impl Game {
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
+        let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty()
+            || !crate::returning_home::straw_hat_relocation_offers(self).is_empty();
         let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
         if carpenter.is_none()
             && !four_player_offer
@@ -2141,7 +2142,8 @@ impl Game {
             return Ok(crate::returning_home::night_school_decline());
         }
         if (crate::returning_home::is_copy_offer(pending)
-            || crate::returning_home::is_archway_offer(pending))
+            || crate::returning_home::is_archway_offer(pending)
+            || crate::returning_home::is_straw_hat_offer(pending))
             && projected.pause_at_night_school()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
@@ -2245,6 +2247,10 @@ impl Game {
             // action space. Offered at every player count.
             if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::archway_relocation_offers(self));
+                // E010 Straw Hat (Issue #3605): at the end of the work
+                // phases of rounds 3 and 6 the person on Farmland may
+                // move to an unoccupied space or gain 1 food.
+                effects.extend(crate::returning_home::straw_hat_relocation_offers(self));
             }
             if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 if four_players {
@@ -2262,7 +2268,8 @@ impl Game {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending)
-                        || crate::returning_home::is_archway_offer(&pending))
+                        || crate::returning_home::is_archway_offer(&pending)
+                        || crate::returning_home::is_straw_hat_offer(&pending))
                 {
                     return Ok(());
                 }
@@ -3687,7 +3694,8 @@ impl Game {
             }
             let default = if (crate::returning_home::is_pre_harvest_offer(pending)
                 || crate::returning_home::is_copy_offer(pending)
-                || crate::returning_home::is_archway_offer(pending))
+                || crate::returning_home::is_archway_offer(pending)
+                || crate::returning_home::is_straw_hat_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
