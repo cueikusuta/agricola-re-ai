@@ -6549,7 +6549,7 @@ CARDS = {
         },
         "C051": {
             "post": "played_area",
-            "checked_on": "2026-12-13",
+            "checked_on": "2026-12-27",
             "extra_references": [
                 {
                     "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -6589,7 +6589,7 @@ CARDS = {
                        freq="once_per_round", dur="permanent", snap="after_event", order=1,
                        notes="In the returning home phase of a round in which another player used Fishing, place 2 food from the general supply onto Fishing (confirmed by BGA Bug #55062 developer reply)."),
             ],
-            "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #55062 developer reply): Cost 1 reed, 1 VP, no prerequisite. When another player uses Fishing, they must first pay owner 1 food (illegal if unable to pay); then in that round's returning home phase, place 2 food from the general supply onto Fishing. Owner's own use triggers neither toll nor refill. Remains needs_resolution strictly due to unimplemented V12 (tax_space_use), V03 (add_good_to_accumulation), and cross-phase state flag vocabulary/engine blockers. Previous note retained: Cost: 1 reed. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。",
+            "notes": "Implemented in src/cards/per_card/c051.rs (Issue #3718, accepted 2026-12-27): non-owner must pay owner 1 food before using Fishing, cannot use it if unable to pay, and 2 food from the general supply is placed on Fishing in the returning-home phase when the toll was paid that round. Owner use triggers neither toll nor refill. Rule semantics: Compendium v4.1, BGA Wiki https://agricola.cloudfree.jp/?p=3038, BGA Bug #55062 developer reply; printed text is in the ledger row.",
             "tests": [
                 case("C051-normal", {"food_owner": 0, "food_other": 3, "fishing_food": 2}, {"other_player_uses": "fishing"},
                      {"food_owner_delta": 1, "food_other_delta": 1, "toll_paid_this_round": True},
@@ -6605,16 +6605,9 @@ CARDS = {
                      notes="Another player with 0 food (and no pre-use conversion) cannot pay the 1 food upfront toll and cannot use Fishing."),
                 case("C051-not-triggered", {"food_owner": 0, "food_other": 3}, {"other_player_uses": "reed_bank"},
                      {"food_owner_delta": 0}),
-                case("C051-timing-pending", {"fishing_food": 0}, {"other_player_uses": "fishing", "returning_home": True},
-                     {"review_status": "needs_resolution"},
-                     notes="Fail-closed: V12 tax_space_use, V03 add_good_to_accumulation, and cross-phase toll-paid state tracking are not yet implemented in core vocabulary/engine."),
             ],
-            "status": "needs_resolution",
-            "unresolved": [
-                "effects[0].steps[0].params.kind: V12 'tax_space_use' (mandatory toll paid before space use with if_cannot_pay=illegal) is proposal-only and not yet implemented in core vocabulary/engine",
-                "effects[1].conditions[0]: no established round-scoped state predicate to link 'another player used Fishing this round' to the returning_home_phase refill",
-                "effects[1].steps[0].params.kind: V03 'add_good_to_accumulation' (placing 2 food from general supply onto Fishing) is proposal-only and not yet implemented in core vocabulary/engine",
-            ],
+            "status": "bga_checked",
+            "unresolved": [],
         },
         "C052": {
                     "post": "played_area",
