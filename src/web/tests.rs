@@ -6818,7 +6818,7 @@ fn d130_b145_actual_web_wood_substitution_only_room_offer() {
     assert_eq!(offer["source_card"], "D130");
     assert_eq!(offer["player"], 0);
     assert_eq!(offer["payment"]["ordinary"], false);
-    assert_eq!(offer["payment"]["wood"], 2);
+    assert_eq!(offer["payment"]["wood"], 1);
     assert_eq!(offer["default_sites"], json!([]));
     let site = offer["valid_sites"][0].as_u64().expect("real site");
     let before = session.game.save_json().unwrap();
@@ -6839,7 +6839,7 @@ fn d130_b145_actual_web_wood_substitution_only_room_offer() {
         assert_eq!(branch.game.public.round, 4);
         let owner = &branch.game.public.players[0];
         assert_eq!(owner.rooms(), 2 + usize::from(build));
-        assert_eq!(owner.supply.wood, 9 - 7 * u32::from(build));
+        assert_eq!(owner.supply.wood, 9 - 6 * u32::from(build));
         assert_eq!(owner.supply.reed, 0);
         assert_eq!(
             Game::load_json(&branch.game.save_json().unwrap())

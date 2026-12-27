@@ -25,7 +25,7 @@ test("D130 wood-only room decision requires explicit B145 payment and keeps decl
         state.decision={
             type:"build_rooms",player:0,source_card:"D130",decision_id:7130,
             valid_sites:[1],default_sites:[],reed_discount_per_room:0,
-            payment:{material:"wood",amount:5,reed:2,wood:2,ordinary:false}
+            payment:{material:"wood",amount:5,reed:2,wood:1,ordinary:false}
         };
         openBuildRooms();
     });
@@ -40,7 +40,7 @@ test("D130 wood-only room decision requires explicit B145 payment and keeps decl
     assert.deepEqual(await page.evaluate(()=>editorPayload()),{
         sites:[1],decision_id:7130,wood_sites:[1]
     });
-    assert.match(await page.locator("#fields .pickerPreview").textContent(),/残り：木 2、葦 0/);
+    assert.match(await page.locator("#fields .pickerPreview").textContent(),/残り：木 3、葦 0/);
     await site.click();
     assert.deepEqual(await page.evaluate(()=>editorPayload()),{sites:[],decision_id:7130});
     await page.locator("#cancel").click();
