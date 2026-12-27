@@ -2136,10 +2136,9 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterFenceNewPastureGain { amount, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && *amount > 0
-                && !ctx.card_uses.contains_key(&format!(
-                    "{card_id}:once_per_work_phase:{}",
-                    ctx.card_owner
-                ))
+                && !ctx
+                    .card_uses
+                    .contains_key(&format!("{card_id}:once_per_work_phase:{}", ctx.card_owner))
                 && built_fences_in_action(trigger, player)
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id) && {
