@@ -134,6 +134,9 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(3),
+                },
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 4 },
                 CardEffect::AfterWorkerPlowExtraFromCard {
                     space: Space::Farmland,

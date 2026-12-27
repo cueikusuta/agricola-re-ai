@@ -4292,20 +4292,27 @@ impl Game {
                 if player.supply.food < food_cost_total {
                     return Err("field tile requires food payment (C037)".into());
                 }
-                if source_card == "B019" {
+                if source_card == "B019" || source_card == "C019" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
+                    let max_fields = if source_card == "B019" { 1 } else { 2 };
                     if *trigger_space != Space::Farmland
-                        || site_indices.len() != 1
+                        || site_indices.is_empty()
+                        || site_indices.len() > max_fields
                         || cost.is_some()
-                        || !player.played_cards.iter().any(|id| id == "B019")
-                        || !legal.contains(&valid_sites[site_indices[0]])
+                        || !player.played_cards.iter().any(|id| id == source_card)
+                        || !site_indices
+                            .iter()
+                            .all(|&index| legal.contains(&valid_sites[index]))
                     {
-                        return Err("invalid B019 extra field".into());
+                        return Err(format!("invalid {source_card} extra field"));
                     }
-                    crate::card_events::consume_b019_field_tile(
-                        &mut self.public.card_accumulations,
-                        pending.player,
-                    )?;
+                    for _ in 0..site_indices.len() {
+                        crate::card_events::consume_card_field_tile(
+                            &mut self.public.card_accumulations,
+                            pending.player,
+                            source_card,
+                        )?;
+                    }
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
