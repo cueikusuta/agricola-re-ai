@@ -68,6 +68,17 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub type Result<T> = std::result::Result<T, String>;
 
+// A094 怠惰な種まき (Lazy Sowman) follow-up placement stages, stored per seat in
+// `PublicState::a094_followup_stage` and driven by `engine/work.rs`:
+//   * idle (0 / absent) — no declined unconditional Sow on this turn;
+//   * declined (1) — the owner declined an unconditional Sow on their own
+//     turn, so one follow-up placement is owed at the end of that turn;
+//   * placing (2) — the follow-up placement turn is open and every action
+//     space may be entered, even an occupied one.
+pub(crate) const A094_STAGE_IDLE: u8 = 0;
+pub(crate) const A094_STAGE_DECLINED: u8 = 1;
+pub(crate) const A094_STAGE_PLACING: u8 = 2;
+
 #[cfg(test)]
 mod future_round_reservation_tests;
 
@@ -1591,6 +1602,113 @@ impl Game {
         self.execute_worker_with_field_gains(before, action)
     }
 
+    /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `player`.
+    pub(crate) fn a094_stage(&self, player: usize) -> u8 {
+        self.public.a094_stage(player)
+    }
+
+    /// Store the A094 stage for `player`, dropping trailing idle entries so the
+    /// sparse `PublicState` field stays empty while the card is inactive.
+    pub(crate) fn set_a094_stage(&mut self, player: usize, stage: u8) {
+        if self.public.a094_followup_stage.len() <= player {
+            if stage == A094_STAGE_IDLE {
+                return;
+            }
+            self.public
+                .a094_followup_stage
+                .resize(player + 1, A094_STAGE_IDLE);
+        }
+        self.public.a094_followup_stage[player] = stage;
+        while self.public.a094_followup_stage.last().copied() == Some(A094_STAGE_IDLE) {
+            self.public.a094_followup_stage.pop();
+        }
+    }
+
+    /// Record that `player` declined an unconditional Sow action on their own
+    /// turn (A094 怠惰な種まき). The caller has already established which
+    /// decline happened:
+    ///
+    /// * a board Sow from 「穀物活用」/「耕作」 that the owner did not take
+    ///   (only baking / only plowing). BoardGameGeek thread 3481489 (designer
+    ///   `ssmooth` + publisher `Ponton`, 2025-03-19/20) confirms that using
+    ///   "Sow and/or bake bread" for baking alone counts as declining the
+    ///   Sow, and the unofficial Compendium adds that the space itself must
+    ///   still do something; and
+    /// * a card-granted Sow the owner declined. The same thread records that
+    ///   an unusable granted Sow is an accepted decline; only unconditional
+    ///   grants qualify (official 2016 Lookout Appendix p.5: an unconditional
+    ///   Sow does not cap the number of fields, the goods per field or the
+    ///   crop type).
+    ///
+    /// A turn owes at most one follow-up placement: while the stage is no
+    /// longer `IDLE` a second decline records nothing, which keeps decline
+    /// chaining out of the state machine. BoardGameGeek thread 2108049 leaves
+    /// that question open, so the engine does not chain. One person is
+    /// performing this turn's action and is not committed yet, so two unplaced
+    /// persons are required.
+    pub(crate) fn note_a094_declined_sow(&mut self, player: usize) {
+        if player != self.public.active_player {
+            return;
+        }
+        if self.a094_stage(player) == A094_STAGE_DECLINED {
+            return;
+        }
+        let owns_card = self
+            .public
+            .players
+            .get(player)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "A094"));
+        if !owns_card {
+            return;
+        }
+        // One person performs this turn's action and is not committed yet, so
+        // the follow-up placement needs a second unplaced person.
+        let quota = self.public.work_quota[player];
+        let placed = self.public.workers_placed[player];
+        if quota.saturating_sub(placed) < 2 {
+            return;
+        }
+        self.set_a094_stage(player, A094_STAGE_DECLINED);
+    }
+
+    /// A094: true while the owner's follow-up placement turn is open, i.e. the
+    /// next placement of the round may enter any action space, even one another
+    /// person already occupies. The official errata that no effect may reuse an
+    /// occupied Meeting Place keeps that one space shut.
+    pub(crate) fn a094_followup_placement_open(&self, player: usize) -> bool {
+        self.a094_stage(player) == A094_STAGE_PLACING
+    }
+
+    /// A094 怠惰な種まき: record the follow-up placement owed when the owner used
+    /// a board space that prints an unconditional Sow and sowed nothing —
+    /// 「穀物活用」 for baking only, or 「耕作」 for plowing only. The unused
+    /// plantings list is exactly the printed Sow the owner chose not to take.
+    pub(crate) fn note_a094_board_declined_sow(&mut self, player: usize, action: &Action) {
+        // Cost-substitution wrappers only carry the payment plan; the Sow
+        // itself is the inner detail, the same normalization `day_laborer_gain`
+        // applies.
+        let detail = match &action.detail {
+            Detail::WithCostSubstitution { detail, .. }
+            | Detail::WithConstructionPayment { detail, .. } => detail.as_ref(),
+            detail => detail,
+        };
+        let plantings = match (action.space, detail) {
+            (Space::GrainUtilization, Detail::Sow { plantings, .. })
+            | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. })
+            | (Space::GrainUtilization, Detail::AgrarianFences { plantings, .. })
+            | (Space::Cultivation, Detail::Cultivate { plantings, .. })
+            | (Space::Cultivation, Detail::CultivateTwo { plantings, .. }) => plantings,
+            _ => return,
+        };
+        // Both spaces print an unconstrained Sow (`sow_unconditional` in the
+        // spec), so a use that sows nothing is a decline of it; the shared
+        // rule helper owns that predicate.
+        let declined = plantings.is_empty();
+        if crate::worker_placement_t3_ops::a094_declined_unconstrained_sow(declined, true) {
+            self.note_a094_declined_sow(player);
+        }
+    }
+
     /// Space/worker bookkeeping shared by every worker-placement commit site
     /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`) so the
     /// round's chronological first-non-accumulating-space record (A025), the
@@ -1603,6 +1721,12 @@ impl Game {
         // printed access is not a shared/occupancy exception candidate.
         self.record_lasso_first(player, (!space.is_virtual_action_space()).then_some(space));
         self.record_d024_first(player);
+        // A094 怠惰な種まき: the follow-up placement itself is done. A decline
+        // recorded during that same turn (stage `DECLINED` again) survives, so
+        // the engine keeps the seat for one more follow-up placement.
+        if self.a094_stage(player) == A094_STAGE_PLACING {
+            self.set_a094_stage(player, A094_STAGE_IDLE);
+        }
         if self.public.first_non_accum_space_used.is_none()
             && !space.is_virtual_action_space()
             && space.accumulation_for(self.config.players).is_none()
@@ -1721,6 +1845,14 @@ impl Game {
         // their printed access is defined by the card, not by this rule set.
         if space == Space::ForestClayGap || space.is_virtual_action_space() {
             return false;
+        }
+        // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+        // unconditional Sow may enter ANY action space, even one that already
+        // holds a person. The official errata ("no effect of any card can allow
+        // an occupied Meeting Place to be used again") keeps that space closed;
+        // every other space stays openable regardless of who occupies it.
+        if self.a094_followup_placement_open(player) && space != Space::MeetingPlace {
+            return true;
         }
         let ledger = &self.public.space_occupancy_ledger;
         let occupants = ledger.occupants_of(space);
@@ -2523,6 +2655,13 @@ impl Game {
     ) -> Result<()> {
         use crate::turn_flow_ops::GrantedActionKind;
         let Some(detail) = detail else {
+            // A094 怠惰な種まき: declining a granted unconditional Sow on the
+            // owner's own turn owes the follow-up placement. The granted Sow
+            // this engine hands out is the unrestricted one, so it is
+            // unconditional per the official Appendix p.5 definition.
+            if action == GrantedActionKind::Sow {
+                self.note_a094_declined_sow(player);
+            }
             return Ok(());
         };
         match (action, detail) {

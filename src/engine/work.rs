@@ -499,7 +499,23 @@ impl Game {
         } else {
             0
         };
-        if repeat || simultaneous_repeat {
+        // A094 怠惰な種まき (Lazy Sowman): a declined unconditional Sow owes one
+        // follow-up placement, which the printed 「すぐに」 makes the owner's
+        // next turn — no other player is interleaved, the same shape B024's
+        // consecutive placement uses. Opening the stage also lets that next
+        // placement enter an occupied action space (`occupancy_ignore_allowed`).
+        let a094_declined = self.a094_stage(current) == A094_STAGE_DECLINED;
+        let a094_repeat =
+            a094_declined && self.public.workers_placed[current] < self.public.work_quota[current];
+        if a094_repeat {
+            self.set_a094_stage(current, A094_STAGE_PLACING);
+        } else if a094_declined {
+            // Defensive: an owed placement with no person left cannot happen
+            // (the decline required two unplaced persons), but a stale stage
+            // must never leak into the next round's turns.
+            self.set_a094_stage(current, A094_STAGE_IDLE);
+        }
+        if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
