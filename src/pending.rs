@@ -1761,6 +1761,17 @@ impl PendingKind {
             // callers still receive the owner's accept/decline choice, and the
             // decline travels as a real `pending_resolution` event so replay
             // stays exact.
+            // A156 買い付け人: the printed optional food gift is DECLINED on
+            // the one-shot headless path so simulations never spend food without
+            // a decision. Interactive callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A156" && payload["type"] == "a156_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
             // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
             // is optional, so the one-shot headless path DECLINES it and the
             // bake proceeds with whatever the player already owns. Interactive
@@ -1780,6 +1791,11 @@ impl PendingKind {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })
+            }
+            // D016 木製ホエイ桶: the printed 「〜できる」 is optional, so the
+            // one-shot headless path declines and carries on to the market.
+            Self::BuildStable { source_card, .. } if source_card == "D016" => {
+                Some(PendingResolution::BuildStable { site_index: None })
             }
             // A015: the handler only lists legal stable sites; take the first.
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
@@ -1922,6 +1938,23 @@ impl PendingKind {
             }),
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // E106 急ぎの売り手 (Emergency Seller): the printed optional sale
+            // is DECLINED on the one-shot headless path (an empty sale sells
+            // nothing), so simulations never trade building resources without
+            // a decision. Interactive callers still receive the owner's
+            // choice, and the decline travels as a real `pending_resolution`
+            // event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E106" && payload["type"] == "e106_emergency_seller" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e106_emergency_seller",
+                        "sell": {},
+                    }),
+                })
             }
             // replay.rs compares PostWorkStamp::Default resolutions exactly.
             // Both purchase protocols must retain the historical confirmed=false decline.

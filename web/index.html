@@ -1189,6 +1189,17 @@ if(decision.type==="b097_play"){
   const d=document.createElement("button");d.type="button";d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
   $("actions").append(d);
+ }else if(decision.type==="d151_extra_placement"){
+  $("notice").textContent="スピンドクター：小劇場の直後に、もう1人を置くアクションスペースを選ぶか辞退してください。";
+  for(const space of decision.spaces||[]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=(spaceIcons[space]||"")+" "+(names[space]||space)+"に置く";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,space});
+   $("actions").append(b);
+  }
+  const d=document.createElement("button");d.type="button";d.textContent="辞退する";
+  d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+  $("actions").append(d);
  }else if(decision.type==="place_on_other_and_extra_worker"){
   const target=names[decision.other_space]||decision.other_space;
   $("notice").textContent=cardLabel(decision.source_card)+"："+target+"に"+(goods[decision.good]||decision.good)+decision.amount+"を置き、もう1人配置しますか？";
@@ -1273,6 +1284,25 @@ if(decision.type==="b097_play"){
   }
   const decline=document.createElement("button");decline.type="button";decline.id="c138Decline";decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"none"});
+  $("actions").append(decline);
+ }else if(decision.type==="a156_buyer"){
+  $("notice").textContent="買い付け人：相手に食料1を渡して、同じ品物1つを共通のストックから得ますか？";
+  for(const accept of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id=accept?"a156Accept":"a156Decline";
+   b.textContent=accept?"食料1を渡して得る":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a156_accept:accept});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="build_stable_before_space"){
+  $("notice").textContent="木製ホエイ桶：羊市場では木材1、牛市場では無料で、使用前に厩を1つ建てられます。";
+  for(const site of decision.valid_sites){
+   const b=document.createElement("button");b.type="button";b.id="d016Stable_"+site;
+   b.textContent="マス"+(site+1)+"に厩を建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,build_stable_site:site});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="d016Decline";decline.textContent="建てずに市場を使う";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,build_stable_site:null});
   $("actions").append(decline);
  }else if(decision.type==="c060_before_bake_build"){
   $("notice").textContent="陶工の小窯：パン焼きの前に、クレイの窯または石の窯を通常の費用で建てられます。";
@@ -1861,7 +1891,7 @@ function woodExpertPaymentField(quotes){
  refresh();
 }
 function fenceFields(fh){add("牧場のマス（例：2,3;7,8）","pastures","text","","牧場ごとに ; で区切る。既存牧場を含む場合も新しい全区画を指定");add("移動後の家畜（例：羊:2;なし:0）","fenceAnimals","text","","指定した牧場順。空欄なら従来の配置を維持");if(fh&&fh.proposals&&fh.proposals.length){const head=document.createElement("p");head.className="minor";head.textContent="合法候補（全"+fh.proposals.length+"件・クリックで入力。手入力も可）: 残り柵 "+fh.remaining_segments+"本 / 木材 "+fh.available_wood+(fh.free_fence_wood?" + 無料"+fh.free_fence_wood:"");$("fields").append(head);const box=document.createElement("div");box.className="chips";fh.proposals.forEach(p=>{const b=document.createElement("button");b.type="button";b.dataset.kind=p.kind;b.dataset.multicell=p.pastures.some(r=>r.length>=2)?"true":"false";b.textContent=(p.kind==="split"?"分割":p.kind==="new"?"新規":"変更")+" "+p.cost_wood+"本 ("+p.pastures.map(r=>r.join(",")).join(" / ")+")";b.title="牧場: "+p.pastures.map(r=>r.join(",")).join(" / ");b.onclick=()=>{document.getElementById("pastures").value=p.pastures.map(r=>r.join(",")).join(";");const a=document.getElementById("fenceAnimals");a.value=p.occupancy&&p.occupancy.length?p.occupancy.map(o=>o.animal?(animals[o.animal]||o.animal)+":"+o.quantity:"なし:0").join(";"):"";};box.append(b);});$("fields").append(box);}}
-function buyFields(prefix){select("買う主要改善",prefix+"buy",[["","買わない"]].concat(Object.entries(improvements)));select("支払い方法",prefix+"mode",[["Auto","通常（自動交換）"],["Pay","材料で支払う"]].concat(["fireplace2","fireplace3"].map(x=>["exchange_"+x,"手持ちの"+improvements[x]+"を交換"])));add("購入直後のパン焼き",prefix+"baking","text","","改善名:麦の個数（日本語名または内部ID）");}
+function buyFields(prefix){select("買う主要改善",prefix+"buy",[["","買わない"]].concat(Object.entries(improvements)));const seat=state?.decision?.player??state.public.active_player??0;const d025=(state.public.players[seat]?.played_cards??[]).includes("D025");select("支払い方法",prefix+"mode",[["Auto","通常（自動交換）"],["Pay","材料で支払う"]].concat(["fireplace2","fireplace3"].map(x=>["exchange_"+x,"手持ちの"+improvements[x]+"を交換"])).concat(d025?[["exchange_d025","魔女の踊り場をかまどとして返す"]]:[]));add("購入直後のパン焼き",prefix+"baking","text","","改善名:麦の個数（日本語名または内部ID）");}
 function choiceFrom(ids,optional){return (optional?[["","使用しない"]]:[]).concat(ids.map(id=>[id,cardLabel(id)]));}
 function buildWorkFields(hints){
  add("建てる部屋のマス","rooms","text","",hints.room_cells?.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");
@@ -1955,7 +1985,7 @@ default:throw Error("未対応アクション: "+space);
 function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop==="木材"?"wood":crop}));}
 function parseBaking(id="baking"){return pairs(id).map(([improvement,grain])=>({improvement:Object.entries(improvements).find(([,ja])=>ja===improvement)?.[0]||improvement,grain:Number(grain)}));}
 function parseOccupancy(){return val("fenceAnimals").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [animal,quantity]=x.split(":").map(y=>y.trim());return {animal:animal==="none"||animal==="なし"?null:animalId(animal),quantity:Number(quantity)};});}
-function purchaseMode(id="mode"){const m=val(id);return m.startsWith("exchange_")?{"Exchange":m.slice(9)}:m;}
+function purchaseMode(id="mode"){const m=val(id);if(m==="exchange_d025")return "ExchangeD025";return m.startsWith("exchange_")?{"Exchange":m.slice(9)}:m;}
 // Only the choice of tender travels back to the engine. The prices below
 // come from the same post-discount quote as the actual payment.
 function paymentLabels(q){

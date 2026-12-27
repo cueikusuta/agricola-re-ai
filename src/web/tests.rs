@@ -573,6 +573,7 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
             gain_points: 1,
             extra_action: None,
             workerless_space: None,
+            discard_all_clay: false,
         }],
         allow_decline: true,
     });
@@ -13017,6 +13018,80 @@ fn d093_real_web_last_worker_return_reopens_work_or_declines_into_manual_harvest
     }
 }
 
+fn d151_web_session(seed: u64) -> Session {
+    use crate::cards::card_set_for_game;
+    let config = Config {
+        players: 4,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards(config.clone(), card_set_for_game(4, true)).expect("D151 web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "D151");
+    }
+    game.cards.undealt.retain(|id| id != "D151");
+    game.public.players[0].played_cards.push("D151".into());
+    game.public.players[0].family = 3;
+    game.public.work_quota[0] = 3;
+    game.public.active_player = 0;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn d151_web_offer_places_second_person_on_occupied_space() {
+    let mut session = d151_web_session(1511);
+    session.game.commit_worker_placement(1, Space::DayLaborer);
+    session
+        .play(&json!({"space":Space::TravelingPlayers,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d151_extra_placement");
+    assert_eq!(offer["source_card"], "D151");
+    let spaces = offer["spaces"].as_array().unwrap();
+    assert!(spaces.contains(&json!(Space::DayLaborer)));
+    assert!(spaces.contains(&json!(Space::Forest)));
+    assert!(!spaces.contains(&json!(Space::TravelingPlayers)));
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(
+            &json!({"decision_id":id,"confirmed":true,"space":Space::TravelingPlayers})
+        )
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id":id,"confirmed":true,"space":Space::DayLaborer}))
+        .unwrap();
+    assert_eq!(
+        session
+            .game
+            .public
+            .space_occupants
+            .get(&Space::DayLaborer)
+            .copied(),
+        Some(2)
+    );
+    assert_eq!(session.game.public.workers_placed[0], 2);
+}
+
+#[test]
+fn d151_web_offer_can_be_declined() {
+    let mut session = d151_web_session(1512);
+    session
+        .play(&json!({"space":Space::TravelingPlayers,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d151_extra_placement");
+    let id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":id,"confirmed":false}))
+        .unwrap();
+    assert_eq!(session.game.public.workers_placed[0], 1);
+    assert!(!session.game.has_pending());
+}
+
 fn c093_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     let mut set = verified_basic_card_set(2).unwrap();
@@ -13345,4 +13420,111 @@ fn c060_web_before_bake_offer_builds_and_declines() {
         .improvements
         .contains(&Improvement::ClayOven));
     assert!(decline.game.public.players[0].supply.food > 0);
+}
+
+#[test]
+fn a156_web_offer_accepts_and_declines() {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Space};
+
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+    set.definitions
+        .push(crate::cards::card_definition("A156").unwrap());
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A156");
+    }
+    game.cards.undealt.retain(|id| id != "A156");
+    game.public.players[0].played_cards.push("A156".to_owned());
+    game.public.players[0].supply.set(Good::Food, 1);
+    game.public.players[1].supply.set(Good::Food, 0);
+    game.public.active_player = 1;
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "a156_buyer");
+    let id = decision["decision_id"].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "a156_accept": true}))
+        .unwrap();
+    assert_eq!(accept.game.public.players[0].supply.food, 0);
+    assert_eq!(accept.game.public.players[0].supply.reed, 1);
+    assert_eq!(accept.game.public.players[1].supply.food, 1);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "a156_accept": false}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.food, 1);
+    assert_eq!(decline.game.public.players[0].supply.reed, 0);
+}
+
+#[test]
+fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, RoundCard, Space};
+
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+    set.definitions
+        .push(crate::cards::per_card_generated::d016::card_definition());
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "D016");
+    }
+    game.cards.undealt.retain(|id| id != "D016");
+    game.public.players[0].played_cards.push("D016".to_owned());
+    game.public.players[0].supply.set(Good::Wood, 1);
+    game.public.active_player = 0;
+    game.public.revealed[0] = RoundCard::SheepMarket;
+    game.public
+        .animal_accumulations
+        .insert(Space::SheepMarket, 1);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
+        })
+        .unwrap();
+    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "build_stable_before_space");
+    let id = decision["decision_id"].as_u64().unwrap();
+    let site = decision["valid_sites"][0].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": site}))
+        .unwrap();
+    assert_eq!(accept.game.public.players[0].supply.wood, 0);
+    assert_eq!(accept.game.public.players[0].occupied_stables(), 1);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 1);
+    assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
 }

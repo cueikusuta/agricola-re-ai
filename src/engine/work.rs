@@ -28,6 +28,36 @@ fn livestock_market(space: Space) -> bool {
 }
 
 impl Game {
+    /// D025 魔女の踊り場 may be returned as a no-effect Fireplace when
+    /// building a Cooking Hearth. Remove it from the played area and its
+    /// virtual card field, and park the physical card in the undealt zone.
+    fn take_d025_for_exchange(
+        &mut self,
+        player: usize,
+        improvement: Improvement,
+        mode: PurchaseMode,
+    ) -> Result<()> {
+        if !matches!(mode, PurchaseMode::ExchangeD025) {
+            return Ok(());
+        }
+        if !matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+            return Err("D025 can only be exchanged for a Cooking Hearth".into());
+        }
+        let p = self
+            .public
+            .players
+            .get_mut(player)
+            .ok_or_else(|| format!("invalid player id {player}"))?;
+        let index = p
+            .played_cards
+            .iter()
+            .position(|id| id == "D025")
+            .ok_or("D025 is not in play")?;
+        p.played_cards.remove(index);
+        p.card_fields.retain(|field| field.spec.card_id != "D025");
+        self.cards.undealt.push("D025".to_owned());
+        Ok(())
+    }
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
     /// Card-stacking vocabulary: create the on-play token stacks a played
@@ -2048,6 +2078,12 @@ impl Game {
         }
         if space == Space::PioneeringSpirit && !self.can_use_pioneering_spirit(id) {
             return Err("Pioneering Spirit (D023) is not available".into());
+        }
+        if let Detail::BuyWithMode {
+            improvement, mode, ..
+        } = detail
+        {
+            self.take_d025_for_exchange(id, *improvement, *mode)?;
         }
         let p = &mut self.public.players[id];
         match space {
