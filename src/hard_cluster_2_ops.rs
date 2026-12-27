@@ -302,17 +302,16 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             .into_iter()
             .find(|card| card.id == "A089")
             .expect("A089 per-card definition"),
-        CardDefinition {
-            use_limit: None,
-            id: "A100".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A100Curator,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A100 後見人 (Curator) moved to src/cards/per_card/a100.rs (Issue
+        // #3934): a literal here would be a duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // file rejoins the band-A chain, so this experimental set re-exports
+        // the same single definition. The legacy `A100Curator` arm and
+        // helpers stay only for saved-game/replay compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A100")
+            .expect("A100 per-card definition"),
         // B085 作手 (Farm Hand) moved to src/cards/per_card/b085.rs
         // (Issue #3608): a literal here would be a duplicate definition
         // site that scripts/audit_card_reachability.py --check rejects.
