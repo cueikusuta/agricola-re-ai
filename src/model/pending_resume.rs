@@ -302,6 +302,27 @@ impl Game {
         )
     }
 
+    /// Resolve the C138 choice from the actual final Day Laborer placement.
+    pub(crate) fn preview_resume_c138_choice(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::DayLaborer
+            || !self.pending().is_some_and(|p| {
+                p.is_c138_day_laborer_offer()
+                    && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                        if completion.action.space == space)
+            })
+        {
+            return Err("expected a C138 Day Laborer choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve one E167 affected-player answer before the manual harvest.
     pub(crate) fn preview_resume_e167_dairy(
         &mut self,
