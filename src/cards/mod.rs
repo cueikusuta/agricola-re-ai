@@ -4265,6 +4265,14 @@ pub enum CardEffect {
     HarvestFeedingBakeBread,
     /// A100: may buy a point after three or more own accumulation returns.
     ReturningHomeCurator,
+    /// E025 Bumper Crop: on play, immediately run the field phase of a
+    /// harvest for the owner only (spec run_field_phase, only_owner true,
+    /// mandatory, once per play). No feeding/breeding and no granted
+    /// improvement action (unlike the C072 sibling). Owned by
+    /// dispatch_play's dedicated scan; generic scan stays dormant.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and CardSet::content_hash stay byte-identical.
+    OnPlayRunFieldPhaseOnlyOwner,
 }
 
 impl CardEffect {
@@ -4476,6 +4484,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // the production `dispatch_play` scan owns the grant. No card
             // stacks are threaded here, so the D126 take is skipped.
             CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
                 harvest_field_rewards(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
