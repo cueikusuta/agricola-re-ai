@@ -44,6 +44,13 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
+/// Serde skip helper: a declined (`Skip`) `FeedingPlan::e039_paintbrush`
+/// stays out of the save JSON so pending decisions stamped before the field
+/// existed keep byte-identical serialization (the A061 `a061_bake` pattern).
+fn is_paintbrush_skip(v: &crate::threshold_and_cache_ops::PaintbrushChoice) -> bool {
+    *v == crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -96,6 +103,8 @@ pub struct FeedingPlan {
     /// (the PR #327 byte-identical pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a061_bake: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub c107_bake_bread: bool,
     /// A062 樽詰ビール (Beer Keg): during the feeding phase of each harvest
     /// the owner may exchange `a062_grain` grain (1..=3) for exactly 3 food
     /// and `grain - 1` bonus points. 0 declines. Validated: <= 3.
@@ -157,6 +166,21 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// E039 絵筆 (Paintbrush): during the feeding phase of each harvest the
+    /// owner may turn exactly 1 clay into 2 food (`Clay1ForFood2`) or into
+    /// 1 bonus point (`Clay1ForBonus1`). `Skip` declines. The printed effect
+    /// is a single unit (「ちょうどレンガ1」), so the plan carries one choice:
+    /// at most one such exchange resolves per harvest, and the exchange is
+    /// skipped (no partial payment) when the owner cannot cover the 1 clay.
+    /// Executed by `execute_harvest_feeding_exchanges` through
+    /// `threshold_and_cache_ops::apply_e039_paintbrush_harvest`, before the
+    /// meal payment so the gained food can feed the family (the E153
+    /// feeding-phase reading of the same printed 「各収穫時に」 wording).
+    /// Skipped while `Skip` so saves and pending decisions keep
+    /// byte-identical JSON and their stamped `integrity_hash` still verifies
+    /// (the A061 pattern). Default `Skip`.
+    #[serde(default, skip_serializing_if = "is_paintbrush_skip")]
+    pub e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice,
     /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
     /// phase of each harvest the owner may cook 1 vegetable into 5 food.
     #[serde(default)]
@@ -287,6 +311,7 @@ impl Default for FeedingPlan {
             a118_wood_buys: 0,
             c070_cook: 0,
             a061_bake: false,
+            c107_bake_bread: false,
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
@@ -298,6 +323,7 @@ impl Default for FeedingPlan {
             e149_midnight_fence_building: false,
             e142_exchanges: 0,
             e153_stone_exchange: false,
+            e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
             c109_cook: false,
             d108_exchange: false,
             c034_reed_exchange: false,
@@ -748,6 +774,16 @@ impl Game {
             card.effects
                 .contains(&CardEffect::NextHarvestFamilyGrowthWithRoom)
         });
+        // D085's live residence slot needs the game's definitions and
+        // selection mode, so read each seat's slots before the mutable
+        // player loop (the same slots `Game::can_grow_family_with_room`
+        // adds on the action-space path).
+        let d085_slots: Vec<usize> = self
+            .public
+            .players
+            .iter()
+            .map(|player| self.d085_residence_slots(player))
+            .collect();
         let mut grown = Vec::new();
         for (seat, player) in self.public.players.iter_mut().enumerate() {
             if !player.c024_next_harvest_family_growth {
@@ -760,7 +796,17 @@ impl Game {
             if !player.played_cards.iter().any(|id| id == "C024") {
                 continue;
             }
-            if !crate::persistent_effects::can_grow_family_with_room(player, round) {
+            // The same gate as `Game::can_grow_family_with_room`, with the
+            // pre-read D085 slots added to the persistent capacity.
+            if player.family >= 5
+                || crate::persistent_effects::is_action_prohibited(
+                    player,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                )
+                || crate::persistent_effects::effective_housing_capacity(player, round)
+                    + d085_slots[seat]
+                    <= usize::from(player.family)
+            {
                 continue;
             }
             let before = player.family;
@@ -1270,6 +1316,7 @@ impl Game {
         // once per harvest on every path that reaches the feeding phase (a
         // fresh run and a post-pause replan alike both call this function).
         apply_a061_winnowing_fan(&mut self.public.players, feeding, &self.card_set)?;
+        apply_c107_baker(&mut self.public.players, feeding, &self.card_set)?;
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
@@ -3193,6 +3240,29 @@ fn execute_harvest_feeding_exchanges(
                 .ok_or("bonus points overflow")?;
         }
 
+        // E039 絵筆 (Paintbrush): turn exactly 1 clay into 2 food or 1
+        // bonus point, at most once per harvest and only when the owner
+        // actually holds the clay (best-effort: an unaffordable or declined
+        // request resolves to nothing, never a partial payment). The
+        // conversion itself lives in
+        // `threshold_and_cache_ops::apply_e039_paintbrush_harvest`; a bonus
+        // point lands on `bonus_points` like the sibling E153 exchange. Runs
+        // in the feeding phase before the meal payment, so the food branch
+        // can feed the family.
+        if plan.e039_paintbrush != crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+            && owns("E039", &player.played_cards)
+            && player.supply.clay >= 1
+        {
+            let outcome = crate::threshold_and_cache_ops::apply_e039_paintbrush_harvest(
+                plan.e039_paintbrush,
+                &mut player.supply,
+            )?;
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(outcome.bonus_points_gained)
+                .ok_or("bonus points overflow")?;
+        }
+
         // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
         // into 5 food.
         if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
@@ -3381,6 +3451,31 @@ fn apply_a061_winnowing_fan(
             .food
             .checked_add(gain_food)
             .ok_or("food overflow")?;
+    }
+    Ok(())
+}
+
+/// Resolve C107 (Baker) at the start of each harvest feeding phase.
+fn apply_c107_baker(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        if !plan.c107_bake_bread || player.c108_next_harvest_skip.armed {
+            continue;
+        }
+        let owns = player.played_cards.iter().any(|id| {
+            card_set.definition(id).is_some_and(|d| {
+                d.effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
+            })
+        });
+        if !owns || !crate::engine::can_bake_bread(player) {
+            continue;
+        }
+        let _ = crate::engine::bake_bread_max(player);
     }
     Ok(())
 }

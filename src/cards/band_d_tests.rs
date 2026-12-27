@@ -301,6 +301,16 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d105_hollow_grants_one_food_but_forest_does_not() {
+        let p = applied("D105", &[Space::Hollow]);
+        assert_eq!(p.supply.food, 1);
+        assert_eq!(p.supply.grain, 0);
+        let p = applied("D105", &[Space::Forest]);
+        assert_eq!(p.supply.food, 0);
+        assert_eq!(p.supply.grain, 0);
+    }
+
+    #[test]
     fn d109_wood_on_play_and_food_per_sow_space() {
         let set = set();
         let mut hand = vec!["D109".to_string()];
@@ -3481,6 +3491,7 @@ mod verified_band_d_tests {
                 good: Good::Wood,
                 thresholds: vec![(3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
+                build_fences_action: false,
             }));
         assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
             rule: crate::cards::AllPlayerScoreBonusRule::MostFieldVegetables(2),
@@ -4311,6 +4322,7 @@ mod verified_band_d_tests {
                 good: Good::Wood,
                 thresholds: vec![(3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
+                build_fences_action: false,
             }));
         assert!(card.effects.contains(&CardEffect::AllPlayerEndGameBonus {
             rule: crate::cards::AllPlayerScoreBonusRule::MostFencedStables(2),

@@ -820,11 +820,13 @@
           ]
         },
         "target": {
+          "description": "all_tied_most selects every player tied for the global maximum of params.metric; used with comparative scoring such as gain_points.",
           "enum": [
             "owner",
             "left_neighbor",
             "right_neighbor",
             "all_other_players",
+            "all_tied_most",
             "selected_player",
             "card",
             "board",
