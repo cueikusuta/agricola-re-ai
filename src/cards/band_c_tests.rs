@@ -6616,4 +6616,18 @@ mod c094_stable_cleaner_tests {
             assert_eq!(replayed.integrity_hash(), game.integrity_hash());
         }
     }
+
+    #[test]
+    fn c130_uses_the_grove_hollow_pair() {
+        let definition = set()
+            .definition("C130")
+            .expect("C130 is in the verified band C set")
+            .clone();
+        match definition.effects.get(1) {
+            Some(CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { pair, .. }) => {
+                assert_eq!(*pair, crate::accum_hetero_ops::SpacePair::GroveHollow);
+            }
+            other => panic!("unexpected C130 effect: {other:?}"),
+        }
+    }
 }
