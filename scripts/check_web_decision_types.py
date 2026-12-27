@@ -29,6 +29,7 @@ SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
+    "c022_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
     "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
     "return_stable_for_minor": "D102: existing unhandled view",
@@ -45,6 +46,7 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
     "buy_building_resource": "existing custom pending without a Web view",
+    "c022_move_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
     "d093_return_placed_person_home": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
     "day_laborer_choice": "existing custom pending without a Web view",
