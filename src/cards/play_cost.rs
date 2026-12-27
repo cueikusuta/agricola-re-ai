@@ -640,6 +640,14 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    if !crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        supply.food,
+        context.round(),
+    ) {
+        return Err(crate::on_play_immediate_batch_ops::C127_NOT_EXECUTABLE.into());
+    }
     // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
     // harvest comes on top of the normal occupation cost (Compendium v4.1,
     // BGA bug #200695). Gate play legality and payment here so the card cannot
@@ -1594,6 +1602,8 @@ fn prerequisites_met_in_context(
             // cards in front. Only a context built from the public state can
             // see the other seats; the boardless context reports `None` and
             // the window stays closed rather than guessing a table.
+            // B022: family-size cap, judged before cost payment.
+            CardRequirement::MaximumFamilyMembers(max) => player.family <= *max,
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,

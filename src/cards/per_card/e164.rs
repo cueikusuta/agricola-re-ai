@@ -165,6 +165,32 @@ mod tests {
         assert_eq!(game.public.players[seat].fields(), 1);
     }
 
+    /// Contract E164-three: count newly plowed tiles in a single settlement.
+    #[test]
+    fn e164_three_card_plows_grant_three_sheep() {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+
+        let mut game = game_with_e164(config(2, 0xE164, false));
+        let seat = game.public.active_player;
+        let player = &mut game.public.players[seat];
+        // Leave spare capacity so an extra sheep would also be observable.
+        for cell in [12, 13, 14] {
+            player.farm[cell].stable = true;
+        }
+        crate::engine::place_auto_fields(player, 1, true).expect("existing field");
+        let before = player.clone();
+        let cells = crate::engine::place_auto_fields(player, 3, true).expect("three new fields");
+        settle_field_gains(&mut game, &before, FieldGainSource::CardPlow, &cells)
+            .expect("settle the entire plow once");
+
+        let after = &game.public.players[seat];
+        assert_eq!(after.fields(), before.fields() + 3);
+        assert_eq!(
+            after.animal_count(Animal::Sheep),
+            before.animal_count(Animal::Sheep) + 3
+        );
+    }
+
     /// Contract E164-none: a non-plow action (Fishing) grants no sheep.
     #[test]
     fn e164_non_plow_action_grants_no_sheep() {

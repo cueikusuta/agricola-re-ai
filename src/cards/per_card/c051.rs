@@ -298,6 +298,11 @@ mod tests {
         assert_eq!(spec["play"]["cost"][0]["good"], "reed");
         assert_eq!(spec["play"]["cost"][0]["amount"], 1);
         assert_eq!(spec["play"]["printed_points"], 1);
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert!(spec["review"]["unresolved_fields"]
+            .as_array()
+            .is_some_and(Vec::is_empty));
     }
 
     #[test]

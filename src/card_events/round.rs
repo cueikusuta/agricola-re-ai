@@ -178,6 +178,47 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C157 資源分析者 (Resource Analyzer): before each round starts, if the owner
+// holds strictly more than EVERY other seat in at least `min_kinds` of the
+// four building-resource kinds (wood, clay, reed, stone), gain `amount` of
+// `good` from the general supply. The comparison reads the round-start
+// `all_players` snapshot and each seat's public supply; a tie in a kind means
+// the owner is not "more than every other player" for that kind, so the kind
+// does not count. Nothing is deducted from the other seats.
+pub(super) fn handle_start_round_gain_if_more_building_resources_than_all(
+    ctx: &mut DispatchContext<'_>,
+    owner: usize,
+    all_players: &[Player],
+    min_kinds: u32,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+    let Some(owner_player) = all_players.get(owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let kinds = BUILDING_RESOURCES
+        .iter()
+        .filter(|&&resource| {
+            let mine = owner_player.supply.get(resource);
+            all_players
+                .iter()
+                .enumerate()
+                .all(|(seat, other)| seat == owner || mine > other.supply.get(resource))
+        })
+        .count() as u32;
+    if kinds >= min_kinds {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // C159 漁師の友人 (Fisherman's Friend): at round start, if the goods standing
 // on the `higher` accumulation space exceed those on `lower`, gain the
 // positive difference in `good` from the general supply. The printed text
@@ -546,6 +587,30 @@ pub(super) fn handle_start_round_choose_exchange(
         return Ok(EffectResult::Resolved);
     }
     Ok(EffectResult::Resolved)
+}
+
+/// E126 収税官 (Tax Collector): once the owner lives in a stone house, at
+/// the start of each round they choose exactly one of the printed options
+/// (2 wood, 2 clay, 1 reed, 1 stone) and gain it. The stone-house gate is
+/// judged here, at the moment the new round opens, so renovating to stone
+/// during a round pays from the next round start onward. The round-start
+/// dispatch has no player-decision channel (`pause_permitted: false`), so
+/// — like C103's `handle_start_round_choose_exchange` and the
+/// `OnPlayGainChoice` deterministic default — the engine grants the first
+/// printed option (2 wood); the remaining printed options are carried in
+/// the definition and covered by
+/// `stone_house_and_alt_ops::apply_e126_tax_collector_round_start`.
+pub(super) fn handle_start_round_choose_gain_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    if ctx.player.house != House::Stone {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some((good, amount)) = options.first() else {
+        return Ok(EffectResult::Resolved);
+    };
+    gain_good(ctx, *good, *amount)
 }
 
 /// E102 獲得者 (Acquirer): at the start of each round the owner may pay food

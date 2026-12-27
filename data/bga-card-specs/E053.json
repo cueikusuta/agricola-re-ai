@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Kept needs_resolution pending V01 (after_good_gain) and V02 (source-exclusion predicate + partial-conversion choice) vocabulary/engine implementation."
   }
 }

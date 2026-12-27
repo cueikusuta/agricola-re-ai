@@ -10,6 +10,8 @@ use std::time::Instant;
 mod budget;
 mod card_choice;
 #[cfg(test)]
+mod d085_diagnostic;
+#[cfg(test)]
 mod tests;
 
 pub use budget::*;
@@ -155,7 +157,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
         // 1 wood for the owner, so it ranks with the other card-hosted
         // wood sites.
-        Space::ForestOwner => 26,
+        Space::Collector | Space::ForestOwner => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -273,9 +275,20 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
         if remaining == 0 {
             break;
         }
-        if matches!(cell.tile, Tile::Empty) && cell.stable && cell.stable_animal.is_none() {
-            plan.to_stables.push(cell_index);
-            remaining -= 1
+        if matches!(cell.tile, Tile::Empty) && cell.stable {
+            if cell.stable_animal.is_none() {
+                plan.to_stables.push(cell_index);
+                remaining -= 1
+            } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
+                let free = p
+                    .unfenced_stable_cell_capacity(cell_index)
+                    .saturating_sub(1 + cell.stable_extra);
+                let take = free.min(remaining);
+                for _ in 0..take {
+                    plan.to_stables.push(cell_index);
+                }
+                remaining -= take;
+            }
         }
     }
     // If none of the animals can be kept, a fire lets the player convert rather than lose them.
@@ -727,6 +740,7 @@ impl SimpleDetails {
             | Space::ForestInn
             | Space::Archway
             | Space::AlchemistsLab
+            | Space::Collector
             | Space::ForestOwner => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;

@@ -97,6 +97,12 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points: amount,
+                            ..
+                        } => *amount,
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }
@@ -113,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+                        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -136,6 +143,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::ReturningHomeRelocateArchwayWorker
+                        | CardEffect::ReturningHomeCurator
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -174,6 +182,7 @@ pub(crate) fn has_invalid_card_structure(
                         // D150 信仰深い配偶者: one recall per round (cap in
                         // `card_uses`), so the sanity ceiling is 1.
                         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -287,6 +296,9 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundGainIfLessonsOccupants { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
+                        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll {
+                            amount, ..
+                        }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
@@ -316,7 +328,9 @@ pub(crate) fn has_invalid_card_structure(
                         }
                         // B025: the bake grant carries no good amount; the
                         // sanity bound reports the neutral unit.
-                        CardEffect::AfterOccupationBakeBread => 1,
+                        CardEffect::AfterOccupationBakeBread
+                        | CardEffect::OnPlayBakeBread
+                        | CardEffect::HarvestFeedingBakeBread => 1,
                         CardEffect::ConvertAnimalToFoodBoar
                         | CardEffect::ConvertAnimalToFoodCattle
                         | CardEffect::CheckCardBecomesRoom
@@ -489,7 +503,8 @@ pub(crate) fn has_invalid_card_structure(
                         } => u32::from(*count),
                         CardEffect::OnPlayAddGoodToSingleRemainingFields
                         | CardEffect::OnPlayPlowZigzagField
-                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
+                        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft
@@ -672,10 +687,15 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B128 配管工: the granted renovation is an extra
+                        // action and reports the neutral unit for the sanity
+                        // check (it grants no good by itself).
+                        | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
@@ -780,6 +800,12 @@ pub(crate) fn has_invalid_card_structure(
                             .map(|(_, amount)| *amount)
                             .max()
                             .unwrap_or(1),
+                        // E126 収税官: the largest printed choice gain.
+                        CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::StartRoundBuyGoodForFamilyFood { .. } => 1,
                         CardEffect::WorkPhaseStartOptionalExchange { give_amount, .. } => {
                             *give_amount
@@ -827,6 +853,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterImprovementGainIfPrintedCost { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        // E163 女パトロン: the largest printed option bounds
+                        // the same sanity check as the improvement sibling.
+                        CardEffect::AfterOccupationChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
@@ -906,6 +937,12 @@ pub(crate) fn has_invalid_card_structure(
                         // the neutral unit like other non-resource effects
                         // (0 would fail the sanity range below).
                         CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // E054 密輸品: the food gain is fixed; the paid
+                        // building resource is chosen from the triggering
+                        // improvement's printed cost at trigger time.
+                        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood {
+                            food,
+                        } => *food,
                         // check the same way a grant amount would. The
                         // multiset sibling (C081) behaves identically.
                         CardEffect::CardStackLoad { tokens }

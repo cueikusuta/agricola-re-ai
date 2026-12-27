@@ -560,6 +560,25 @@ pub fn apply_after_worker_optional_decision_with_board(
             *accums.entry(space).or_insert(0) += cost_amount;
             Ok(())
         }
+        // C154 双子の研究者: pay the printed cost (1 food) to buy
+        // `points` bonus points. Effect-granted points live in
+        // `bonus_points`, never in `card_points` (the printed-points
+        // invariant).
+        ("C154", "buy_bonus_point") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            let points = payload
+                .get("points")
+                .and_then(|v| v.as_u64())
+                .ok_or("after-worker optional decision missing points")?
+                as u32;
+            player.supply.pay(cost_good, cost_amount)?;
+            let next = player
+                .bonus_points
+                .checked_add(points as i32)
+                .ok_or("point overflow")?;
+            player.bonus_points = next;
+            Ok(())
+        }
         // A056 かご (Basket): the exchange differs from B063/C126 only in the
         // printed `return_to: accumulation_space` step — the paid 2 wood is
         // placed onto the wood accumulation space that was just used

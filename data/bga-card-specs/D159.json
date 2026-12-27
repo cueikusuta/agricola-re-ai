@@ -67,7 +67,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Lane-C Batch C0 (2026-12-14): Compendium v4.1 および BGA フォーラム t=43330 により、公式英名は Reed Seller（Dulcinaria Deck 4人用職業、印刷VP 0、BGAでは永久無効化）と確認。効果は「いつでも葦1を食料3に変換できるが、他プレイヤーは食料2を所有者へ支払ってその葦1を買い取ることで変換を阻止できる（複数人が希望する場合は所有者が1人を選ぶ）」。残課題は V10+V12 割り込み購入プロトコルの語彙・エンジン基盤不足、および公式印刷カード（D159）の実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

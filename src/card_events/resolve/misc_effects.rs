@@ -63,6 +63,11 @@ pub(super) fn resolve_misc_effects(
         CardEffect::AfterImprovementGainPrintedCost => {
             handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
         }
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {
+            handle_after_improvement_pay_printed_cost_building_resource_for_food(
+                ctx, player, trigger_data,
+            )?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -114,6 +119,7 @@ pub(super) fn resolve_misc_effects(
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
+        | CardEffect::ReturningHomeCurator
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.

@@ -50,12 +50,27 @@ pub(super) fn handle_prerequisite(
             crate::pass_left_special_ops::has_l_shaped_three_fields(p)
         }
         crate::cards::CardRequirement::MinimumGrainFields(min) => {
-            crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
+            // E025 豊作 harvests its grain fields in the on-play Before phase,
+            // so this Replace-phase re-check runs on a board whose grain
+            // fields may have just been emptied. The play-time validator
+            // (`prerequisites_met_in_context`) already enforced the printed
+            // prerequisite, so only cards without that on-play harvest are
+            // checked again here.
+            ctx.card_set.definition(card_id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::OnPlayRunFieldPhaseOnlyOwner
+                    )
+                })
+            }) || crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
         }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::HasCookingImprovement => {
             crate::vocab_ext_ops::has_cooking_improvement(p)
         }
+        // B022: at most the bound family members at play time (see types.rs).
+        crate::cards::CardRequirement::MaximumFamilyMembers(max) => p.family <= *max,
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -482,6 +497,9 @@ pub(super) fn handle_passive(
                 p,
                 crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
             );
+        }
+        crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+            p.c089_stable_master = true;
         }
         crate::cards::PassiveRule::Millwright => {
             crate::field_sow_occ_ops::register_millwright_substitutions(p);

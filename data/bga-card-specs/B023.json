@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: free. Prereq: play by round 13. 0 points. Effect: reveal round 14 action space card early. The reveal mechanic (reveal_round_space_early, operation: other, round 14) is NOT wired in the engine yet and remains unresolved (U7 in docs/vocab-design/future-round-deliveries.md; docs/unimplemented-vocabulary-inventory-2026-12-09.md). The Rust definition carries only the play prerequisite (rounds 1-13); it grants no effect. Do NOT mark bga_checked until the reveal is wired."
   }
 }

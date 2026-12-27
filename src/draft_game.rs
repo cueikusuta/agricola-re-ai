@@ -155,7 +155,25 @@ pub fn start_game_from_draft(
     }
     state.validate_invariants()?;
     let hands = hands_from_completed_draft(state, &set)?;
-    Game::with_cards_and_hands_with_start_player(config, set, hands, state.start_player)
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config, set, hands, state.start_player)?;
+    // The selection mode decides D085's printed threshold: every mode
+    // except the plain random deal is a draft variant (passing drafts and
+    // BGA's simplified Keep 7 out of 10 included, BGA bug #195340), while
+    // `Deal7` is the completely random hand. `with_cards_and_hands_*`
+    // defaults drafted hands to the variant reading, so only the random
+    // deal needs the override here.
+    game.public.draft_variant_enabled = state.mode != DraftMode::Deal7;
+    // `Game::load_json` requires the stamped initial snapshot to equal the
+    // reconstructed initial public state. The flag is chosen after
+    // construction (the hands constructor stamps the draft-variant
+    // default), so re-stamp the snapshot field as well; the flag is
+    // excluded from the V5 `state_hash` material, so no logged hash
+    // changes.
+    if let Some(snapshot) = game.log.initial_public_state.as_mut() {
+        snapshot.draft_variant_enabled = game.public.draft_variant_enabled;
+    }
+    Ok(game)
 }
 
 fn to_draft_kind(kind: DefinitionKind) -> CardKind {

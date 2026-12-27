@@ -130,6 +130,38 @@ impl Game {
         )
     }
 
+    /// Stop the real C147 market continuation before manual harvest.
+    pub(crate) fn preview_resume_c147_animal(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("C147 animal choice is not pending")?;
+        let expected_animal = match space {
+            Space::SheepMarket => Animal::Sheep,
+            Space::PigMarket => Animal::Boar,
+            Space::CattleMarket => Animal::Cattle,
+            _ => return Err("expected a C147 animal market".into()),
+        };
+        let exact_order = space == Space::CattleMarket
+            && pending.is_c147_d164_cattle_order()
+            && (pending.player == 0
+                || pending.headless_default_resolution().as_ref() == Some(&resolution));
+        if !exact_order
+            && (!matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
+                source_card, animal, amount: 1,
+            } if source_card == "C147" && *animal == expected_animal)
+                || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space))
+        {
+            return Err("expected the recorded C147 market choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,
@@ -237,6 +269,22 @@ impl Game {
     }
 
     /// Leave staged Farmland work at the real pre-harvest boundary.
+    pub(crate) fn preview_resume_c080_sequence(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            crate::cards::per_card_generated::c080::web_sequence_pending(self, pending)
+        }) {
+            return Err("expected the C080 purchase or preceding B091 plow".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
         resolution: PendingResolution,
@@ -326,6 +374,31 @@ impl Game {
         }
         let card_owner = order.card_owner;
         let player_count = self.public.players.len();
+        let in_flight_space = match &pending.continuation {
+            crate::pending::Continuation::PostWork {
+                player,
+                completion,
+                resume,
+            } if *player == card_owner
+                && !resume.space_applied
+                && resume.step == crate::pending::ChainStep::AfterWorker
+                && resume.phase == crate::card_events::TriggerPhase::After =>
+            {
+                Some(completion.action.space)
+            }
+            _ => None,
+        };
+        let allow_e131_pause = order.phase == crate::card_events::TriggerPhase::After
+            && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    ..
+                } if *player == card_owner
+                    && resume.step == crate::pending::ChainStep::AfterWorker
+                    && resume.phase == crate::card_events::TriggerPhase::After
+            );
         let placement = match &pending.continuation {
             crate::pending::Continuation::PostWork { completion, .. }
             | crate::pending::Continuation::BeforeWork { completion, .. } => {
@@ -337,8 +410,23 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
+            | crate::pending::Continuation::AfterWorkPhaseRooms
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
+        let mut all_players = self.public.players.clone();
+        let owner_history_available = crate::card_events::set_e131_owner_history_snapshot(
+            &mut all_players,
+            &self.public.used_by_player,
+            Some(&self.public.round_placement_history),
+            card_owner,
+            in_flight_space,
+            placement.map_or(0, |placement| placement.ordinal),
+        );
+        if !owner_history_available {
+            // E131 is the only consumer of worker_is_last. A missing saved
+            // history must not turn into a permissive empty owner history.
+            order.trigger_data.worker_is_last = false;
+        }
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
             card_set: &self.card_set,
@@ -394,13 +482,15 @@ impl Game {
         };
 
         let previous_family = ctx.player.family;
-        let result = crate::card_events::execute_ordered_effects(
+        let result = crate::card_events::execute_ordered_effects_with_players(
             &mut ctx,
             card_owner,
             order.phase,
             &order.trigger_data,
             player_count,
             order.effects.iter(),
+            &all_players,
+            allow_e131_pause,
         )?;
         crate::card_events::settle_family_growth(self, card_owner, previous_family)?;
         let Some((consumed, mut child)) = result else {
@@ -1413,6 +1503,85 @@ impl Game {
         result
     }
 
+    /// C022 籠椅子 (Basket Chair), confirmed follow-up: move the first
+    /// person placed this work phase onto this card (origin space
+    /// vacated) and grant the immediate extra turn. Two cases, because
+    /// the offer pauses before the current placement commits: Case A
+    /// (a first record already exists) retrieves and hosts that worker
+    /// now; Case B (the playing person will be the first on commit)
+    /// arms the `c022::after_commit_marker`, which
+    /// `commit_worker_placement` consumes right after recording the
+    /// placement. A first person on MeetingPlace cannot move (BGA
+    /// restriction recorded in data/bga-card-specs/C022.json): Case A
+    /// offers are never created for it, and a Case B confirmation on
+    /// MeetingPlace is a no-op. Runs inside the caller's snapshot
+    /// transaction, so any failure restores the paused state. A decline
+    /// changes nothing.
+    fn apply_c022_basket_chair(
+        &mut self,
+        player: usize,
+        completion: &crate::pending::WorkCompletion,
+        resolution: &PendingResolution,
+        offered_from_space: Option<Space>,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("C022 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("C022 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C022")
+        {
+            return Err("C022 is not in play for this player".into());
+        }
+        let first = self
+            .public
+            .round_placement_history
+            .records
+            .iter()
+            .find(|record| record.player == player && record.player_ordinal == 1)
+            .map(|record| (record.space, record.status));
+        match first {
+            Some((space, status)) => {
+                if status != crate::worker_relocation::PlacementStatus::Active {
+                    return Err("C022 first person is no longer placed".into());
+                }
+                if space == Space::MeetingPlace {
+                    return Err("C022 cannot move a person from MeetingPlace".into());
+                }
+                if offered_from_space != Some(space) {
+                    return Err("C022 offer does not match the first placement".into());
+                }
+                crate::worker_relocation::retrieve_worker_mid_round(
+                    &mut self.public,
+                    player,
+                    space,
+                    crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                )?;
+                crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")?;
+                self.immediate_extra_worker_player = Some(player);
+                Ok(())
+            }
+            None => {
+                // Case B: the playing person becomes the first placement
+                // when `resume_post_work` commits this action.
+                if completion.action.space == Space::MeetingPlace {
+                    return Ok(());
+                }
+                let key = crate::cards::per_card_generated::c022::after_commit_marker(player);
+                self.public.card_uses.insert(key, 1);
+                Ok(())
+            }
+        }
+    }
+
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
     /// execute the sibling space's core action with the same person, run its
     /// post-work card effects, and rewrite the pending completion onto the
@@ -1973,6 +2142,38 @@ impl Game {
                 }
                 Ok(())
             }
+            // E022 ゲストルーム (Guest Room): the on-play answer moves the chosen
+            // food from the owner's supply ONTO the card's own counter
+            // (`public.card_accumulations`) instead of gaining it, so it must
+            // not fall through to the gain arm below. "Place 0" changes
+            // nothing and writes no zero counter (the validators reject those).
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) if source_card == "E022" => {
+                if chosen.good != Good::Food {
+                    return Err("E022 only places food on the card".into());
+                }
+                if chosen.amount == 0 {
+                    return Ok(());
+                }
+                self.public.players[pending.player]
+                    .supply
+                    .pay(Good::Food, chosen.amount)?;
+                let entry = self
+                    .public
+                    .card_accumulations
+                    .entry(pending.player)
+                    .or_default()
+                    .entry("E022".to_owned())
+                    .or_default()
+                    .entry(Good::Food)
+                    .or_insert(0);
+                *entry = entry
+                    .checked_add(chosen.amount)
+                    .ok_or("card counter overflow")?;
+                Ok(())
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 if pending.wares_salesman_options().is_some() {
@@ -2210,6 +2411,26 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_c022_offer() {
+                    // C022 籠椅子: shape-check only here; the confirmed move
+                    // itself runs in `apply_c022_basket_chair` just before
+                    // `resume_post_work` commits the placement. A decline
+                    // changes nothing.
+                    let crate::pending::Continuation::PostWork { player, .. } =
+                        &pending.continuation
+                    else {
+                        return Err("C022 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid basket chair follow-up".into());
                     }
                     return Ok(());
                 }
@@ -3637,6 +3858,15 @@ impl Game {
                 let Some(position) = option else {
                     return Ok(());
                 };
+                // C096: the repeat costs its printed 1 food, paid only on
+                // acceptance (spec spend_resource step). Declining above
+                // returns before this charge.
+                if matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "C096")
+                {
+                    self.public.players[pending.player]
+                        .supply
+                        .pay(crate::model::Good::Food, 1)?;
+                }
                 let candidate = options
                     .get(*position)
                     .ok_or("invalid major-or-minor improvement index")?;
@@ -4095,9 +4325,16 @@ impl Game {
                     ..
                 },
                 choice @ (PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
                 let wood_sites = match choice {
+                    PendingResolution::WorkPhaseRoomsManual { wood_sites, .. } => {
+                        if !wood_sites.is_empty() {
+                            crate::engine::check_wood_sites(sites, wood_sites)?;
+                        }
+                        wood_sites.as_slice()
+                    }
                     PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
                         crate::engine::check_wood_sites(sites, wood_sites)?;
                         wood_sites.as_slice()
@@ -4177,22 +4414,15 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::ChooseAnimalPlacement { .. },
+                PendingKind::ChooseAnimalPlacement { animal, amount, .. },
                 PendingResolution::ChooseAnimalPlacement { plan },
             ) => {
+                if plan.animal != *animal {
+                    return Err("animal placement species differs from offer".into());
+                }
                 let player = &mut self.public.players[pending.player];
-                crate::engine::place_animals(
-                    player,
-                    plan,
-                    plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-                        + plan.to_stables.len() as u32
-                        + u32::from(plan.pet)
-                        + plan.cook
-                        + plan.discard
-                        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>(),
-                    &self.card_set.definitions,
-                )
-                .map_err(|e| format!("animal placement failed: {e}"))?;
+                crate::engine::place_animals(player, plan, *amount, &self.card_set.definitions)
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
                 // A153/B154: pending-resolution placement completed — the spec
                 // trigger `after_animal_acquisition` evaluates after every
                 // acquisition route.
@@ -4373,6 +4603,12 @@ impl Game {
                     ) =>
             {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
+            }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if pending.c071_sow_options().is_some() =>
+            {
+                let plantings = pending.c071_sow_selection(payload)?;
+                self.apply_c071_sow_plantings(pending, plantings.as_deref())
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
@@ -4612,22 +4848,46 @@ impl Game {
                 ) {
                     return Err("E131 trigger is not its player-count space".into());
                 }
-                // The continuation freezes the actual placement ordinal. This
-                // remains valid whether the first resume segment has committed
-                // the worker already (`space_applied`) or will commit it next.
-                let is_last = match &pending.continuation {
+                // The continuation freezes the actual placement ordinal. Only
+                // an AfterWorker/After pause is a valid E131 offer. Before the
+                // first commit, the trigger space is an in-flight overlay;
+                // after a second pause it must already be in owner history.
+                let (is_last, in_flight_space, owner_spaces) = match &pending.continuation {
                     crate::pending::Continuation::PostWork {
-                        player, completion, ..
-                    } if *player == player_idx => {
-                        completion.action.space == *trigger_space
-                            && completion.placement.as_ref().is_some_and(|placement| {
+                        player,
+                        resume,
+                        completion,
+                    } if *player == player_idx
+                        && resume.step == crate::pending::ChainStep::AfterWorker
+                        && resume.phase == crate::card_events::TriggerPhase::After =>
+                    {
+                        let placement = completion.placement.as_ref();
+                        let is_last = completion.action.space == *trigger_space
+                            && placement.is_some_and(|placement| {
                                 self.public
                                     .work_quota
                                     .get(player_idx)
                                     .is_some_and(|quota| placement.ordinal == *quota)
-                            })
+                            });
+                        let ordinal = placement.map_or(0, |placement| placement.ordinal);
+                        let proposed_in_flight = (!resume.space_applied).then_some(*trigger_space);
+                        let Some(owner_spaces) = crate::card_events::e131_owner_spaces(
+                            &self.public.used_by_player,
+                            Some(&self.public.round_placement_history),
+                            player_idx,
+                            proposed_in_flight,
+                            ordinal,
+                        ) else {
+                            return Err("E131 resume has incomplete owner history".into());
+                        };
+                        if !owner_spaces.contains(trigger_space) {
+                            return Err(
+                                "E131 resume claims a worker missing from owner history".into()
+                            );
+                        }
+                        (is_last, proposed_in_flight, Some(owner_spaces))
                     }
-                    _ => false,
+                    _ => (false, None, None),
                 };
                 if !is_last {
                     return Err("E131 trigger is not the owner's last placement".into());
@@ -4646,13 +4906,15 @@ impl Game {
                 // complete snapshot is restored rather than half-applying it.
                 let original = self.clone();
                 let result = (|| -> Result<(), String> {
-                    self.play_occupation_with_fee(
+                    self.play_occupation_with_fee_and_in_flight(
                         player_idx,
                         &card_id,
                         chosen_option,
                         crate::space_use_extra_action_ops::E131_OCCUPATION_FOOD_COST,
                         None,
                         None,
+                        in_flight_space,
+                        owner_spaces.ok_or("E131 resume has no validated owner history")?,
                     )?;
                     if self.pending.is_some() {
                         return Err(
@@ -5000,6 +5262,7 @@ impl Game {
                         let actor = &mut self.public.players[*actor_seat];
                         actor.supply.gain(crate::model::Good::Food, 1);
                     }
+                    let before = self.public.players[player_idx].farmyard_goods_count();
                     self.play_occupation_with_fee(
                         player_idx,
                         card_id.as_str(),
@@ -5016,6 +5279,16 @@ impl Game {
                             "nested decision from the C152 occupation play is not supported".into(),
                         );
                     }
+                    // The enclosing placement belongs to the other player.
+                    // Account only the actual goods newly placed on C152's
+                    // owner's physical farmyard by this successful free play.
+                    let owner = &mut self.public.players[player_idx];
+                    let after = owner.farmyard_goods_count();
+                    let placed =
+                        after.0.saturating_sub(before.0) + after.1.saturating_sub(before.1);
+                    owner.work_phase_farmyard_goods_placed = owner
+                        .work_phase_farmyard_goods_placed
+                        .saturating_add(placed);
                     Ok(())
                 })();
                 if result.is_err() {
@@ -5506,5 +5779,137 @@ impl Game {
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod animal_placement_offer_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    #[test]
+    fn actual_c147_offer_rejects_wrong_species_excess_and_overflow_atomically() {
+        let set = card_set_for_game(4, true);
+        assert!(set.definition("C147").is_some());
+        let mut hands = vec![
+            vec![String::from("C147")],
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "C147");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 19,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            let round = g.public.round;
+            g.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {round}, seat {seat}, {space:?}: {err}"));
+        };
+        for (seat, space, detail) in [
+            (
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "C147".into(),
+                },
+            ),
+            (1, Space::Forest, Detail::None),
+            (2, Space::Grove, Detail::None),
+            (3, Space::Copse, Detail::None),
+            (0, Space::DayLaborer, Detail::None),
+            (1, Space::Fishing, Detail::None),
+            (2, Space::ClayPit, Detail::None),
+            (3, Space::Hollow, Detail::None),
+        ] {
+            work(&mut game, seat, space, detail);
+        }
+        for _ in 2..=11 {
+            if game.available_spaces().contains(&Space::CattleMarket) {
+                break;
+            }
+            for (seat, space) in [
+                (0, Space::DayLaborer),
+                (1, Space::Forest),
+                (2, Space::Grove),
+                (3, Space::Copse),
+                (0, Space::GrainSeeds),
+                (1, Space::Fishing),
+                (2, Space::ClayPit),
+                (3, Space::Hollow),
+            ] {
+                work(&mut game, seat, space, Detail::None);
+            }
+        }
+        assert!((10..=11).contains(&game.public.round));
+        assert_eq!(game.public.active_player, 0);
+        let total = game.public.animal_accumulations[&Space::CattleMarket];
+        assert!(total >= 1);
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::CattleMarket,
+                detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+            })
+            .unwrap();
+        let Transition::Paused(offer) = step else {
+            panic!("actual C147 acquisition offer")
+        };
+        assert!(
+            matches!(&offer.kind,PendingKind::ChooseAnimalPlacement {source_card,animal:Animal::Cattle,amount:1}
+            if source_card=="C147")
+        );
+        let before = game.save_json().unwrap();
+        let mut wrong = AnimalPlan::discard_all(Animal::Sheep, 0);
+        wrong.pet = true;
+        let mut excess = AnimalPlan::discard_all(Animal::Cattle, 1);
+        excess.pet = true;
+        let mut overflow = AnimalPlan::discard_all(Animal::Cattle, u32::MAX);
+        overflow.pet = true;
+        for plan in [wrong, excess, overflow] {
+            assert!(game
+                .resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement { plan })
+                .is_err());
+            assert_eq!(game.save_json().unwrap(), before);
+        }
+        let mut valid = AnimalPlan::discard_all(Animal::Cattle, 0);
+        valid.pet = true;
+        assert!(matches!(
+            game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
+                plan: valid
+            })
+            .unwrap(),
+            Transition::Completed
+        ));
+        assert_eq!(game.public.players[0].pet, Some(Animal::Cattle));
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 1);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 0);
+        assert_eq!(game.public.active_player, 1);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
     }
 }
