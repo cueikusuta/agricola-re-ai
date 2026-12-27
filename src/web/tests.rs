@@ -10532,7 +10532,7 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
     let view = session.view()["decision"].clone();
     assert_eq!(view["type"], "after_worker_occupation");
     assert_eq!(view["source_card"], "B028");
-    assert_eq!(view["trigger_space"], "Forest");
+    assert_eq!(view["trigger_space"], "forest");
     let options = view["options"].as_array().unwrap();
     assert!(options.iter().any(|o| o["card_id"] == "AW_WEB_OCC"));
     let id = view["decision_id"].as_u64().unwrap();
