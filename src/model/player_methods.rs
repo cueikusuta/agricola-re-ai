@@ -1354,14 +1354,14 @@ impl Player {
         if !self.c089_stable_master {
             return None;
         }
-        let unfenced = |i: usize, c: &Cell| c.stable && matches!(c.tile, Tile::Empty);
+        let unfenced = |c: &Cell| c.stable && matches!(c.tile, Tile::Empty);
         self.farm
             .iter()
-            .position(|c| unfenced(0, c) && c.stable_animal.is_some())
+            .position(|c| unfenced(c) && c.stable_animal.is_some())
             .or_else(|| {
                 self.farm
                     .iter()
-                    .position(|c| unfenced(0, c) && c.stable_animal.is_none())
+                    .position(|c| unfenced(c) && c.stable_animal.is_none())
             })
     }
     /// Capacity of one unfenced stable cell: the C089-chosen stable holds up
