@@ -781,6 +781,7 @@ impl HarvestWork {
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                            || matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1294,6 +1295,11 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c152_interrupt(choice, space);
     }
+    if game.pending().is_some_and(|p| {
+        matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+    }) {
+        return game.preview_resume_after_worker_occupation(choice, space);
+    }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);
     }
@@ -1462,6 +1468,9 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_c147_work_default(game, pending).as_ref() == Some(answer)
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
+                || (pending.player != 0
+                    && matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                    && pending.headless_default_resolution().as_ref() == Some(answer))
         })
 }
 
@@ -1834,6 +1843,96 @@ fn c152_answer(
         ),
     };
     Ok(PendingResolution::C152PuppeteerInterrupt { detail })
+}
+
+// B028/C028/D028/E131 share this pending kind; resolution dispatches on
+// source_card in the engine. Offer only occupations whose dry-run resolution
+// on a clone succeeds, so unaffordable/unplayable choices never appear.
+fn after_worker_occupation_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    let PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0 || !game.public.players[0].played_cards.iter().any(|c| c == source_card) {
+        return None;
+    }
+    let space_name = serde_json::to_value(trigger_space).ok()?;
+    let mut choices = Vec::new();
+    for card_id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::Occupation {
+            continue;
+        }
+        let mut details = vec![Detail::PlayOccupation {
+            card_id: card_id.clone(),
+        }];
+        // Choice variants (e.g. occupations with printed play choices) are
+        // probed individually; only succeeding dry-runs are offered.
+        for effect in &card.effects {
+            match effect {
+                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                    for (index, _) in options.iter().enumerate() {
+                        details.push(Detail::PlayOccupationChoice {
+                            card_id: card_id.clone(),
+                            option: index,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        for detail in details {
+            let answer = PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+                detail: Some(detail.clone()),
+            };
+            let mut probe = game.clone();
+            if probe.resolve_pending_and_resume(answer).is_ok() {
+                choices.push(json!({"detail":detail,"card_id":card_id}));
+            }
+        }
+    }
+    Some(json!({"type":"after_worker_occupation","decision_id":id,
+        "source_card":source_card,"trigger_space":space_name,"options":choices}))
+}
+
+fn after_worker_occupation_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|v| v.len() == 2) {
+        return Err("提示された職業または辞退を選んでください。".into());
+    }
+    let offer = after_worker_occupation_offer(game, pending, id)
+        .ok_or("現在の追加職業の選択ではありません。")?;
+    let index: Option<usize> = serde_json::from_value(
+        input
+            .get("choice_index")
+            .cloned()
+            .ok_or("職業を選ぶか、辞退してください。")?,
+    )
+    .map_err(|_| "提示された職業を選んでください。")?;
+    let detail = match index {
+        None => None,
+        Some(index) => Some(
+            serde_json::from_value(
+                offer["options"]
+                    .as_array()
+                    .and_then(|v| v.get(index))
+                    .ok_or("提示された職業ではありません。")?["detail"]
+                    .clone(),
+            )
+            .map_err(|_| "職業の選択が不正です。")?,
+        ),
+    };
+    Ok(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail })
 }
 
 fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -2241,6 +2340,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c152_offer(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = after_worker_occupation_offer(game, decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
@@ -2427,7 +2529,8 @@ impl Session {
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
             if game
                 .pending()
-                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                    || matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }))
             {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
@@ -2501,6 +2604,12 @@ impl Session {
                 }
             }
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
+            Some("after_worker_occupation") => after_worker_occupation_answer(
+                game,
+                input,
+                game.pending().ok_or("追加職業の選択がありません。")?,
+                *id,
+            )?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("c147_animal_placement") => {
@@ -3950,6 +4059,14 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0
+                    && matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None },
+                    )?;
+                    continue;
+                }
+                if pending.player != 0
                     && matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
                 {
                     self.game.resolve_pending_and_resume(
@@ -4218,6 +4335,8 @@ impl Session {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
                 },
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. } =>
+                    after_worker_occupation_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
@@ -5854,6 +5973,26 @@ impl Session {
                     return Ok(());
                 }
             }
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| after_worker_occupation_offer(&projection, p, p.id).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("追加職業の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
         }
         if projection
             .pending()
@@ -7742,6 +7881,14 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }) {
+            let answer = after_worker_occupation_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

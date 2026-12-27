@@ -323,6 +323,26 @@ impl Game {
         )
     }
 
+    /// Resolve the shared after-worker occupation offer (B028/C028/D028/E131)
+    /// on a disposable final-work projection.
+    pub(crate) fn preview_resume_after_worker_occupation(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution, PendingResolution::AfterWorkerPlaceWoodPlayOccupation { .. }) {
+            return Err("expected the recorded after-worker occupation choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve the actual C152 owner choice on a disposable final-work projection.
     pub(crate) fn preview_resume_c152_interrupt(
         &mut self,

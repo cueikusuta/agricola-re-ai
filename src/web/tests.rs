@@ -10443,6 +10443,160 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
     }
 }
 
+#[test]
+fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
+    use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
+    use crate::model::Good as WebGood;
+
+    fn web_b028_game() -> Game {
+        let actual = card_set_for_game(2, true)
+            .definition("B028")
+            .unwrap()
+            .clone();
+        let plain = CardDefinition {
+            id: "AW_WEB_OCC".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        };
+        let mut definitions = vec![actual, plain];
+        let mut hands = vec![Vec::new(), Vec::new()];
+        hands[0].push("B028".into());
+        hands[0].push("AW_WEB_OCC".into());
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if kind == CardKind::Occupation && seat == 0 { 5 } else { 7 };
+                for index in 0..count {
+                    let id = format!("AW_WEB_{kind:?}_{seat}_{index}");
+                    definitions.push(CardDefinition {
+                        id: id.clone(),
+                        kind,
+                        cost: vec![],
+                        points: 0,
+                        effects: vec![],
+                        use_limit: None,
+                        post_play: PostPlayDestination::PlayedArea,
+                    });
+                    hand.push(id);
+                }
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3913,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    fn web_b028_pending_session() -> Session {
+        let mut game = web_b028_game();
+        assert_eq!(game.public.active_player, 0);
+        game.public.players[0].supply.set(WebGood::Food, 2);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B028".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 1);
+        a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
+        assert_eq!(game.public.active_player, 0);
+        game.public.accumulations.insert(Space::Forest, 3);
+        game.apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let pending = game.pending().expect("B028 offer pending");
+        assert_eq!(pending.player, 0);
+        assert!(matches!(
+            pending.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+        ));
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        session
+    }
+
+    let mut session = web_b028_pending_session();
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "after_worker_occupation");
+    assert_eq!(view["source_card"], "B028");
+    assert_eq!(view["trigger_space"], "Forest");
+    let options = view["options"].as_array().unwrap();
+    assert!(options.iter().any(|o| o["card_id"] == "AW_WEB_OCC"));
+    let id = view["decision_id"].as_u64().unwrap();
+    let wood_after_take = session.game.public.players[0].supply.get(crate::model::Good::Wood);
+    assert_eq!(wood_after_take, 3);
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], view);
+    for invalid in [
+        json!({"decision_id":id+1,"choice_index":0}),
+        json!({"decision_id":id,"choice_index":999}),
+        json!({"decision_id":id,"choice_index":0,"card_id":"AW_WEB_OCC"}),
+        json!({"decision_id":id,"cancel":true}),
+    ] {
+        assert!(restored.resolve_decision(&invalid).is_err(), "invalid must fail: {invalid}");
+        assert_eq!(restored.export_save().unwrap(), saved);
+    }
+    // Decline: nothing changes for the owner (wood kept, occupation stays in hand).
+    let mut declined = restored.clone();
+    declined
+        .resolve_decision(&json!({"decision_id":id,"choice_index":null}))
+        .unwrap();
+    assert_eq!(
+        declined.game.public.players[0].supply.get(crate::model::Good::Wood),
+        wood_after_take
+    );
+    assert!(declined.game.cards.hands[0].iter().any(|c| c == "AW_WEB_OCC"));
+    assert!(!declined
+        .game
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|c| c == "AW_WEB_OCC"));
+    // Accept: synthetic occupation index plays free, 2 wood returned onto Forest
+    // (Forest accumulation may subsequently be taken by CPU, so only owner state
+    // and hand are asserted here; the engine-level B028 test asserts the stack).
+    let index = options
+        .iter()
+        .position(|o| o["card_id"] == "AW_WEB_OCC")
+        .unwrap();
+    let mut accepted = restored.clone();
+    accepted
+        .resolve_decision(&json!({"decision_id":id,"choice_index":index}))
+        .unwrap();
+    assert_eq!(
+        accepted.game.public.players[0].supply.get(crate::model::Good::Wood),
+        wood_after_take - 2
+    );
+    assert!(accepted
+        .game
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|c| c == "AW_WEB_OCC"));
+    assert!(!accepted.game.cards.hands[0].iter().any(|c| c == "AW_WEB_OCC"));
+    let saved2 = accepted.export_save().unwrap();
+    let mut replay = Session::new(accepted.game.config.clone()).unwrap();
+    replay.import_save(&saved2).unwrap();
+    assert_eq!(replay.game.public, accepted.game.public);
+}
+
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     use crate::model::RoundCard;
