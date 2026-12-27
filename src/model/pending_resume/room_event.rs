@@ -298,19 +298,31 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            } => {
+                let mut completion = *completion;
+                // A097 Freshman: an accepted replacement already played
+                // the occupation free (inside apply_pending_with_field_gains
+                // above); flag the suspended action so resume cancels the
+                // bake while still committing the placement exactly once.
+                if pending.is_a097_replacement_offer()
+                    && matches!(&resolution, PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: Some(_) })
+                {
+                    completion.a097_bake_cancelled = true;
                 }
-                Ok(t) => t,
-            },
+                match self.resume_before_work(
+                    player,
+                    stage,
+                    next_owner,
+                    next_card_index,
+                    completion,
+                ) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,

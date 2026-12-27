@@ -381,6 +381,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFieldGainIfNoMinorPlayed { .. }
         | CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. }
         | CardEffect::AfterHarvestBakeGain { .. }
+        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
         | CardEffect::HarvestFieldGain { .. }

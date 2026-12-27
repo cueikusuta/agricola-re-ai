@@ -149,6 +149,11 @@ pub struct WorkCompletion {
     /// retain just the fact that it baked before any later card pause.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub site_manager_baked: bool,
+    /// A097 Freshman: the Bake Bread action was replaced by a free
+    /// occupation play, so resume must cancel the bake while still
+    /// committing the worker placement exactly once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub a097_bake_cancelled: bool,
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
@@ -744,6 +749,19 @@ pub enum PendingKind {
         /// mandatory sibling can reuse the kind without guessing.
         declinable: bool,
     },
+
+    /// A097 Freshman: before a Bake Bread action, the owner may replace it
+    /// with playing 1 occupation without paying its occupation cost.
+    /// turn_ordinal/round/completed_harvests freeze the once-per-turn
+    /// and once-per-harvest caps at offer time. Appended at the enum tail
+    /// so pre-A097 saves keep loading.
+    A097ReplaceBakeBreadWithFreeOccupation {
+        source_card: String,
+        trigger_space: crate::model::Space,
+        turn_ordinal: u8,
+        round: u8,
+        completed_harvests: u8,
+    },
 }
 
 /// A single gain option.
@@ -1085,6 +1103,15 @@ pub enum PendingResolution {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
     },
+
+    /// Resolution for PendingKind::A097ReplaceBakeBreadWithFreeOccupation
+    /// (A097): None declines the replacement and the Bake Bread action
+    /// proceeds normally; Some(detail) plays the chosen occupation
+    /// through the canonical occupation-play helper at fee 0 and cancels
+    /// the Bake Bread action.
+    A097ReplaceBakeBreadWithFreeOccupation {
+        detail: Option<crate::engine::Detail>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1135,6 +1162,19 @@ impl OwnerPlowSource {
 /// also guards the sibling-space follow-up use from re-offering.
 pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> String {
     format!("B130:once_per_turn:{player}:{round}:{ordinal}")
+}
+
+/// A097 Freshman once-per-turn ledger key. One Agricola turn is one
+/// worker placement, identified by its 1-indexed ordinal within the
+/// round, so the key scopes the printed cap to that placement.
+pub(crate) fn a097_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("A097:once_per_turn:{player}:{round}:{ordinal}")
+}
+
+/// A097 Freshman once-per-harvest ledger key, scoped by the number of
+/// harvests completed when the replacement was offered.
+pub(crate) fn a097_harvest_key(player: usize, completed_harvests: u8) -> String {
+    format!("A097:once_per_harvest:{player}:{completed_harvests}")
 }
 
 impl PendingDecision {
@@ -1222,6 +1262,15 @@ impl PendingDecision {
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
+    }
+
+    /// A097 Freshman replacement offer (see
+    /// PendingKind::A097ReplaceBakeBreadWithFreeOccupation).
+    pub(crate) fn is_a097_replacement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. }
+        )
     }
 
     /// C022 籠椅子 (Basket Chair): the optional on-play move of the first
@@ -1788,6 +1837,13 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
+            }
+            // A097: the printed replacement is DECLINED on the one-shot
+            // headless path (B028 precedent), so simulations bake normally
+            // and never stall on the optional choice. Interactive callers
+            // (apply_with_decisions) still receive the decision.
+            Self::A097ReplaceBakeBreadWithFreeOccupation { .. } => {
+                Some(PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None })
             }
             // E097 受益者 (Beneficiary): both follow-up halves are optional
             // (printed "may"), so the one-shot headless path DECLINES them
@@ -2885,6 +2941,18 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { .. },
                 PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
+            // A097: declining keeps the Bake Bread action; an accepted
+            // answer must be an occupation play (hand membership and the
+            // caps are re-checked by the resolver at resolution time).
+            (
+                PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. },
+                PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail },
+            ) => match detail {
+                None => Ok(()),
+                Some(crate::engine::Detail::PlayOccupation { .. })
+                | Some(crate::engine::Detail::PlayOccupationChoice { .. }) => Ok(()),
+                Some(_) => Err("A097 resolution must be an occupation-play detail".into()),
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

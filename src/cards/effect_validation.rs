@@ -329,6 +329,7 @@ pub(crate) fn has_invalid_card_structure(
                         // sanity bound reports the neutral unit.
                         CardEffect::AfterOccupationBakeBread
                         | CardEffect::OnPlayBakeBread
+                        | CardEffect::BeforeBakeBreadReplaceWithFreeOccupation
                         | CardEffect::HarvestFeedingBakeBread => 1,
                         CardEffect::ConvertAnimalToFoodBoar
                         | CardEffect::ConvertAnimalToFoodCattle

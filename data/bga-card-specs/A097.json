@@ -71,10 +71,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.kind: 'play_occupation_without_cost' action-replacement operation is not yet registered in docs/bga-card-effect-vocabulary.md (rule semantics resolved in docs/rule-decisions.md)"
-    ],
+    "status": "implemented",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A097-normal",
       "A097-not-triggered",
@@ -82,7 +80,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed (Compendium v4.1 p.26): official errata limits activation to once per turn; applies to all Bake Bread actions (board or card-granted), even without grain/oven. Kept needs_resolution because 'play_occupation_without_cost' action-replacement vocabulary is not yet registered. See docs/rule-decisions.md."
+    "implementation_status": "tested",
+    "notes": "Semantics settled by the ledger card_text (primary) with the official errata as summarized in Unofficial Compendium v4.1 p.26 and docs/rule-decisions.md (2026-12-04). The replace_action operation is registered in docs/bga-card-effect-vocabulary.md, so the former vocabulary gap is closed. Implemented and tested in src/cards/per_card/a097.rs (Issue #3299)."
   }
 }

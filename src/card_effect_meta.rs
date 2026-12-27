@@ -961,6 +961,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "before_bake_bread_optional_exchange",
             &[BeforeBakeBread],
         ),
+        // A097: replacement is offered by dispatch_before_work_step, not the generic scan.
+        CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+            row(TriggerPhase::Interrupt, "before_bake_bread_replace_with_free_occupation", &[])
+        }
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_gain_per_accumulation_worker",

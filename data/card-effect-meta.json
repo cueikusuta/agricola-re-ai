@@ -947,6 +947,11 @@
       "tag": "before_bake_bread_optional_exchange"
     },
     {
+      "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
+      "phase": "interrupt",
+      "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
       "variant": "BeforeBakeGainPerAccumulationWorker",
       "phase": "before",
       "tag": "before_bake_gain_per_accumulation_worker"

@@ -1173,6 +1173,7 @@ pub fn dispatch_before_work_step(
     stage: crate::pending::BeforeWorkStage,
     start_card_index: usize,
     start_owner: usize,
+    turn_ordinal: u8,
 ) -> Result<
     Option<(
         PendingDecision,
@@ -1280,6 +1281,77 @@ pub fn dispatch_before_work_step(
         crate::pending::BeforeWorkStage::Actor | crate::pending::BeforeWorkStage::ActorBake
     ) && crate::engine::is_bake_bread_detail(&action.detail)
     {
+        // A097 Freshman: before the optional-exchange scan, offer the
+        // printed replacement of this Bake Bread action with a free
+        // occupation play. The offer opens only when A097 is in play,
+        // neither cap ledger (once per turn / once per harvest) is
+        // consumed, and the hand holds an occupation playable at an
+        // occupation cost of 0 (the B028 fee-0 gate shape). Declining
+        // lets the Bake Bread proceed normally.
+        for card_id in &players[actor].played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            if !card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation))
+            {
+                continue;
+            }
+            let turn_key = crate::pending::a097_turn_key(actor, round, turn_ordinal);
+            if card_uses.get(&turn_key).copied().unwrap_or(0) > 0 {
+                continue;
+            }
+            let completed_harvests =
+                crate::cards::completed_harvest_count(round) as u8;
+            let harvest_key = crate::pending::a097_harvest_key(actor, completed_harvests);
+            if card_uses_game.get(&harvest_key).copied().unwrap_or(0) > 0 {
+                continue;
+            }
+            let player = &players[actor];
+            let play_context = crate::cards::CardPlayContext::with_worker_spaces(round, None);
+            let hand_has_free_occupation = hands.get(actor).is_some_and(|hand| {
+                hand.iter().any(|held| {
+                    card_set.definition(held).is_some_and(|held_card| {
+                        held_card.kind == crate::cards::CardKind::Occupation
+                            && crate::cards::can_play_in_context(
+                                card_set,
+                                held_card,
+                                player,
+                                play_context,
+                                0,
+                            )
+                    })
+                })
+            });
+            if !hand_has_free_occupation {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let decision = PendingDecision::new(
+                0,
+                actor,
+                crate::pending::PendingKind::A097ReplaceBakeBreadWithFreeOccupation {
+                    source_card: card_id.clone(),
+                    trigger_space: action.space,
+                    turn_ordinal,
+                    round,
+                    completed_harvests,
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "stage": "actor_bake",
+                }),
+            );
+            return Ok(Some((
+                decision,
+                crate::pending::BeforeWorkStage::OtherPlayers,
+                start_card_index,
+                0,
+            )));
+        }
         for card_id in &players[actor].played_cards {
             let Some(card) = card_set.definition(card_id) else {
                 continue;

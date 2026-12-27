@@ -4265,6 +4265,10 @@ pub enum CardEffect {
     HarvestFeedingBakeBread,
     /// A100: may buy a point after three or more own accumulation returns.
     ReturningHomeCurator,
+    /// A097 Freshman: before a Bake Bread action, may replace it with playing
+    /// 1 occupation without paying its occupation cost. Capped once per turn
+    /// and once per harvest. Appended at enum tail.
+    BeforeBakeBreadReplaceWithFreeOccupation,
 }
 
 impl CardEffect {
@@ -5309,6 +5313,7 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}

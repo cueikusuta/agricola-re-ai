@@ -477,6 +477,8 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::AfterOccupationChooseGain { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            // A097: replacement offered by dispatch_before_work_step, never on play.
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's

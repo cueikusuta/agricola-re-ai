@@ -27,6 +27,10 @@ impl Game {
         // blanket "any used space is resumable" bypass, which would let a
         // stale save resume onto another player's used space.
         let space = completion.action.space;
+        // A097 Freshman: a post-work pause from a cancelled bake still
+        // commits the placement below; the bake itself never re-runs
+        // because execute_work already ran before the pause.
+        let _ = completion.a097_bake_cancelled;
         let available = self.available_spaces();
         let space_available = if space.is_card_action_space() {
             self.card_space_enterable_for_resume(space, player)

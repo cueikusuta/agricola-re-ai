@@ -1002,6 +1002,9 @@ fn card_priority(
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+                                    horizon * 4
+                                }
                                 CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot

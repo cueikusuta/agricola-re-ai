@@ -4998,6 +4998,80 @@ impl Game {
                 Ok(())
             }
             (
+                PendingKind::A097ReplaceBakeBreadWithFreeOccupation {
+                    source_card,
+                    turn_ordinal,
+                    round,
+                    completed_harvests,
+                    ..
+                },
+                PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the Bake Bread action proceeds normally.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("A097 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("A097 owner no longer holds the card".into());
+                }
+                let turn_key = crate::pending::a097_turn_key(player_idx, *round, *turn_ordinal);
+                if self.public.card_uses.get(&turn_key).copied().unwrap_or(0) > 0 {
+                    return Err("A097 already replaced a Bake Bread action this turn".into());
+                }
+                let harvest_key = crate::pending::a097_harvest_key(player_idx, *completed_harvests);
+                if self.public.card_uses_game.get(&harvest_key).copied().unwrap_or(0) > 0 {
+                    return Err("A097 already replaced a Bake Bread action this harvest".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("A097 resolution must be an occupation-play detail".into()),
+                };
+                // The printed occupation cost is waived: the chosen
+                // occupation goes through the canonical occupation-play
+                // helper at fee 0 with its printed cost replaced by 0,
+                // exactly like the B028/A131/D028 fee-0 precedents. Every
+                // step executes against a snapshot and commits only when
+                // all steps succeeded, so a rejected play never keeps a
+                // half-applied grant or a consumed cap.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_replacement_food_cost(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        0,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the A097 occupation play is not supported".into(),
+                        );
+                    }
+                    self.public.card_uses.insert(turn_key.clone(), 1);
+                    self.public.card_uses_game.insert(harvest_key.clone(), 1);
+                    // The caller owns the continuation clone; the bake-
+                    // cancellation flag is set there from this accepted
+                    // resolution (see resume_pending_with_room_event), so
+                    // resume cancels the bake while committing the placement.
+                    let _ = &pending;
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
+            }
+            (
                 PendingKind::AfterWorkerPlaceWoodPlayOccupation {
                     source_card,
                     trigger_space,
