@@ -320,6 +320,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_improvement_gain_printed_cost",
             &[ClayConstruction],
         ),
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_pay_printed_cost_building_resource_for_food",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterImprovementPlayedGain { .. } => row(
             TriggerPhase::After,
             "after_improvement_played_gain",
@@ -895,6 +900,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_grant_sow_on_space",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpaceGrantRenovation { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_grant_renovation",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_wood_play_occupation",
@@ -1006,6 +1016,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_occupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_farmyard_good_placed",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
@@ -1655,6 +1670,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundCollectOwnRoundSpace => row(
             TriggerPhase::After,
             "start_round_collect_own_round_space",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_more_building_resources_than_all",
             &[RoundStart],
         ),
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => row(

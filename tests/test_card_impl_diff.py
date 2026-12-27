@@ -266,6 +266,12 @@ class ReportHonestyTests(unittest.TestCase):
         # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
         # code does not model as a CardEffect. That gap is deliberate and fail-closed
         # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
+        # Updated 2026-12-26 (#3606): A094 怠惰な種まき ships `effects: vec![]`
+        # on purpose — the declined-Sow trigger and the follow-up placement are
+        # wired by played-card id in src/engine.rs / src/engine/work.rs, not as a
+        # CardEffect — while the spec records a sow_action_declined effect. That
+        # gap is deliberate and fail-closed in data/bga-card-specs/A094.json, so
+        # A094 joins the reviewed list.
         # Updated 2026-12-26 (#3461): B023 最終章 now has a per-card definition
         # whose only code hook is its printed play prerequisite (rounds 1-13), while the
         # spec records a round-14 early-reveal effect (reveal_round_space_early, operation:
@@ -280,6 +286,7 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
+                "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
                 "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because

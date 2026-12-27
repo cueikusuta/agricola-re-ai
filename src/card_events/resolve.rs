@@ -102,6 +102,7 @@ pub(super) fn resolve_effect(
             | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
             | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
             | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
             | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
@@ -270,6 +271,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
@@ -330,6 +332,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfFamilyAndRooms { .. }
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
+        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
@@ -518,6 +521,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
         | CardEffect::AfterImprovementGainPrintedCost
+        | CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. }
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -548,6 +552,7 @@ pub(super) fn resolve_effect(
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::SpecialBreed { .. }

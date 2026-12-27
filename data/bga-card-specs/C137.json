@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed per Official Appendix, Compendium v4.1, and Hobby Japan Errata: baking improvement = any Major (Fireplace 2/3, Cooking Hearth 4/5, Clay Oven, Stone Oven) or Minor Improvement bearing the Bake Bread symbol. Predicate improvement_is_baking registered in vocabulary."
   }
 }

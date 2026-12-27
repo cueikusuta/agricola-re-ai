@@ -342,6 +342,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. }
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
@@ -381,6 +382,12 @@ pub(super) fn effect_condition_holds(
         // own cards only, so the owner is always the builder. Minor plays
         // are offered separately by the engine's post-work hook.
         CardEffect::AfterImprovementGainPrintedCost => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        // E054 密輸品: the generic-scan half fires only for a major
+        // improvement build (same shape as E146 転売人); minor plays are
+        // offered by the engine's post-work hook.
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
         CardEffect::AfterClayConstructionGain { .. } => {
@@ -546,6 +553,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
@@ -675,6 +683,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
@@ -1125,6 +1134,12 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // B128 配管工: the granted discounted renovation follows the same
+        // worker-space placement gate as the sibling after-worker grants; the
+        // handler gates the offer on the discounted payment being affordable.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -1453,6 +1468,12 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfLessonsOccupants { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        // C157 資源分析者: the cross-player stock comparison is judged in the
+        // handler against the round-start all-players snapshot, so the
+        // condition scan only gates the round-start event.
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
         CardEffect::StartRoundGainIfAccumulationGrew { .. } => {
             trigger.site == EventKind::RoundStart
         }
@@ -1530,6 +1551,9 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => false,
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => {
+            trigger.site == EventKind::WorkPhaseEnd && player.work_phase_farmyard_goods_placed >= 1
+        }
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
                 && spaces.iter().all(|space| used_spaces.contains(space))

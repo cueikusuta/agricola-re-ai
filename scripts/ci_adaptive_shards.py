@@ -148,19 +148,25 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
     workflow runs waiting on concurrency groups or manual approvals can sit in
     `status=queued` with zero queued jobs (`jobs=[]`) even when runners are idle.
     """
-    in_prog_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=in_progress&per_page=50",
-        token,
-    ).get("workflow_runs", [])
-    queued_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=queued&per_page=50",
-        token,
-    ).get("workflow_runs", [])
+    def fetch_runs(status: str) -> list[int]:
+        data = _github_get_json(
+            f"{api_base}/repos/{repo}/actions/runs?status={status}&per_page=50",
+            token,
+        )
+        runs = data.get("workflow_runs") if isinstance(data, dict) else None
+        if not isinstance(runs, list):
+            raise ValueError(f"invalid workflow_runs for {status}")
+        ids = []
+        for run in runs:
+            rid = run.get("id") if isinstance(run, dict) else None
+            if type(rid) is not int or rid <= 0:
+                raise ValueError(f"invalid workflow run ID for {status}")
+            ids.append(rid)
+        return ids
 
     seen: set[int] = set()
     run_ids: list[int] = []
-    for run in in_prog_runs + queued_runs:
-        rid = int(run["id"])
+    for rid in fetch_runs("in_progress") + fetch_runs("queued"):
         if rid not in seen:
             seen.add(rid)
             run_ids.append(rid)
@@ -174,9 +180,14 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
             f"{api_base}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=50",
             token,
         )
+        # Keep the request budget fixed. A partial page can hide busy runners.
+        jobs = data["jobs"]
+        total = data["total_count"]
+        if len(jobs) != total:
+            raise ValueError(f"run {run_id}: received {len(jobs)} of {total} jobs")
         ip = 0
         q = 0
-        for job in data.get("jobs", []):
+        for job in jobs:
             st = job.get("status")
             if st == "in_progress":
                 ip += 1
@@ -203,11 +214,25 @@ def _write_github_outputs(outputs: dict[str, str]) -> None:
         print(f"[adaptive-shards] {k}={v}")
 
 
+def _positive_limit(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        print(f"warning: {name} must be a positive integer, using 1", file=sys.stderr)
+        return 1
+    return value
+
+
 def cmd_plan_build() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS", str(DEFAULT_MAX_CONCURRENT_JOBS)))
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
     allow_split = os.environ.get("CI_ALLOW_SPLIT_BUILD", "true").strip().lower() not in ("0", "false", "no")
     allow_split3 = os.environ.get("CI_ALLOW_SPLIT3_BUILD", "true").strip().lower() not in ("0", "false", "no")
 
@@ -243,8 +268,8 @@ def cmd_plan_build() -> int:
 
 
 def cmd_plan() -> int:
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS") or DEFAULT_MAX_CONCURRENT_JOBS)
-    max_shards = int(os.environ.get("CI_MAX_SHARDS") or DEFAULT_MAX_SHARDS)
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
+    max_shards = _positive_limit("CI_MAX_SHARDS", DEFAULT_MAX_SHARDS)
     forced = (os.environ.get("CI_FORCE_SHARDS") or "").strip()
 
     if forced:

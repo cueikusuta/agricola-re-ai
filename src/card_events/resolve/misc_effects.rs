@@ -63,6 +63,11 @@ pub(super) fn resolve_misc_effects(
         CardEffect::AfterImprovementGainPrintedCost => {
             handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
         }
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {
+            handle_after_improvement_pay_printed_cost_building_resource_for_food(
+                ctx, player, trigger_data,
+            )?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -138,6 +143,9 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => EffectResult::Resolved,
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { good, amount } => {
+            handle_end_of_work_phase_gain_if_farmyard_good_placed(ctx, good, *amount)?
+        }
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
             good,

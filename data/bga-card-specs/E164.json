@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 p.44 / BGA wiki ?p=2589）: 畑タイルを1枚以上「耕す（plow）」たびに（農地・耕作スペースや鋤カード等を含む）、そのとき耕した畑タイル1枚につき羊1を強制獲得する（収容・調理・逃がしは通常ルール準拠）。耕作以外の手段での畑獲得（畑扱いカード等）には発動しない。残課題は V01 after_field_plowed トリガーの語彙・エンジン未実装のみ。"
   }
 }
