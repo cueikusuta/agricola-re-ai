@@ -1802,12 +1802,10 @@ impl PublicState {
         // structural validation must accept the same use by an owner.
         if card_set_enabled
             && self.round < 14
-            && self.players.iter().any(|player| {
-                player
-                    .played_cards
-                    .iter()
-                    .any(|id| id == "B023")
-            })
+            && self
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "B023"))
         {
             available.insert(Space::FarmRedevelopment);
         }

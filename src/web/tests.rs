@@ -13061,5 +13061,4 @@ fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
         .unwrap();
     assert_eq!(decline.game.public.players[0].supply.food, 1);
     assert_eq!(decline.game.public.players[0].supply.vegetable, 0);
-
 }
