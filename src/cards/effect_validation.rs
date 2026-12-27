@@ -144,6 +144,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::ReturningHomeRelocateArchwayWorker
                         | CardEffect::ReturningHomeCurator
+                        | CardEffect::AfterLastAccumulationSpaceBakeBread
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
