@@ -489,7 +489,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // C072: the generic Before scan stays dormant for this variant.
     if pending.is_none()
         && card_set.definition(new_card_id).is_some_and(|card| {
-            card.effects.contains(&CardEffect::OnPlayRunFieldPhaseOnlyOwner)
+            card.effects
+                .contains(&CardEffect::OnPlayRunFieldPhaseOnlyOwner)
         })
     {
         let mut field_pending = None;
