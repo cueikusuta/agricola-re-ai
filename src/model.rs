@@ -3021,6 +3021,15 @@ impl Game {
                 return Err("saved worker placements differ from logged action replay".into());
             }
         }
+        // The legacy state hash omits the card space registry. Collector's
+        // next reward depends on its persistent use count.
+        let saved_spaces = &result.public.card_action_spaces;
+        let replay_spaces = &replayed.public.card_action_spaces;
+        if saved_spaces.get("C104") != replay_spaces.get("C104")
+            || saved_spaces.space_for_card("C104") != replay_spaces.space_for_card("C104")
+        {
+            return Err("saved C104 space differs from logged action replay".into());
+        }
         if a162_played
             && !crate::card_action_space_ops::a162_replay_state_matches(
                 &result.public,

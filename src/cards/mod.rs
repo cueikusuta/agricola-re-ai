@@ -4086,6 +4086,20 @@ pub enum CardEffect {
     /// saved-game bytes and CardSet::content_hash stay byte-identical for
     /// unaffected cards.
     ReturningHomeApiarySowOneField,
+    /// C157 資源分析者 (Resource Analyzer): before each round starts, if the
+    /// owner has strictly more than every other player of at least `min_kinds`
+    /// building-resource kinds (wood, clay, reed, stone), gain `amount` of
+    /// `good` from the general supply (printed: 建築資材2種類以上が他の全ての
+    /// プレイヤーより多ければ食料1を得る). Judged at the round-start dispatch
+    /// against every seat's public supply; a kind counts only when the owner
+    /// exceeds ALL other seats (ties disqualify the kind). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainIfMoreBuildingResourcesThanAll {
+        min_kinds: u32,
+        good: Good,
+        amount: u32,
+    },
     /// C048 農園 (Farmstead): after each of the owner's own turns in which
     /// at least one previously unused farmyard space became used — a room
     /// or field tile placed, a stable built, or a cell fenced into a
@@ -4410,7 +4424,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
-            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            | CardEffect::StartRoundGainAccumulationDifference { .. }
+            | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
