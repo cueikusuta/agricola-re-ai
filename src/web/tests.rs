@@ -10195,8 +10195,8 @@ fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
     let mut hands: Vec<Vec<String>> = vec![Vec::new(); 4];
     hands[0].push("C152".to_owned());
     hands[0].extend(occupations.drain(..6));
-    for seat in 1..4 {
-        hands[seat].extend(occupations.drain(..7));
+    for hand in hands.iter_mut().skip(1) {
+        hand.extend(occupations.drain(..7));
     }
     for hand in &mut hands {
         hand.extend(minors.drain(..7));
