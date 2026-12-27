@@ -1282,6 +1282,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_run_field_phase_then_grant_major_or_minor_improvement",
             &[CardPlayed],
         ),
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => row(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_only_owner",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayBuildFireplace => row(
             TriggerPhase::After,
             "on_play_build_fireplace",
