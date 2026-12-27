@@ -32,6 +32,8 @@ pub(crate) mod per_card_generated {
     include!(concat!(env!("OUT_DIR"), "/per_card_generated.rs"));
 }
 #[cfg(test)]
+mod e106_emergency_seller_tests;
+#[cfg(test)]
 mod place_on_round_spaces_tests;
 mod play_cost;
 mod presets;
@@ -3811,8 +3813,8 @@ pub enum CardEffect {
     /// placement that round and may place that person on a later turn - has no
     /// engine wiring yet (the `DeferredSkip` turn-order exception in
     /// `worker_placement_ops` is never consulted by the live work phase), so
-    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
-    /// instead of being faked here. Resolved by the dedicated all-players
+    /// it is tracked as an implementation gap in
+    /// `data/bga-card-specs/D134.json` instead of being faked here. Resolved by the dedicated all-players
     /// after-worker scan `dispatch_after_worker_any_player`, after the
     /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
     /// phase scan no-ops it. Appended at the enum tail so existing serde

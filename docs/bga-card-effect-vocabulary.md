@@ -20,7 +20,7 @@
 | `after_room_construction` | 部屋が建設された後（他プレイヤーを含む場合は `any_player`） | 所有者 |
 | `after_worker_space` | いずれかのプレイヤーが特定のアクションスペースを使った後 | `conditions` の `any_player` / `other_player_only` で限定 |
 | `after_stable_built` | 自分の手番で厩を建設した直後（`stables_built_on_own_turn` と併用可） | 所有者 |
-| `anytime` | 手番内の任意の合法時点で発動できるフリーアクション（V10。受付窓・連続実行・取消境界の定義が必須） | 所有者 |
+| `anytime` | 解決中のアクションを除く任意の合法時点で発動できるフリーアクション（自手番・他者手番・収穫中・ラウンド間を含む。V10 の受付窓・連続実行・取消境界の定義が必須。現行エンジンの ActionWindow は自手番前後のみで、他者手番・収穫・ラウンド間の窓は未配線） | 所有者 |
 | `after_improvement` | 大小進歩を建設した後（このカード自身を含む場合は `include_this_card`） | 所有者 |
 | `after_improvement_declined` | 進歩アクションを得たが使わないことを選んだとき | 所有者 |
 | `after_renovation` | 改築後 | 所有者 |
@@ -1022,3 +1022,46 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `anytime`（V10）の `AnytimeActionKind::Exchange`（葦1→食料3、`Unlimited`、`OwnTurnBeforeWork` / `OwnTurnAfterWork`）として実装が先行する（`src/cards/per_card/d159.rs`、Issue #3729）。
 - 他プレイヤーが食料2を所有者へ払ってその葦1を買い取り、複数名乗り出たときは所有者が1人を選ぶ V12 割り込み購入プロトコルは語彙に登録されていない。このため D159 の spec は `effects: null`・`review.status: needs_resolution` を維持し、`review.unresolved_fields` に語彙未定義として記録する。
 - 実装は Custom 決定キュー（`src/engine/anytime.rs` の `declare_d159`、`src/model/pending_resume.rs` の `apply_d159_reed_seller`）でこのプロトコルを扱い、実行テストがあるため `implementation_status` は `tested` とする。
+
+## 2026-12-28追補：E106 急ぎの売り手 — 家族人数の共有上限で建築資材を食料に替える on_play 交換
+
+### 追加した `operation: other` の kind
+- `sell_building_resources_for_food`（`shared_cap: {"source": "family_size"}`, `rates`, `optional: true`, `decision_owner: owner`）: 出したとき任意で、家族人数までの建築資材（木・レンガ・葦・石の種類合計で1つの共有上限）を食料へ替える。`rates` は木・レンガ各2食料、葦・石各3食料。選択はプレイの決定キュー（Custom `e106_emergency_seller`）で受ける。
+
+### 実装と受け入れ
+- 実装: `src/card_events/dispatch/play.rs` が E106 のプレイ時に上限と手持ちを添えた Custom 決定を立て、`src/model/pending_resume.rs` の `apply_e106_emergency_seller` が `on_play_immediate_ops::apply_emergency_seller_exchange` で支払いを検証・適用する。空の販売は辞退として扱い、headless の既定解も空の販売である。
+- テスト: `src/cards/e106_emergency_seller_tests.rs`（共有上限内の混在販売、上限超過の拒否、建築資材なしでは不提示、空の販売＝辞退）。
+- 出典: spec の `bga.references`（BGA wiki ?p=2647、cardlist_en）。2/3/4人用の適格性は未確認のまま（既存カードの扱いに合わせて `bga.eligibility` は unknown を維持）。
+
+## 2026-12-28追補：D051 アーチ道 — 帰宅直前の人物移動と D130 の作業フェイズ終了トリガー順序
+
+- 実装は `src/cards/per_card/d051.rs`（Issue #3724）: `CardSpaceEffect::FixedResources` の全員用スペース `Space::Archway`（使用で食料1）と、`ReturningHomeStart` の `ReturningHomeOp::RelocateArchwayWorker`（未占有スペースへの移動とその1回実行、辞退可、headless は辞退）で構成する。
+- 順序の裁定（`docs/rule-decisions.md` 2026-12-28）: 移動先の実行は作業フェイズ終了処理の後なので、アーチ道経由で出した D130 の作業フェイズ終了トリガーはそのラウンドに発火しない。現行の「作業フェイズ終了 → 帰宅開始」の順序をそのまま正とする。
+- テスト: `d051_archway_use_grants_food_and_occupies_until_round_reset`、`d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker` ほか9件。
+
+## 2026-12-28追補：C003 馬車旅行 — 任意の即時追加配置（裁定の反映、エンジン接続は保留）
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 効果の人物配置は英語 Revised の can を採って任意とする（日本語 BGA wiki の必須読みとは相違）。spec の `effects[0].optional` を true に更新した。
+- 現状: `CardEffect::OnPlayCarriageTrip` は dispatch で no-op、レジストリの dormant 一覧に載っており対戦では配られない。実装は `anytime_free_action_ops::apply_carriage_trip_on_play` のヘルプと `band_c_tests` の1テストのみで、前提 `has_unplaced_person` の登録と即時追加配置のフック（`immediate_extra_worker_player` か A094 型のフォローアップ段階）は未接続のため `needs_resolution`・`implementation_status: in_progress` を維持する。
+
+## 2026-12-28追補：D124 密使 — 供給品物だけを置く anytime の石材1獲得
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: カード上に置けるのは供給の品物（木・レンガ・葦・石・小麦・野菜・食料）のみで、石材も品物として置ける。農場の家畜（羊・猪・牛）は置けない（公式 2016 Rules p.4 / Appendix §5 で家畜は農場ボード）。
+- 表現: `anytime` トリガー + `add_to_card_storage`（`item_kind: good`, `amount: 1`, `source: supply`, `unique_types: true`, `irretrievable: true`, `allowed_goods` に上記7品目）+ `gain_resource` 石材1。
+- 実装: `src/cards/per_card/d124.rs` の `AnytimeActionKind::PlaceUniqueGoodOnCardForGain`（Issue #3517、`OwnTurnBeforeWork` / `OwnTurnAfterWork`、Unlimited、HardCommitImmediate）と実行テスト群。自手番外の anytime ウィンドウは V10 の共有境界として未解決のまま。
+
+## 2026-12-28追補：D129 材木の名手 — 収穫開始時の木材5まで捨てて建てる二択
+
+### 追加した `operation: other` の kind
+- `discard_down_to_then_build_choice`（`discard: {good, down_to}`, `options`, `exclusive: true`, `normal_cost: true`, `rooms_require_house`）: 収穫開始時に木材5以上で発動し、木材を5まで捨てて（ちょうど5なら0枚）`build_stables` か `build_wood_rooms` の一方だけを通常コストで行える。`rooms_require_house: "wood"` は木の家に住んでいるときだけ部屋の選択肢を出す。
+
+### 実装と受け入れ
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 発火は `harvest_start`（畑フェイズ前の収穫開始時）、木の部屋建設には木の家条件が必要。
+- 実装: `src/cards/per_card/d129.rs` の定義（3人以上前提）と harvest エンジンの収穫窓（`maybe_pause_harvest_window` / `apply_harvest_window_resolution`）。実行テスト9件。
+- 出典: BGA wiki ?p=2792、Unofficial Compendium v4.1、BGA bug #162615、BGA forum t=51060（いずれも非公式）。
+
+## 2026-12-28追補：E154 辺境伯 — 改築ごとの食料2と木・レンガの家の人数だけ得点
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 所有者自身が石の家へ改築したその改築でも after_event として食料2を得る（日本語 BGA の「あなたを含む」に整合）。
+- 実装: `CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse`（`src/card_events/dispatch/construction.rs` の改築ディスパッチ、`src/renovation_reaction_ops.rs`）と `ScoreBonusRule::StoneHouseWoodClayOpponents`（`src/cards/scoring.rs` のプレイヤー横断カウント）。`src/cards/per_card/e154.rs` に実行テスト9件（他者改築・石到達前・自己改築・カード不在時・家変なし・得点2種）。
+- 出典: BGA wiki ?p=2599、Unofficial Compendium v4.1（いずれも非公式）。

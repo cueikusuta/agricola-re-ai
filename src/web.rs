@@ -1836,6 +1836,57 @@ fn c152_answer(
     Ok(PendingResolution::C152PuppeteerInterrupt { detail })
 }
 
+fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "A156" || payload.get("type").and_then(Value::as_str) != Some("a156_buyer") {
+        return None;
+    }
+    let space: crate::model::Space = serde_json::from_value(payload.get("space")?.clone()).ok()?;
+    Some(json!({
+        "type": "a156_buyer",
+        "decision_id": id,
+        "source_card": "A156",
+        "player": 0,
+        "actor": payload.get("actor"),
+        "space": space,
+    }))
+}
+
+fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::BuildStable {
+        source_card,
+        valid_sites,
+        wood_cost,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "D016" {
+        return None;
+    }
+    Some(json!({
+        "type": "build_stable_before_space",
+        "decision_id": id,
+        "source_card": source_card,
+        "valid_sites": valid_sites,
+        "wood_cost": wood_cost,
+        "trigger_space": trigger_space,
+    }))
+}
+
 fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4169,6 +4220,14 @@ impl Session {
                 },
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
+                    a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::BuildStable { .. }
+                    if build_stable_before_space_offer(pending, pending.id).is_some() =>
+                {
+                    build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c060_before_bake_offer(pending, pending.id).is_some() => {
                     c060_before_bake_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6842,6 +6901,63 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("a156_accept").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の買い付け人の選択ではありません。")?;
+            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                return Err("現在の買い付け人の選択ではありません。".into());
+            }
+            let accept = input
+                .get("a156_accept")
+                .and_then(Value::as_bool)
+                .ok_or("買い付け人の受諾か辞退を指定してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({ "accept": accept }),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("build_stable_site").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の厩建設の選択ではありません。")?;
+            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                return Err("現在の厩建設の選択ではありません。".into());
+            }
+            let PendingKind::BuildStable {
+                source_card,
+                valid_sites,
+                ..
+            } = &pending.kind
+            else {
+                return Err("現在の厩建設の選択ではありません。".into());
+            };
+            if source_card != "D016" {
+                return Err("現在の厩建設の選択ではありません。".into());
+            }
+            let site_index: Option<usize> = match input.get("build_stable_site") {
+                Some(Value::Null) => None,
+                Some(value) => value
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|index| *index < valid_sites.len())
+                    .map(Some)
+                    .ok_or("提示された建設場所を選んでください。")?,
+                None => return Err("提示された建設場所を選んでください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
