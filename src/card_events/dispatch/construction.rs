@@ -388,6 +388,25 @@ pub(crate) fn dispatch_other_player_renovation(
                             card_use_limits,
                         )?;
                     }
+                    // E154 辺境伯 (Margrave): every completed renovation, the
+                    // owner's own included, once the owner lives in a stone
+                    // house after it. The owner's own renovation counts only
+                    // when the card was already in play before it.
+                    CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { good, amount }
+                        if house_changed
+                            && owner.house == House::Stone
+                            && (other_seat || previous.played_cards.contains(id)) =>
+                    {
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            amount,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
                     CardEffect::AfterOtherPlayerRoomBuildGain {
                         house,
                         good,

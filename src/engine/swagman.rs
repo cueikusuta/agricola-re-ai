@@ -40,6 +40,14 @@ impl Action {
                 crate::cards::per_card_generated::b150::first_step(self)
             }
             ConstructionPayment::B150MoveToOther { .. } => None,
+            // C023: `space == self.space` is the first-step lowering (the
+            // plain Day Laborer action); the Lessons follow-up is carried
+            // verbatim in the payment and committed in
+            // `commit_work_action` below.
+            ConstructionPayment::JobContractUseLessons { .. } if space == self.space => {
+                crate::cards::per_card_generated::c023::first_step(self)
+            }
+            ConstructionPayment::JobContractUseLessons { .. } => None,
             // Construction payments (Rooms/Renovation) are executed by the
             // ordinary construction path, never lowered to a second step.
             _ => None,
@@ -68,6 +76,12 @@ impl Game {
         // through the A129 destination derivation below.
         if let Some(second) = crate::cards::per_card_generated::b150::second_action(action) {
             return self.commit_b150_second_step(player, from, &second);
+        }
+        // C023 雇用契約: the combined action carries its Lessons follow-up
+        // in the construction-payment wrapper, so it commits here instead
+        // of through the A129 destination derivation below.
+        if let Some(second) = crate::cards::per_card_generated::c023::second_action(action) {
+            return self.commit_c023_second_step(player, from, &second);
         }
         let Some(to) = destination(from) else {
             return Ok(());
@@ -197,6 +211,96 @@ impl Game {
         )?;
         if !matches!(transition, Transition::Completed) {
             return Err("unresolved B150 follow-up choice".into());
+        }
+        Ok(())
+    }
+
+    /// C023 雇用契約 (Job Contract) second step: after Day Laborer has
+    /// resolved, use the adjacent Lessons space with the same person while
+    /// Day Laborer stays occupied by them. Both spaces must have been
+    /// unoccupied for the printed permission: Day Laborer by the placement
+    /// just committed, Lessons by the `ignore_occupancy: false` dual
+    /// relocation below (the first step cannot occupy Lessons, so judging
+    /// it here is the same board the printed 「両方とも未占有」 describes).
+    /// A `second` carrying its own C023 wrapper is refused: one combined
+    /// action is one person's turn, so the Lessons step can never chain
+    /// into another dual use. Runs on the caller's transactional clone, so
+    /// any error here leaves the submitted action unapplied.
+    fn commit_c023_second_step(
+        &mut self,
+        player: usize,
+        from: Space,
+        second: &Action,
+    ) -> Result<()> {
+        use crate::cards::per_card_generated::c023;
+        if !self.player_has_passive(player, PassiveRule::JobContract) {
+            return Err("C023 must be in play".into());
+        }
+        if from != c023::FIRST_SPACE {
+            return Err("C023 requires Day Laborer as the first space".into());
+        }
+        if second.space != c023::SECOND_SPACE {
+            return Err("C023 second step must target Lessons".into());
+        }
+        if c023::second_action(second).is_some() {
+            return Err("C023 second step cannot chain another dual use".into());
+        }
+        // Project the two affected stacks, including any existing occupants.
+        let mut ledger = WorkerMovementLedger::default();
+        for space in [from, second.space] {
+            for token in self.public.space_occupancy_ledger.occupants_of(space) {
+                ledger.board_occupants.push((space, token.player));
+            }
+        }
+        ledger
+            .use_second_space_keeping_origin(player, from, second.space, false)
+            .map_err(|e| format!("C023 dual-space use failed: {e:?}"))?;
+        let outcome = relocate_worker(
+            &mut self.public,
+            player,
+            from,
+            second.space,
+            WorkerRelocationMode::DualSpaceKeepOccupied {
+                ignore_occupancy: false,
+            },
+        )?;
+        // The same worker now also stands on Lessons in the occupancy
+        // ledger (Day Laborer's token stays), mirroring the dual occupant
+        // counts `relocate_worker` just recorded.
+        let token_kind = self
+            .public
+            .space_occupancy_ledger
+            .occupants_of(from)
+            .iter()
+            .rev()
+            .find(|token| token.player == player)
+            .map(|token| token.kind.clone())
+            .ok_or("C023 occupancy mismatch")?;
+        self.public.space_occupancy_ledger.record_validated_worker(
+            second.space,
+            player,
+            token_kind,
+        );
+        if outcome.source_vacated
+            || !ledger.is_space_occupied(from)
+            || !ledger.is_space_occupied(second.space)
+        {
+            return Err("C023 occupancy mismatch".into());
+        }
+        let before = self.public.players[player].clone();
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        self.execute_worker_with_field_gains(&before, second)?;
+        let (transition, _) = self.apply_post_work_card_effects(
+            player,
+            second,
+            &before,
+            PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        if !matches!(transition, Transition::Completed) {
+            return Err("unresolved C023 follow-up choice".into());
         }
         Ok(())
     }

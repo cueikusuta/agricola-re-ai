@@ -7,7 +7,7 @@
 - `src/verification.rs`：1試合分の検証ロジックと機械可読な結果型
 - `src/bin/mode_verify.rs`：seed範囲を回して `games.jsonl` と `summary.json` を出力するCLI
 - `tests/mode_verification.rs`：必須CIに残す小さなスイープ（各モード2 seed）
-- `.github/workflows/mode-verification.yml`：1,000試合目標の手動実行（通常PR CIとは分離）
+- `.github/workflows/mode-verification.yml`：mainへの関連変更で自動実行し、1,000試合目標の手動実行も可能（通常PR CIとは分離）。カードなし検証なので、カード定義・カード効果ハンドラだけの変更（`src/cards/**`、`src/card_events/**`、`src/card_events.rs`）では起動しない
 - `scripts/mode_verify_summary.py`：集約のfail-closed検証（後述）
 - `tests/test_mode_verify_summary.py`：集約規則の回帰テスト（正常・欠落・0件・重複・不一致）
 
@@ -49,7 +49,7 @@ cargo build --release --locked --bin mode_verify
 
 - 入力：`seeds`（各モードの試合数、既定1,000）、`seed_start`、`policy`。
 - 自動起動時の固定値：`seeds=1000`、`seed_start=700000`、`policy=eval`。手動実行時は指定値を使用し、不正な値を黙って既定値に置換しない。イベントの`GITHUB_SHA`に全証拠を束縛する。
-- 自動起動は`main`における`src/**`の主要ゲームコード・`mode_verify`・集約スクリプト・該当workflow・Cargo変更に限定。Web UI／ドラフト専用の差分、無関係な文書、PRでは6,000試合を実行しない。
+- 自動起動は`main`における`src/**`の主要ゲームコード・`mode_verify`・集約スクリプト・該当workflow・Cargo変更に限定。Web UI／ドラフト専用の差分、無関係な文書、PRでは6,000試合を実行しない。2026-12-26 の CI 負荷削減により、`src/cards/**`・`src/card_events/**`・`src/card_events.rs` だけの変更（カード定義・カード効果ハンドラのみ）はpathsの否定パターンで自動起動から除外される（[CIの実行条件](ci-performance.md)）。
 - `concurrency`は実行中を中断しない。連続pushで保留が統合され得るため、すべてのコミットで証拠が残るとは限らない。完全な合格は各runの6モード/集約成功とArtifactで確認する。
 - 6ジョブ（2/3/4人 × 追加タイルOFF/ON）が並列に走り、各モード同じseed範囲を使う。
 - 各ジョブは `games.jsonl` / `summary.json` をArtifactへ保存する。

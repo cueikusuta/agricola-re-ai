@@ -41,6 +41,19 @@ use crate::model::{Crop, Good};
 /// Spec: data/bga-card-specs/B032.json, test contract:
 /// data/bga-card-tests/B032.json (B032-exchange-1 / B032-exchange-3 /
 /// B032-exchange-5).
+///
+/// Rulings checked 2026-12-25 (AGENTS.md item 3). The printed text is the
+/// primary source; no B032-specific official FAQ entry was found. Unofficial
+/// sources checked: AgricolaDB (https://db.agricolajp.dev/AG2/card/B032/)
+/// prints the same Japanese sentence; the designer's card page
+/// (http://playagricola.com/Agricola/Cards/index.php?id=8210) carries the same
+/// English sentence and its 2017-10-19 errata records the tiers changing from
+/// 1/2/3 to 1/3/5 grain, so the current 1/3/5 text is the one implemented; the
+/// Unofficial Agricola Revised Edition Compendium v4.1 (community document found
+/// by web search 2026-12-25) prints the same sentence with no errata entry; and
+/// the BGA Japanese card wiki (https://agricola.cloudfree.jp/?p=3225) matches the
+/// ledger row (minor improvement, prerequisite 小麦畑1, cost 1 clay, 0 points).
+/// No source contradicts the ledger text, so no ruling question is open.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -100,6 +113,14 @@ mod tests {
     use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
     use crate::model::{Config, Crop, Game, Good, Player, Space, Tile};
 
+    /// Amount of `wanted` in a cost/gain list, 0 when absent.
+    fn amount_of(goods: &[(Good, u32)], wanted: Good) -> u32 {
+        goods
+            .iter()
+            .find(|(good, _)| *good == wanted)
+            .map_or(0, |(_, amount)| *amount)
+    }
+
     const CARD: &str = "B032";
     const SPEC: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -108,6 +129,11 @@ mod tests {
     const TESTS: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/data/bga-card-tests/B032.json"
+    ));
+    /// The ledger row the Issue names as the operating authority.
+    const LEDGER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-base-ledger.csv"
     ));
 
     // ---------------- definition / spec / contract ----------------
@@ -475,5 +501,118 @@ mod tests {
         assert_eq!(player.supply.grain, 0);
         assert_eq!(player.supply.food, 0);
         assert_eq!(player.bonus_points, 0);
+    }
+
+    // ---------------- ledger card_text parity ----------------
+
+    /// The Issue names the ledger `card_text` as the operating authority, so
+    /// the registered definition is cross-checked against the B032 ledger row
+    /// itself (column indices follow the ledger header), not only against the
+    /// spec JSON.
+    #[test]
+    fn b032_definition_matches_the_ledger_card_text_row() {
+        let row = LEDGER
+            .lines()
+            .find(|line| line.starts_with("B032,"))
+            .expect("the ledger must carry a B032 row");
+        let columns: Vec<&str> = row.split(',').collect();
+        assert_eq!(columns[0], CARD);
+        assert_eq!(columns[1], "B");
+        assert_eq!(columns[2], "minor_improvement");
+        assert_eq!(columns[3], "煮沸釜");
+        assert_eq!(columns[4], "Kettle");
+        assert_eq!(columns[5], "minor_improvement");
+        assert_eq!(columns[6], "clay:1");
+        assert_eq!(columns[7], "none");
+        assert_eq!(columns[8], "小麦畑1");
+        assert_eq!(columns[9], "0");
+        assert_eq!(columns[26], "inventory_only");
+        assert_eq!(columns[27], "tested");
+        let printed = columns[32];
+        assert_eq!(
+            printed,
+            "いつでも小麦1/3/5を、食料3/4/5とボーナス0/1/2点に交換できる。"
+        );
+        // The printed sentence transcribes to exactly the three discrete tiers.
+        assert!(printed.starts_with("いつでも"));
+        assert!(printed.contains("小麦1/3/5"));
+        assert!(printed.contains("食料3/4/5"));
+        assert!(printed.contains("ボーナス0/1/2点"));
+
+        let definition = card_definition();
+        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.cost, vec![(Good::Clay, 1)]);
+        assert_eq!(definition.points, 0);
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(definition.effects.len(), 2);
+        let CardEffect::Prerequisite { rule } = &definition.effects[0] else {
+            panic!("B032 must open with its 小麦畑1 prerequisite");
+        };
+        assert_eq!(
+            *rule,
+            CardRequirement::MinimumCropFields {
+                crop: Crop::Grain,
+                number: 1,
+            }
+        );
+        let CardEffect::Anytime(spec) = &definition.effects[1] else {
+            panic!("B032 must carry its anytime exchange");
+        };
+        let AnytimeActionKind::ExchangeWithPoints { rates, .. } = &spec.action else {
+            panic!("B032 must use the points exchange action");
+        };
+        let tiers: Vec<(u32, u32, u32)> = rates
+            .iter()
+            .map(|rate| {
+                (
+                    amount_of(&rate.cost, Good::Grain),
+                    amount_of(&rate.gain, Good::Food),
+                    rate.points,
+                )
+            })
+            .collect();
+        assert_eq!(tiers, vec![(1, 3, 0), (3, 4, 1), (5, 5, 2)]);
+    }
+
+    /// The printed 「ボーナス0/1/2点」 is a scoring bonus, not printed card
+    /// value: the 5-wheat tier's +2 must land in `Player::bonus_points`, be
+    /// counted by the final scoring table, and never enter `card_points`.
+    #[test]
+    fn b032_bonus_points_reach_the_final_score_and_are_not_card_points() {
+        let mut game = game_with_b032(5);
+        game.apply_free(0, exchange(2)).expect("5-wheat tier");
+        let player = game.public.players[0].clone();
+        assert_eq!(player.bonus_points, 2);
+        assert_eq!(player.card_points, 0, "B032 prints 0 points");
+
+        let scored = crate::score::score(&player);
+        assert_eq!(scored.categories.get("bonus_points"), Some(&2));
+        assert_eq!(
+            scored.categories.get("cards"),
+            Some(&(player.card_points + player.animal_acquisition_bonus_points))
+        );
+
+        // Dropping exactly the bonus must lower the final total by 2 and
+        // nothing else, proving the grant is scored as a bonus.
+        let mut without_bonus = player.clone();
+        without_bonus.bonus_points = 0;
+        let rescored = crate::score::score(&without_bonus);
+        assert_eq!(scored.total - rescored.total, 2);
+    }
+
+    /// The exchange is a free action: it places no worker, advances no round
+    /// or active player, and leaves the opponent's whole state untouched.
+    #[test]
+    fn b032_exchange_is_a_pure_free_action() {
+        let mut game = game_with_b032(5);
+        let workers = game.public.workers_placed.clone();
+        let round = game.public.round;
+        let active_player = game.public.active_player;
+        let opponent = game.public.players[1].clone();
+        game.apply_free(0, exchange(2)).expect("5-wheat tier");
+        assert_eq!(game.public.workers_placed, workers);
+        assert_eq!(game.public.round, round);
+        assert_eq!(game.public.active_player, active_player);
+        assert_eq!(game.public.players[1], opponent);
     }
 }

@@ -253,6 +253,12 @@ pub struct FeedingPlan {
     /// E132: optionally convert one grain + vegetable pair before feeding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e132_exchange: bool,
+    /// E134: store 1 harvested crop this harvest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_crop: Option<crate::model::Good>,
+    /// E134: store 1 newborn animal this harvest (never both with crop).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_newborn: Option<crate::model::Animal>,
     /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
     /// owner may pay 1 food to plow 1 field. `true` accepts the optional
     /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
@@ -277,6 +283,21 @@ pub struct FeedingPlan {
     /// byte-identical JSON and their stamped `integrity_hash` still verifies.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub d113_vegetables: u32,
+    /// E058 昼どきのビール (Lunchtime Beer): at the start of each harvest
+    /// (`harvest_start`), the owner may choose to skip that harvest's field
+    /// and breeding phases and gain exactly 1 food instead. The feeding phase
+    /// is NOT skipped (the printed text names only the field and breeding
+    /// phases; the spec note records that feeding still applies), and C063's
+    /// field-grain securing is not performed either. `true` accepts the
+    /// exclusive skip, `false` declines and the printed field/breeding phases
+    /// run normally. Executed by `apply_e058_harvest_choice` in
+    /// `field_crop_batch4_ops` at the field phase and by the breeding-phase
+    /// loop's E058 guard. Skipped while false so saves and fixtures stamped
+    /// before this field existed keep byte-identical pending decisions and
+    /// their stamped `integrity_hash` still verifies on load (the PR #327
+    /// byte-identical pattern).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e058_skip_field_and_breeding: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -311,9 +332,12 @@ impl Default for FeedingPlan {
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
+            e134_store_crop: None,
+            e134_store_newborn: None,
             e091_plow: false,
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
+            e058_skip_field_and_breeding: false,
         }
     }
 }
@@ -388,6 +412,14 @@ impl FeedingPlan {
             }
             if self.e112_leave_crop_fields.contains(&field) {
                 return Err("e073 and e112 cannot name the same field".into());
+            }
+        }
+        if self.e134_store_crop.is_some() && self.e134_store_newborn.is_some() {
+            return Err("e134 may store at most one item per harvest".into());
+        }
+        if let Some(good) = self.e134_store_crop {
+            if !matches!(good, Good::Grain | Good::Vegetable) {
+                return Err("e134 stored crop must be grain or vegetable".into());
             }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
@@ -739,6 +771,16 @@ impl Game {
             card.effects
                 .contains(&CardEffect::NextHarvestFamilyGrowthWithRoom)
         });
+        // D085's live residence slot needs the game's definitions and
+        // selection mode, so read each seat's slots before the mutable
+        // player loop (the same slots `Game::can_grow_family_with_room`
+        // adds on the action-space path).
+        let d085_slots: Vec<usize> = self
+            .public
+            .players
+            .iter()
+            .map(|player| self.d085_residence_slots(player))
+            .collect();
         let mut grown = Vec::new();
         for (seat, player) in self.public.players.iter_mut().enumerate() {
             if !player.c024_next_harvest_family_growth {
@@ -751,7 +793,17 @@ impl Game {
             if !player.played_cards.iter().any(|id| id == "C024") {
                 continue;
             }
-            if !crate::persistent_effects::can_grow_family_with_room(player, round) {
+            // The same gate as `Game::can_grow_family_with_room`, with the
+            // pre-read D085 slots added to the persistent capacity.
+            if player.family >= 5
+                || crate::persistent_effects::is_action_prohibited(
+                    player,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                )
+                || crate::persistent_effects::effective_housing_capacity(player, round)
+                    + d085_slots[seat]
+                    <= usize::from(player.family)
+            {
                 continue;
             }
             let before = player.family;
@@ -836,7 +888,10 @@ impl Game {
             }
         }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
-            if player.c108_next_harvest_skip.armed || plan.d070_fields.is_empty() {
+            if player.c108_next_harvest_skip.armed
+                || plan.e058_skip_field_and_breeding
+                || plan.d070_fields.is_empty()
+            {
                 continue;
             }
             if !player.played_cards.iter().any(|id| id == "D070")
@@ -854,7 +909,7 @@ impl Game {
         self.harvest_fields_for_plans(plans)?;
         for (seat, plan) in plans.iter().enumerate() {
             let player = &mut self.public.players[seat];
-            if player.c108_next_harvest_skip.armed {
+            if player.c108_next_harvest_skip.armed || plan.e058_skip_field_and_breeding {
                 continue;
             }
             if !plan.d072_extra_harvest_fields.is_empty() {
@@ -954,6 +1009,31 @@ impl Game {
         }
         for p in 0..self.public.players.len() {
             if self.public.players[p].c108_next_harvest_skip.armed {
+                continue;
+            }
+            // E058 昼どきのビール (Lunchtime Beer): the owner chose to skip
+            // this harvest's field phase (and breeding phase, handled below)
+            // and gain exactly 1 food instead. The feeding phase still runs
+            // (the printed text names only the field and breeding phases).
+            // Validate the card is played before granting, like the E073
+            // up-front check, so a tampered plan cannot grant free food.
+            if plans
+                .get(p)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            {
+                if !self.card_set.enabled()
+                    || !self.public.players[p]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "E058")
+                    || self.card_set.definition("E058").is_none()
+                {
+                    return Err("E058 skip requires a played E058".into());
+                }
+                crate::field_crop_batch4_ops::apply_e058_harvest_choice(
+                    crate::field_crop_batch4_ops::E058HarvestChoice::SkipFieldAndBreedingForFood,
+                    &mut self.public.players[p].supply,
+                );
                 continue;
             }
             // Route the harvest trigger through the dispatcher so the event
@@ -1271,6 +1351,15 @@ impl Game {
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
+        // C041 農産店: the same post-feeding window as the live path above.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+            )?;
+        }
         apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)
     }
 
@@ -1480,6 +1569,43 @@ impl Game {
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
+            // C071 Slurry: after the breeding phase, if the owner kept
+            // newborns of at least two distinct animal types this phase and
+            // a standard Sow is performable, offer the immediate Sow. Sites
+            // name chosen cells (one planting per cell, grain first in offer
+            // order). C108-skipped owners never breed.
+            {
+                let round = self.public.round;
+                for (idx, player) in self.public.players.iter().enumerate() {
+                    if player.c108_next_harvest_skip.armed
+                        || !player.played_cards.iter().any(|id| id == "C071")
+                        || self.card_set.definition("C071").is_none()
+                    {
+                        continue;
+                    }
+                    let Some(plan) = breeding.get(idx) else {
+                        continue;
+                    };
+                    let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
+                    if types < 2
+                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("C071:{round}:{}", player.id),
+                            card_id: "C071".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Sow),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
@@ -1516,6 +1642,68 @@ impl Game {
                 }
             }
         }
+        if stage == HarvestSubStage::FieldPhase {
+            // D129 Lumber Virtuoso: at harvest entry (the FieldPhase window
+            // opens before the field phase proper), an owner whose stock
+            // holds >= 5 wood may discard wood down to exactly 5 - 0 wood
+            // when the stock holds exactly 5 - and then take the Build
+            // Stables action or, in a wooden house, the Build Wood Rooms
+            // action at normal cost (exclusive OR, once per harvest; the
+            // house-material reading is fail-closed while the spec keeps
+            // it unresolved). Only follow-ups that stay affordable after
+            // the discard open the offer; the shared harvest-window
+            // resolver re-checks payment atomically at resolution time.
+            // C108-skipped owners skip the whole harvest, D129 included.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || !player.played_cards.iter().any(|id| id == "D129")
+                    || self.card_set.definition("D129").is_none()
+                    || player.supply.get(Good::Wood) < 5
+                {
+                    continue;
+                }
+                let mut projected = player.clone();
+                crate::harvest_window_and_adjacency::apply_discard_down_to(
+                    &mut projected.supply,
+                    &[crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                        good: Good::Wood,
+                        keep_max: 5,
+                    }],
+                );
+                let mut follow_up_choices = Vec::new();
+                if projected.supply.get(Good::Wood) >= 2
+                    && (0..FARM_CELLS).any(|i| crate::engine::stable_site_available(&projected, i))
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildStables);
+                }
+                if projected.house == House::Wood
+                    && crate::engine::can_build_room_with_reed_discount(&projected, 0)
+                    && !crate::engine::room_build_candidates(&projected).is_empty()
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildRoom);
+                }
+                if follow_up_choices.is_empty() {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("D129:{round}:{}", player.id),
+                        card_id: "D129".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![
+                            crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                                good: Good::Wood,
+                                keep_max: 5,
+                            },
+                        ],
+                        follow_up: None,
+                        optional: true,
+                    },
+                    follow_up_choices,
+                });
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
@@ -1531,6 +1719,7 @@ impl Game {
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
+                || queued.offer.card_id == "C071"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1571,6 +1760,13 @@ impl Game {
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
 
+        // E134: reject storing both a crop and a newborn before any
+        // harvest mutation (the field phase grows crops first).
+        for plan in feeding {
+            if plan.e134_store_crop.is_some() && plan.e134_store_newborn.is_some() {
+                return Err("e134 may store at most one item per harvest".into());
+            }
+        }
         if start_stage <= HarvestSubStage::FieldPhase {
             if !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
                 && self.maybe_pause_harvest_window(
@@ -1826,6 +2022,12 @@ impl Game {
                     if !plan.c063_brew {
                         continue;
                     }
+                    // E058 昼どきのビール: the owner's field phase is skipped,
+                    // so C063's field-grain securing (which happens at the start
+                    // of the field phase) is not performed either.
+                    if plan.e058_skip_field_and_breeding {
+                        continue;
+                    }
                     let owns_c063 = self.public.players[id]
                         .played_cards
                         .iter()
@@ -1886,7 +2088,12 @@ impl Game {
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
+            // E058 昼どきのビール: the owner's field phase is skipped, so the
+            // field-phase exchange does not run for them.
             for (id, plan) in feeding.iter().enumerate() {
+                if plan.e058_skip_field_and_breeding {
+                    continue;
+                }
                 for _ in 0..plan.a118_wood_buys {
                     let p = &mut self.public.players[id];
                     let owns_a118 = p.played_cards.iter().any(|c| c == "A118");
@@ -1912,6 +2119,29 @@ impl Game {
                     feeding,
                     &self.card_set.definitions,
                 )?;
+            }
+            // E134 Omnifarmer: store 1 harvested crop from this field phase.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan) in feeding.iter().enumerate() {
+                    let Some(good) = plan.e134_store_crop else {
+                        continue;
+                    };
+                    // E058 昼どきのビール: the owner's field phase is skipped,
+                    // so there is no harvested crop to store.
+                    if plan.e058_skip_field_and_breeding {
+                        continue;
+                    }
+                    let player = &mut self.public.players[seat_i];
+                    if !player.played_cards.iter().any(|c| c == "E134") {
+                        return Err("e134 crop storage requires a played E134".into());
+                    }
+                    if player.supply.get(good) < 1 {
+                        continue;
+                    }
+                    player.supply.pay(good, 1)?;
+                    let st = self.public.card_storage_mut(seat_i, "E134");
+                    st.push_stack(crate::card_storage::CardStorageItem::Good(good));
+                }
             }
         }
 
@@ -1957,6 +2187,20 @@ impl Game {
             {
                 return Ok(());
             }
+            // C041 農産店 (Farm Store): the owner's optional exchange of exactly 1
+            // food for 2 different building resources or 1 vegetable, printed as
+            // 「収穫の食料供給フェイズの後に」. It runs in this window, after the
+            // meal payment, so only leftover food can be exchanged. Plan-driven
+            // via `FeedingPlan::spend_choices`; a declined or unaffordable choice
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                )?;
+            }
             // D076 生活保護 (Social Benefits): immediately after the feeding
             // phase completes (and before breeding), if the owner has no food
             // (`supply.food == 0`), grant the card's printed relief goods.
@@ -1974,7 +2218,14 @@ impl Game {
             .into_iter()
             // C108 居候: the owner's skipped harvest has no breeding phase,
             // so the breeding-phase-start grant is not judged for them.
-            .filter(|(index, _, _)| !self.public.players[*index].c108_next_harvest_skip.armed)
+            // E058 昼どきのビール: the owner's skipped breeding phase also
+            // has no breeding-phase-start grant.
+            .filter(|(index, _, _)| {
+                !self.public.players[*index].c108_next_harvest_skip.armed
+                    && !feeding
+                        .get(*index)
+                        .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            })
             .collect::<Vec<_>>();
             // E133 チャンピオンブリーダー (Champion Breeder): the printed
             // bonus is paid on the newborns this breeding phase keeps on the
@@ -1982,9 +2233,55 @@ impl Game {
             // judged right after the owner's plan applies. The definition
             // carries no CardEffect (src/cards/per_card/E133.rs); the card
             // set decides whether the card can be in play at all.
+            // E134: stored newborn must be a kept birth of this plan.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan_p) in feeding.iter().enumerate() {
+                    let Some(animal) = plan_p.e134_store_newborn else {
+                        continue;
+                    };
+                    if !self.public.players[seat_i]
+                        .played_cards
+                        .iter()
+                        .any(|c| c == "E134")
+                    {
+                        return Err("e134 newborn storage requires a played E134".into());
+                    }
+                    let kept = breeding
+                        .get(seat_i)
+                        .map(|bp| {
+                            bp.births.iter().any(|b| {
+                                b.species == animal
+                                    && !matches!(
+                                        b.destination,
+                                        crate::breeding::BirthDestination::Discard
+                                    )
+                            })
+                        })
+                        .unwrap_or(false);
+                    if !kept {
+                        return Err(
+                            "e134 stored newborn must be a newborn kept this breeding phase".into(),
+                        );
+                    }
+                }
+            }
+            let e134_plans: Vec<Option<crate::model::Animal>> =
+                feeding.iter().map(|pp| pp.e134_store_newborn).collect();
             let e133_in_play = self.card_set.definition("E133").is_some();
-            for (player, plan) in self.public.players.iter_mut().zip(breeding) {
+            let mut e134_pending_storage: Vec<(usize, crate::model::Animal)> = Vec::new();
+            for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate()
+            {
                 if player.c108_next_harvest_skip.armed {
+                    continue;
+                }
+                // E058 昼どきのビール: the owner chose to skip this harvest's
+                // breeding phase (the field-phase skip above granted the +1
+                // food instead), so the breeding plan must not apply for them.
+                // The feeding phase already ran normally above.
+                if feeding
+                    .get(seat_i)
+                    .is_some_and(|feeding_plan| feeding_plan.e058_skip_field_and_breeding)
+                {
                     continue;
                 }
                 plan.apply(player)?;
@@ -1993,6 +2290,14 @@ impl Game {
                         player, plan,
                     );
                 }
+                if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
+                    let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
+                    e134_pending_storage.push((seat_i, animal));
+                }
+            }
+            for (seat_i, animal) in e134_pending_storage {
+                let st = self.public.card_storage_mut(seat_i, "E134");
+                st.push_stack(crate::card_storage::CardStorageItem::Animal(animal));
             }
             // E083 牧人の笛: place the granted animals after births, following
             // normal animal-acquisition priority. Done before
@@ -2182,6 +2487,9 @@ impl Game {
                         || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
                         || frozen.e091_plow != plan.e091_plow
+                        || frozen.e134_store_crop != plan.e134_store_crop
+                        || frozen.e134_store_newborn != plan.e134_store_newborn
+                        || frozen.e058_skip_field_and_breeding != plan.e058_skip_field_and_breeding
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
@@ -2234,6 +2542,7 @@ impl Game {
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
                 || next_offer.offer.card_id == "D132"
+                || next_offer.offer.card_id == "C071"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -2724,7 +3033,14 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     for (id, player) in players.iter_mut().enumerate() {
         // C108 居候: the skipped harvest has no field phase, so the
         // post-field window never opens for the owner.
-        if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|c| c == "A059") {
+        // E058 昼どきのビール: the owner's field phase is skipped, so no
+        // vegetables are harvested and the post-field window never opens.
+        if player.c108_next_harvest_skip.armed
+            || plans
+                .get(id)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            || !player.played_cards.iter().any(|c| c == "A059")
+        {
             continue;
         }
         let Some((cost_good, cost_amount, gain_good, gain_amount)) = card_definitions
@@ -3008,6 +3324,15 @@ fn execute_harvest_spend_resources(
                 continue;
             }
             for (player_index, plan) in plans.iter().enumerate() {
+                // C108 居候: the owner skips the whole harvest (field,
+                // feeding, and breeding phases), so no harvest spend-choice
+                // resolves for them - matching every sibling feeding-phase
+                // handler. Without this the post-feeding C041 exchange (and
+                // the pre-feeding D133/D155 exchanges) would fire for a
+                // player who has no feeding phase this harvest.
+                if players[player_index].c108_next_harvest_skip.armed {
+                    continue;
+                }
                 if !players[player_index].played_cards.contains(&definition.id) {
                     continue;
                 }

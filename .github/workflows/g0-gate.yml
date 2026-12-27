@@ -30,6 +30,13 @@ on:
       - '!src/web.rs'
       - '!src/web/**'
       - '!src/draft*.rs'
+      # Card-only changes cannot change the cardless (CARDS=none) verdict:
+      # card definitions and card effect handlers never run without cards.
+      # Card PRs are still compiled and rule-tested by the PR CI, and any
+      # engine/evaluation change alongside them still matches 'src/**'.
+      - '!src/cards/**'
+      - '!src/card_events/**'
+      - '!src/card_events.rs'
       - '!src/bin/**'
       - 'src/bin/dataset_split.rs'
       - 'src/bin/episode_export.rs'

@@ -49,22 +49,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 first_person_only: false,
             }],
         ),
-        // D112 若い農夫 (Young Farmer, PR #809): occupation, no cost, 0
-        // points. Each time the owner uses the Major Improvement space,
-        // gain 1 grain and afterwards take a Sow action (granted-action
-        // store, gated on `can_sow`). Spec: data/bga-card-specs/D112.json
-        // (BGA wiki p=2809).
-        card(
-            "D112",
-            CardKind::Occupation,
-            vec![],
-            vec![
-                gain(Space::MajorImprovement, Good::Grain, 1),
-                CardEffect::AfterWorkerSpaceGrantSowOnSpace {
-                    space: Space::MajorImprovement,
-                },
-            ],
-        ),
+        // D112 若い農夫 (Young Farmer) moved to src/cards/per_card/d112.rs
+        // (Issue #3564): a second literal here would be a duplicate
+        // definition site. build.rs collects the per-card file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114/D145 precedent), so the default registry
+        // still receives D112 exactly once.
         CardDefinition {
             use_limit: None,
             id: "D037".to_owned(),
@@ -416,10 +406,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // D138 動物好き (Pet Lover): Occupation, free, 0 VP, 3+ players.
         // After using an animal accumulation space (Sheep/Pig/Cattle Market)
         // that holds exactly 1 animal, the owner may leave that animal on the
-        // space and gain 3 food and 1 grain. The matching same-type animal
-        // gain from general supply (V03 `same_good_as_taken`) is not yet
-        // expressible with current engine vocabulary and remains tracked in
-        // data/bga-card-specs/D138.json `review.unresolved_fields`.
+        // space and instead gain 1 animal of the same kind from the common
+        // supply plus 3 food and 1 grain (Issue #2262; ledger card_text is
+        // authoritative). The resolver in src/card_events/worker.rs
+        // (`animal_space_leave_one`) removes the normally-taken animal,
+        // returns it to the space, and places the same-kind replacement.
         // Spec: data/bga-card-specs/D138.json (BGA wiki ?p=2783; Compendium
         // v4.1 p.41; BGA #75103 optional choice). Spec eligibility is 2:no, so
         // — like D141/D145/D147 — the TRAILING player-count prerequisite
@@ -1522,22 +1513,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        card(
-            "D125",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::AfterWorkerOptionalBuyBuildingResource {
-                spaces: vec![
-                    Space::Forest,
-                    Space::Copse,
-                    Space::Grove,
-                    Space::ClayPit,
-                    Space::Hollow,
-                ],
-                wood_clay_reed_food_cost: 1,
-                stone_food_cost: 2,
-            }],
-        ),
+        // D125 Forest Trader moved to src/cards/per_card/d125.rs:
+        // build.rs auto-collects the file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114/D145 precedent), so the default registry
+        // still receives D125 exactly once and this pool keeps a single
+        // definition site for the id.
         CardDefinition {
             use_limit: None,
             id: "D160".to_owned(),
@@ -1697,16 +1678,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113, D114 種商人 since Issue #3155, and D145 Roof Examiner
-    // since Issue #3549. Only those ids are chained — every other protected
-    // consumer of this function must keep seeing exactly today's card list
-    // — and verified_band_a_cards() drops the ids by exact id, so the
-    // registered pools collect each card exactly once.
+    // Issue #3113, D114 種商人 since Issue #3155, D145 Roof Examiner
+    // since Issue #3549, D022 労働許可証 since Issue #3591, and D112 若い農夫
+    // since Issue #3564. Only those
+    // ids are chained — every other protected consumer of this function must
+    // keep seeing exactly today's card list — and verified_band_a_cards()
+    // drops the ids by exact id, so the registered pools collect each card
+    // exactly once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D015" || card.id == "D145"),
+            .filter(|card| {
+                card.id == "D056"
+                    || card.id == "D114"
+                    || card.id == "D015"
+                    || card.id == "D145"
+                    || card.id == "D125"
+                    || card.id == "D022"
+                    || card.id == "D112"
+            }),
     )
     .collect()
 }

@@ -688,6 +688,21 @@ async function runGame(page, options) {
           document.querySelector("#notice")?.textContent.trim() !== before, notice);
         continue;
       }
+      if (/^(無心する学生|畑の柵)：/.test(notice)) {
+        const d097 = notice.startsWith("無心する学生");
+        const response = page.waitForResponse(item =>
+          new URL(item.url()).pathname === "/api/decision"
+          && item.request().method() === "POST", { timeout: 15000 });
+        traffic.submits++;
+        noteAction(d097 ? "confirm:D097-occupation-decline" : "confirm:C016-fences-decline");
+        await actions.getByRole("button", { name: "辞退する", exact: true }).click();
+        const result = await response;
+        assert.equal(result.request().postDataJSON()[d097 ? "occupation" : "detail"], null);
+        assert.ok(result.ok(), "optional decision decline was accepted by the server");
+        await page.waitForFunction(before =>
+          document.querySelector("#notice")?.textContent.trim() !== before, notice);
+        continue;
+      }
       const buttons = await actions.getByRole("button").allTextContents();
       assert.fail("Unsupported explicitly displayed decision: " + notice
         + "; controls: " + buttons.join(", "));

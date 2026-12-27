@@ -196,7 +196,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Interpretation confirmed (Compendium v4.1): 5/7/9 wood -> 8 wood + 2/4/7 food is a 3-way choice for the acting player (not player-count-dependent); non-owners pay owner 1 food first. Kept needs_resolution due to missing public action space & tax vocabulary."
   }
 }

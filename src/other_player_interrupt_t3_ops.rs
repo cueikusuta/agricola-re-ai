@@ -25,6 +25,16 @@ pub enum OtherPlayerInterruptCardKind {
     A154Quartermaster,
     A156Buyer,
     A158KitchenArtist,
+    /// A159 海の指物師 (Joiner of the Sea): when another player uses the
+    /// Fishing (漁) or Reed Bank (葦原) accumulation space, the owner may hand
+    /// that player 1 wood from their own supply and take 2 (Fishing) or 3
+    /// (Reed Bank) food from the common stock. The exchange itself is the
+    /// existing card helper
+    /// [`crate::multiplayer_and_pass_ops::apply_marine_carpenter_trade`]; the
+    /// owner's accept/decline window runs through the engine's
+    /// pending-decision machinery
+    /// (`card_events::dispatch::dispatch_a159_joiner_offer`).
+    A159JoinerOfTheSea,
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
