@@ -1742,6 +1742,114 @@ pub(crate) fn finish_archway_b063_child(
     Ok(())
 }
 
+/// B128 is an optional native renovation triggered by using the Major
+/// Improvement space. Only this exact child owns the Archway worker suffix.
+fn archway_b128_kind(kind: &PendingKind) -> bool {
+    matches!(kind,
+        PendingKind::Renovate {
+            source_card,
+            cost: crate::cards::RenovateCost::MaterialDiscount { amount: 2 },
+            target_house: None,
+        }
+        | PendingKind::RenovationPayment {
+            source_card,
+            cost: crate::cards::RenovateCost::MaterialDiscount { amount: 2 },
+            target_house: None, ..
+        } if source_card == "B128")
+}
+
+pub(crate) fn is_archway_b128_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.continuation, Continuation::ReturningHome(_))
+        && pending.context.get("archway_b128_resume").is_some()
+        && archway_b128_kind(&pending.kind)
+}
+
+fn archway_b128_resume(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Result<ArchwayB091Resume, String> {
+    if !is_archway_b128_child(pending) {
+        return Err("not an Archway B128 child".into());
+    }
+    // Same frozen native AfterWorker receipt shape as B091, with a
+    // separately validated source/card cursor and target.
+    let resume: ArchwayB091Resume =
+        serde_json::from_value(pending.context["archway_b128_resume"].clone())
+            .map_err(|err| format!("invalid Archway B128 continuation: {err}"))?;
+    let owner = resume.owner;
+    if owner != pending.player
+        || resume.action.space != Space::MajorImprovement
+        || !game.public.used_by_player.get(owner).is_some_and(|spaces| {
+            spaces.contains(&Space::MajorImprovement) && !spaces.contains(&Space::Archway)
+        })
+        || !game.public.players.get(owner)
+            .and_then(|player| player.played_cards.get(resume.after.card_index))
+            .is_some_and(|id| id == "B128")
+        || !game.card_set.definition("B128")
+            .and_then(|card| card.effects.get(resume.after.effect_index))
+            .is_some_and(|effect| matches!(effect,
+                CardEffect::AfterWorkerSpaceGrantRenovation {
+                    space: Space::MajorImprovement, discount: 2
+                }))
+    {
+        return Err("invalid Archway B128 worker receipt".into());
+    }
+    Ok(resume)
+}
+
+pub(crate) fn validate_archway_b128_quote(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Result<(), String> {
+    let resume = archway_b128_resume(game, pending)?;
+    let actual = crate::engine::renovation_offer(
+        &game.public.players[resume.owner],
+        &game.card_set,
+        "B128",
+        crate::cards::RenovateCost::MaterialDiscount { amount: 2 },
+        None,
+    );
+    if actual.as_ref() != Some(&pending.kind) {
+        return Err("stale Archway B128 renovation quote".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn finish_archway_b128_child(
+    game: &mut Game,
+    pending: &PendingDecision,
+) -> Result<(), String> {
+    if game.pending.is_some() {
+        return Err("Archway B128 requires a nested decision".into());
+    }
+    let resume = archway_b128_resume(game, pending)?;
+    let owner = resume.owner;
+    let (transition, _) = game.apply_post_worker_effects_from(
+        owner,
+        &resume.action,
+        &resume.previous_player,
+        crate::engine::PostWorkMode::Commit(false),
+        &resume.accumulations,
+        &resume.animal_accumulations,
+        Some(resume.after),
+    )?;
+    if !matches!(transition, Transition::Completed) || game.pending.is_some() {
+        return Err("Archway B128 requires an additional unsupported choice".into());
+    }
+    let newborn_delta = game.public.players[owner]
+        .newborns
+        .saturating_sub(resume.previous_player.newborns);
+    game.public.returning_home.attribute_archway_newborns(
+        owner,
+        Space::MajorImprovement,
+        newborn_delta,
+    );
+    game.public
+        .returning_home
+        .increment_stage_use("D051", ReturningHomeStage::ReturningHomeStart);
+    Ok(())
+}
+
 pub(crate) fn is_archway_b091_child(pending: &PendingDecision) -> bool {
     matches!(&pending.continuation, Continuation::ReturningHome(_))
         && pending.context.get("archway_b091_resume").is_some()
@@ -1937,6 +2045,7 @@ pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
         || is_copy_offer(pending)
         || is_archway_offer(pending)
         || is_archway_b091_child(pending)
+        || is_archway_b128_child(pending)
         || is_archway_b063_child(pending)
         || is_archway_c080_child(pending)
         || is_ale_benches_offer(pending)
@@ -3035,12 +3144,45 @@ pub fn apply_returning_home_resolution(
                             | Space::PigMarket
                             | Space::CattleMarket
                             | Space::AnimalMarket
-                    ) || (target == Space::ResourceMarket && game.config.players == 3),
+                    ) || (target == Space::ResourceMarket && game.config.players == 3)
+                        || (target == Space::MajorImprovement
+                            && before.played_cards.iter().any(|id| id == "B128")),
                 ),
                 &goods,
                 &animals,
             )?;
             if let Transition::Paused(mut child) = transition {
+                if target == Space::MajorImprovement
+                    && step == Some(crate::pending::ChainStep::AfterWorker)
+                    && child.player == occupant
+                    && child.context["phase"] == "After"
+                    && child.context.get("ordered_effects").is_none()
+                    && archway_b128_kind(&child.kind)
+                {
+                    let after = crate::pending::ChainPosition {
+                        card_index: child.context["card_index"]
+                            .as_u64()
+                            .and_then(|v| usize::try_from(v).ok())
+                            .ok_or("missing Archway B128 card cursor")?,
+                        effect_index: child.context["effect_index"]
+                            .as_u64()
+                            .and_then(|v| usize::try_from(v).ok())
+                            .ok_or("missing Archway B128 effect cursor")?,
+                    };
+                    child.context["archway_b128_resume"] =
+                        serde_json::to_value(ArchwayB091Resume {
+                            owner: occupant,
+                            action: second,
+                            previous_player: before,
+                            accumulations: goods,
+                            animal_accumulations: animals,
+                            after,
+                        }).map_err(|err| err.to_string())?;
+                    child.continuation = pending.continuation.clone();
+                    validate_archway_b128_quote(game, &child)?;
+                    game.pending = Some(*child);
+                    return Ok(());
+                }
                 if matches!(
                     (&target, &second.detail),
                     (Space::Farmland, crate::engine::Detail::Plow { .. })

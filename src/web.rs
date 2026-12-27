@@ -2949,6 +2949,12 @@ impl Session {
                         })?;
                     continue;
                 }
+                if pending.player != 0 && crate::returning_home::is_archway_b128_child(pending) {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::Renovate { confirmed: false },
+                    )?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_archway_b063_child(pending) {
                     self.game.resolve_pending_and_resume(
                         PendingResolution::BeforeWorkerExchange { take: false },
@@ -3412,6 +3418,17 @@ impl Session {
                 {
                     json!({"type":"final_harvest_bonus","player":0,"source_card":card_id,
                         "decision_id":pending.id,"maximum":maximum})
+                }
+                PendingKind::Renovate { .. } | PendingKind::RenovationPayment { .. }
+                    if pending.player==0 && crate::returning_home::is_archway_b128_child(pending) =>
+                {
+                    let ordinary = !matches!(
+                        &pending.kind,
+                        PendingKind::RenovationPayment { ordinary: false, .. }
+                    );
+                    let wood = matches!(&pending.kind, PendingKind::RenovationPayment { .. });
+                    json!({"type":"archway_b128_renovation","decision_id":pending.id,
+                        "source_card":"B128","ordinary":ordinary,"wood":wood})
                 }
                 PendingKind::SpendResource { source_card, options, .. }
                     if pending.player==0 && crate::returning_home::is_archway_c080_child(pending) =>
@@ -5890,6 +5907,25 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::SpendResource { option_index })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_archway_b128_child(pending) {
+            if pending.player != 0
+                || input["decision_id"].as_u64() != Some(pending.id)
+                || input.as_object().is_none_or(|obj| obj.len() != 2)
+            {
+                return Err("現在の門の改築選択ではありません。".into());
+            }
+            let answer = match input["payment"].as_str() {
+                Some("decline") => PendingResolution::Renovate { confirmed: false },
+                Some("ordinary") => PendingResolution::Renovate { confirmed: true },
+                Some("wood") => PendingResolution::RenovateWithWood,
+                _ => return Err("改築の支払いか辞退を選んでください。".into()),
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

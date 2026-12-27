@@ -61,6 +61,15 @@ impl Game {
         }
         // Validate resolution matches pending kind
         pending.validate_resolution(&resolution)?;
+        if pending.context.get("archway_b128_resume").is_some()
+            || (matches!(&pending.continuation, crate::pending::Continuation::ReturningHome(_))
+                && matches!(&pending.kind,
+                    PendingKind::Renovate { source_card, .. }
+                    | PendingKind::RenovationPayment { source_card, .. }
+                    if source_card == "B128"))
+        {
+            crate::returning_home::validate_archway_b128_quote(self, pending)?;
+        }
         // Site validation for ChooseTriggerOrder (Dispatcher 2-axis rebuild):
         // Ensure ChooseTriggerOrder.site, PhaseTriggerData.site, and execution
         // context site all match. A mismatch indicates a corrupted/incompatible save.
@@ -438,6 +447,7 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let archway = crate::returning_home::is_archway_offer(&pending);
                 let archway_b091 = crate::returning_home::is_archway_b091_child(&pending);
+                let archway_b128 = crate::returning_home::is_archway_b128_child(&pending);
                 let archway_b063 = crate::returning_home::is_archway_b063_child(&pending);
                 let archway_c080 = crate::returning_home::is_archway_c080_child(&pending);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
@@ -489,6 +499,41 @@ impl Game {
                 let result = (|| {
                     if archway && self.pending.is_some() {
                         let mut child = self.pending.take().ok_or("missing Archway child")?;
+                        if crate::returning_home::is_archway_b128_child(&child) {
+                            crate::returning_home::validate_archway_b128_quote(self, &child)?;
+                            let mut answers = vec![PendingResolution::Renovate { confirmed: false }];
+                            match &child.kind {
+                                PendingKind::Renovate { .. } => {
+                                    answers.push(PendingResolution::Renovate { confirmed: true });
+                                }
+                                PendingKind::RenovationPayment { ordinary, .. } => {
+                                    if *ordinary {
+                                        answers.push(PendingResolution::Renovate { confirmed: true });
+                                    }
+                                    answers.push(PendingResolution::RenovateWithWood);
+                                }
+                                _ => return Err("invalid Archway B128 quote".into()),
+                            }
+                            for answer in answers {
+                                child.validate_resolution(&answer)?;
+                                let mut probe = self.clone();
+                                let before = probe.clone();
+                                probe.apply_pending_with_field_gains(&child, &answer, &before)?;
+                                crate::returning_home::finish_archway_b128_child(
+                                    &mut probe, &child,
+                                )?;
+                            }
+                            child.id = self.next_decision_id;
+                            self.next_decision_id =
+                                child.id.checked_add(1).ok_or("decision ID overflow")?;
+                            child.state_hash_before = self.state_hash();
+                            child.context["archway_manual"] =
+                                serde_json::Value::Bool(manual_harvest);
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
                         if crate::returning_home::is_archway_c080_child(&child) {
                             return self.stamp_archway_c080_child(
                                 child,
@@ -577,6 +622,9 @@ impl Game {
                     }
                     if archway_b063 {
                         crate::returning_home::finish_archway_b063_child(self, &pending)?;
+                    }
+                    if archway_b128 {
+                        crate::returning_home::finish_archway_b128_child(self, &pending)?;
                     }
                     if archway_b091 {
                         if let Some(child) =
@@ -702,6 +750,7 @@ impl Game {
                     if (copy
                         || archway
                         || archway_b091
+                        || archway_b128
                         || archway_b063
                         || archway_c080
                         || night_school
@@ -712,7 +761,7 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy || archway || archway_b091 || archway_c080 || archway_b063 {
+                        if copy || archway || archway_b091 || archway_b128 || archway_c080 || archway_b063 {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }
