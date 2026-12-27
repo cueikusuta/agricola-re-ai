@@ -1366,6 +1366,8 @@ impl Game {
                 continue;
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
+            apply_vegetable_feeding_exchange(player, plan.c059_cook, "C059")?;
+            apply_vegetable_feeding_exchange(player, plan.c109_cook, "C109")?;
             apply_d108_feeding_exchange(player, plan)?;
         }
         self.apply_e142_feeding_choices(plans)?;
@@ -3284,6 +3286,24 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     Ok(())
 }
 
+/// Shared optional vegetable-to-food exchange for C059/C109. Keep each
+/// printed source separate and preserve their original order in live feeding.
+fn apply_vegetable_feeding_exchange(
+    player: &mut Player,
+    selected: bool,
+    card_id: &str,
+) -> Result<()> {
+    if selected
+        && player.played_cards.iter().any(|id| id == card_id)
+        && player.supply.vegetable >= 1
+    {
+        let food = player.supply.food.checked_add(5).ok_or("food overflow")?;
+        player.supply.vegetable -= 1;
+        player.supply.food = food;
+    }
+    Ok(())
+}
+
 /// D108's printed optional exchange, shared by real feeding and its Web
 /// projection. The existing best-effort affordability/ownership rule remains.
 fn apply_d108_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Result<()> {
@@ -3350,10 +3370,7 @@ fn execute_harvest_feeding_exchanges(
 
         // C059 シュナップス蒸留所 (Schnapps Distillery): cook 1 vegetable
         // into 5 food.
-        if plan.c059_cook && owns("C059", &player.played_cards) && player.supply.vegetable >= 1 {
-            player.supply.vegetable -= 1;
-            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
-        }
+        apply_vegetable_feeding_exchange(player, plan.c059_cook, "C059")?;
 
         // C063 クラフトビール醸造所 (Craft Brewery): 1 grain from supply
         // plus the field grain secured at the start of the field phase ->
@@ -3480,10 +3497,7 @@ fn execute_harvest_feeding_exchanges(
 
         // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
         // into 5 food.
-        if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
-            player.supply.vegetable -= 1;
-            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
-        }
+        apply_vegetable_feeding_exchange(player, plan.c109_cook, "C109")?;
 
         apply_d108_feeding_exchange(player, plan)?;
 
