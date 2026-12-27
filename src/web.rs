@@ -775,6 +775,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
@@ -1252,6 +1253,12 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| c042_extra_accumulation_offer(game, p.id).is_some())
+    {
+        return game.preview_resume_c042(choice, space);
+    }
     if game.pending().is_some_and(|p| {
         c147_animal_options(game, p).is_some()
             || p.is_c147_d164_cattle_order()
@@ -1594,6 +1601,34 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
+    let decision = game.pending().filter(|decision| decision.player == 0)?;
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    else {
+        return None;
+    };
+    if source_card != "C042"
+        || payload.get("action").and_then(Value::as_str)
+            != Some("c042_extra_accumulation_placement")
+    {
+        return None;
+    }
+    let spaces: Vec<Space> =
+        serde_json::from_value(payload.get("candidate_spaces")?.clone()).ok()?;
+    if spaces.is_empty() {
+        return None;
+    }
+    Some(json!({
+        "type": "c042_extra_accumulation",
+        "decision_id": id,
+        "source_card": "C042",
+        "spaces": spaces,
+    }))
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
@@ -1627,6 +1662,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
+    }
+    if let Some(offer) = c042_extra_accumulation_offer(game, id) {
+        return Some(offer);
     }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
@@ -1803,6 +1841,30 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("c042_extra_accumulation") => {
+                let pending = game.pending().ok_or("C042 の追加配置がありません。")?;
+                let offer = c042_extra_accumulation_offer(game, pending.id)
+                    .ok_or("C042 の追加配置を確認できません。")?;
+                if input.get("confirmed").and_then(Value::as_bool) == Some(false) {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let space = input
+                        .get("space")
+                        .cloned()
+                        .ok_or("追加で人物を置く累積スペースを選んでください。")?;
+                    if !offer["spaces"]
+                        .as_array()
+                        .is_some_and(|spaces| spaces.iter().any(|candidate| candidate == &space))
+                    {
+                        return Err("選択できない累積スペースです。".into());
+                    }
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": true, "space": space}),
+                    }
+                }
+            }
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
@@ -3795,17 +3857,62 @@ impl Session {
         } else {
             Value::Null
         };
+        let feeding_hints_for_owner = |owner: &crate::model::Player| {
+            let mut hints = web_feeding_hints(owner, &self.game.card_set);
+            let mut choices = Vec::new();
+            let mut quote = owner.clone();
+            if !owner.c108_next_harvest_skip.armed
+                && owner
+                    .played_cards
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "D133" | "D155"))
+            {
+                crate::harvest::apply_automatic_feeding_gains(
+                    &mut quote,
+                    &self.game.card_set.definitions,
+                );
+                // The live executor traverses the definitions in this order.
+                // These two existing options have fixed costs/goods only.
+                for definition in &self.game.card_set.definitions {
+                    if !matches!(definition.id.as_str(), "D133" | "D155")
+                        || !owner.played_cards.contains(&definition.id)
+                    {
+                        continue;
+                    }
+                    for effect in &definition.effects {
+                        if let crate::cards::CardEffect::SpendResource {
+                            trigger: crate::cards::SpendResourceTrigger::HarvestFeeding,
+                            options,
+                            optional: true,
+                        } = effect
+                        {
+                            for (index, option) in options.iter().enumerate() {
+                                choices.push(json!({
+                                    "card_id": definition.id,
+                                    "index": index,
+                                    "option": option.resolve(&quote, None),
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            if !choices.is_empty() {
+                hints["spend_choices"] = json!(choices);
+                hints["spend_supply"] = json!(quote.supply);
+            }
+            hints
+        };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
-                web_feeding_hints(&stage.staged.public.players[0], &stage.staged.card_set)
+                feeding_hints_for_owner(&stage.staged.public.players[0])
             }
             Some(PendingHarvest::Feeding(action)) => action
                 .feeding_preview_with_receipts(&self.game)
                 .ok()
                 .map(|(preview, c070_receipt, vegetable_receipt)| {
                     let owner = &preview.players[0];
-                    let mut hints = serde_json::to_value(crate::hints::feeding_hints(owner))
-                        .unwrap_or(Value::Null);
+                    let mut hints = feeding_hints_for_owner(owner);
                     if c070_receipt > 0 {
                         hints["c070_harvested_vegetables"] = json!(c070_receipt);
                     }
@@ -4944,6 +5051,22 @@ impl Session {
             } else {
                 self.game.apply_with_decisions(action)?;
             }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| c042_extra_accumulation_offer(&projection, p.id).is_some())
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("C042 の追加配置を再現できません".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
             return Ok(());
         }
         if projection
