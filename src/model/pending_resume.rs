@@ -247,6 +247,21 @@ impl Game {
         )
     }
 
+    /// Continue the actual mandatory A115 sow before manual harvest.
+    pub(crate) fn preview_resume_a115_sow(
+        &mut self,resolution:PendingResolution,space:Space,
+    )->Result<Transition,String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind,PendingKind::SowOneField {source_card,trigger_space,..}
+                if source_card=="A115" && *trigger_space==space)
+                && matches!(&pending.continuation,crate::pending::Continuation::PostWork {completion,..}
+                    if completion.action.space==space)
+        }) || !matches!(&resolution,PendingResolution::SowOneField {..}) {
+            return Err("expected the actual A115 sow".into());
+        }
+        self.resume_pending_with_room_event(resolution,RoomEventSource::PostWorkBeforeHarvest(space))
+    }
+
     pub(crate) fn preview_resume_renovation_exchange(
         &mut self,
         resolution: PendingResolution,

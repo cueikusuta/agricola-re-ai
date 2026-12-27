@@ -1176,6 +1176,14 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="a115_sow_one_field"){
+  $("notice").textContent="森林官：種をまく畑と作物を1つ選んでください（必須）。";
+  for(const [option,plant] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.id="a115Sow_"+option;
+   b.textContent="畑"+(plant.cell+1)+"に"+(goods[plant.crop]||plant.crop)+"をまく";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option});
+   $("actions").append(b);
+  }
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
