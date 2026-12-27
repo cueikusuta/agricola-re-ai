@@ -25,13 +25,21 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(other["issues"], [43])
         self.assertEqual(old["replaced_by"], [2])
 
-    def draft(self, *extra):
+    def draft(self, *extra, allow=r".\src\engine\a.rs"):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             tasks.main(["issue", "--title", "支払い", "--context", "docs/design.md",
-                        "--tier", "3", "--accept", "割引は一度", "--allow", r".\src\engine\a.rs",
+                        "--tier", "3", "--accept", "割引は一度", "--allow", allow,
                         "--deny", "UI", "--check", "cargo test --locked --lib costs", *extra])
         return json.loads(out.getvalue())
+
+    def test_serial_label_normalizes_only_for_matching(self):
+        for path in ("src/./model.rs", r".\.\src\\registry.rs", "src/cards/../model.rs"):
+            with self.subTest(path=path):
+                draft = self.draft(allow=path)
+                self.assertIn("atelier:serial", draft["labels"])
+                self.assertIn(path, draft["body"])
+        self.assertNotIn("atelier:serial", self.draft(allow="src/engine/../web.rs")["labels"])
 
     def test_issue_is_a_draft_with_serial_label(self):
         draft = self.draft("--cards", "A001", "C123")
@@ -95,6 +103,21 @@ class TaskTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             tasks.main(["queue", *args])
         return json.loads(out.getvalue())
+
+    def test_card_filter_across_issues(self):
+        row = dict(number=1, state="open", title="E126", body="Card: A001、e126職業\r\nCloses #42")
+        rows = [row, dict(row, number=2, body="card: E126\nCloses #43"),
+                dict(row, number=3, body="Card: E1260 XE126\nE126\nCloses #42"),
+                dict(row, number=4, body="Card: <対象カードID（例: E126）>"),
+                dict(row, number=5, state="closed")]
+        with patch.object(tasks, "gh", return_value=[rows[:1], rows[1:]]):
+            result = self.listing("--card", "e126")
+            self.assertEqual([t["pr"] for t in result], [1, 2])
+            self.assertEqual(result[0]["same_issue"], [3])
+            summary = self.listing("--card", "B002", "A001", "--issue", "42", "--summary")
+            self.assertEqual((summary["open_prs"], summary["matched"]), (4, 1))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                self.listing("--card", "A01")
 
     def test_filtered_queue_preserves_links_to_excluded_pages(self):
         old = dict(number=1, state="open", title="old", body="Fixes #42", draft=False)
