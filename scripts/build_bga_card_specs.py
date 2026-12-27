@@ -2904,12 +2904,12 @@ CARDS = {
     },
     "E022": {
         "post": "played_area",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-26",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[1].trigger (V10): usable once per round during the work phase (including the round played); old round_end trigger is a placeholder approximation pending V10 anytime/round_purchase_window",
-            "effects[0..1] (V07): card-local food storage and consumption (place_food_on_card / take_from_card_storage) is not yet engine-implemented",
-            "effects[1].steps[1] (V05): temporary guest-worker placement from personal supply (requires family_size < 5, returns to supply in Returning Home without feeding) is not yet engine-implemented"
+            "effects[1] timing (V10): the printed 'once per round' names no window; the engine offers the use on the owner's own turn (before/after work) only. Whether it may also be used outside the owner's turn or after the work phase ends is not settled by the printed text; the round the card is played is covered (BGA forum p=256451, platform-official).",
+            "effects[1].steps[1] person lifecycle (V05): the guest is the E093/E125 round-only person (work_quota + 1 plus a ReturnToSupply temporary-worker ledger entry, family < 5). The printed return at the returning-home phase and the guest's exemption from harvest feeding follow docs/rule-decisions.md 2026-12-24/25; the BGA game-help feeding note for extra workers is not reconciled with that ruling.",
+            "effects[0] stored food (V07): food placed on the card is held in public.card_accumulations and is never available for family feeding; the printed text does not say what happens to food left on the card at game end, so the engine keeps it (no scoring, no return)."
         ],
         "extra_references": [
             {
@@ -2921,13 +2921,15 @@ CARDS = {
         ],
         "effects": [
             effect("on_play", [special("place_food_on_card", any_amount=True)],
-                   optional=True, decision="owner"),
-            effect("round_end", [spend("food", 1, source="card"),
-                                 action("place_person")],
+                   optional=True, decision="owner",
+                   notes="On play the owner immediately places any amount of food from the supply (including 0) on this card. Implemented as the post-work AfterCardPlay ChooseGain offer (one option per amount 0..=supply) whose answer moves the food from the supply onto the card's own counter."),
+            effect("anytime", [spend("food", 1, source="card"),
+                               action("place_person")],
                    optional=True, freq="once_per_round", dur="permanent", order=1,
-                   decision="owner"),
+                   decision="owner",
+                   notes="Once per round, including the round the card is played (BGA forum p=256451), the owner may discard 1 food from this card to place one person from the personal supply in that round. Implemented as V10 Anytime (OwnTurnBeforeWork/OwnTurnAfterWork) with AnytimeActionKind::SpendCardCounterForTemporaryWorker; the person is the E093/E125 round-only guest (work_quota + 1 plus a ReturnToSupply ledger entry, family < 5)."),
         ],
-        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP. Semantics clarified via Compendium v4.1, BGA wiki (?p=2731), and BGA forum (p=256451): on play, place any amount of food from supply onto card; once per round (including the round played), discard 1 food from card to place a person from personal supply (family_size < 5; returns to supply in Returning Home without feeding). Kept needs_resolution pending V10 (work-phase activation window), V07 (card food storage), and V05 (guest-worker lifecycle).",
+        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP, played area. Half 1 is the on-play ChooseGain food placement (src/card_events::e022_food_on_card_decision, queued from engine::card_hooks and model::pending_resume::post_work, resolved in model::pending_resume into public.card_accumulations). Half 2 is the V10 Anytime tail variant AnytimeActionKind::SpendCardCounterForTemporaryWorker executed in engine/anytime.rs (discard 1 stored food -> work_quota + 1 plus a ReturnToSupply temporary worker). Sources: printed text, Revised Edition Compendium v4.1 (unofficial), BGA card wiki https://agricola.cloudfree.jp/?p=2731 (unofficial, updated 2024-10-10), BGA forum https://sl.boardgamearena.com/forum/viewtopic.php?p=256451 (platform-official) and the official BGA game help ban list. Spec-only gap: the BGA help list bans E022 in ranked play; the engine still deals it like other ban:strong cards.",
         "tests": [
             case("E022-normal", {"food": 4}, {"play": "E022", "place": 4},
                  {"food_on_card": 4, "food_delta": -4}),
