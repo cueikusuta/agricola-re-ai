@@ -121,7 +121,8 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house` `farm_spaces_with_cattle`
+`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house`
+ `farm_spaces_with_cattle`
 
 - `unused_spaces_adjacent_to_house`（D033）は、縦横いずれかで部屋に接する未使用区画の数。複数の部屋に接する区画も1つとし、斜めのみの隣接、厩、畑、牧場は数えない。通常の未使用区画の減点は別に計算する。
 
@@ -1065,3 +1066,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 裁定（`docs/rule-decisions.md` 2026-12-28）: 所有者自身が石の家へ改築したその改築でも after_event として食料2を得る（日本語 BGA の「あなたを含む」に整合）。
 - 実装: `CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse`（`src/card_events/dispatch/construction.rs` の改築ディスパッチ、`src/renovation_reaction_ops.rs`）と `ScoreBonusRule::StoneHouseWoodClayOpponents`（`src/cards/scoring.rs` のプレイヤー横断カウント）。`src/cards/per_card/e154.rs` に実行テスト9件（他者改築・石到達前・自己改築・カード不在時・家変なし・得点2種）。
 - 出典: BGA wiki ?p=2599、Unofficial Compendium v4.1（いずれも非公式）。
+
+## 2026-12-28追補：A060 東洋かまど・E054 密輸品・E097 受益者 — status を bga_checked へ昇格
+
+- `E054` と `E097` は `review.unresolved_fields` が空で実装と実行テストが main に揃っていたため、`review.status` のみ `needs_resolution` から `bga_checked` へ変更した（`implementation_status` は `tested`、台帳も `tested` のまま）。
+- `A060` は `effects: null` のままではバリデータが `bga_checked` を許さないため見送り（effects の記入が別途必要）。
+- 見送り: `C060` は card_tags（「かまど」タグ）を表す語彙フィールドが無く、`D151` は pending resume が入れ子の対話決定を持てない実装差が残るため `needs_resolution` を維持。
