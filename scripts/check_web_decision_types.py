@@ -85,7 +85,6 @@ PENDING_KIND_ALLOWLIST = {
     "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
     "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
-    "C152PuppeteerInterrupt": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }

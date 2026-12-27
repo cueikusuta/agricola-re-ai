@@ -214,6 +214,22 @@ impl Game {
         )
     }
 
+    /// Resolve the actual C152 owner choice on a disposable final-work projection.
+    pub(crate) fn preview_resume_c152_interrupt(
+        &mut self, resolution: PendingResolution, space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::TravelingPlayers || !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution,PendingResolution::C152PuppeteerInterrupt { .. }) {
+            return Err("expected the recorded C152 interrupt".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve an A003 answer on a disposable clone without entering harvest.
     pub(crate) fn preview_resume_paper_knife(
         &mut self,
