@@ -129,7 +129,10 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
+        if self.kind == crate::cards::CardKind::MultiType
+            && self.external_id != "D060"
+            && self.external_id != "D059"
+        {
             return true;
         }
         // D069 小温室 places its vegetables on the round spaces, but the
@@ -205,6 +208,8 @@ impl RegisteredCard {
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // E026 has a trigger index, but no live owner offer (#2700).
+                    | WorkPhaseEndOfferSow { .. }
             )
         })
     }
@@ -227,7 +232,10 @@ impl RegisteredCard {
     // D060 has a minor card back. Keep its catalog identity separate
     // from the hand slot it occupies (rule-decisions, multi_type_counting).
     fn deal_kind(&self) -> CardKind {
-        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+        // D060 大製陶所 and D059 掘り土窯 carry a minor card back in the deal
+        // pool while keeping their printed multi-type role.
+        if matches!(self.external_id.as_str(), "D060" | "D059") && self.kind == CardKind::MultiType
+        {
             CardKind::MinorImprovement
         } else {
             self.kind

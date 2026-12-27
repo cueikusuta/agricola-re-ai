@@ -287,7 +287,7 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
-                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                "A130", "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
