@@ -217,6 +217,9 @@ pub(super) fn resolve_harvest_and_sow(
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
         }
+        CardEffect::AfterSowGainPerVegetableField { good, amount } => {
+            handle_after_sow_gain_per_vegetable_field(ctx, good, *amount)?
+        }
         // A079 園芸用くわ / C073 海藻肥料 (after_sow, `sow_unconditional`)
         CardEffect::AfterSowGainIfVegetableSown { gains } => {
             handle_after_sow_gain_if_vegetable_sown(ctx, gains)?

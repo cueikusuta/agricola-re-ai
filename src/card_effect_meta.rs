@@ -514,6 +514,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_sow_gain_per_stable",
             &[AfterSow],
         ),
+        CardEffect::AfterSowGainPerVegetableField { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_vegetable_field",
+            &[AfterSow],
+        ),
         CardEffect::AfterSowGainWithRoundAlternative { .. } => row(
             TriggerPhase::After,
             "after_sow_gain_with_round_alternative",
@@ -890,6 +895,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_grant_sow_on_space",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpaceGrantRenovation { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_grant_renovation",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_wood_play_occupation",
@@ -1003,9 +1013,19 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "end_of_work_phase_gain_if_spaces_occupied",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_farmyard_good_placed",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_unoccupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_owner_exactly_one_space_unoccupied_by_anyone",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
@@ -1645,6 +1665,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundCollectOwnRoundSpace => row(
             TriggerPhase::After,
             "start_round_collect_own_round_space",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_more_building_resources_than_all",
             &[RoundStart],
         ),
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => row(

@@ -330,6 +330,11 @@ fn renovation_payment_with_e123_stack(
         .into_iter()
         .flatten()
         .collect(),
+        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+        // building resources, so the material saturates at zero while the
+        // reed keeps its normal amount (the printed text discounts only the
+        // building material; no reed fallback, unlike E087 above).
+        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
