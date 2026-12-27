@@ -621,9 +621,16 @@ mod tests {
         }
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D059 spec JSON");
-        assert_eq!(spec["review"]["status"], "bga_checked");
-        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
-        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["status"], "needs_resolution");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
+            .as_array()
+            .expect("unresolved_fields")
+            .iter()
+            .map(|item| item.as_str().expect("unresolved field text"))
+            .collect();
+        assert_eq!(unresolved.len(), 1);
+        assert!(unresolved[0].contains("MinorBakingSlot::EarthOven"));
     }
 
     /// Issue #3983: the engine play path returns the owned Fireplace to the
@@ -677,6 +684,17 @@ mod tests {
             .improvements
             .push(Improvement::Fireplace2);
 
+        // Before the play the Earth Oven slot is not owned, so its bake is rejected.
+        game.public.players[0].supply.grain = 2;
+        let earth = crate::baking_capability::BakingSourceAllocation {
+            source: crate::baking_capability::BakingSource::Minor(MinorBakingSlot::EarthOven),
+            grain: 2,
+        };
+        assert!(
+            game.preview_registered_baking(0, &[earth]).is_err(),
+            "the Earth Oven slot cannot be quoted before D059 is played"
+        );
+
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -684,6 +702,13 @@ mod tests {
             },
         })
         .expect("playing D059 with Fireplace2 owned must succeed");
+
+        // The printed Bake Bread rate is the owned Earth Oven slot.
+        let food_before = game.public.players[0].supply.food;
+        let quote = game
+            .preview_registered_baking(0, &[earth])
+            .expect("the played Earth Oven bakes 2 grain");
+        assert_eq!(quote.supply.food, food_before + 4);
 
         let owner = &game.public.players[0];
         assert!(owner.played_cards.iter().any(|id| id == CARD));

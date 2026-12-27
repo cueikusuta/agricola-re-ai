@@ -923,21 +923,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn actual_minor_oven_ownership_is_dealt_and_quoted_only_after_play() {
+    fn actual_minor_oven_ownership_is_held_from_deals_and_quotes_only_after_play() {
         use crate::model::Game;
         use crate::predicate_expr::{CountSource, PredicateContext};
         let registry = crate::registry::build_default_registry().unwrap();
-        let ids = ["E063", "E064", "D059"];
+        let ids = ["E063", "E064"];
         for players in 2..=4 {
             let pool = crate::registry::CardPool::new(&registry, players);
             for id in ids {
-                let card = registry
-                    .get_by_external(id)
-                    .expect("typed minor oven definition");
-                assert!(
-                    pool.contains(card.id),
-                    "{id} must be dealt through the normal pool at {players} players"
-                );
+                let card = registry.get_by_external(id).expect("typed held definition");
+                assert!(!pool.contains(card.id));
             }
         }
 
