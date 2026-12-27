@@ -170,7 +170,12 @@ fn c117_gains_one_wood_for_a_space_adjacent_to_own_worker() {
     // shares an edge with it.
     game.public.used_by_player[0].insert(Space::DayLaborer);
     let wood_before = game.public.players[0].supply.wood;
-    place(&mut game, 0, Space::ClayPit, "seat 0 Clay Pit must complete");
+    place(
+        &mut game,
+        0,
+        Space::ClayPit,
+        "seat 0 Clay Pit must complete",
+    );
     assert_eq!(
         game.public.players[0].supply.wood,
         wood_before + 1,
@@ -184,7 +189,12 @@ fn c117_does_not_trigger_on_a_diagonal_or_foreign_worker() {
     // Forest is only diagonal to Day Labourer, so the owner gains nothing.
     game.public.used_by_player[0].insert(Space::Forest);
     let wood_before = game.public.players[0].supply.wood;
-    place(&mut game, 0, Space::DayLaborer, "seat 0 Day Labourer must complete");
+    place(
+        &mut game,
+        0,
+        Space::DayLaborer,
+        "seat 0 Day Labourer must complete",
+    );
     assert_eq!(
         game.public.players[0].supply.wood, wood_before,
         "Forest is only diagonal to Day Labourer, so C117 grants nothing"
