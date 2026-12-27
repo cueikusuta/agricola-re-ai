@@ -936,7 +936,7 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 ## 2026-12-27追補：C156 装蹄師 — 累積スペースへの家畜追加と「そのスペースに立つ家畜」カウント源
 
 ### 新しい `operation: other` の kind
-- `add_animal_to_accumulation`: `space`（累積スペース。C156 は `cattle_market`）、`animal`、`add_amount`。共通ストックから指定した累積スペースへ家畜を加える。仕様JSON の `effects` は未記入（C156 は `effects: null`）だが、Rust 実装は `CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal`（`src/card_events/on_play.rs` の `handle_on_play_add_animal_to_space_and_gain_per_space_animal`）で同じ操作を実行する。
+- `add_animal_to_accumulation`: `space`（累積スペース。C156 は `cattle_market`）、`animal`、`add_amount`。共通ストックから指定した累積スペースへ家畜を加える。仕様JSON の `effects` には on_play の step として記入し（`kind: add_animal_to_accumulation`、`space: cattle_market`、`animal: cattle`、`add_amount: 1`）、Rust 実装は `CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal`（`src/card_events/on_play.rs` の `handle_on_play_add_animal_to_space_and_gain_per_space_animal`）で同じ操作を実行する。
 
 ### 新しいカウント源（`count` / `per` の `source`）
 - `animals_on_accumulation_space`: 指定した累積スペースに立っている家畜の数（`space` と家畜種で限定）。C156 は `cattle_market` に立つ牛を数え、プレイ直前に追加した1頭も既存の牛も同じように数える。
