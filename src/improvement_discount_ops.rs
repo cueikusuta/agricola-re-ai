@@ -124,10 +124,7 @@ pub fn discount_good_for(
 /// D096 家具調達人 (Furnisher): the cost of an offered improvement with
 /// `discount` removed from its wood cost. Improvements that do not cost wood
 /// are left unchanged (the Compendium ruling keeps them eligible).
-pub fn d096_wood_discounted_cost(
-    base: &BTreeMap<Good, u32>,
-    discount: u32,
-) -> BTreeMap<Good, u32> {
+pub fn d096_wood_discounted_cost(base: &BTreeMap<Good, u32>, discount: u32) -> BTreeMap<Good, u32> {
     let mut cost = base.clone();
     if let Some(wood) = cost.get_mut(&Good::Wood) {
         *wood = wood.saturating_sub(discount);

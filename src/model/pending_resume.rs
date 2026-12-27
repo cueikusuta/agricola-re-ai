@@ -4290,21 +4290,16 @@ impl Game {
                         }
                     };
                     let base_wood = base.get(&crate::model::Good::Wood).copied().unwrap_or(0);
-                    let offered_wood = offered
-                        .get(&crate::model::Good::Wood)
-                        .copied()
-                        .unwrap_or(0);
+                    let offered_wood = offered.get(&crate::model::Good::Wood).copied().unwrap_or(0);
                     let credit = base_wood.saturating_sub(offered_wood);
                     if credit > 0 {
                         let current = self.public.players[pending.player]
                             .supply
                             .get(crate::model::Good::Wood);
-                        self.public.players[pending.player]
-                            .supply
-                            .set_uncounted(
-                                crate::model::Good::Wood,
-                                current.saturating_add(credit),
-                            );
+                        self.public.players[pending.player].supply.set_uncounted(
+                            crate::model::Good::Wood,
+                            current.saturating_add(credit),
+                        );
                     }
                 }
                 match candidate {
@@ -6266,7 +6261,10 @@ impl Game {
         Ok(())
     }
 
-    fn queue_d096_next_improvement_offer(&mut self, pending: &PendingDecision) -> Result<(), String> {
+    fn queue_d096_next_improvement_offer(
+        &mut self,
+        pending: &PendingDecision,
+    ) -> Result<(), String> {
         let remaining = pending
             .context
             .get("d096_remaining_offers")
