@@ -177,6 +177,9 @@ pub enum PurchaseMode {
     Auto,
     Pay,
     Exchange(Improvement),
+    /// D025 魔女の踊り場 counts as a no-effect Fireplace and may be returned
+    /// instead of a real Fireplace when building a Cooking Hearth.
+    ExchangeD025,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BakeAllocation {

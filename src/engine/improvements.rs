@@ -481,6 +481,7 @@ fn buy_improvement_impl(
         .position(|&x| x == item)
         .ok_or("improvement unavailable")?;
     let is_hearth = matches!(item, Improvement::Hearth4 | Improvement::Hearth5);
+    let d025_exchange = matches!(mode, PurchaseMode::ExchangeD025);
     let exchange = match mode {
         PurchaseMode::Pay => None,
         PurchaseMode::Auto if is_hearth => p
@@ -498,11 +499,17 @@ fn buy_improvement_impl(
             }
             Some(old)
         }
+        PurchaseMode::ExchangeD025 => {
+            if !is_hearth {
+                return Err("D025 can only be exchanged for a Cooking Hearth".into());
+            }
+            None
+        }
     };
     let paid_supply = {
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
-        let costs = if exchange.is_none() {
+        let costs = if exchange.is_none() && !d025_exchange {
             let resolved = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
