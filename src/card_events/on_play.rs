@@ -622,6 +622,11 @@ pub(super) fn handle_on_play_build_stable(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     for _ in 0..amount {
+        // Optional paid builds (C089: 1 wood) resolve as a no-op when the
+        // owner cannot pay; the play itself still succeeds.
+        if p.supply.get(crate::model::Good::Wood) < wood_cost {
+            break;
+        }
         let Some(cell) = crate::engine::free_stable_site_candidates(p, scope)
             .into_iter()
             .next()

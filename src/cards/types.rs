@@ -1486,6 +1486,12 @@ pub enum PassiveRule {
     /// Registration copies OccupationCostSubstitution::e060_working_gloves().
     /// Appended at enum tail for serde stability.
     WorkingGloves,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched into
+    /// `Player::c089_stable_master`; the chosen stable is derived live from
+    /// board state (first unfenced stable holding a single type). Appended
+    /// at enum tail for serde stability.
+    OneUnfencedStableCapacity3,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

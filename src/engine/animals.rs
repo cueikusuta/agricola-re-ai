@@ -126,15 +126,29 @@ pub fn place_animals(
         past.quantity += n;
     }
     for i in &plan.to_stables {
-        if *i >= FARM_CELLS
-            || !seen.insert(200 + *i as u8)
-            || !p.farm[*i].stable
-            || !matches!(p.farm[*i].tile, Tile::Empty)
-            || p.farm[*i].stable_animal.is_some()
+        if *i >= FARM_CELLS || !p.farm[*i].stable || !matches!(p.farm[*i].tile, Tile::Empty)
         {
             return Err("invalid stable assignment".into());
         }
-        p.farm[*i].stable_animal = Some(plan.animal)
+        // The first entry for a cell must claim an empty stable; repeat
+        // entries add one more animal of the same species up to the cell
+        // capacity (E012 / C089). Mixed species in one stable never pass:
+        // a cell with a different `stable_animal` fails the species check.
+        if p.farm[*i].stable_animal.is_none() {
+            if !seen.insert(200 + *i as u8) {
+                return Err("invalid stable assignment".into());
+            }
+            p.farm[*i].stable_animal = Some(plan.animal);
+            p.farm[*i].stable_extra = 0;
+        } else if p.farm[*i].stable_animal == Some(plan.animal) {
+            let held = 1 + p.farm[*i].stable_extra + 1;
+            if held > p.unfenced_stable_cell_capacity(*i) {
+                return Err("invalid stable assignment".into());
+            }
+            p.farm[*i].stable_extra += 1;
+        } else {
+            return Err("invalid stable assignment".into());
+        }
     }
     if plan.pet {
         if p.pet.is_some() {
@@ -245,7 +259,7 @@ pub(crate) fn rearrange_animals(
             || !p.farm[*i].stable
             || !matches!(p.farm[*i].tile, Tile::Empty)
             || p.farm[*i].stable_animal.is_none()
-            || *extra > p.unfenced_stable_capacity()
+            || *extra > p.unfenced_stable_cell_capacity(*i)
         {
             return Err("bad extra stable animal".into());
         }
