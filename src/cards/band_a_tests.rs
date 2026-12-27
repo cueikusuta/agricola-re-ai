@@ -7051,7 +7051,9 @@ mod a130_distribution_exclusion {
 
     #[test]
     fn a130_is_excluded_until_shared_space_vocabulary_lands() {
-        assert!(all_per_card_definitions().iter().any(|card| card.id == "A130"));
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == "A130"));
         assert!(!verified_band_a_cards().iter().any(|card| card.id == "A130"));
     }
 }
