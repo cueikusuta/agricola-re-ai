@@ -534,7 +534,7 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
                 source_card: "D051".into(),
                 payload: json!({"type": "returning_home_decision", "stage": "round_end", "card_id": "D051"}),
             },
-            state_hash_before: String::new(),
+            state_hash_before: session.game.state_hash(),
             context: json!({"type": "returning_home_decision", "effect": effect}),
             continuation: Continuation::ReturningHome(Box::new(ReturningHomeContinuation {
                 stage: ReturningHomeStage::RoundEnd,
