@@ -198,6 +198,7 @@ impl RegisteredCard {
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A156Buyer
                         | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman

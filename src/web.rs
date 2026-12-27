@@ -1836,6 +1836,31 @@ fn c152_answer(
     Ok(PendingResolution::C152PuppeteerInterrupt { detail })
 }
 
+fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "A156" || payload.get("type").and_then(Value::as_str) != Some("a156_buyer") {
+        return None;
+    }
+    let space: crate::model::Space = serde_json::from_value(payload.get("space")?.clone()).ok()?;
+    Some(json!({
+        "type": "a156_buyer",
+        "decision_id": id,
+        "source_card": "A156",
+        "player": 0,
+        "actor": payload.get("actor"),
+        "space": space,
+    }))
+}
+
 fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4169,6 +4194,9 @@ impl Session {
                 },
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
+                    a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c060_before_bake_offer(pending, pending.id).is_some() => {
                     c060_before_bake_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6842,6 +6870,27 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("a156_accept").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の買い付け人の選択ではありません。")?;
+            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                return Err("現在の買い付け人の選択ではありません。".into());
+            }
+            let accept = input
+                .get("a156_accept")
+                .and_then(Value::as_bool)
+                .ok_or("買い付け人の受諾か辞退を指定してください。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({ "accept": accept }),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
