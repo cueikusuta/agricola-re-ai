@@ -1025,6 +1025,28 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            // The initial dispatcher only reaches E148 after the actor's own
+            // chain completes. A paused actor must still consume the same
+            // reserved stable once before the next placement. A prior E148
+            // offer has already removed its reservation, so this re-entry
+            // cannot build another stable from the same space.
+            if let Some(offer) = crate::card_events::dispatch_e148_reserved_stable_trigger(
+                &next.card_set,
+                player,
+                space,
+                &mut next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+            )? {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             if let Some(offer) = crate::card_events::cord_maker_offer(
                 &next.card_set,
                 &next.public.players,
