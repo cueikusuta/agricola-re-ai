@@ -326,7 +326,7 @@
 | `add_good_to_matching_fields` | `field_match,placement`で対象畑と既存品物の下位置を指定 |
 | `take_all_goods_from_round_space` | `good,source=this_card_round_markers,consume_markers=true,amount=all`。同一ラウンドに重なったマーカーを**カード所有者ごと**に数えて全量取得・原子的に除去（A111） |
 | `custom(["count",source])` | source: `pastures_at_least_3_spaces`, `cooking_improvements`, `wood_accumulation_spaces_with_exactly_2`, `wood_accumulation_spaces_with_at_least_3`, `fields_gained_this_event`, `fields_harvested_last_grain`, `fields_harvested_last_vegetable` |
-| `grant_action` | action: `minor_improvement` / `major_or_minor_improvement`。手札/市場を合法なものに限定 |
+| `grant_action` | action: `minor_improvement` / `major_or_minor_improvement`。手札/市場を合法なものに限定。`counts_as_minor_improvement_action: false` は「小進歩アクション」扱いを外す（B131） |
 
 ### 時点・保存の契約
 - `A095` および `A107`: `trigger=after_worker_space` の効果でも `snapshot=before_event` とし、**通常アクションで取り除く前の累積数**を判定。発動時の資源/食料は通常アクション完了後に増減。未公開・未来情報を参照しない。
@@ -559,7 +559,7 @@
 | `ignore_occupation` 拡張 (`operation: other`) | `occupied_by_scope`（`"all"` / `"neighbors_only"` / `"right_neighbor_last"`）, `space_selector`（`round_slot_space(13)` 等） | `B129` 隣り合わせた人（左右隣人占有のみ無視）、`C150` オウムブリーダー（右隣直前スペース）、`D151` スピンドクター |
 | `return_placed_person_home` (`operation: other`) | `person_selector`（`any_own` / `on_space(meeting_place)` / `just_placed`）, `usable_again_this_round` (bool) | `D093` 羊調査員、`D094` 恐妻家、`D150` 信仰深い配偶者 |
 | `skip_next_person_placement` (`operation: other`) | `defer_to`（`"later_in_round"` / `"lost"`） | `D053` 茶屋、`D134` 牡蠣食べ |
-| `grant_action` 拡張 (`operation`) | `without_person` (bool: 人物未配置で実行), `timing` (`immediate` / `deferred_token`), `free_cost` (bool), `source` (`hand_only` / `market_only` / `any`) | `C094` 厩掃除人、`D018` 蒸気鋤、`D087` 建築士、`D097` 無心する学生、`D130` 日曜大工、`E115` 種の下僕 |
+| `grant_action` 拡張 (`operation`) | `without_person` (bool: 人物未配置で実行), `timing` (`immediate` / `deferred_token`), `free_cost` (bool), `source` (`hand_only` / `market_only` / `any`), `counts_as_minor_improvement_action` (bool: false で小進歩アクション扱いを外す) | `C094` 厩掃除人、`D018` 蒸気鋤、`D087` 建築士、`D097` 無心する学生、`D130` 日曜大工、`E115` 種の下僕、`B131` 装備品揃え |
 | `skip_phase` (`operation: other`) | `scope` (`entire_next_harvest` / `field_and_breeding_this_harvest`), `waive_feeding` (bool) | `C108` 居候（次の収穫スキップ・給餌不要）、`E058` 昼どきのビール（畑・繁殖フェイズスキップ） |
 | `forbid_action` (`operation: other`) | `action` (`play_occupation` / `family_growth` / `discard_goods`), `goods`, `until_round`, `escape_condition` | `D050` 対外援助（R12〜14制限）、`E101` はみだし者（職業禁止）、`E124` 市長候補者（木・石廃棄禁止）、`E155` 空想家（家族増員禁止＋解除条件） |
 
