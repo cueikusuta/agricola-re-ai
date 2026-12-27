@@ -66,7 +66,7 @@
       "notes": "Fourth use: the top of the source's table, 9 distinct goods."
     },
     {
-      "id": "C104-fifth-use-unresolved",
+      "id": "C104-fifth-use-begging-only",
       "scope": "effect_only",
       "setup": {
         "occupation_in_play": [
@@ -81,9 +81,9 @@
       },
       "expected": {
         "begging_markers_delta": 1,
-        "goods_gained": null
+        "goods_gained": 0
       },
-      "notes": "Neither source states the 5th-and-later behavior; the provisional MQ-13 default (begging marker only, no goods) is recorded in review.unresolved_fields and is not an official ruling."
+      "notes": "2026-12-27 user-approved provisional MQ-13 ruling: the 5th use grants 1 begging marker and 0 goods. The current engine still blocks the 5th use (implementation gap tracked by implementation_status=in_progress)."
     },
     {
       "id": "C104-owner-only-space",
