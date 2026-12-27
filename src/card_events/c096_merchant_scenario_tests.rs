@@ -34,7 +34,7 @@ fn filler(kind: CardKind, i: usize) -> CardDefinition {
 fn game_set() -> CardSet {
     let mut defs = vec![card_definition(), free_minor(MINOR_A), free_minor(MINOR_B)];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        for i in 0..11 {
+        for i in 0..14 {
             defs.push(filler(kind, i));
         }
     }
