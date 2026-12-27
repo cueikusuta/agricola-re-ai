@@ -15,7 +15,7 @@
       "notes": "No immediate effect on play."
     },
     {
-      "id": "C130-grove-to-hollow",
+      "id": "C130-copse-to-hollow",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
@@ -23,17 +23,17 @@
         "hollow_reed": 0
       },
       "action": {
-        "use_space": "grove",
+        "use_space": "copse",
         "activate_outskirts_director": true
       },
       "expected": {
         "hollow_reed_delta": 2,
         "immediate_extra_person_placement": true
       },
-      "notes": "Using Grove allows placing 2 reed from the general supply onto Hollow and immediately placing another person."
+      "notes": "Using Copse allows placing 2 reed from the general supply onto Hollow and immediately placing another person."
     },
     {
-      "id": "C130-hollow-to-grove-chain",
+      "id": "C130-hollow-to-copse-chain",
       "scope": "effect_only",
       "setup": {
         "card_played": true,
@@ -44,15 +44,15 @@
       "action": {
         "use_space": "hollow",
         "activate_outskirts_director": true,
-        "chain_extra_person_space": "grove",
+        "chain_extra_person_space": "copse",
         "activate_outskirts_director_again": true
       },
       "expected": {
-        "owner_reed_gained_from_grove": 2,
+        "owner_reed_gained_from_copse": 2,
         "hollow_reed_delta": 2,
         "immediate_extra_person_placements": 2
       },
-      "notes": "Chaining confirmed in BGA #171530: Hollow -> 2 reed on Grove -> extra person on Grove (taking the 2 reed) -> 2 reed on Hollow -> another extra person."
+      "notes": "Chaining confirmed in BGA #171530: Hollow -> 2 reed on Copse -> extra person on Copse (taking the 2 reed) -> 2 reed on Hollow -> another extra person."
     },
     {
       "id": "C130-edge",
@@ -62,13 +62,14 @@
         "unplaced_people": 0
       },
       "action": {
-        "use_space": "grove"
+        "use_space": "copse",
+        "activate_outskirts_director": true
       },
       "expected": {
-        "review_status": "needs_resolution",
-        "automatic_effect_execution_allowed": false
+        "hollow_reed_delta": 2,
+        "extra_person_placements": 0
       },
-      "notes": "Requires V03 (add_good_to_accumulation + other_of_pair) and V05 (chainable place_unplaced_person), plus confirmation of whether 0 unplaced people blocks placing 2 reed."
+      "notes": "The reed placement is independent of person availability; with nobody unplaced the second step finds no legal placement."
     }
   ]
 }

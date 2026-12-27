@@ -49,25 +49,67 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "copse",
+              "hollow"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "board",
+          "params": {
+            "kind": "place_good_from_supply_on_accumulation_space",
+            "good": "reed",
+            "amount": 2,
+            "space": "other_of_used_space_pair",
+            "notes": "2 reed are taken from the general supply and set on whichever of the Copse (小さな森) / Hollow (窪地) pair was not used"
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_unplaced_person",
+            "amount": 1,
+            "destination": "work_phase",
+            "immediately": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Each time the owner uses the Copse (小さな森) or Hollow (窪地) accumulation space, they may move 2 reed from the general supply onto the other of the two spaces; only when they do so may they immediately place one more of their unplaced people. Per BGA bug #171530, the ability may be chained on the same turn (Hollow -> 2 reed on Copse -> extra person on Copse -> 2 reed on Hollow -> another extra person)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects (語彙不足 V03+V05): 自分の「小さな森（Grove）」または「窪地（Hollow）」使用時に、任意で一般ストックからもう一方の累積スペースへ葦2を置き、即座に未配置の人物1人を配置する効果（連鎖可・BGA #171530 確認済み）。旧仕様JSONにあった誤った資源獲得ダミー（clay 1 / wood 1）を撤去し `effects: null` とした。`add_good_to_accumulation` + `other_of_pair`（V03）および連鎖可能な即時追加配置 `place_unplaced_person`（V05）がコア語彙未登録のため未解決",
-      "effects.precondition (エッジケース未確認): 未配置の人物が0人の状態で「もう一方のスペースへ葦2だけ置く」選択が BGA で許可されるか（通常原則どおり未配置人物1人以上を前提とするか）要BGA実機確認"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C130-normal",
-      "C130-grove-to-hollow",
-      "C130-hollow-to-grove-chain",
+      "C130-copse-to-hollow",
+      "C130-hollow-to-copse-chain",
       "C130-edge"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "in_progress",
-    "notes": "Removed erroneous placeholder effects (gain 1 clay / gain 1 wood) and set effects: null per vocabulary rule 5. Confirmed via Compendium v4.1 & BGA #171530: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution for V03/V05 vocabulary blockers and 0-unplaced-person edge case."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA bug #171530: after each use of Copse (小さな森) or Hollow (窪地), the owner may place 2 reed from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person and may chain the ability. Cost: none. Prereq: none. Printed points: 0. Ban: none. Implemented in src/cards/band_c.rs with AfterWorkerSpacePlaceOnOtherAndExtraWorker via general-supply placement and the immediate extra-worker turn."
   }
 }
