@@ -1824,7 +1824,7 @@ impl PublicState {
         good: crate::model::Good,
     ) -> u32 {
         use crate::card_storage::CardStorageItem;
-        let mut discarded = 0;
+        let mut discarded: u32 = 0;
         if let Some(p) = self.players.get_mut(player) {
             let amount = p.supply.get(good);
             if amount > 0 {
