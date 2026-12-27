@@ -182,7 +182,63 @@ fn play_one_hand_card_plays_offered_minor_at_normal_cost() {
 
 #[test]
 fn play_one_hand_card_survives_save_load_and_resumes() {
-    let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
+    // A save/load round-trip replays the logged actions from the initial
+    // state, so this scenario must start from an honest initial state
+    // (with_cards_and_hands records the drafted hands) and mutate nothing
+    // that the replay cannot reproduce, exactly like the A034 save/load
+    // precedent: only set the pending decision itself, which the replay
+    // honours as a paused state.
+    let mut definitions = card_set_for_game(2, true).definitions;
+    definitions.push(CardDefinition {
+        id: SOURCE.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    });
+    definitions.push(fixture_occupation());
+    definitions.push(fixture_minor());
+    let pool = crate::cards::CardSet::new(definitions)
+        .projected_for_players(2)
+        .expect("2697 save fixture set projects");
+    // Full 7+7 drafted hands: seat 0 carries the two fixture cards plus
+    // six more of each kind, seat 1 the next seven of each kind.
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
+    hands[0].push(OCC_ID.to_owned());
+    hands[0].push(MIN_ID.to_owned());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut source = pool
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != OCC_ID && card.id != MIN_ID);
+        hands[0].extend(source.by_ref().take(6).map(|c| c.id.clone()));
+        hands[1].extend(source.by_ref().take(7).map(|c| c.id.clone()));
+    }
+    let mut game = Game::with_cards_and_hands(
+        Config {
+            players: 2,
+            seed: 2697,
+            additional_action_space_enabled: false,
+        },
+        pool,
+        hands,
+    )
+    .expect("2697 save fixture game");
+    // Bank food through a logged action so the save replays cleanly
+    // (Day Laborer pays 2 food; the occupation fee is 1, leaving 1).
+    let seat = game.public.active_player;
+    assert_eq!(seat, 0, "fixture hand belongs to the first player");
+    game.apply(crate::model::Action {
+        space: crate::model::Space::DayLaborer,
+        detail: crate::model::Detail::None,
+    })
+    .expect("Day Laborer banks food through a logged action");
+    assert!(
+        game.public.players[seat].supply.food >= 1,
+        "logged action banked the fee food"
+    );
     let decision = offer(&mut game, occ_and_minor_options());
     assert!(game.pending().is_some(), "offer queued before the save");
     let saved = game.save_json().expect("save with a pending hand play");
@@ -198,7 +254,10 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         outcome.is_ok(),
         "resumed occupation play accepted: {outcome:?}"
     );
-    assert_eq!(restored.public.players[0].supply.food, 2);
+    assert_eq!(
+        restored.public.players[0].supply.food, 1,
+        "2 banked food minus the 1-food occupation fee"
+    );
     assert!(restored.public.players[0]
         .played_cards
         .iter()
