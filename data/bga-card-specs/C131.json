@@ -97,11 +97,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: predicate 'any Lessons action space is occupied (by any player)' (covering both base and 3+/4p Lessons spaces) is not registered in docs/bga-card-effect-vocabulary.md",
-      "effects[0].steps: playing an occupation for a fixed 1-food occupation cost and immediately triggering Grain Seeds effects on the newly played occupation (plus BGA pickup-vs-play ordering noted in bug #136771) lacks registered vocabulary and engine trigger-ordering support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C131-normal",
       "C131-grain-seeds-with-lesson-occupied",
@@ -110,7 +107,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA forum & bug #136771)",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2958), and BGA forum (p=119236): when any Lessons space is occupied (by any player), using Grain Seeds optionally allows playing 1 occupation for an occupation cost of 1 food (corrected from prior erroneous 'free' / optional:false draft), and if the played occupation has a Grain Seeds effect it triggers immediately. Kept needs_resolution due to missing Lessons-occupied predicate and fixed-cost occupation-play / trigger-ordering vocabulary."
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2958), and BGA forum (p=119236): when any Lessons space is occupied (by any player), using Grain Seeds optionally allows playing 1 occupation for an occupation cost of 1 food (corrected from prior erroneous 'free' draft), and if the played occupation has a Grain Seeds effect it triggers immediately. 2026-12-27 (Issue #3984): the Lessons-occupied predicate (action_space_occupied / lessons_any) and the 1-food occupation play with immediate re-trigger are registered and implemented (src/cards/per_card/c131.rs, card_events::worker::handle_c131_private_teacher_after_worker, pending_resume C131 branch); unresolved_fields cleared and implementation_status set to tested."
   }
 }

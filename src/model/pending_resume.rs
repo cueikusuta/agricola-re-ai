@@ -5359,6 +5359,64 @@ impl Game {
                     trigger_space,
                 },
                 PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "C131" => {
+                let Some(detail) = detail else {
+                    // C131 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("C131 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("C131 owner no longer holds the card".into());
+                }
+                if *trigger_space != Space::GrainSeeds {
+                    return Err("C131 trigger is not the Grain Seeds space".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("C131 resolution must be an occupation-play detail".into()),
+                };
+
+                // C131's food 1 is additive: the canonical helper pays the
+                // selected occupation's printed/special costs plus this fee
+                // (the E131 shape). A nested decision is refused and the
+                // complete snapshot is restored rather than half-applying it.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::C131_OCCUPATION_FOOD_COST,
+                        None,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the C131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                }
+                result
+            }
+
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
             ) if source_card == "C028" => {
                 let Some(detail) = detail else {
                     // C028 is optional: declining changes nothing.

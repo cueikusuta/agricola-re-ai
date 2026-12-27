@@ -7,13 +7,14 @@
 // (spec bga.eligibility 2:no, 3:yes, 4:yes), carried by a trailing
 // MinimumPlayers(3) prerequisite effect.
 //
-// Deliberately NOT claimed (spec review.unresolved_fields, status stays
-// needs_resolution): the after-Grain-Seeds trigger (any Lessons space
-// occupied -> may play 1 occupation for 1 food, newly played occupation's
-// own Grain-Seeds trigger firing immediately) has no registered predicate
-// or CardEffect vocabulary and no engine trigger-ordering support. No
-// substitute variant is defined and nothing is faked; the four contract
-// cases stay pinned as unresolved below.
+// The after-Grain-Seeds trigger (any Lessons space occupied -> may play 1
+// occupation for 1 food, newly played occupation's own Grain-Seeds trigger
+// firing on the same action) rides CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation
+// with spaces [GrainSeeds]; the dedicated C131 branch in
+// `card_events::worker::handle_c131_private_teacher_after_worker` adds the
+// Lessons-occupied condition and resolution pays the additive 1 food through
+// `play_occupation_with_fee`. The played occupation joins `played_cards`
+// before the After scan resumes, so its own Grain Seeds trigger fires.
 //
 // Sources (own words; details in spec bga.references): unofficial
 // Compendium v4.1 C131 entry and third-party BGA wiki page (unofficial);
@@ -25,6 +26,7 @@
 // data/bga-card-tests/C131.json.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
+use crate::model::Space;
 
 /// Returns the CardDefinition for C131 (Private Teacher).
 pub fn card_definition() -> CardDefinition {
@@ -34,9 +36,14 @@ pub fn card_definition() -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumPlayers(3),
-        }],
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation {
+                spaces: vec![Space::GrainSeeds],
+            },
+        ],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -45,11 +52,13 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, can_play, card_set_for_game, default_registry,
+        all_per_card_definitions, can_play, card_set_for_game, default_registry, CardDefinition,
         verified_band_c_cards, CardEffect, CardKind, CardRequirement, CardSet, Good,
         PostPlayDestination,
     };
-    use crate::model::{Config, Game, Player};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Player, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
 
     const CARD: &str = "C131";
     const SPEC: &str = include_str!(concat!(
@@ -72,7 +81,10 @@ mod tests {
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         assert_eq!(
             definition.effects,
-            vec![CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) }]
+            vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) },
+                CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces: vec![Space::GrainSeeds] },
+            ]
         );
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C131 spec JSON");
@@ -163,32 +175,221 @@ mod tests {
         assert!(err.contains("not eligible for this player count"), "{err}");
     }
 
-    /// The Grain-Seeds trigger, its Lessons-occupied condition, the
-    /// 1-food occupation play and the immediate re-trigger stay blocked:
-    /// no existing predicate/variant expresses them and no engine path
-    /// resolves them. Nothing is faked; the spec keeps both items open.
-    #[test]
-    fn c131_grain_seeds_trigger_stays_recorded_as_unresolved() {
-        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C131 spec JSON");
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("unresolved_fields")
-            .iter()
-            .map(|item| item.as_str().expect("unresolved field text"))
-            .collect();
-        assert_eq!(unresolved.len(), 2);
-        assert!(unresolved.iter().any(|t| t.contains("Lessons")), "predicate stays open");
-        assert!(unresolved.iter().any(|t| t.contains("trigger-ordering")), "ordering stays open");
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
-        let ids: Vec<&str> = spec["review"]["test_case_ids"]
-            .as_array()
-            .expect("ids")
-            .iter()
-            .map(|id| id.as_str().expect("case id"))
-            .collect();
-        for required in ["C131-normal", "C131-grain-seeds-with-lesson-occupied", "C131-no-lesson-occupied", "C131-played-occ-triggers-grain-seeds"] {
-            assert!(ids.contains(&required));
+    const TRIGGER_OCC: &str = "C131_SCEN_OCC_TRIGGER";
+    const PLAIN_OCC: &str = "C131_SCEN_OCC_PLAIN";
+    const P1_OCC: &str = "C131_SCEN_OCC_SEAT1";
+
+    fn scenario_occupation(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects,
+            post_play: PostPlayDestination::PlayedArea,
         }
+    }
+
+    fn scenario_minor(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn definition_for(id: &str) -> CardDefinition {
+        if id == CARD {
+            card_definition()
+        } else if id == TRIGGER_OCC {
+            scenario_occupation(
+                id,
+                vec![CardEffect::AfterWorkerGain {
+                    space: Space::GrainSeeds,
+                    good: Good::Grain,
+                    amount: 1,
+                }],
+            )
+        } else if id.starts_with("C131_SCEN_OCC") {
+            scenario_occupation(id, vec![])
+        } else {
+            scenario_minor(id)
+        }
+    }
+
+    /// Three-player scenario: seat 0 already played C131 and holds the plain
+    /// and Grain-Seeds-triggering occupations, seat 1 holds an occupation for
+    /// the Lessons action, and the remaining hands are zero-effect fillers.
+    fn c131_game() -> Game {
+        let mut hands: Vec<Vec<String>> = Vec::new();
+        for seat in 0..3 {
+            let mut hand: Vec<String> = Vec::new();
+            for offset in 0..7 {
+                let id = match (seat, offset) {
+                    (0, 0) => TRIGGER_OCC.to_owned(),
+                    (0, 1) => PLAIN_OCC.to_owned(),
+                    (1, 0) => P1_OCC.to_owned(),
+                    _ => format!("C131_SCEN_OCC_{seat}_{offset}"),
+                };
+                hand.push(id);
+            }
+            for offset in 0..7 {
+                hand.push(format!("C131_SCEN_MIN_{seat}_{offset}"));
+            }
+            hands.push(hand);
+        }
+        let mut definitions = vec![card_definition()];
+        for hand in &hands {
+            for id in hand {
+                if !definitions.iter().any(|card: &CardDefinition| card.id == *id) {
+                    definitions.push(definition_for(id));
+                }
+            }
+        }
+        let set = CardSet { definitions };
+        set.validate(3).expect("C131 scenario set validates");
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 131,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C131 scenario game setup");
+        game.public.players[0]
+            .played_cards
+            .push(CARD.to_owned());
+        game.public.players[0].supply.set(Good::Food, 5);
+        game.public.players[0].supply.set(Good::Grain, 0);
+        game
+    }
+
+    fn filler(game: &mut Game) {
+        let legal = game.legal_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::GrainSeeds,
+            Space::ClayPit,
+            Space::ReedBank,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("neutral filler space");
+        game.apply(Action { space, detail: Detail::None })
+            .expect("filler placement is legal");
+    }
+
+    fn seat1_uses_lessons(game: &mut Game) {
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: P1_OCC.to_owned(),
+            },
+        })
+        .expect("seat 1 plays an occupation through Lessons");
+    }
+
+    /// With a Lessons space occupied, using Grain Seeds offers the optional
+    /// 1-food occupation play to the owner.
+    #[test]
+    fn c131_offers_the_occupation_play_when_lessons_is_occupied() {
+        let mut game = c131_game();
+        seat1_uses_lessons(&mut game);
+        filler(&mut game);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .expect("Grain Seeds use with an occupied Lessons space");
+        let Transition::Paused(decision) = transition else {
+            panic!("C131 must pause for the occupation offer");
+        };
+        assert_eq!(
+            decision.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                source_card: CARD.to_owned(),
+                trigger_space: Space::GrainSeeds,
+            }
+        );
+        assert_eq!(decision.player, 0);
+    }
+
+    /// Accepting pays 1 food and plays the chosen occupation; the played
+    /// occupation's own Grain Seeds trigger fires on the same action.
+    #[test]
+    fn c131_played_occupation_pays_one_food_and_triggers_grain_seeds() {
+        let mut game = c131_game();
+        seat1_uses_lessons(&mut game);
+        filler(&mut game);
+        let food_before = game.public.players[0].supply.food;
+        game.apply_with_decisions(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("Grain Seeds use with an occupied Lessons space");
+        game.resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+            detail: Some(Detail::PlayOccupation {
+                card_id: TRIGGER_OCC.to_owned(),
+            }),
+        })
+        .expect("C131 resolution succeeds");
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == TRIGGER_OCC));
+        assert_eq!(owner.supply.food, food_before - 1, "1 food occupation fee");
+        assert_eq!(
+            owner.supply.grain, 2,
+            "Grain Seeds grain plus the played occupation's own trigger"
+        );
+    }
+
+    /// Declining leaves the hand and the supply untouched.
+    #[test]
+    fn c131_declining_changes_nothing() {
+        let mut game = c131_game();
+        seat1_uses_lessons(&mut game);
+        filler(&mut game);
+        let food_before = game.public.players[0].supply.food;
+        game.apply_with_decisions(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("Grain Seeds use with an occupied Lessons space");
+        game.resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+            detail: None,
+        })
+        .expect("declining C131 succeeds");
+        let owner = &game.public.players[0];
+        assert!(!owner.played_cards.iter().any(|id| id == TRIGGER_OCC));
+        assert_eq!(owner.supply.food, food_before);
+        assert_eq!(owner.supply.grain, 1);
+    }
+
+    /// Without any occupied Lessons space there is no offer.
+    #[test]
+    fn c131_no_offer_without_an_occupied_lessons_space() {
+        let mut game = c131_game();
+        filler(&mut game);
+        filler(&mut game);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .expect("Grain Seeds use with no Lessons occupation");
+        assert!(
+            matches!(transition, Transition::Completed),
+            "no offer without an occupied Lessons space: {transition:?}"
+        );
+        assert!(game.pending.is_none());
     }
 }

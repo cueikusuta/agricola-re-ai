@@ -3227,6 +3227,9 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     if card_id == "E131" {
         return handle_e131_market_master_after_worker(ctx, space, trigger, owner_used_spaces);
     }
+    if card_id == "C131" {
+        return handle_c131_private_teacher_after_worker(ctx, space);
+    }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
     // playable at fee 0 (E115's `can_perform` gate, applied to the fee-0
@@ -3464,6 +3467,65 @@ fn handle_c028_teachers_desk_after_worker(
         kind,
         String::new(),
         serde_json::json!({ "card": "C028", "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// C131 個人教師 (Private Teacher): after the owner uses Grain Seeds while any
+// Lessons space (Lessons / ExtraLessons) is already occupied in the round, the
+// owner may pay 1 food as the occupation cost and play 1 occupation from hand
+// (data/bga-card-specs/C131.json). The offer rides the shared after-worker
+// occupation pending shape with `source_card: "C131"`; the played occupation
+// joins `played_cards` before the After scan resumes, so its own Grain Seeds
+// trigger fires on the same action.
+fn handle_c131_private_teacher_after_worker(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+) -> Result<EffectResult, String> {
+    if space != Space::GrainSeeds {
+        return Ok(EffectResult::Resolved);
+    }
+    let lessons_occupied = ctx
+        .used_spaces
+        .iter()
+        .any(|used| crate::space_use_extra_action_ops::is_lessons_space(*used));
+    if !lessons_occupied {
+        return Ok(EffectResult::Resolved);
+    }
+    let food_cost = crate::space_use_extra_action_ops::C131_OCCUPATION_FOOD_COST;
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let player: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
+    let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play_in_context(
+                        card_set,
+                        card,
+                        player,
+                        play_context,
+                        food_cost,
+                    )
+            })
+        })
+    });
+    if !can_play || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card: "C131".to_owned(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "C131", "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }

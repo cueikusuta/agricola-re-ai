@@ -24,6 +24,10 @@ pub const C028_OCCUPATION_FOOD_COST: u32 = 1;
 /// additional occupation after each use of a Lessons space.
 pub const D028_OCCUPATION_FOOD_COST: u32 = 2;
 
+/// C131 個人教師 adds this food to the chosen occupation's own printed and
+/// special costs after Grain Seeds while any Lessons space is occupied.
+pub const C131_OCCUPATION_FOOD_COST: u32 = 1;
+
 /// E131 市場長 adds this food to the chosen occupation's own printed and
 /// special costs; it does not replace them (Official Appendix §4).
 pub const E131_OCCUPATION_FOOD_COST: u32 = 1;
