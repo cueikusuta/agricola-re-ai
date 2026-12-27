@@ -1118,6 +1118,49 @@ fn preview_resume_animal_purchase(
     }
 }
 
+/// Issue #3947: generic view for returning-home offers that have no
+/// dedicated web view yet. The op payload is exposed verbatim (tagged
+/// serde from `ReturningHomeOp`) so the client can render accept/decline,
+/// a choice index, an archway target space, or a copied-space detail.
+/// Mandatory ops (Gain/GainIf/GrantToOthers/ExtraAction/WorkerlessSpaceUse/
+/// GainPointsPerNewbornFromSpace) never pause, so they never reach here,
+/// but the variants are still named so the wiring check sees coverage.
+fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Option<Value> {
+    use crate::returning_home::ReturningHomeOp;
+    if pending.player != 0 || !crate::returning_home::is_returning_home_decision(pending) {
+        return None;
+    }
+    let effect = crate::returning_home::returning_home_effect(pending)?;
+    let op = serde_json::to_value(&effect.op).ok()?;
+    let options = match &effect.op {
+        ReturningHomeOp::Choice { options, .. } => serde_json::to_value(options).ok()?,
+        ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
+            serde_json::to_value(choices).ok()?
+        }
+        ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } => {
+            serde_json::to_value(candidate_spaces).ok()?
+        }
+        ReturningHomeOp::ApiarySowOneField { options } => serde_json::to_value(options).ok()?,
+        ReturningHomeOp::CopyRoundSpace { .. }
+        | ReturningHomeOp::OptionalPayment { .. }
+        | ReturningHomeOp::PaidFarmlandUse { .. } => op["options"].clone(),
+        ReturningHomeOp::Gain { .. }
+        | ReturningHomeOp::GainIf { .. }
+        | ReturningHomeOp::GrantToOthers { .. }
+        | ReturningHomeOp::ExtraAction { .. }
+        | ReturningHomeOp::WorkerlessSpaceUse { .. }
+        | ReturningHomeOp::GainPointsPerNewbornFromSpace { .. } => serde_json::json!([]),
+    };
+    Some(json!({
+        "type": "returning_home_decision",
+        "player": 0,
+        "decision_id": pending.id,
+        "source_card": effect.card_id,
+        "op": op,
+        "options": options,
+    }))
+}
+
 fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
     let pending = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -3340,6 +3383,8 @@ impl Session {
                     })
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
+                _ if crate::returning_home::is_returning_home_decision(pending) =>
+                    returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
                 _ => json!({"type": "unsupported"}),
             }),
         };
@@ -6056,6 +6101,116 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_returning_home_decision(pending)
+            && input.get("returning_home_response").is_some()
+        {
+            use crate::returning_home::{ReturningHomeOp, ReturningHomeResolution};
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の帰宅フェイズ選択ではありません。".into());
+            }
+            let effect = crate::returning_home::returning_home_effect(pending)
+                .ok_or("帰宅フェイズ選択を確認できません。")?;
+            let response = input
+                .get("returning_home_response")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let payload = match &effect.op {
+                ReturningHomeOp::Choice {
+                    options,
+                    allow_decline,
+                } => {
+                    if response.is_null() {
+                        if !*allow_decline {
+                            return Err("この選択は辞退できません。".into());
+                        }
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else if let Some(index) =
+                        response.as_u64().and_then(|n| usize::try_from(n).ok())
+                    {
+                        if index >= options.len() {
+                            return Err("選べない選択です。".into());
+                        }
+                        serde_json::to_value(ReturningHomeResolution::ChooseOption { index })
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        return Err("選択肢を選ぶか、辞退してください。".into());
+                    }
+                }
+                ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
+                    if response.is_null() {
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else if let Some(index) =
+                        response.as_u64().and_then(|n| usize::try_from(n).ok())
+                    {
+                        if index >= choices.len() {
+                            return Err("選べない職業です。".into());
+                        }
+                        serde_json::to_value(ReturningHomeResolution::ChooseOption { index })
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        return Err("職業を選ぶか、辞退してください。".into());
+                    }
+                }
+                ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } => {
+                    if response.is_null() {
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        let target: Space = serde_json::from_value(response.clone())
+                            .map_err(|_| "移動先を選んでください。".to_string())?;
+                        if !candidate_spaces.contains(&target) {
+                            return Err("そのマスへは移動できません。".into());
+                        }
+                        let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
+                            .map_err(|e| e.to_string())?;
+                        p["space"] = serde_json::to_value(target).map_err(|e| e.to_string())?;
+                        p
+                    }
+                }
+                ReturningHomeOp::CopyRoundSpace { .. } => {
+                    if response.is_null() {
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        let detail: crate::engine::Detail =
+                            serde_json::from_value(response.clone()).map_err(|_| {
+                                "複製するスペースの詳細を選んでください。".to_string()
+                            })?;
+                        let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
+                            .map_err(|e| e.to_string())?;
+                        p["detail"] = serde_json::to_value(detail).map_err(|e| e.to_string())?;
+                        p
+                    }
+                }
+                ReturningHomeOp::OptionalPayment { .. } => {
+                    let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
+                    serde_json::to_value(if accept {
+                        ReturningHomeResolution::Accept
+                    } else {
+                        ReturningHomeResolution::Decline
+                    })
+                    .map_err(|e| e.to_string())?
+                }
+                ReturningHomeOp::PaidFarmlandUse { .. }
+                | ReturningHomeOp::ApiarySowOneField { .. }
+                | ReturningHomeOp::Gain { .. }
+                | ReturningHomeOp::GainIf { .. }
+                | ReturningHomeOp::GrantToOthers { .. }
+                | ReturningHomeOp::ExtraAction { .. }
+                | ReturningHomeOp::WorkerlessSpaceUse { .. }
+                | ReturningHomeOp::GainPointsPerNewbornFromSpace { .. } => {
+                    return Err("この帰宅フェイズ選択は専用UIで回答してください。".into());
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

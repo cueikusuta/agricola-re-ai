@@ -1719,6 +1719,23 @@ pub(crate) fn d102_minor_improvement_options(
     options
 }
 
+/// Whether this pending is any returning-home decision (the shared
+/// `returning_home_decision` custom payload) pausing on the
+/// `ReturningHome` continuation. The Web layer uses this helper for the
+/// generic offer view/answer (Issue #3947); dedicated views for specific
+/// ops (apiary/steam-plow/curator/ale-benches/night-school/D102) are
+/// matched earlier and keep their own shapes.
+pub(crate) fn is_returning_home_decision(pending: &PendingDecision) -> bool {
+    pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+        && matches!(&pending.kind, PendingKind::Custom { .. })
+}
+
+/// The paused effect carried by a returning-home decision, if it decodes.
+pub(crate) fn returning_home_effect(pending: &PendingDecision) -> Option<ScheduledHomeEffect> {
+    serde_json::from_value::<ScheduledHomeEffect>(pending.context.get("effect")?.clone()).ok()
+}
+
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
         && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
