@@ -113,14 +113,34 @@ mod tests {
     fn b103_game() -> Game {
         let cards = card_set_for_game(2, true);
         assert!(cards.definition("B103").is_some());
-
-        let game = Game::with_cards(
+        let mut occupations = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .map(|card| card.id.clone());
+        let mut minors = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone());
+        let mut hands = vec![Vec::new(), Vec::new()];
+        for hand in &mut hands {
+            for _ in 0..7 {
+                hand.push(occupations.next().expect("occupation for dealt hands"));
+            }
+            for _ in 0..7 {
+                hand.push(minors.next().expect("minor improvement for dealt hands"));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 2698,
                 additional_action_space_enabled: false,
             },
             cards,
+            hands,
+            0,
         )
         .expect("card-enabled 2-player game");
         assert_eq!(game.public.active_player, 0, "seat 0 starts");
