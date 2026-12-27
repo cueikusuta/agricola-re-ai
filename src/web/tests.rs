@@ -642,6 +642,52 @@ fn e088_web_builds_and_declines_without_injected_plans() {
     owner.played_cards.push("E088".into());
     owner.house = crate::model::House::Stone;
     owner.supply.wood = 5;
+    // No vacant land: both tiers must subdivide the occupied 3x2 pasture.
+    for wood in [2u32, 3] {
+        let mut split = session.clone();
+        let player = &mut split.game.public.players[0];
+        player.supply.wood = 10 + wood;
+        let regions = [vec![2, 3, 4, 7, 8, 9]];
+        crate::engine::build_pastures_with_plan(player, &regions, None, None).unwrap();
+        player.pastures[0].animal = Some(crate::model::Animal::Sheep);
+        player.pastures[0].quantity = 8;
+        for cell in &mut player.farm {
+            if matches!(cell.tile, crate::model::Tile::Empty) {
+                cell.tile = crate::model::Tile::Room;
+            }
+        }
+        let before = player.fences.clone();
+        split.game.start_round().unwrap();
+        let decision = split.view()["decision"].clone();
+        assert_eq!(decision["type"], "fence_master");
+        let id = decision["decision_id"].as_u64().unwrap();
+        split
+            .resolve_decision(&json!({"decision_id":id,"wood":wood}))
+            .unwrap();
+        let player = &split.game.public.players[0];
+        assert!(before.is_subset(&player.fences));
+        assert_eq!(player.fences.len(), 11 + wood as usize);
+        assert_eq!(player.supply.wood, 0);
+        assert!(player.pastures.len() > 1);
+        assert_eq!(player.animal_count(crate::model::Animal::Sheep), 8);
+        assert!(!split.game.has_pending());
+        let choice = crate::round_boundary::RoundBoundaryResolution::BuildFences { wood };
+        let expected = crate::pending::PendingResolution::Custom {
+            payload: json!(choice),
+        };
+        let recorded = json!(crate::engine::RecordedAction::PendingResolution {
+            player: 0,
+            decision_id: id,
+            resolution: expected,
+            from_resume: true,
+        });
+        assert!(split
+            .game
+            .log
+            .events
+            .iter()
+            .any(|event| event.kind == "pending_resolution" && event.payload == recorded));
+    }
     session.game.start_round().unwrap();
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "fence_master");
