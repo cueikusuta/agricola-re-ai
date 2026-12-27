@@ -13478,7 +13478,10 @@ fn e148_web_offer_reserves_spaces_and_declines() {
     let owner = &reserve.game.public.players[0];
     // CPU turns may already consume a reservation into the free stable from
     // E148's other-player trigger, which keeps the reserved+built total fixed.
-    assert_eq!(owner.e148_reserved_spaces.len() + owner.occupied_stables(), 2);
+    assert_eq!(
+        owner.e148_reserved_spaces.len() + owner.occupied_stables(),
+        2
+    );
     assert_eq!(owner.available_stables(), 2);
     assert!(!reserve.game.has_pending());
 
