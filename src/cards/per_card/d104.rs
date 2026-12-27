@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn d104_is_collected_exactly_once_by_the_per_card_registry() {
-        assert_eq(
+        assert_eq!(
             all_per_card_definitions()
                 .iter()
                 .filter(|card| card.id == "D104")
