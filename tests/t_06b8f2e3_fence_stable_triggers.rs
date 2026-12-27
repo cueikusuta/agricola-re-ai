@@ -60,23 +60,17 @@ fn a083_and_b124_trigger_on_new_pastures_with_min_spaces() {
 }
 
 fn setup_three_player_game(seed: u64, played_p1: &[&str]) -> Game {
-    let mut defs = verified_basic_card_set(3).unwrap().definitions;
-    defs.extend(
-        verified_band_a_cards()
-            .into_iter()
-            .chain(verified_band_b_cards())
-            .chain(verified_band_c_cards())
-            .chain(verified_band_d_cards())
-            .chain(verified_band_e_cards())
-            .filter(|c| played_p1.contains(&c.id.as_str())),
-    );
+    let set = card_set_for_game(3, true);
+    for &id in played_p1 {
+        assert!(set.definition(id).is_some(), "{id} must be in the 3p pool");
+    }
     let mut g = Game::with_cards(
         Config {
             players: 3,
             seed,
             additional_action_space_enabled: false,
         },
-        CardSet { definitions: defs },
+        set,
     )
     .unwrap();
     for &id in played_p1 {
