@@ -420,7 +420,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainInRounds { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::StartRoundGainInRounds { .. } => {
+        CardEffect::StartRoundGainInRounds { .. }
+        | CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterWorkerGainInRounds { .. } => {
@@ -1522,7 +1523,8 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
-        CardEffect::StartRoundGainInRounds { rounds, .. } => {
+        CardEffect::StartRoundGainInRounds { rounds, .. }
+        | CardEffect::StartRoundMoveAllFromCardInRounds { rounds } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,

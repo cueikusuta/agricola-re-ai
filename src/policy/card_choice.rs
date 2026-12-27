@@ -1592,6 +1592,7 @@ fn card_priority(
                                 | CardEffect::CardThresholdTrigger { .. }
                                 | CardEffect::EndGameScoreFromCard { .. }
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
+                                | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }

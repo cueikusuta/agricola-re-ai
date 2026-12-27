@@ -604,6 +604,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
+                        | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
                         | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount }
@@ -984,6 +985,7 @@ pub(crate) fn has_invalid_card_structure(
                             }
                             | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
                             | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
+                            | CardEffect::StartRoundMoveAllFromCardInRounds { rounds: filter, .. }
                             | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
                             | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. }
                             | CardEffect::RoundEndGainFromVegetables { rounds: filter } => {

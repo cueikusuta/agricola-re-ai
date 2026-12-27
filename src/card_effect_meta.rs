@@ -1814,6 +1814,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_if_stone_stock",
             &[RoundStart],
         ),
+        CardEffect::StartRoundMoveAllFromCardInRounds { .. } => row(
+            TriggerPhase::After,
+            "start_round_move_all_from_card_in_rounds",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainInRounds { .. } => row(
             TriggerPhase::After,
             "start_round_gain_in_rounds",

@@ -344,6 +344,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
+        | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }

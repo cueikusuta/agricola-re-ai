@@ -103,7 +103,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
     "StartRoundGain", "StartRoundGainFromCard", "StartRoundGainIfAccumulationAtLeast", "StartRoundGainIfAccumulationGrew", "StartRoundGainIfFamilyAndRooms", "StartRoundGainIfFoodAtLeastRound",
     "StartRoundGainAnimalPerUnoccupiedRoomByHouse", "StartRoundGainIfGoodsOnRoundSpaces", "StartRoundGainIfLessonsOccupants", "StartRoundGainIfNoHarvestAndAnimals", "StartRoundGainIfNoMinorPlayed", "StartRoundGainIfReedBedReceivedReed", "StartRoundFamilyGrowthIfStoneSpaceRevealed", "StartRoundGainIfStoneSpaceRevealed",
-    "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlowFieldIfHouse",
+    "StartRoundGainIfStoneStock", "StartRoundGainInRounds", "StartRoundMoveAllFromCardInRounds", "StartRoundPlaceFoodOnNextRoundSpaces", "StartRoundPlayCardIfStoneHouse", "StartRoundPlowFieldIfHouse",
     "StockProtectorFencing", "WorkPhaseStartGain", "WorkPhaseStartGainPointsIfResources", "WorkPhaseStartOptionalExchange",
     # Returning Home is resolved by the dedicated work-phase-end dispatcher, not on-play.
     "ReturningHomePlayOccupationIfLessonsEmpty",

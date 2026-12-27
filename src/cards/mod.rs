@@ -1443,6 +1443,10 @@ pub enum CardEffect {
         goods: Vec<(Good, u32)>,
         points: u32,
     },
+    /// A081 transfers every stored good to the owner on the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+    },
     /// Reusable `round_start` + `predicate: round_in` effect: at the start of
     /// each round matching `rounds`, grants `goods` and/or `points`.
     StartRoundGainInRounds {

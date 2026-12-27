@@ -230,6 +230,32 @@ pub(super) fn resolve_start_round(
         CardEffect::StartRoundBuyGoodForFamilyFood { options } => {
             handle_start_round_buy_good_for_family_food(ctx, options)?
         }
+        CardEffect::StartRoundMoveAllFromCardInRounds { rounds } => {
+            if !rounds.matches(round_now) {
+                return Ok(EffectResult::Resolved);
+            }
+            let Some(cards) = ctx.card_accumulations.get_mut(&ctx.card_owner) else {
+                return Ok(EffectResult::Resolved);
+            };
+            let Some(goods) = cards.get(card_id) else {
+                return Ok(EffectResult::Resolved);
+            };
+            // Check the entire batch before changing either stock or counters.
+            let mut supply = ctx.player.supply.clone();
+            for (&good, &amount) in goods {
+                let next = supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                supply.set(good, next);
+            }
+            ctx.player.supply = supply;
+            cards.remove(card_id);
+            if cards.is_empty() {
+                ctx.card_accumulations.remove(&ctx.card_owner);
+            }
+            EffectResult::Resolved
+        }
         CardEffect::StartRoundGainFromCard {
             good,
             amount,
