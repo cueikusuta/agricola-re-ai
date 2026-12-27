@@ -1070,6 +1070,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "returning_home_optional_family_growth",
             &[],
         ),
+        CardEffect::ReturningHomeCurator => row(TriggerPhase::After, "returning_home_curator", &[]),
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             row(TriggerPhase::After, "returning_home_optional_payment", &[])
         }
@@ -1284,6 +1285,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => row(
             TriggerPhase::Before,
             "on_play_run_field_phase_then_grant_major_or_minor_improvement",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => row(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_only_owner",
             &[CardPlayed],
         ),
         CardEffect::OnPlayBuildFireplace => row(

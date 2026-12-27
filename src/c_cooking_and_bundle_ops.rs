@@ -11,7 +11,7 @@
 //! - `C107` パン職人 (Baker): When played and at the start of each harvest's feeding phase, you
 //!   may take a "Bake Bread" action.
 
-use crate::model::{Good, Supply};
+use crate::model::{Good, Improvement, Player, Supply};
 
 /// Fixed target rounds for `C065` 穀物倉庫 (Granary).
 pub const GRANARY_TARGET_ROUNDS: [u8; 3] = [8, 10, 12];
@@ -51,6 +51,51 @@ impl KitchenExtensionTracker {
             base_food
         }
     }
+}
+
+/// Doubles one harvest feeding conversion of a C062 owner: the first
+/// conversion assigned to each cooking improvement owned this harvest
+/// yields the base twice, later conversions on that improvement yield
+/// the base once. Each cooking improvement (Cooking Hearth and Fireplace)
+/// brings its own slot, matching the printed text "each cooking
+/// improvement". The yield base rate is the engine's best cooking rate
+/// (hearth when owned, else fireplace). Without C062 or any cooking
+/// improvement, or for zero conversions, nothing changes.
+/// Cooking-improvement slots available for C062 doubling, or 0 when
+/// the owner has not played C062 or owns no cooking improvement.
+pub fn c062_doubling_slots(owner: &Player) -> u32 {
+    if !owner.played_cards.iter().any(|id| id == "C062") {
+        return 0;
+    }
+    owner
+        .improvements
+        .iter()
+        .filter(|i| {
+            matches!(
+                i,
+                Improvement::Hearth4
+                    | Improvement::Hearth5
+                    | Improvement::Fireplace2
+                    | Improvement::Fireplace3
+            )
+        })
+        .count() as u32
+}
+
+pub fn c062_doubled_food(
+    owner: &Player,
+    conversions: u32,
+    already_doubled: u32,
+    base_food: u32,
+) -> u32 {
+    if conversions == 0 || base_food == 0 || !owner.played_cards.iter().any(|id| id == "C062") {
+        return 0;
+    }
+    let slots = c062_doubling_slots(owner);
+    slots
+        .saturating_sub(already_doubled)
+        .min(conversions)
+        .saturating_mul(base_food)
 }
 
 /// Returns the subset of rounds `[8, 10, 12]` that have not started yet (`> current_round`) for

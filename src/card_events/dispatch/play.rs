@@ -223,7 +223,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         );
     }
     let placements = used_spaces.into();
-    let used_spaces = placements.spaces;
+    let used_spaces = placements.spaces.as_ref();
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
@@ -481,6 +481,58 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 String::new(),
                 serde_json::json!({ "card": new_card_id, "space": trigger_space }),
             ));
+        }
+    }
+    // E025 Bumper Crop: on play, immediately run the owner-only field phase
+    // (no feeding/breeding, no granted improvement action; C072 sibling
+    // above runs the same field phase plus the grant). Dedicated scan like
+    // C072: the generic Before scan stays dormant for this variant.
+    if pending.is_none()
+        && card_set.definition(new_card_id).is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::OnPlayRunFieldPhaseOnlyOwner)
+        })
+    {
+        let mut field_pending = None;
+        dispatch_harvest_field_with_accumulations(
+            card_set,
+            player,
+            cards,
+            players,
+            card_accumulations,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            &mut field_pending,
+        )?;
+        let (grain, stack_grain) = crate::harvest::yield_field_phase_for_player(
+            &mut players[player],
+            player,
+            card_set,
+            Some(card_stacks),
+        )?;
+        settle_grain_receipt(
+            &mut players[player],
+            card_accumulations,
+            card_uses_game,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::HarvestField,
+        )?;
+        for _ in 0..stack_grain {
+            settle_grain_receipt(
+                &mut players[player],
+                card_accumulations,
+                card_uses_game,
+                round,
+                1,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
         }
     }
     // E095 restricts the normal purchase action to baking majors.
