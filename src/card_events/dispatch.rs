@@ -1285,6 +1285,43 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::BeforeBakeBuildMajorImprovement { options } = effect {
+                    let player = &players[actor];
+                    let buildable: Vec<crate::model::Improvement> = options
+                        .iter()
+                        .copied()
+                        .filter(|improvement| {
+                            improvement_market.contains(improvement)
+                                && crate::engine::payable_major_cost(player, *improvement).is_some()
+                        })
+                        .collect();
+                    if buildable.is_empty() {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        actor,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.clone(),
+                            payload: serde_json::json!({
+                                "type": "c060_before_bake_build",
+                                "options": buildable,
+                            }),
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "before_bake_build",
+                        }),
+                    );
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::OtherPlayers,
+                        start_card_index,
+                        0,
+                    )));
+                }
                 let (pay_good, pay_amount, gain_good, gain_amount) = match effect {
                     CardEffect::BeforeBakeOptionalExchange {
                         pay_good,
