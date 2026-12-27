@@ -249,7 +249,9 @@ impl Game {
 
     /// Continue a real D027 end-of-renovation-turn swap before manual harvest.
     pub(crate) fn preview_resume_d027_swap(
-        &mut self, resolution: PendingResolution, space: Space,
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
     ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| {
             matches!(&pending.kind, PendingKind::AfterTurnRetrainingSwapOffer { .. })
@@ -259,7 +261,8 @@ impl Game {
             return Err("expected the actual D027 swap".into());
         }
         self.resume_pending_with_room_event(
-            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
