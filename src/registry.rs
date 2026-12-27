@@ -181,6 +181,14 @@ impl RegisteredCard {
                 {
                     return false;
                 }
+                // D016 木製ホエイ桶: the optional stable build before Sheep
+                // Market / Cattle Market is handled by the before-worker
+                // dispatch (`before_space_optional_stable`).
+                if self.external_id == "D016"
+                    && matches!(&rule.effect, ActionTimingEffect::OptionalBuildStable { .. })
+                {
+                    return false;
+                }
                 // Only Sweep has a live placement-income path for this timing rule.
                 return self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);

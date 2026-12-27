@@ -1293,6 +1293,17 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a156_accept:accept});
    $("actions").append(b);
   }
+ }else if(decision.type==="build_stable_before_space"){
+  $("notice").textContent="木製ホエイ桶：羊市場では木材1、牛市場では無料で、使用前に厩を1つ建てられます。";
+  for(const site of decision.valid_sites){
+   const b=document.createElement("button");b.type="button";b.id="d016Stable_"+site;
+   b.textContent="マス"+(site+1)+"に厩を建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,build_stable_site:site});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="d016Decline";decline.textContent="建てずに市場を使う";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,build_stable_site:null});
+  $("actions").append(decline);
  }else if(decision.type==="c060_before_bake_build"){
   $("notice").textContent="陶工の小窯：パン焼きの前に、クレイの窯または石の窯を通常の費用で建てられます。";
   const labels={clay_oven:"クレイの窯",stone_oven:"石の窯"};

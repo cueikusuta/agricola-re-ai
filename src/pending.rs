@@ -1784,6 +1784,11 @@ impl PendingKind {
                     payload: serde_json::json!({"accept": false}),
                 })
             }
+            // D016 木製ホエイ桶: the printed 「〜できる」 is optional, so the
+            // one-shot headless path declines and carries on to the market.
+            Self::BuildStable { source_card, .. } if source_card == "D016" => {
+                Some(PendingResolution::BuildStable { site_index: None })
+            }
             // A015: the handler only lists legal stable sites; take the first.
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
                 site_index: Some(0),

@@ -8,9 +8,8 @@ fn live_action_grants_enter_the_pool_at_every_player_count() {
         for id in ["B108", "B120", "E014"] {
             assert!(set.definition(id).is_some(), "{id} at {players}p");
         }
-        for id in ["B092", "D016"] {
-            assert!(set.definition(id).is_none(), "{id} at {players}p");
-        }
+        assert!(set.definition("B092").is_none(), "B092 at {players}p");
+        assert!(set.definition("D016").is_some(), "D016 at {players}p");
     }
 }
 
