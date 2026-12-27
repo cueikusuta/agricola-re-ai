@@ -122,7 +122,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
+  "implementation_status": "in_progress",
   "notes": "Conditional on round >=5 (round_in values 5..14). Pay 4 goods, grant Family Growth Even without Room action (B021 precedent). Third-party BGA wiki check only; not official Lookout verification."
  }
 }

@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (3 occupations + 1 baking improvement prerequisite; all players must have >=1 unplaced person; skips placement without consuming a person to take a Bake Bread action once per round). Remains needs_resolution due to V01/V02/V05 vocabulary and turn-flow blockers; not official Lookout verification."
   }
 }

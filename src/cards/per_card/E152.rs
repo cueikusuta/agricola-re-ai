@@ -40,7 +40,7 @@ pub(crate) mod tests {
         game
     }
 
-    fn setup(seat: usize, food: u32) -> Game {
+    pub(crate) fn setup(seat: usize, food: u32) -> Game {
         let set = card_set_for_game(4, true);
         assert!(set.definition("E152").is_some());
         let mut game = Game::with_cards(
@@ -107,6 +107,90 @@ pub(crate) mod tests {
                 card_id: "A014".into(),
             }),
         }
+    }
+
+    fn reserved_c016(wood: u32, almanac: bool) -> Game {
+        let mut game = setup(1, if almanac { 4 } else { 3 });
+        game.cards.undealt.retain(|id| id != "C016");
+        game.cards.hands[1].push("C016".into());
+        let owner = &mut game.public.players[1];
+        if almanac {
+            game.cards.undealt.retain(|id| id != "E018");
+            owner.played_cards.push("E018".into());
+        }
+        owner.supply.wood = wood;
+        owner.farm[12].tile = crate::model::Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.start_round().unwrap();
+        game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(Detail::PlayMinor {
+                card_id: "C016".into(),
+            }),
+        })
+        .unwrap();
+        game
+    }
+
+    #[test]
+    fn e152_c016_opens_for_the_owner_and_expires_on_decline_or_no_plan() {
+        let mut game = reserved_c016(3, false);
+        let offer = game.pending().unwrap();
+        assert_eq!(offer.player, 1);
+        assert_eq!(offer.context["before_work_phase"], true);
+        assert!(matches!(
+            offer.continuation,
+            crate::pending::Continuation::RoundSpace
+        ));
+        assert!(matches!(
+            &offer.kind,
+            crate::pending::PendingKind::GrantedAction { source_card, .. } if source_card == "C016"
+        ));
+        let decline = PendingResolution::GrantedAction { detail: None };
+        let result = game.resolve_pending_and_resume(decline).unwrap();
+        assert_eq!(result, Transition::Completed);
+        let owner = &mut game.public.players[1];
+        assert!(!owner.free_field_fences_once);
+        assert_eq!((owner.supply.food, owner.supply.wood), (0, 3));
+        let build = crate::engine::build_pastures_with_plan;
+        assert!(build(owner, &[vec![13]], None, None).is_err());
+        owner.supply.wood = 4;
+        build(owner, &[vec![13]], None, None).unwrap();
+        assert_eq!(owner.supply.wood, 0);
+
+        let game = reserved_c016(2, false);
+        assert!(!game.has_pending());
+        assert!(!game.public.players[1].free_field_fences_once);
+    }
+
+    #[test]
+    fn e152_c016_builds_before_the_paid_plow_and_resumes_round_opening() {
+        let mut game = reserved_c016(3, true);
+        game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::Fence {
+                pastures: vec![vec![13]],
+            }),
+        })
+        .unwrap();
+        let owner = &game.public.players[1];
+        assert_eq!(owner.fences.len(), 4);
+        assert_eq!(owner.supply.wood, 0);
+        assert!(!owner.free_field_fences_once);
+        let plow = game.pending().unwrap();
+        assert_eq!(plow.context["before_work_phase"], true);
+        assert!(matches!(
+            &plow.kind,
+            crate::pending::PendingKind::PlowFields { source_card, .. } if source_card == "E018"
+        ));
+        let decline = PendingResolution::PlowFields {
+            site_indices: vec![],
+        };
+        let result = game.resolve_pending_and_resume(decline).unwrap();
+        assert_eq!(result, Transition::Completed);
+        assert!(game.public.used.is_empty());
+        assert_eq!(game.public.players[1].supply.food, 1);
     }
 
     #[test]

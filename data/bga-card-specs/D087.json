@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via BGA wiki (?p=2834), Compendium v4.1, and BGA bug #77890: once owner's house has >=5 rooms, anytime once per game owner may add 1 room of current house material at no cost on an orthogonally adjacent unused space; does NOT count as a Build Rooms action. Remains needs_resolution solely due to V10 anytime window, V02 room_count >= 5 predicate, and V05 free non-action build_room engine blockers."
   }
 }

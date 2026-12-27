@@ -92,6 +92,7 @@ pub fn card_definition() -> CardDefinition {
                     gain_animal: None,
                     gain_animals: Vec::new(),
                     gain_points: 0,
+                    fence_cost: 0,
                 }],
                 optional: true,
             },

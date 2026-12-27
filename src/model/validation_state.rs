@@ -138,6 +138,21 @@ pub fn validate_search_public(
     // an occupancy record makes the placement count authoritative, while
     // legacy states without one keep the strict `used.len()` count.
     let placed: usize = public.workers_placed.iter().map(|&n| usize::from(n)).sum();
+    // C023 雇用契約 dual occupation: a `DualOccupied` record's secondary
+    // space holds an occupant (and a used entry) without a second placed
+    // worker, mirroring the adjustment in `Game::validate`.
+    let dual_secondaries = public
+        .round_placement_history
+        .records
+        .iter()
+        .filter(|record| {
+            matches!(
+                record.status,
+                crate::worker_relocation::PlacementStatus::DualOccupied { .. }
+            )
+        })
+        .count();
+    let placed = placed + dual_secondaries;
     let occupants: usize = public
         .space_occupants
         .values()
@@ -377,7 +392,7 @@ pub fn validate_player_state_with_granted_persons(
         }
         if cell.stable_extra > 0
             && (cell.stable_animal.is_none()
-                || cell.stable_extra > player.unfenced_stable_capacity())
+                || cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
         {
             return Err("unfenced stable over capacity".into());
         }

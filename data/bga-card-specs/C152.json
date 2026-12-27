@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Each time another player uses the Traveling Players accumulation space, you can pay them 1 food to immediately play an occupation without paying an occupation cost."
   }
 }

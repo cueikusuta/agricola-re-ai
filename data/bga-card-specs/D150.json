@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost 0, no prereqs, 0 VP. Effect: When using Family Growth with 2nd person this round, return 1st person home. Once per round. Not eligible for 2-3 player games. Effect formalization needs resolution."
   }
 }
