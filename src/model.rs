@@ -4517,18 +4517,16 @@ mod load_json_fast_path_tests {
         assert_eq!(restored.public, game.public);
         for (seat, count) in [(0, 0), (0, 2), (1, 1)] {
             let mut forged = restored.clone();
-            forged.public.players[seat].special_ops.d134_skip_next_placements = count;
+            forged.public.players[seat]
+                .special_ops
+                .d134_skip_next_placements = count;
             assert_eq!(forged.state_hash(), restored.state_hash());
             assert_eq!(forged.integrity_hash(), restored.integrity_hash());
             let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
             assert!(error.contains("D134 skip debt"), "{error}");
         }
 
-        for (space, next) in [
-            (Space::Forest, 1),
-            (Space::Grove, 2),
-            (Space::ClayPit, 0),
-        ] {
+        for (space, next) in [(Space::Forest, 1), (Space::Grove, 2), (Space::ClayPit, 0)] {
             restored
                 .apply(Action {
                     space,
@@ -4538,7 +4536,9 @@ mod load_json_fast_path_tests {
             assert_eq!(restored.public.active_player, next);
             assert_eq!(restored.public.workers_placed[0], 1);
             assert_eq!(
-                restored.public.players[0].special_ops.d134_skip_next_placements,
+                restored.public.players[0]
+                    .special_ops
+                    .d134_skip_next_placements,
                 0
             );
         }
@@ -4550,11 +4550,15 @@ mod load_json_fast_path_tests {
             .unwrap();
         assert_eq!(restored.public.round, 2);
         assert_eq!(
-            restored.public.players[0].special_ops.d134_skip_next_placements,
+            restored.public.players[0]
+                .special_ops
+                .d134_skip_next_placements,
             0
         );
         assert_eq!(
-            Game::load_json(&restored.save_json().unwrap()).unwrap().public,
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .public,
             restored.public
         );
     }
