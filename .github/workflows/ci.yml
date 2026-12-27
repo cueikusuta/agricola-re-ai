@@ -110,6 +110,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Check Web decision type wiring
+        run: |
+          python3 scripts/check_web_decision_types.py
+          python3 -m unittest discover -s tests -p test_web_decision_types.py -v
       # Official Ubuntu images already include rustfmt. Run it inside the clippy
       # job to avoid paying an extra runner queue wait for a ~8s check.
       - name: Check Rust formatting

@@ -16,6 +16,8 @@
 - [ ] 正常系の Web テストがある（`src/web/tests.rs` の view と回答、または browser E2E）。
 - [ ] Web 対応を意図的に保留する場合のみ、`data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に Web 未対応と追跡先を記録し（C042・E097 の前例）、PR 本文にも明記する。記録のない未配線は P1（Web 対局が進行不能）として扱い、合格にしない。
 
+CI は `scripts/check_web_decision_types.py` で Web 層が返す view type と `web/index.html` の分岐を突き合わせる。pending 自体が view を返さない（`unsupported`）場合はこの検査で拾えないため、上の手動確認は省略しない。
+
 ## GitHub 上の記録（判定証跡）
 
 第14〜16項の独立レビューの判定は、後追い監査と将来の必須チェック化に使える形で GitHub の PR に残す。ここでは記録の可視化だけを定め、承認状態やブランチ保護、マージゲートの運用は変更しない。
