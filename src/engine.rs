@@ -3712,37 +3712,38 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().or_else(|| {
+                let default = pending.headless_default_resolution().or_else(|| {
                     if matches!(mode, WorkResolution::LiveWebRoundBoundary) {
                         self.wares_salesman_cpu_prefix_default(pending)
                     } else {
                         None
                     }
-                }).ok_or_else(|| {
-                    #[cfg(test)]
-                    {
-                        // Test-only diagnostics: do not expose the offered
-                        // hand/options or alter the public error contract.
-                        let kind = serde_json::to_value(&pending.kind).unwrap_or_default();
-                        let tag = kind["kind"].as_str().unwrap_or("unknown");
-                        let owner = self.public.players.get(pending.player);
-                        let source = kind["source_card"]
-                            .as_str()
-                            .filter(|id| {
-                                owner.is_some_and(|p| {
-                                    p.played_cards.iter().any(|played| played.as_str() == *id)
-                                })
+                });
+                #[cfg(test)]
+                if default.is_none() {
+                    // Test-only diagnostics: do not expose the offered
+                    // hand/options or alter the public error contract.
+                    let kind = serde_json::to_value(&pending.kind).unwrap_or_default();
+                    let tag = kind["kind"].as_str().unwrap_or("unknown");
+                    let owner = self.public.players.get(pending.player);
+                    let source = kind["source_card"]
+                        .as_str()
+                        .filter(|id| {
+                            owner.is_some_and(|p| {
+                                p.played_cards.iter().any(|played| played.as_str() == *id)
                             })
-                            .unwrap_or("not_public");
-                        MISSING_HEADLESS_DEFAULT.with(|slot| {
-                            *slot.borrow_mut() = Some(format!(
-                                "round={} owner={} kind={} public_source={}",
-                                self.public.round, pending.player, tag, source
-                            ));
-                        });
-                    }
-                    "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume"
-                })?
+                        })
+                        .unwrap_or("not_public");
+                    MISSING_HEADLESS_DEFAULT.with(|slot| {
+                        *slot.borrow_mut() = Some(format!(
+                            "round={} owner={} kind={} public_source={}",
+                            self.public.round, pending.player, tag, source
+                        ));
+                    });
+                }
+                default.ok_or(
+                    "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
+                )?
             };
             step = self.resolve_pending_and_resume(default)?;
         }
