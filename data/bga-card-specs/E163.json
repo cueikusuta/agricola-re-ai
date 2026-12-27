@@ -108,11 +108,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.conditions: V02 predicate 'occupation_played_from_hand' (with after_this_card=true, owner_only=true) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine",
-      "effects.0.steps: owner choice among 4 building resources triggered inside after_occupation requires an interactive/pending choice channel in the engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E163-after",
       "E163-before",
@@ -120,8 +117,8 @@
       "E163-other-player"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Rules PDF + BGA wiki): each time after the owner plays an occupation after E163, gain 1 building resource (wood/clay/reed/stone) of choice; does not trigger on E163 itself, prior occupations, or other players' occupations. (Circumstantial BGA bug #158035 noted for E097 multi-occupation turn; no developer reply.) Remains needs_resolution due to V02 predicate and after_occupation owner-choice engine support."
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "Semantics confirmed (Compendium v4.1 + Lookout Official Rules PDF p.2 + BGA wiki p=2590): each time after the owner plays an occupation after E163, the owner gains 1 building resource (wood/clay/reed/stone) of choice; the effect is mandatory and does not trigger for E163 itself, occupations played before it, or other players' occupations (circumstantial BGA bug #158035 about E097 multi-occupation turns noted; no developer reply). Engine support landed with Issue #3361: CardEffect::AfterOccupationChooseGain is read by dispatch_play's after-occupation scan (the C068/C116 site) and resolves through the shared mandatory PendingKind::ChooseGain decision; the one-shot headless path takes the first printed option (the E144 precedent). Unresolved: none for this card. The 2/3/4-player eligibility stays 'unknown' because no official source states it."
   }
 }

@@ -18,7 +18,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 
 別Issueの重複も探すときは、`--issue` と別に `--card` を実行する。行頭の `Card:` に列挙されたIDのいずれかに大小文字を区別せず一致するPRを返す。併用時は両方の条件を満たすPRに絞る。未記入のテンプレート（値が `<` で始まる行）は除外する。記載漏れや例示は手動で確認する。
 
-- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
+- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。本文直下でバッククォートまたはチルダを3個以上並べて囲んだコードブロックは除外する。閉じ忘れた場合はそのPRの末尾まで除外する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
 - `--summary` は入力中の全 open 件数、絞り込み後の件数と内訳を返す。全件の関係を調べてから表示を絞るため、表示外のPR番号も関連候補に残る。`--pr` と `--issue` はそれぞれ複数番号のどれかに一致すればよい。異なる条件はすべて満たす必要がある。`--next` は重複確認（check_overlap）、ドラフト待ち（wait_draft）、個別調査（inspect）のいずれか。ドラフトでも重複確認が優先される。番号は使用例。
 - 同じ目的のPRがあれば担当者、コメント、作業中のブランチ、置換理由、統合済みの差分を調べる。番号の新しさだけで採用・closeしない。担当を確認し、同じ変更箇所を並行編集しない。PRがある作業はそのPRで続ける。
 - PR を起票する前に `python scripts/ai_tasks.py queue --summary` と `queue --issue <Issue番号>` で同一 Issue・同一カードIDの open PR を確認する。重複を確認したら新規起票せず既存 PR へ追記し、作り直す場合は本文の定型行 `Supersedes #旧PR番号` と置換理由を書き、元 PR に `atelier:superseded` ラベルを付けて後続 PR をリンクする。PR 本文は `.github/pull_request_template.md` の `Card:`・`Closes #N` を必ず埋める。
@@ -89,3 +89,7 @@ git grep -n 'implementation_status"' -- src tests
   "blocked_by": [], "next": null
 }
 ```
+
+## 6. 古い失敗PRの週次棚卸し
+
+週1回、open で CI が失敗している PR のうち最終更新から14日以上経過したものを棚卸しする。まず main の `data/bga-card-base-ledger.csv` の `implementation_status` と PR の変更ファイル・対象カードを照合し、main で `tested` または後続 PR で置換済みと確認できたものは `superseded` としてクローズ候補に一覧化する。候補は Captain が確認してから、根拠コメント（比較結果と残カードの追跡先 Issue/PR）を付けてクローズする。未実装カードや未解決の作業が残る場合は、個別 Issue の有無を確認して無ければ起票してから閉じる。該当しない PR は作者に rebase を求め、14日後に再確認し、応答がなければ同じ手順でクローズする。棚卸しと候補一覧の作成までは自動化してよいが、PR のクローズは自動実行しない。

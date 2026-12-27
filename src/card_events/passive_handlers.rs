@@ -485,6 +485,9 @@ pub(super) fn handle_passive(
                 crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
             );
         }
+        crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+            p.c089_stable_master = true;
+        }
         crate::cards::PassiveRule::Millwright => {
             crate::field_sow_occ_ops::register_millwright_substitutions(p);
         }
