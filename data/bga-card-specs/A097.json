@@ -71,7 +71,7 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "implemented",
+    "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
       "A097-normal",
