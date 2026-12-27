@@ -1111,8 +1111,10 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
-    if game.pending().is_some_and(|p|matches!(&p.kind,PendingKind::SowOneField {source_card,..} if source_card=="A115")) {
-        return game.preview_resume_a115_sow(choice,space);
+    if game.pending().is_some_and(
+        |p| matches!(&p.kind,PendingKind::SowOneField {source_card,..} if source_card=="A115"),
+    ) {
+        return game.preview_resume_a115_sow(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
@@ -1263,28 +1265,51 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
-fn a115_view(pending:&PendingDecision,id:u64)->Option<Value> {
-    let PendingKind::SowOneField {source_card,options,trigger_space}=&pending.kind else {return None;};
-    if pending.player!=0 || source_card!="A115" || options.is_empty() {return None;}
-    Some(json!({"type":"a115_sow_one_field","decision_id":id,"source_card":source_card,
-        "trigger_space":trigger_space,"options":options}))
+fn a115_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    let PendingKind::SowOneField {
+        source_card,
+        options,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0 || source_card != "A115" || options.is_empty() {
+        return None;
+    }
+    Some(
+        json!({"type":"a115_sow_one_field","decision_id":id,"source_card":source_card,
+        "trigger_space":trigger_space,"options":options}),
+    )
 }
-fn a115_answer(input:&Value,pending:&PendingDecision,id:u64)->Result<PendingResolution,String> {
-    check_construction_id(input,id)?;
-    let offer=a115_view(pending,id).ok_or("現在の森林官の種まきではありません。")?;
-    if !input.as_object().is_some_and(|input|input.len()==2) {
+fn a115_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = a115_view(pending, id).ok_or("現在の森林官の種まきではありません。")?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
         return Err("提示された種まきを選んでください。".into());
     }
-    let option=input["option"].as_u64().and_then(|n|usize::try_from(n).ok()).ok_or("種まきは必須です。")?;
-    if offer["options"].as_array().is_none_or(|options|option>=options.len()) {
+    let option = input["option"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("種まきは必須です。")?;
+    if offer["options"]
+        .as_array()
+        .is_none_or(|options| option >= options.len())
+    {
         return Err("提示された種まきではありません。".into());
     }
-    Ok(PendingResolution::SowOneField {option})
+    Ok(PendingResolution::SowOneField { option })
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
-    if let Some(offer)=a115_view(decision,id) {return Some(offer);}
+    if let Some(offer) = a115_view(decision, id) {
+        return Some(offer);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1430,7 +1455,7 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game.pending().is_some_and(|p|a115_view(p,p.id).is_some()) {
+            if game.pending().is_some_and(|p| a115_view(p, p.id).is_some()) {
                 return Err("森林官の種まきは必須です。".into());
             }
             if game
@@ -1448,7 +1473,9 @@ impl Session {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a115_sow_one_field") => a115_answer(
-                input,game.pending().ok_or("森林官の選択がありません。")?,*id,
+                input,
+                game.pending().ok_or("森林官の選択がありません。")?,
+                *id,
             )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
@@ -2423,8 +2450,12 @@ impl Session {
                     )?;
                     continue;
                 }
-                if pending.player!=0 && matches!(&pending.kind,PendingKind::SowOneField {source_card,..} if source_card=="A115") {
-                    let answer=pending.headless_default_resolution().ok_or("missing A115 sow default")?;
+                if pending.player != 0
+                    && matches!(&pending.kind,PendingKind::SowOneField {source_card,..} if source_card=="A115")
+                {
+                    let answer = pending
+                        .headless_default_resolution()
+                        .ok_or("missing A115 sow default")?;
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -4130,17 +4161,23 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection.pending().is_some_and(|p|a115_view(p,p.id).is_some()) {
+        if projection
+            .pending()
+            .is_some_and(|p| a115_view(p, p.id).is_some())
+        {
             if self.game.will_harvest_after_work() {
-                let mut staged=self.game.clone();
-                let Transition::Paused(p)=staged.apply_with_decisions(action.clone())? else {
+                let mut staged = self.game.clone();
+                let Transition::Paused(p) = staged.apply_with_decisions(action.clone())? else {
                     return Err("森林官の種まきを再現できません。".into());
                 };
-                if a115_view(&p,p.id).is_none() {
+                if a115_view(&p, p.id).is_none() {
                     return Err("森林官の種まきを再現できません。".into());
                 }
-                self.pending=Some(PendingHarvest::PostWorkSequence {
-                    game:Box::new(staged),action,answers:Vec::new(),offer_id:None,
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
                 });
             } else {
                 self.game.apply_with_decisions(action)?;
@@ -5566,8 +5603,7 @@ impl Session {
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
             }
-            PendingKind::SowOneField {..} =>
-                a115_answer(input,pending,pending.id)?,
+            PendingKind::SowOneField { .. } => a115_answer(input, pending, pending.id)?,
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }
