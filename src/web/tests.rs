@@ -239,6 +239,138 @@ fn e152_web_accepts_only_the_current_owners_offer() {
     assert_eq!(session.game.public.players[0].supply.food, 0);
 }
 
+// Issue #4137: the work-editor spaces below accept the same
+// `substitute_bake_bread` detail string the browser sends, and the
+// E152 round-space reservation offers the substitution as an option.
+fn c140_web_session(with_c140: bool) -> Session {
+    let config = Config {
+        players: 3,
+        seed: 1,
+        additional_action_space_enabled: false,
+    };
+    let mut session = Session::new(config).unwrap();
+    session.game.public.active_player = 0;
+    session.game.public.work_quota[0] = 2;
+    let player = &mut session.game.public.players[0];
+    player
+        .improvements
+        .push(crate::model::Improvement::Fireplace2);
+    player.supply.grain = 1;
+    if with_c140 {
+        player.played_cards.push("C140".into());
+    }
+    session
+}
+
+#[test]
+fn c140_web_meeting_place_substitute_bakes_and_decline_does_not() {
+    for accepted in [false, true] {
+        let mut session = c140_web_session(true);
+        let food_before = session.game.public.players[0].supply.food;
+        let meeting_food = session
+            .game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+        let detail = if accepted {
+            "substitute_bake_bread"
+        } else {
+            "None"
+        };
+        session
+            .play(&json!({"space": Space::MeetingPlace, "detail": detail}))
+            .unwrap();
+        let player = &session.game.public.players[0];
+        if accepted {
+            assert_eq!(player.supply.grain, 0);
+            assert_eq!(player.supply.food, food_before + meeting_food + 2);
+        } else {
+            assert_eq!(player.supply.grain, 1);
+            assert_eq!(player.supply.food, food_before + meeting_food);
+        }
+        assert!(!session.game.has_pending());
+    }
+}
+
+#[test]
+fn c140_web_major_improvement_substitute_bakes() {
+    let mut session = c140_web_session(true);
+    let food_before = session.game.public.players[0].supply.food;
+    session
+        .play(&json!({"space": Space::MajorImprovement, "detail": "substitute_bake_bread"}))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.supply.grain, 0);
+    assert_eq!(player.supply.food, food_before + 2);
+    assert!(!session.game.has_pending());
+}
+
+#[test]
+fn c140_web_house_redevelopment_substitute_renovates_then_bakes() {
+    let mut session = c140_web_session(true);
+    session.game.public.revealed = vec![crate::model::RoundCard::HouseRedevelopment];
+    let player = &mut session.game.public.players[0];
+    player.supply.clay = 2;
+    player.supply.reed = 1;
+    let food_before = player.supply.food;
+    session
+        .play(&json!({"space": Space::HouseRedevelopment, "detail": "substitute_bake_bread"}))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.house, crate::model::House::Clay);
+    assert_eq!(player.supply.clay, 0);
+    assert_eq!(player.supply.reed, 0);
+    assert_eq!(player.supply.grain, 0);
+    assert_eq!(player.supply.food, food_before + 2);
+}
+
+#[test]
+fn c140_web_substitute_without_c140_is_rejected() {
+    let mut session = c140_web_session(false);
+    assert!(session
+        .play(&json!({"space": Space::MeetingPlace, "detail": "substitute_bake_bread"}))
+        .is_err());
+    assert_eq!(session.game.public.players[0].supply.grain, 1);
+}
+
+#[test]
+fn c140_web_e152_round_space_offers_bake_substitute() {
+    let mut game = crate::cards::per_card_generated::e152::tests::opening(0, 1);
+    game.public.players[0].played_cards.push("C140".into());
+    game.public.players[0]
+        .improvements
+        .push(crate::model::Improvement::Fireplace2);
+    game.public.players[0].supply.grain = 1;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e152_minor");
+    let options = offer["options"].as_array().unwrap();
+    let index = options
+        .iter()
+        .position(|option| option == "パンを焼く（C140）")
+        .expect("E152 offer includes the C140 bake substitute");
+    let id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id": id, "e152_minor": index}))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.supply.grain, 0);
+    // 1 food on hand - 1 E152 deposit + 2 food from baking 1 grain.
+    assert_eq!(player.supply.food, 2);
+    assert_eq!(session.game.cards.hands[0], ["D067", "A014"]);
+    assert_eq!(
+        session
+            .game
+            .public
+            .accumulations
+            .get(&Space::TravelingPlayers),
+        Some(&4)
+    );
+}
+
 #[test]
 fn e152_web_c016_quotes_the_owner_even_when_another_player_starts() {
     let mut game = crate::cards::per_card_generated::e152::tests::setup(0, 3);

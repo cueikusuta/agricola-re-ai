@@ -838,6 +838,30 @@ fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     entries.iter().position(|entry| entry.card_id == "B097")
 }
 
+// C140 Packaging Artist: a round-space reservation that grants a Minor
+// Improvement action may instead bake bread. Dry-run the actual
+// reservation (which also gates on the granted options containing
+// MinorImprovement) and offer the substitution only when it succeeds
+// for this owner.
+fn c140_round_space_substitute_option(game: &Game, entry: usize) -> Option<(String, Detail)> {
+    if !game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "C140")
+    {
+        return None;
+    }
+    let detail = Detail::SubstituteBakeBread;
+    let answer = PendingResolution::RoundSpace {
+        entry,
+        detail: Some(detail.clone()),
+    };
+    game.clone()
+        .resolve_pending_and_resume(answer)
+        .is_ok()
+        .then(|| ("パンを焼く（C140）".to_owned(), detail))
+}
+
 // B097 Scholar: dry-run each hand branch against the actual reservation
 // (occupation branch pays the 1-food fee through the B097 gate in
 // execute_round_space_delivery) and offer only resolutions that succeed.
@@ -864,6 +888,9 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
         if game.clone().resolve_pending_and_resume(answer).is_ok() {
             options.push((id.clone(), detail));
         }
+    }
+    if let Some(option) = c140_round_space_substitute_option(game, entry) {
+        options.push(option);
     }
     options
 }
@@ -950,6 +977,9 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
                 options.push((label, detail));
             }
         }
+    }
+    if let Some(option) = c140_round_space_substitute_option(game, entry) {
+        options.push(option);
     }
     options
 }
