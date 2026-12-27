@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "D004": [cond("occupation_count", n=3)],
     "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
@@ -2225,8 +2226,8 @@ CARDS = {
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
         "tests": [
-            case("D004-normal", {"stone": 3}, {"play": "D004"}, {"wood_delta": 3}),
-            case("D004-zero", {"stone": 0}, {"play": "D004"}, {"wood_delta": 0}),
+            case("D004-normal", {"stone": 3, "occupations": 3}, {"play": "D004"}, {"wood_delta": 3}),
+            case("D004-zero", {"stone": 0, "occupations": 3}, {"play": "D004"}, {"wood_delta": 0}),
         ],
     },
     "D005": {
@@ -2904,12 +2905,12 @@ CARDS = {
     },
     "E022": {
         "post": "played_area",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-26",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[1].trigger (V10): usable once per round during the work phase (including the round played); old round_end trigger is a placeholder approximation pending V10 anytime/round_purchase_window",
-            "effects[0..1] (V07): card-local food storage and consumption (place_food_on_card / take_from_card_storage) is not yet engine-implemented",
-            "effects[1].steps[1] (V05): temporary guest-worker placement from personal supply (requires family_size < 5, returns to supply in Returning Home without feeding) is not yet engine-implemented"
+            "effects[1] timing (V10): the printed 'once per round' names no window; the engine offers the use on the owner's own turn (before/after work) only. Whether it may also be used outside the owner's turn or after the work phase ends is not settled by the printed text; the round the card is played is covered (BGA forum p=256451, platform-official).",
+            "effects[1].steps[1] person lifecycle (V05): the guest is the E093/E125 round-only person (work_quota + 1 plus a ReturnToSupply temporary-worker ledger entry, family < 5). The printed return at the returning-home phase and the guest's exemption from harvest feeding follow docs/rule-decisions.md 2026-12-24/25; the BGA game-help feeding note for extra workers is not reconciled with that ruling.",
+            "effects[0] stored food (V07): food placed on the card is held in public.card_accumulations and is never available for family feeding; the printed text does not say what happens to food left on the card at game end, so the engine keeps it (no scoring, no return)."
         ],
         "extra_references": [
             {
@@ -2921,13 +2922,15 @@ CARDS = {
         ],
         "effects": [
             effect("on_play", [special("place_food_on_card", any_amount=True)],
-                   optional=True, decision="owner"),
-            effect("round_end", [spend("food", 1, source="card"),
-                                 action("place_person")],
+                   optional=True, decision="owner",
+                   notes="On play the owner immediately places any amount of food from the supply (including 0) on this card. Implemented as the post-work AfterCardPlay ChooseGain offer (one option per amount 0..=supply) whose answer moves the food from the supply onto the card's own counter."),
+            effect("anytime", [spend("food", 1, source="card"),
+                               action("place_person")],
                    optional=True, freq="once_per_round", dur="permanent", order=1,
-                   decision="owner"),
+                   decision="owner",
+                   notes="Once per round, including the round the card is played (BGA forum p=256451), the owner may discard 1 food from this card to place one person from the personal supply in that round. Implemented as V10 Anytime (OwnTurnBeforeWork/OwnTurnAfterWork) with AnytimeActionKind::SpendCardCounterForTemporaryWorker; the person is the E093/E125 round-only guest (work_quota + 1 plus a ReturnToSupply ledger entry, family < 5)."),
         ],
-        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP. Semantics clarified via Compendium v4.1, BGA wiki (?p=2731), and BGA forum (p=256451): on play, place any amount of food from supply onto card; once per round (including the round played), discard 1 food from card to place a person from personal supply (family_size < 5; returns to supply in Returning Home without feeding). Kept needs_resolution pending V10 (work-phase activation window), V07 (card food storage), and V05 (guest-worker lifecycle).",
+        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP, played area. Half 1 is the on-play ChooseGain food placement (src/card_events::e022_food_on_card_decision, queued from engine::card_hooks and model::pending_resume::post_work, resolved in model::pending_resume into public.card_accumulations). Half 2 is the V10 Anytime tail variant AnytimeActionKind::SpendCardCounterForTemporaryWorker executed in engine/anytime.rs (discard 1 stored food -> work_quota + 1 plus a ReturnToSupply temporary worker). Sources: printed text, Revised Edition Compendium v4.1 (unofficial), BGA card wiki https://agricola.cloudfree.jp/?p=2731 (unofficial, updated 2024-10-10), BGA forum https://sl.boardgamearena.com/forum/viewtopic.php?p=256451 (platform-official) and the official BGA game help ban list. Spec-only gap: the BGA help list bans E022 in ranked play; the engine still deals it like other ban:strong cards.",
         "tests": [
             case("E022-normal", {"food": 4}, {"play": "E022", "place": 4},
                  {"food_on_card": 4, "food_delta": -4}),
@@ -3194,7 +3197,7 @@ CARDS = {
     "E039": {
         "post": "played_area",
         "effects": [
-            effect("harvest_start",
+            effect("harvest_feeding",
                    [choice(options=[{"kind": "exchange",
                                      "give": [{"good": "clay", "amount": 1}],
                                      "receive": [{"good": "food", "amount": 2}]},
@@ -3203,7 +3206,7 @@ CARDS = {
                    optional=True, freq="every_harvest", dur="permanent",
                    decision="owner"),
         ],
-        "notes": "Each harvest: may turn 1 clay into 2 food or 1 bonus point.",
+        "notes": "解釈確定（台帳card_textとBGA wikiカードページ https://agricola.cloudfree.jp/?p=2714（非公式ファンwiki、2024-10-10最終更新）を照合）: 各収穫の食料供給フェイズに、レンガちょうど1を食料2かボーナス1点のどちらか一方に換えることができる（任意）。回数は収穫ごとに1回で、食料2／ボーナス1点／見送りの単一選択とし、同一収穫内での繰り返しは不可。レンガが無い場合は交換不成立（部分交換なし）。サブフェイズは印刷文「各収穫時に」が無指定のため、同一文言のE153石の彫刻家で確定した食料供給フェイズ解釈（得た食料を同一収穫の食料供給に使える）を踏襲し、triggerを harvest_feeding とする。実装は既存のFeedingExchangeOption（2つの選択肢）とFeedingPlan::e039_paintbrushで表現し、新規語彙は追加しない。実行は threshold_and_cache_ops::apply_e039_paintbrush_harvest を harvest::execute_harvest_feeding_exchanges から呼ぶ。定義は src/cards/per_card/e039.rs。",
         "tests": [
             case("E039-food", {"clay": 1}, {"run_harvest": True, "choose": "food"},
                  {"clay_delta": -1, "food_delta": 2}),

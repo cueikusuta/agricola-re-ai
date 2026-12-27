@@ -1450,6 +1450,85 @@ impl Game {
         result
     }
 
+    /// C022 籠椅子 (Basket Chair), confirmed follow-up: move the first
+    /// person placed this work phase onto this card (origin space
+    /// vacated) and grant the immediate extra turn. Two cases, because
+    /// the offer pauses before the current placement commits: Case A
+    /// (a first record already exists) retrieves and hosts that worker
+    /// now; Case B (the playing person will be the first on commit)
+    /// arms the `c022::after_commit_marker`, which
+    /// `commit_worker_placement` consumes right after recording the
+    /// placement. A first person on MeetingPlace cannot move (BGA
+    /// restriction recorded in data/bga-card-specs/C022.json): Case A
+    /// offers are never created for it, and a Case B confirmation on
+    /// MeetingPlace is a no-op. Runs inside the caller's snapshot
+    /// transaction, so any failure restores the paused state. A decline
+    /// changes nothing.
+    fn apply_c022_basket_chair(
+        &mut self,
+        player: usize,
+        completion: &crate::pending::WorkCompletion,
+        resolution: &PendingResolution,
+        offered_from_space: Option<Space>,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("C022 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("C022 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C022")
+        {
+            return Err("C022 is not in play for this player".into());
+        }
+        let first = self
+            .public
+            .round_placement_history
+            .records
+            .iter()
+            .find(|record| record.player == player && record.player_ordinal == 1)
+            .map(|record| (record.space, record.status));
+        match first {
+            Some((space, status)) => {
+                if status != crate::worker_relocation::PlacementStatus::Active {
+                    return Err("C022 first person is no longer placed".into());
+                }
+                if space == Space::MeetingPlace {
+                    return Err("C022 cannot move a person from MeetingPlace".into());
+                }
+                if offered_from_space != Some(space) {
+                    return Err("C022 offer does not match the first placement".into());
+                }
+                crate::worker_relocation::retrieve_worker_mid_round(
+                    &mut self.public,
+                    player,
+                    space,
+                    crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                )?;
+                crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")?;
+                self.immediate_extra_worker_player = Some(player);
+                Ok(())
+            }
+            None => {
+                // Case B: the playing person becomes the first placement
+                // when `resume_post_work` commits this action.
+                if completion.action.space == Space::MeetingPlace {
+                    return Ok(());
+                }
+                let key = crate::cards::per_card_generated::c022::after_commit_marker(player);
+                self.public.card_uses.insert(key, 1);
+                Ok(())
+            }
+        }
+    }
+
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
     /// execute the sibling space's core action with the same person, run its
     /// post-work card effects, and rewrite the pending completion onto the
@@ -2028,6 +2107,38 @@ impl Game {
                 }
                 Ok(())
             }
+            // E022 ゲストルーム (Guest Room): the on-play answer moves the chosen
+            // food from the owner's supply ONTO the card's own counter
+            // (`public.card_accumulations`) instead of gaining it, so it must
+            // not fall through to the gain arm below. "Place 0" changes
+            // nothing and writes no zero counter (the validators reject those).
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) if source_card == "E022" => {
+                if chosen.good != Good::Food {
+                    return Err("E022 only places food on the card".into());
+                }
+                if chosen.amount == 0 {
+                    return Ok(());
+                }
+                self.public.players[pending.player]
+                    .supply
+                    .pay(Good::Food, chosen.amount)?;
+                let entry = self
+                    .public
+                    .card_accumulations
+                    .entry(pending.player)
+                    .or_default()
+                    .entry("E022".to_owned())
+                    .or_default()
+                    .entry(Good::Food)
+                    .or_insert(0);
+                *entry = entry
+                    .checked_add(chosen.amount)
+                    .ok_or("card counter overflow")?;
+                Ok(())
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 if pending.wares_salesman_options().is_some() {
@@ -2265,6 +2376,26 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_c022_offer() {
+                    // C022 籠椅子: shape-check only here; the confirmed move
+                    // itself runs in `apply_c022_basket_chair` just before
+                    // `resume_post_work` commits the placement. A decline
+                    // changes nothing.
+                    let crate::pending::Continuation::PostWork { player, .. } =
+                        &pending.continuation
+                    else {
+                        return Err("C022 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid basket chair follow-up".into());
                     }
                     return Ok(());
                 }

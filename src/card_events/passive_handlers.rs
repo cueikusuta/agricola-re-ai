@@ -56,6 +56,8 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::HasCookingImprovement => {
             crate::vocab_ext_ops::has_cooking_improvement(p)
         }
+        // B022: at most the bound family members at play time (see types.rs).
+        crate::cards::CardRequirement::MaximumFamilyMembers(max) => p.family <= *max,
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -483,6 +485,9 @@ pub(super) fn handle_passive(
                 p,
                 crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
             );
+        }
+        crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+            p.c089_stable_master = true;
         }
         crate::cards::PassiveRule::Millwright => {
             crate::field_sow_occ_ops::register_millwright_substitutions(p);
