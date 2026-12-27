@@ -133,6 +133,7 @@ impl RegisteredCard {
             && self.external_id != "D060"
             && self.external_id != "D059"
             && self.external_id != "A060"
+            && self.external_id != "D025"
         {
             return true;
         }
@@ -238,9 +239,9 @@ impl RegisteredCard {
     // D060 has a minor card back. Keep its catalog identity separate
     // from the hand slot it occupies (rule-decisions, multi_type_counting).
     fn deal_kind(&self) -> CardKind {
-        // D060 大製陶所 and D059 掘り土窯 carry a minor card back in the deal
-        // pool while keeping their printed multi-type role.
-        if matches!(self.external_id.as_str(), "D060" | "D059" | "A060")
+        // D060 大製陶所, D059 掘り土窯, A060 and D025 魔女の踊り場 carry a minor
+        // card back in the deal pool while keeping their printed multi-type role.
+        if matches!(self.external_id.as_str(), "D060" | "D059" | "A060" | "D025")
             && self.kind == CardKind::MultiType
         {
             CardKind::MinorImprovement

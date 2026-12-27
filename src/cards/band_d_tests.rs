@@ -5377,4 +5377,49 @@ mod verified_band_d_tests {
             .validate_location_invariant(&set, &players)
             .expect("dealt card state must satisfy the location partition invariant");
     }
+
+    #[test]
+    fn d025_is_dealt_as_a_minor_improvement_in_the_game_pool() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let card = set.definition("D025").expect("D025 in the 2p game pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        let pool = crate::draft_game::pool_from_card_set(&set);
+        assert!(pool.minors.iter().any(|id| id == "D025"));
+        assert!(!pool.occupations.iter().any(|id| id == "D025"));
+    }
+
+    #[test]
+    fn d025_can_be_returned_as_a_fireplace_for_a_cooking_hearth() {
+        use crate::engine::PurchaseMode;
+
+        let mut game = Game::new(Config::default());
+        game.replace_card_set(set());
+        game.cards.undealt.retain(|id| id != "D025");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D025");
+        }
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push("D025".into());
+        crate::multi_role_card_ops::register_on_play_card_field(&mut game.public.players[0], "D025")
+            .expect("register D025 field");
+        assert!(
+            !crate::vocab_ext_ops::has_cooking_improvement(&game.public.players[0]),
+            "D025 has no Fireplace cooking or baking effect"
+        );
+        game.public.improvement_market = vec![Improvement::Hearth4];
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::BuyWithMode {
+                improvement: Improvement::Hearth4,
+                instant_baking: vec![],
+                mode: PurchaseMode::ExchangeD025,
+            },
+        })
+        .expect("D025 exchange builds the Cooking Hearth without resources");
+        let player = &game.public.players[0];
+        assert!(player.improvements.contains(&Improvement::Hearth4));
+        assert!(!player.played_cards.iter().any(|id| id == "D025"));
+        assert!(player.card_fields.iter().all(|field| field.spec.card_id != "D025"));
+        assert!(game.cards.undealt.iter().any(|id| id == "D025"));
+    }
 }
