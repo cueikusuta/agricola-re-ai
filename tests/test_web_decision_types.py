@@ -90,6 +90,31 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         self.assertEqual(check.check_pending_payload_types(root), [])
 
+    def test_current_repository_has_no_unhandled_pending_kind_variants(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(check.check_pending_kind_variants(root), [])
+
+    def test_new_pending_kind_variant_without_web_reference_is_reported(self):
+        root = self.make_tree(
+            'fn view() { match &pending.kind { PendingKind::Known => {}, } }',
+            "",
+            extra_files={
+                "src/pending.rs": 'pub enum PendingKind {\n    Known,\n    NewVariant {\n        value: u32,\n    },\n}\n',
+            },
+        )
+        missing = check.check_pending_kind_variants(root)
+        self.assertEqual([name for name, _ in missing], ["NewVariant"])
+
+    def test_allowlisted_pending_kind_variant_is_ignored(self):
+        root = self.make_tree(
+            "",
+            "",
+            extra_files={
+                "src/pending.rs": 'pub enum PendingKind {\n    ChoosePayment,\n}\n',
+            },
+        )
+        self.assertEqual(check.check_pending_kind_variants(root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

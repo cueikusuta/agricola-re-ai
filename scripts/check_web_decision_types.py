@@ -56,6 +56,35 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "one_of": "E030 card effect JSON, not a pending decision payload",
     "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
+PENDING_KIND_ALLOWLIST = {
+    "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
+    "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
+    "ChoosePayment": "existing pending kind without a Web view",
+    "DelayedWellRelief": "existing pending kind without a Web view",
+    "ChooseAnimalPlacement": "existing pending kind without a Web view",
+    "BuildStable": "existing pending kind without a Web view",
+    "Renovate": "existing pending kind without a Web view",
+    "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
+    "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",
+    "RenovationPayment": "existing pending kind without a Web view",
+    "ChooseAnimalDouble": "existing pending kind without a Web view",
+    "SowOneField": "existing pending kind without a Web view",
+    "ReturnStables": "existing pending kind without a Web view",
+    "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
+    "AfterWorkerBuildFencesReplacement": "existing pending kind without a Web view",
+    "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
+    "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
+    "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
+    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
+    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
+    "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
+    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
+    "C152PuppeteerInterrupt": "existing pending kind without a Web view",
+    "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
+    "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
+}
+PENDING_KIND_ENUM_RE = re.compile(r'pub enum PendingKind \{(.*?)\n\}', re.S)
+PENDING_KIND_REF_RE = re.compile(r'PendingKind::([A-Za-z0-9_]+)')
 EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
@@ -141,13 +170,50 @@ def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def pending_kind_variants(root: Path) -> dict[str, str]:
+    path = root / "src/pending.rs"
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    match = PENDING_KIND_ENUM_RE.search(text)
+    if not match:
+        return {}
+    base_line = text.count("\n", 0, match.start(1)) + 1
+    variants: dict[str, str] = {}
+    depth = 0
+    for offset, line in enumerate(match.group(1).splitlines()):
+        if depth == 0:
+            variant_match = re.match(r"    ([A-Z][A-Za-z0-9_]*)\s*[({,]", line)
+            if variant_match:
+                variants.setdefault(variant_match.group(1), f"src/pending.rs:{base_line + offset}")
+        depth += line.count("{") + line.count("(") + line.count("[") - line.count("}") - line.count(")") - line.count("]")
+    return variants
+
+
+def pending_kind_references(root: Path) -> set[str]:
+    refs: set[str] = set()
+    for path in web_presentation_sources(root):
+        refs.update(PENDING_KIND_REF_RE.findall(path.read_text(encoding="utf-8")))
+    return refs
+
+
+def check_pending_kind_variants(root: Path) -> list[tuple[str, str]]:
+    refs = pending_kind_references(root)
+    return [
+        (name, location)
+        for name, location in sorted(pending_kind_variants(root).items())
+        if name not in refs and name not in PENDING_KIND_ALLOWLIST
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     missing = check(args.root)
     pending_missing = check_pending_payload_types(args.root)
-    if missing or pending_missing:
+    kind_missing = check_pending_kind_variants(args.root)
+    if missing or pending_missing or kind_missing:
         if missing:
             print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
             for name, location in missing:
@@ -162,6 +228,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {name} ({location})", file=sys.stderr)
             print(
                 "Add a Web view/resolution path, or add the type to UNHANDLED_PENDING_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if kind_missing:
+            print("PendingKind variants without a Web presentation reference:", file=sys.stderr)
+            for name, location in kind_missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a Web view/resolution path, or add the variant to PENDING_KIND_ALLOWLIST in this script with the unresolved spec record.",
                 file=sys.stderr,
             )
         return 1

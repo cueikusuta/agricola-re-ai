@@ -262,6 +262,56 @@ impl Game {
                                     }
                                 }
                                 if card_index >= prev_len {
+                                    // E022 ゲストルーム (Guest Room): the on-play
+                                    // "place any amount of food on this card"
+                                    // offer, re-derived on the resume path the
+                                    // same way the initial play queues it
+                                    // (`engine::card_hooks`, Issue #268). The
+                                    // `after` chain position recorded by
+                                    // `commit_second_pause` keeps the resolved
+                                    // offer from being re-queued.
+                                    let e022_offer = if card_id == "E022" {
+                                        crate::card_events::e022_food_on_card_decision(
+                                            &players[player],
+                                            player,
+                                        )
+                                    } else {
+                                        None
+                                    };
+                                    if let Some(mut dec) = e022_offer {
+                                        dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                        dec.context = serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                            "source_card": "E022",
+                                            "place_on_card": true,
+                                        });
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        dec.state_hash_before = next.state_hash();
+                                        dec.continuation = crate::pending::Continuation::PostWork {
+                                            player,
+                                            resume: crate::pending::PostWorkResume {
+                                                step: crate::pending::ChainStep::AfterCardPlay,
+                                                phase: crate::card_events::TriggerPhase::After,
+                                                after: pos,
+                                                space_applied: true,
+                                            },
+                                            completion: Box::new(completion),
+                                        };
+                                        next.pending = Some(dec.clone());
+                                        *self = next;
+                                        return Ok(Transition::Paused(Box::new(dec)));
+                                    }
                                     if let Some(dec) = crate::on_play_real_actions::post_play_offer(
                                         card,
                                         &mut players[player],
