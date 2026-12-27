@@ -249,8 +249,10 @@ impl Game {
 
     /// Continue the actual A048 wood-deposit choice before manual harvest.
     pub(crate) fn preview_resume_a048_exchange(
-        &mut self,resolution:PendingResolution,space:Space,
-    )->Result<Transition,String> {
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| {
             matches!(&pending.kind,PendingKind::AfterWoodDepositThresholdExchange {..})
                 && matches!(&pending.continuation,crate::pending::Continuation::PostWork {completion,..}
@@ -258,7 +260,10 @@ impl Game {
         }) || !matches!(&resolution,PendingResolution::AfterWoodDepositThresholdExchange {..}) {
             return Err("expected the actual A048 wood exchange".into());
         }
-        self.resume_pending_with_room_event(resolution,RoomEventSource::PostWorkBeforeHarvest(space))
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
     }
 
     pub(crate) fn preview_resume_renovation_exchange(
