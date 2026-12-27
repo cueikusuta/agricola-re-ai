@@ -696,6 +696,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || matches!(&p.kind, PendingKind::AfterWoodDepositThresholdExchange {..})
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1110,6 +1111,9 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game.pending().is_some_and(|p|matches!(&p.kind,PendingKind::AfterWoodDepositThresholdExchange {..})) {
+        return game.preview_resume_a048_exchange(choice,space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1259,8 +1263,26 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn a048_view(pending:&PendingDecision,id:u64)->Option<Value> {
+    let PendingKind::AfterWoodDepositThresholdExchange {source_card,wood_deposited,wood_after}=&pending.kind else {return None;};
+    if pending.player!=0 || source_card!="A048" || *wood_deposited==0 || *wood_after<5 {return None;}
+    Some(json!({"type":"a048_wood_exchange","decision_id":id,"source_card":source_card,
+        "wood_deposited":wood_deposited,"wood_after":wood_after,"wood_cost":1,"food":3,"optional":*wood_after<7}))
+}
+fn a048_answer(input:&Value,pending:&PendingDecision,id:u64)->Result<PendingResolution,String> {
+    check_construction_id(input,id)?;
+    let offer=a048_view(pending,id).ok_or("現在の削り馬の交換ではありません。")?;
+    if !input.as_object().is_some_and(|input|input.len()==2) {
+        return Err("交換または辞退を選んでください。".into());
+    }
+    let exchange=input["exchange"].as_bool().ok_or("交換または辞退を選んでください。")?;
+    if !exchange && offer["optional"]!=true {return Err("木材7以上では交換が必須です。".into());}
+    Ok(PendingResolution::AfterWoodDepositThresholdExchange {exchange})
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer)=a048_view(decision,id) {return Some(offer);}
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1420,6 +1442,9 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("a048_wood_exchange") => a048_answer(
+                input,game.pending().ok_or("削り馬の選択がありません。")?,*id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -2393,6 +2418,11 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player!=0 && matches!(&pending.kind,PendingKind::AfterWoodDepositThresholdExchange {..}) {
+                    let answer=pending.headless_default_resolution().ok_or("missing A048 default")?;
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -2841,6 +2871,8 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::AfterWoodDepositThresholdExchange {..} =>
+                    a048_view(pending,pending.id).unwrap_or(Value::Null),
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
@@ -4093,6 +4125,23 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection.pending().is_some_and(|p|a048_view(p,p.id).is_some()) {
+            if self.game.will_harvest_after_work() {
+                let mut staged=self.game.clone();
+                let Transition::Paused(p)=staged.apply_with_decisions(action.clone())? else {
+                    return Err("削り馬の選択を再現できません。".into());
+                };
+                if a048_view(&p,p.id).is_none() {
+                    return Err("削り馬の選択を再現できません。".into());
+                }
+                self.pending=Some(PendingHarvest::PostWorkSequence {
+                    game:Box::new(staged),action,answers:Vec::new(),offer_id:None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .and_then(|p| shelter_offer(&projection, p, 0))
@@ -5512,6 +5561,8 @@ impl Session {
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
             }
+            PendingKind::AfterWoodDepositThresholdExchange {..} =>
+                a048_answer(input,pending,pending.id)?,
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }
