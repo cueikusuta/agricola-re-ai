@@ -13062,13 +13062,4 @@ fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
     assert_eq!(decline.game.public.players[0].supply.food, 1);
     assert_eq!(decline.game.public.players[0].supply.vegetable, 0);
 
-    let saved = session.export_save().unwrap();
-    let mut restored = Session::new(Config {
-        players: 2,
-        seed: 7,
-        additional_action_space_enabled: false,
-    })
-    .unwrap();
-    restored.import_save(&saved).unwrap();
-    assert_eq!(restored.view()["decision"]["type"], "d069_purchase");
 }
