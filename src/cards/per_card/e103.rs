@@ -320,21 +320,21 @@ mod tests {
         game.validate().unwrap();
     }
 
-    /// E103-next-top-after-move: once grain is taken, a wood gain matches
-    /// the newly exposed wood top.
+    /// E103-next-top-after-move: with the grain already off the card
+    /// (the contract setup state `[clay, wood]`), a wood gain matches the
+    /// newly exposed wood top.
     #[test]
     fn e103_next_top_after_move() {
         let mut game = played_game();
-        let transition = game
-            .apply_with_decisions(Action {
-                space: Space::GrainSeeds,
-                detail: Detail::None,
-            })
-            .expect("Grain Seeds must be legal");
-        assert_eq!(assert_wolf_offer(&transition), serde_json::json!("grain"));
-        resolve_wolf(&mut game, true);
+        // Contract setup: grain already moved off, wood on top.
+        let stack = crate::card_stack::get_stack_mut(&mut game.public.card_stacks, 0, CARD)
+            .expect("E103 pile");
+        assert_eq!(stack.pop().unwrap(), CardStackToken::Good(Good::Grain));
+        assert_eq!(
+            stack_goods(&game, 0),
+            vec![Good::Clay, Good::Wood]
+        );
 
-        game.public.active_player = 0;
         game.public.players[0].supply.wood = 0;
         let transition = game
             .apply_with_decisions(Action {
@@ -347,7 +347,7 @@ mod tests {
         resolve_wolf(&mut game, true);
         let owner = &game.public.players[0];
         assert_eq!(owner.supply.wood, 4, "3 forest wood + 1 moved top wood");
-        assert_eq!(owner.animal_count(Animal::Boar), 2);
+        assert_eq!(owner.animal_count(Animal::Boar), 1);
         assert_eq!(stack_goods(&game, 0), vec![Good::Clay]);
         game.validate().unwrap();
     }
