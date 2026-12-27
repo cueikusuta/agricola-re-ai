@@ -990,3 +990,11 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 仕様JSONの `frequency` は `every_harvest`（収穫ごとに繰り返す）へ修正した。
 
 
+
+## 2026-12-27追補：E160 海藻集め — 他プレイヤーの漁に対し行動者へ食料1・所有者へ野菜1
+
+### 受入同期
+- `target: acting_player` は 2026-12-17 追補の受領者表に登録済み（D139 / E160）。E160 の実装は `CardEffect::OtherPlayerReactionCard { kind: E160KelpGatherer }`（`src/cards/band_e.rs`）で、反応規則は `other_player_reactions::e160_kelp_gatherer_rules` が持つ。他プレイヤーが `fishing` を使うたび、その行動者に食料1、所有者に野菜1を付与する。
+- テスト: `other_player_reactions` の `e160_kelp_gatherer_grants_food_to_actor_and_vegetable_to_owner` と `e160_grants_reward_to_acting_player_not_card_owner`。
+- 出典は非公式 BGA wiki（?p=2593）の照合のみで、公式 Lookout の検証はしていない（spec の `review.checked_by` に記録済み）。
+
