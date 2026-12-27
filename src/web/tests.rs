@@ -13106,6 +13106,10 @@ fn c060_web_before_bake_offer_builds_and_declines() {
     player.supply.stone = 3;
     player.supply.grain = 1;
     player.supply.food = 0;
+    player.improvements.push(Improvement::Hearth4);
+    game.public
+        .improvement_market
+        .retain(|improvement| *improvement != Improvement::Hearth4);
     let transition = game
         .apply_with_decisions(Action {
             space: Space::GrainUtilization,
