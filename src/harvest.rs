@@ -1407,6 +1407,17 @@ impl Game {
             apply_vegetable_feeding_exchange(player, plan.c109_cook, "C109")?;
             apply_d108_feeding_exchange(player, plan)?;
         }
+        // Reuse the live plan-driven payment kernel before feeding. This also
+        // preserves the definition order for D133/D155 and allows any real
+        // grain gained there to pay E132 at the same later boundary.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
+        }
         self.apply_e142_feeding_choices(plans)?;
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
@@ -3168,7 +3179,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     Ok(())
 }
 
-fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
+pub(crate) fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
     for id in &player.played_cards {
         let Some(card) = definitions.iter().find(|card| card.id == *id) else {
             continue;
