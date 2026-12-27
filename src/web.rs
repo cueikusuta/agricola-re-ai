@@ -39,6 +39,16 @@ use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
 
+/// A061's quote uses the same played-card parameters and baking gate as
+/// authoritative feeding, evaluated on the after-field-phase player.
+fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value {
+    let mut view = serde_json::to_value(crate::hints::feeding_hints(player)).unwrap_or(Value::Null);
+    if crate::harvest::a061_winnowing_fan_terms(player, card_set).is_some() {
+        view["a061_bake_available"] = json!(true);
+    }
+    view
+}
+
 const INDEX: &str = include_str!("../web/index.html");
 const MAX_BODY: usize = 65_536;
 /// Browser game logs grow throughout fourteen rounds. Loading uses a larger,
@@ -2964,16 +2974,12 @@ impl Session {
         };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
-                serde_json::to_value(crate::hints::feeding_hints(&stage.staged.public.players[0]))
-                    .unwrap_or(Value::Null)
+                web_feeding_hints(&stage.staged.public.players[0], &stage.staged.card_set)
             }
             Some(PendingHarvest::Feeding(action)) => action
                 .preview(&self.game, None)
                 .ok()
-                .map(|preview| {
-                    serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
-                        .unwrap_or(Value::Null)
-                })
+                .map(|preview| web_feeding_hints(&preview.players[0], &self.game.card_set))
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
