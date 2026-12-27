@@ -300,6 +300,14 @@ class ReportHonestyTests(unittest.TestCase):
                 # rather than as a CardEffect. This is deliberate and covered
                 # by the D053 scenario tests.
                 "D053",
+                # D129 材木の名手 (#3527): the accepted spec records the
+                # harvest_start discard-down-to-5 build choice effect, while
+                # the implementation is wired by played-card id through the
+                # harvest window in src/harvest.rs and
+                # src/harvest_window_and_adjacency.rs rather than as a
+                # CardEffect. The definition only carries its 3+ player
+                # prerequisite.
+                "D129",
                 # D130 日曜大工 (#3727): the accepted spec records the
                 # after_work_phase Build Rooms effect, while the implementation
                 # is wired by played-card id through src/cards/per_card/d130.rs

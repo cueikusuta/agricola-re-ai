@@ -1049,3 +1049,13 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 裁定（`docs/rule-decisions.md` 2026-12-28）: カード上に置けるのは供給の品物（木・レンガ・葦・石・小麦・野菜・食料）のみで、石材も品物として置ける。農場の家畜（羊・猪・牛）は置けない（公式 2016 Rules p.4 / Appendix §5 で家畜は農場ボード）。
 - 表現: `anytime` トリガー + `add_to_card_storage`（`item_kind: good`, `amount: 1`, `source: supply`, `unique_types: true`, `irretrievable: true`, `allowed_goods` に上記7品目）+ `gain_resource` 石材1。
 - 実装: `src/cards/per_card/d124.rs` の `AnytimeActionKind::PlaceUniqueGoodOnCardForGain`（Issue #3517、`OwnTurnBeforeWork` / `OwnTurnAfterWork`、Unlimited、HardCommitImmediate）と実行テスト群。自手番外の anytime ウィンドウは V10 の共有境界として未解決のまま。
+
+## 2026-12-28追補：D129 材木の名手 — 収穫開始時の木材5まで捨てて建てる二択
+
+### 追加した `operation: other` の kind
+- `discard_down_to_then_build_choice`（`discard: {good, down_to}`, `options`, `exclusive: true`, `normal_cost: true`, `rooms_require_house`）: 収穫開始時に木材5以上で発動し、木材を5まで捨てて（ちょうど5なら0枚）`build_stables` か `build_wood_rooms` の一方だけを通常コストで行える。`rooms_require_house: "wood"` は木の家に住んでいるときだけ部屋の選択肢を出す。
+
+### 実装と受け入れ
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 発火は `harvest_start`（畑フェイズ前の収穫開始時）、木の部屋建設には木の家条件が必要。
+- 実装: `src/cards/per_card/d129.rs` の定義（3人以上前提）と harvest エンジンの収穫窓（`maybe_pause_harvest_window` / `apply_harvest_window_resolution`）。実行テスト9件。
+- 出典: BGA wiki ?p=2792、Unofficial Compendium v4.1、BGA bug #162615、BGA forum t=51060（いずれも非公式）。
