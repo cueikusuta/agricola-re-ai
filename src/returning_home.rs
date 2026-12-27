@@ -2497,9 +2497,17 @@ fn execute_sorted_queue(
                 options,
                 allow_decline,
             } => {
-                let any_affordable = options
-                    .iter()
-                    .any(|opt| can_afford(&game.public.players[effect.owner], &opt.cost));
+                let owner = effect.owner;
+                let owned_clay = game
+                    .public
+                    .count_owned_good_including_card_storage(owner, Good::Clay);
+                let any_affordable = options.iter().any(|opt| {
+                    if opt.discard_all_clay {
+                        owned_clay > 0
+                    } else {
+                        can_afford(&game.public.players[owner], &opt.cost)
+                    }
+                });
                 if !any_affordable && !allow_decline {
                     continue;
                 }
