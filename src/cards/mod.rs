@@ -4265,6 +4265,17 @@ pub enum CardEffect {
     HarvestFeedingBakeBread,
     /// A100: may buy a point after three or more own accumulation returns.
     ReturningHomeCurator,
+    /// C025 Steam Machine (Issue #3454): during the work phase, if the
+    /// owner's LAST action space used this round is an accumulation space,
+    /// immediately afterwards grant the owner an additional (optional)
+    /// Bake Bread action. The accumulation predicate rides the engine's
+    /// `Space::is_accumulation_space` (player-count/cards aware); the
+    /// last-worker gate rides `PhaseTriggerData::worker_is_last` (computed
+    /// against the owner's work quota in the engine's after-worker hook).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterLastAccumulationSpaceBakeBread,
 }
 
 impl CardEffect {
@@ -4539,6 +4550,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::ReturningHomeRelocateArchwayWorker
             | CardEffect::ReturningHomeCurator
+            | CardEffect::AfterLastAccumulationSpaceBakeBread
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

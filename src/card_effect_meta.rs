@@ -1066,6 +1066,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             &[],
         ),
         CardEffect::ReturningHomeCurator => row(TriggerPhase::After, "returning_home_curator", &[]),
+        CardEffect::AfterLastAccumulationSpaceBakeBread => row(
+            TriggerPhase::After,
+            "after_last_accumulation_space_bake_bread",
+            &[WorkerPlaced],
+        ),
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             row(TriggerPhase::After, "returning_home_optional_payment", &[])
         }

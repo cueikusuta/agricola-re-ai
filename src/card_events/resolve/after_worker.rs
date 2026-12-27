@@ -3,6 +3,37 @@
 
 use super::*;
 
+/// C025: every accumulation space on the boards (goods accumulations plus
+/// the animal markets), matching the engine predicate
+/// `Space::is_accumulation_space` (MeetingPlace is excluded in the
+/// Revised Edition card game). Kept as an explicit player-count-free list
+/// so the shared Bake Bread handler can reuse its space-membership gate;
+/// the precise gate already ran in the condition scan. The animal markets
+/// carry standing animals (accumulation in the engine predicate sense), so
+/// they are included; Copse/Grove/Hollow/TravelingPlayers only exist on
+/// the boards that print them, and `is_accumulation_space` already gates
+/// placement legality for the rest.
+fn accumulation_space_list(ctx: &DispatchContext<'_>) -> Vec<crate::model::Space> {
+    use crate::model::Space;
+    let _ = ctx;
+    [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::TravelingPlayers,
+        Space::SheepMarket,
+        Space::PigMarket,
+        Space::CattleMarket,
+    ]
+    .to_vec()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_after_worker(
     ctx: &mut DispatchContext<'_>,
@@ -463,6 +494,14 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
         }
+        // C025 蒸気機械: the last-worker + accumulation gate lives in the
+        // condition scan; the executor is the shared Bake Bread grant.
+        CardEffect::AfterLastAccumulationSpaceBakeBread => handle_after_worker_space_bake_bread(
+            ctx,
+            card_id,
+            &accumulation_space_list(ctx),
+            trigger_data,
+        )?,
         // A072 石灰肥料: one extra of each planted field's own crop per
         // Quarry accumulation-space use.
         CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {

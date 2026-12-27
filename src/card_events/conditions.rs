@@ -562,6 +562,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterLastAccumulationSpaceBakeBread
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
@@ -1180,6 +1181,20 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // C025 蒸気機械: the owner's last action space this work phase is
+        // an accumulation space. `worker_is_last` is quota-based (the
+        // engine's after-worker hook supplies it only when the owner's
+        // round history snapshot is available), and the accumulation
+        // predicate is the engine's player-count/cards-aware
+        // `Space::is_accumulation_space` (MeetingPlace excluded in the
+        // Revised Edition card game, animal markets included).
+        CardEffect::AfterLastAccumulationSpaceBakeBread => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.worker_is_last
+                && trigger
+                    .space
+                    .is_some_and(|s| s.is_accumulation_space(player_count, true))
         }
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)

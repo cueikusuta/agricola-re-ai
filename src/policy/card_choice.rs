@@ -1016,6 +1016,10 @@ fn card_priority(
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.
                                 CardEffect::GrantActionAfterSpace { .. } => horizon * 5,
+                                // C025 Steam Machine: a granted Bake Bread action
+                                // when the owner's last space is an accumulation
+                                // space, valued like the sibling granted actions.
+                                CardEffect::AfterLastAccumulationSpaceBakeBread => horizon * 5,
                                 // A073 農業用肥料: a granted Sow action after
                                 // an action that converted enough unused
                                 // farmyard spaces, valued like the sibling
