@@ -580,6 +580,9 @@ impl Game {
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[current]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             return Ok(());
         }
 
@@ -604,6 +607,9 @@ impl Game {
             // printed 「同じ手番中に」 pair can never span two turns.
             self.public.players[next].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[next]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             // B024 投げ縄: when the owner's work turn starts, grant a
             // consecutive-placement bonus if they hold the card, have at
             // least two unplaced workers, and a livestock market space is

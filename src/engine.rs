@@ -2122,6 +2122,7 @@ impl Game {
         // printed trigger requires both uses 「同じ手番中に」).
         for p in &mut self.public.players {
             p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
         }
         Ok(())
     }

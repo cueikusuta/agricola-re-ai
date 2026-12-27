@@ -3682,6 +3682,7 @@ impl Game {
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
             p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and

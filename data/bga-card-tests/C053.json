@@ -57,6 +57,24 @@
       "notes": "Compendium v4.1: baking bread and converting another good to food at the same time on a cooking improvement activates Gypsy's Crock."
     },
     {
+      "id": "C053-same-turn-batch",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "sheep": 2,
+        "cooking_improvement": "fireplace_2"
+      },
+      "action": {
+        "two_separate_cook_actions": {
+          "goods_count_each": 1
+        }
+      },
+      "expected": {
+        "bonus_food_delta": 1
+      },
+      "notes": "Two separate single-good cooking uses in the same turn form one batch and grant 1 additional food."
+    },
+    {
       "id": "C053-timing-pending",
       "scope": "effect_only",
       "setup": {
@@ -68,7 +86,7 @@
       "expected": {
         "review_status": "bga_checked"
       },
-      "notes": "Review status synced to bga_checked after the 2026-12-27 batching ruling; engine still grants per single cooking-improvement use (implementation_status in_progress)."
+      "notes": "Review status synced to bga_checked after the 2026-12-27 batching ruling."
     }
   ]
 }

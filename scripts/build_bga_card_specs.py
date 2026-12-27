@@ -6697,7 +6697,7 @@ CARDS = {
                        freq="every_use", dur="permanent",
                        notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
             ],
-            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Batching ruling approved by the user on 2026-12-27: conversions using a cooking improvement count the same turn as one batch, and all conversions during a harvest feeding phase count as one batch. Batches of 4+ goods grant floor(n/2) additional food (4 goods -> 2, 5 goods -> 2). Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. The engine still batches per single use of one cooking improvement (candidate A), so cross-improvement and cross-action same-turn aggregation is not yet implemented; implementation_status stays in_progress. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Batching ruling approved by the user on 2026-12-27: conversions using a cooking improvement count the same turn as one batch, and all conversions during a harvest feeding phase count as one batch. Batches of 4+ goods grant floor(n/2) additional food (4 goods -> 2, 5 goods -> 2). Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. Same-turn aggregation (2026-12-28): cooking conversions within a work turn accumulate in Player.special_ops.c053_cooking_goods_this_turn and grant only the incremental pair bonus; the accumulator resets at turn and pre-harvest boundaries. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
             "tests": [
                 case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
                      {"bonus_food_delta": 1},
@@ -6709,9 +6709,13 @@ CARDS = {
                      {"bake_and_cook_simultaneous": {"grain": 1, "vegetable": 1}},
                      {"bonus_food_delta": 1},
                      notes="Compendium v4.1: baking bread and converting another good to food at the same time on a cooking improvement activates Gypsy's Crock."),
+                case("C053-same-turn-batch", {"food": 0, "sheep": 2, "cooking_improvement": "fireplace_2"},
+                     {"two_separate_cook_actions": {"goods_count_each": 1}},
+                     {"bonus_food_delta": 1},
+                     notes="Two separate single-good cooking uses in the same turn form one batch and grant 1 additional food."),
                 case("C053-timing-pending", {"food": 4}, {"cook": 2},
                      {"review_status": "bga_checked"},
-                     notes="Review status synced to bga_checked after the 2026-12-27 batching ruling; engine still grants per single cooking-improvement use (implementation_status in_progress)."),
+                     notes="Review status synced to bga_checked after the 2026-12-27 batching ruling."),
             ],
             "status": "bga_checked",
             "unresolved": [],

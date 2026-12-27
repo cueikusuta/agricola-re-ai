@@ -3180,3 +3180,13 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **仕様同期**: `data/bga-card-specs/D134.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約に `D134-no-person-left-gain-point` を追加した。
 - **実装ギャップ**: 印刷された「そのラウンドの次の人物配置をスキップする」義務は、現行 work phase が `DeferredSkip` を参照しないため未配線である（D053 と同じギャップ）。得点半分は実装済みのため、`implementation_status=in_progress` と `src/cards/per_card/d134.rs` のコメントで追跡する。
 - **検証**: 追加した回帰テストが、所有者の配置枠を使い切った後に他プレイヤーが Fishing を使用しても所有者にボーナス1点が入ることを実エンジンで固定する。Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C053 三つ足やかん（Gypsy's Crock）— 同一ターンの変換バッチ実装
+
+2026-12-27 のユーザー承認済み裁定（同一ターンの調理変換を1バッチ、給餌フェイズを1バッチ、4品以上は `floor(n/2)`）に従い、残っていた同一ターンの実装ギャップを解消した。
+
+- **実装**: `Player.special_ops.c053_cooking_goods_this_turn` に同一ターンの調理変換品数を累積し、`apply_gypsy_crock_bonus` は累積前後の `floor(total/2)` の差分だけを付与する。これにより、2つの調理進歩や別アクションに分かれた変換も同じターンなら1バッチとして合算される。
+- **リセット**: ターン境界（`next_worker_or_round` の各分岐、`pending_resume/post_work` の継続ターン）とラウンド開始・収穫前（`prepare_pre_harvest`）で累積をclearする。給餌フェイズは従来どおり `gypsy_crock_feeding_bonus` が1バッチとして処理する。
+- **テスト**: `tests/c053_gypsy_crock.rs` に、1品ずつ2回別アクションで調理した場合も同一ターンなら合計2品として1食料のボーナスが付くことを追加した。
+- **同期**: 台帳と `data/bga-card-specs/C053.json` を `implementation_status=tested` にし、契約へ `C053-same-turn-batch` を追加した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
