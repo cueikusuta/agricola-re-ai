@@ -10,6 +10,8 @@ use std::time::Instant;
 mod budget;
 mod card_choice;
 #[cfg(test)]
+mod d085_diagnostic;
+#[cfg(test)]
 mod tests;
 
 pub use budget::*;
