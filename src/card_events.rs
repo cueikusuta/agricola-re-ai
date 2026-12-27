@@ -1397,6 +1397,9 @@ mod a161_patch_caretaker_scenario_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+// C096 商人 scenario tests (Issue #3720): food-paid repeat of the improvement action through real Game::apply paths.
+#[cfg(test)]
+mod c096_merchant_scenario_tests;
 
 // A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
 // through the real Lessons play chain (costless first play, paid second-

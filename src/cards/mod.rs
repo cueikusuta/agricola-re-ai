@@ -4263,6 +4263,11 @@ pub enum CardEffect {
     OnPlayBakeBread,
     /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
     HarvestFeedingBakeBread,
+    /// C096 商人 (Merchant): after the owner takes the Major-or-Minor Improvement action (Space::MajorImprovement) or the Minor Improvement action (Space::MeetingPlace, minors only), may pay food_cost food to take the same action a second time. Offered through the shared MajorOrMinorImprovementAction pending, narrowed to minors only after MeetingPlace; food is paid and the improvement is resolved at pending resolution, declining changes nothing. Appended at the enum tail so existing serde variants stay byte-identical.
+    AfterWorkerSpacePayFoodRepeatImprovementAction {
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
 }
 
 impl CardEffect {
