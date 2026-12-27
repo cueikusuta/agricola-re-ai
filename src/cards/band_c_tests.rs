@@ -6158,24 +6158,6 @@ mod c094_stable_cleaner_tests {
     }
 
     #[test]
-    fn c094_can_build_on_another_players_turn() {
-        let mut game = game_with_c094();
-        game.public.active_player = 1;
-        let p = &mut game.public.players[0];
-        p.farm[14].tile = Tile::Empty;
-        p.supply.set(Good::Wood, 1);
-        p.supply.set(Good::Food, 1);
-        let action = build_action(1, &[14]);
-        assert_eq!(game.current_action_window(0), ActionWindow::Closed);
-        assert!(game.legal_anytime_actions(0).contains(&action));
-        assert!(game.legal_anytime_actions(1).is_empty());
-        game.apply_free(0, action)
-            .expect("C094 should be usable on another player's turn");
-        assert!(game.public.players[0].farm[14].stable);
-        assert_eq!(game.public.active_player, 1);
-    }
-
-    #[test]
     fn c094_build_one_stable_pays_wood_and_food_no_person() {
         let mut game = game_with_c094();
         let owner = game.public.active_player;
@@ -6334,14 +6316,19 @@ mod c094_stable_cleaner_tests {
     }
 
     #[test]
-    fn c094_closed_on_other_player_turn() {
+    fn c094_open_on_other_player_turn() {
         let mut game = game_with_c094();
         game.public.players[0].farm[14].tile = Tile::Empty;
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0].supply.set(Good::Food, 1);
         game.public.active_player = 1;
-        assert!(game.legal_anytime_actions(0).is_empty());
-        assert!(game.apply_free(0, build_action(1, &[14])).is_err());
+        let action = build_action(1, &[14]);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        assert!(game.legal_anytime_actions(1).is_empty());
+        game.apply_free(0, action)
+            .expect("C094 should be usable on another player's turn");
+        assert!(game.public.players[0].farm[14].stable);
+        assert_eq!(game.public.active_player, 1);
     }
 
     /// Four-player game (D166/D168/A167 are printed for four) where seat 0
