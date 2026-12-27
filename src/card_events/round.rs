@@ -550,9 +550,10 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
     if ctx.player.house != House::Stone {
         return Ok(EffectResult::Resolved);
     }
-    let Some(&(wood_cost, fences_target)) = options.iter().find(|&&(cost, fences)| {
-        key == format!("{cost}:{fences}")
-    }) else {
+    let Some(&(wood_cost, fences_target)) = options
+        .iter()
+        .find(|&&(cost, fences)| key == format!("{cost}:{fences}"))
+    else {
         return Ok(EffectResult::Resolved);
     };
     if ctx.player.supply.wood < wood_cost {
@@ -568,8 +569,7 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
             return Ok(EffectResult::Resolved);
         };
         let segments_before = trial.fences.len();
-        if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_err()
-        {
+        if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_err() {
             return Ok(EffectResult::Resolved);
         }
         built += (trial.fences.len() - segments_before) as u32;
