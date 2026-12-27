@@ -148,11 +148,11 @@ mod tests {
             serde_json::json!({"2": "no", "3": "yes", "4": "yes"})
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
-        // The 2026-12-27 rulings resolved the semantics; the skip wiring is
-        // implemented here, with acceptance sync still tracked separately.
+        // The 2026-12-27 rulings resolved the semantics and the skip wiring
+        // is covered by the live-engine regression tests below.
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D134 contract");
         let contract: Vec<&str> = tests["cases"]
