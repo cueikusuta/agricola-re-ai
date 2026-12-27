@@ -143,10 +143,11 @@ impl Game {
             Space::CattleMarket => Animal::Cattle,
             _ => return Err("expected a C147 animal market".into()),
         };
-        let exact_cpu_order = space == Space::CattleMarket
+        let exact_order = space == Space::CattleMarket
             && pending.is_c147_d164_cattle_order()
-            && pending.headless_default_resolution().as_ref() == Some(&resolution);
-        if !exact_cpu_order
+            && (pending.player == 0
+                || pending.headless_default_resolution().as_ref() == Some(&resolution));
+        if !exact_order
             && (!matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
                 source_card, animal, amount: 1,
             } if source_card == "C147" && *animal == expected_animal)

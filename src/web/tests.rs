@@ -7369,3 +7369,153 @@ fn c147_d164_actual_cpu_final_cattle_market_matches_native_compound_order() {
         session.game.public
     );
 }
+
+#[test]
+fn c147_d164_actual_human_final_cattle_market_orders_both_native_effects() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let set = card_set_for_game(4, true);
+    let featured = ["C147", "D164"];
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![
+        featured.map(str::to_owned).to_vec(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 19,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        1,
+    )
+    .unwrap();
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=11 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [(1, Space::Forest), (2, Space::Grove), (3, Space::Copse)] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 1 || round == 2 {
+            work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: (if round == 1 { "C147" } else { "D164" }).into(),
+                },
+            );
+        } else {
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+        }
+        for (seat, space) in [(1, Space::Fishing), (2, Space::ClayPit), (3, Space::Hollow)] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 11 {
+            break;
+        }
+        work(
+            &mut game,
+            0,
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::GrainSeeds
+            },
+            Detail::None,
+        );
+    }
+    assert!(game.available_spaces().contains(&Space::CattleMarket));
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.will_harvest_after_work());
+    let owner = &game.public.players[0];
+    assert!(featured.iter().all(|id| owner
+        .played_cards
+        .iter()
+        .any(|played| played.as_str() == *id)));
+    assert_eq!(owner.pet, None);
+    let total = game.public.animal_accumulations[&Space::CattleMarket];
+    let market = Action {
+        space: Space::CattleMarket,
+        detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+    };
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game.clone();
+    let before = session.game.public.clone();
+    for order in [vec![0, 1], vec![1, 0]] {
+        let mut native = game.clone();
+        let Transition::Paused(p) = native.apply_with_decisions(market.clone()).unwrap() else {
+            panic!("native two-card order");
+        };
+        assert!(p.is_c147_d164_cattle_order());
+        assert!(matches!(
+            native
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: order.clone(),
+                })
+                .unwrap(),
+            Transition::Completed
+        ));
+        let mut branch = session.clone();
+        branch
+            .play(&json!({"space":market.space,"detail":market.detail}))
+            .unwrap();
+        let offer = branch.view()["decision"].clone();
+        assert_eq!(offer["type"], "c147_trigger_order");
+        assert_eq!(offer["cards"].as_array().unwrap().len(), 2);
+        assert!(branch
+            .resolve_decision(&json!({
+                "decision_id":offer["decision_id"],"order":[0,0]
+            }))
+            .is_err());
+        assert_eq!(branch.game.public, before);
+        branch
+            .resolve_decision(&json!({
+                "decision_id":offer["decision_id"],"order":order
+            }))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding follows owner order");
+        };
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(projected.players[0].pet, native.public.players[0].pet);
+        assert_eq!(branch.game.public, before);
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding follows feeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public, native.public);
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
+    }
+}

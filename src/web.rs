@@ -697,6 +697,7 @@ impl HarvestWork {
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
                             || c147_animal_options(&projected, p).is_some()
+                            || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
@@ -1116,7 +1117,9 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_c016_fences(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        c147_animal_options(game, p).is_some() || cpu_c147_work_default(game, p).is_some()
+        c147_animal_options(game, p).is_some()
+            || p.is_c147_d164_cattle_order()
+            || cpu_c147_work_default(game, p).is_some()
     }) {
         return game.preview_resume_c147_animal(choice, space);
     }
@@ -1299,6 +1302,15 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
+    }
+    if decision.is_c147_d164_cattle_order() {
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
+            return None;
+        };
+        return Some(json!({
+            "type":"c147_trigger_order","decision_id":id,
+            "cards":triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>()
+        }));
     }
     if let Some(plans) = c147_animal_options(game, decision) {
         let PendingKind::ChooseAnimalPlacement {
@@ -1542,7 +1554,12 @@ impl Session {
                 )
                 .map_err(|_| "invalid stable_cell")?,
             },
-            Some("b166_trigger_order" | "farmland_trigger_order" | "e013_trigger_order") => {
+            Some(
+                "b166_trigger_order"
+                | "farmland_trigger_order"
+                | "e013_trigger_order"
+                | "c147_trigger_order",
+            ) => {
                 let chosen_order = if let Some(order) = input.get("order") {
                     serde_json::from_value::<Vec<usize>>(order.clone())
                         .map_err(|_| "すべてのカードの順番を選んでください。")?
@@ -4286,14 +4303,19 @@ impl Session {
             || space == Space::Farmland
             || projection.pending().is_some_and(|pending| {
                 pending.player == 0
-                    && is_renovation_work_choice(pending)
-                    && !matches!(pending.kind, PendingKind::AfterRenovationBuildStable { .. })
+                    && (pending.is_c147_d164_cattle_order()
+                        || (is_renovation_work_choice(pending)
+                            && !matches!(
+                                pending.kind,
+                                PendingKind::AfterRenovationBuildStable { .. }
+                            )))
             }))
             && post_work_sequence_offer(&projection, 0).is_some_and(|value| {
                 matches!(
                     value["type"].as_str(),
                     Some(
                         "b166_trigger_order"
+                            | "c147_trigger_order"
                             | "e013_trigger_order"
                             | "e013_renovation_stable"
                             | "a037_renovation_exchange"

@@ -1138,10 +1138,9 @@ pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> St
 }
 
 impl PendingDecision {
-    /// The CPU may resolve this exact native two-card market ordering.
+    /// Exact native two-card market ordering, for either owner or CPU.
     pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
-        self.player != 0
-            && matches!(&self.continuation, Continuation::PostWork { completion, .. }
+        matches!(&self.continuation, Continuation::PostWork { completion, .. }
                 if completion.action.space == Space::CattleMarket)
             && matches!(&self.kind, PendingKind::ChooseTriggerOrder { triggers, .. }
                 if triggers.len() == 2
