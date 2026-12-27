@@ -64,30 +64,22 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     });
     definitions.push(fixture_occupation());
     definitions.push(fixture_minor());
-    let mut game = Game::new(Config {
-        players: 2,
-        seed: 2697,
-        additional_action_space_enabled: false,
-    });
-    game.replace_card_set(crate::cards::CardSet::new(definitions));
-    game.card_use_limits = std::collections::BTreeMap::new();
-    // Undealt fixture cards live in `undealt` so the saved state keeps a
-    // complete card partition (every implemented card dealt somewhere)
-    // and `load_json` validation accepts the round-trip.
-    let mut placed: Vec<String> = hand.iter().map(|id| id.to_string()).collect();
-    placed.push(SOURCE.to_owned());
-    let undealt: Vec<String> = game
-        .card_set
-        .definitions
-        .iter()
-        .map(|d| d.id.clone())
-        .filter(|id| !placed.contains(id))
-        .collect();
-    game.cards = crate::cards::CardState {
-        hands: vec![hand.iter().map(|id| id.to_string()).collect(), vec![]],
-        undealt,
-        discarded: Default::default(),
-    };
+    // Build through the normal entry point so `log.card_set` matches
+    // `card_set` (the `load_json` metadata check compares them): deal
+    // first, then move the requested hand cards into seat 0, keeping the
+    // card partition complete.
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 2697,
+            additional_action_space_enabled: false,
+        },
+        crate::cards::CardSet::new(definitions),
+    )
+    .expect("2697 fixture game");
+    let moved: Vec<String> = hand.iter().map(|id| id.to_string()).collect();
+    game.cards.undealt.retain(|id| !moved.contains(id));
+    game.cards.hands[0] = moved;
     let owner = &mut game.public.players[0];
     owner.played_cards.push(SOURCE.to_string());
     owner.supply.food = food;
@@ -212,6 +204,7 @@ fn play_one_hand_card_without_target_stays_dormant() {
     // proceeds exactly as before (the B097/A152 dormancy contract): no
     // pending decision, no supply or hand change.
     let mut game = fixture_game(&[], 0, 0);
+    game.cards.hands[0].clear();
     assert!(game.pending().is_none());
     let outcome = game.resolve_pending(PendingResolution::PlayOneHandCard { option: None });
     assert!(outcome.is_err(), "no offer means nothing to resolve");
