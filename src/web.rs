@@ -1111,7 +1111,10 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
-    if game.pending().is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })) {
+    if game
+        .pending()
+        .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+    {
         return game.preview_resume_c152_interrupt(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -1270,45 +1273,71 @@ fn c152_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> 
     let PendingKind::C152PuppeteerInterrupt { actor_seat, .. } = &pending.kind else {
         return None;
     };
-    if pending.player != 0 { return None; }
-    let mut choices=Vec::new();
+    if pending.player != 0 {
+        return None;
+    }
+    let mut choices = Vec::new();
     for card_id in &game.cards.hands[0] {
-        let Some(card)=game.card_set.definition(card_id) else { continue; };
-        if card.kind != crate::cards::CardKind::Occupation { continue; }
-        let mut options=vec![(Detail::PlayOccupation {card_id:card_id.clone()},json!({"text":if matches!(card_id.as_str(),"B113"|"B141"|"C085") {"追加の支払いをせず職業を出す"} else {"職業を出す"}}))];
-        let mut add=|index, hint| options.push((Detail::PlayOccupationChoice {card_id:card_id.clone(),option:index},hint));
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::Occupation {
+            continue;
+        }
+        let mut options = vec![(
+            Detail::PlayOccupation {
+                card_id: card_id.clone(),
+            },
+            json!({"text":if matches!(card_id.as_str(),"B113"|"B141"|"C085") {"追加の支払いをせず職業を出す"} else {"職業を出す"}}),
+        )];
+        let mut add = |index, hint| {
+            options.push((
+                Detail::PlayOccupationChoice {
+                    card_id: card_id.clone(),
+                    option: index,
+                },
+                hint,
+            ))
+        };
         match card_id.as_str() {
             "B113" => {
-                add(0,json!({"text":"食料1を払って麦1"}));
-                add(1,json!({"text":"食料3を払って野菜1"}));
+                add(0, json!({"text":"食料1を払って麦1"}));
+                add(1, json!({"text":"食料3を払って野菜1"}));
             }
             "B141" => {
-                for (i,tier) in crate::cards::B141_TIERS.iter().enumerate() {
-                    add(i,json!({"text":format!("レンガ{}を払って麦{}",tier.clay_cost(),tier.grain_gain())}));
+                for (i, tier) in crate::cards::B141_TIERS.iter().enumerate() {
+                    add(
+                        i,
+                        json!({"text":format!("レンガ{}を払って麦{}",tier.clay_cost(),tier.grain_gain())}),
+                    );
                 }
             }
-            "C085" => add(0,json!({"text":"麦1・食料2を払って住居枠を得る"})),
+            "C085" => add(0, json!({"text":"麦1・食料2を払って住居枠を得る"})),
             _ => {}
         }
         for effect in &card.effects {
             match effect {
-                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {max_round,goods}
-                    if game.public.round<=*max_round => {
-                        for (index,good) in goods.iter().enumerate() {
-                            add(index,json!({"double":good}));
-                        }
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } if game.public.round <= *max_round => {
+                    for (index, good) in goods.iter().enumerate() {
+                        add(index, json!({"double":good}));
                     }
-                crate::cards::CardEffect::OnPlayChoiceGain {options} if card_id=="E125" => {
-                    for (index,choice) in options.iter().enumerate() {
-                        add(index,json!({"good":choice.good,"amount":choice.amount}));
+                }
+                crate::cards::CardEffect::OnPlayChoiceGain { options } if card_id == "E125" => {
+                    for (index, choice) in options.iter().enumerate() {
+                        add(index, json!({"good":choice.good,"amount":choice.amount}));
                     }
                 }
                 _ => {}
             }
         }
-        for (detail,hint) in options {
-            let answer=PendingResolution::C152PuppeteerInterrupt {detail:Some(detail.clone())};
-            let mut probe=game.clone();
+        for (detail, hint) in options {
+            let answer = PendingResolution::C152PuppeteerInterrupt {
+                detail: Some(detail.clone()),
+            };
+            let mut probe = game.clone();
             if probe.resolve_pending_and_resume(answer).is_ok() {
                 choices.push(json!({"detail":detail,"card_id":card_id,"hint":hint}));
             }
@@ -1317,25 +1346,45 @@ fn c152_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> 
     Some(json!({"type":"c152_puppeteer_interrupt","decision_id":id,
         "actor":actor_seat,"cost_food":1,"options":choices}))
 }
-fn c152_answer(game: &Game,input: &Value,pending: &PendingDecision,id:u64) -> Result<PendingResolution,String> {
-    check_construction_id(input,id)?;
-    if !input.as_object().is_some_and(|v|v.len()==2) {
+fn c152_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|v| v.len() == 2) {
         return Err("提示された職業または辞退を選んでください。".into());
     }
-    let offer=c152_offer(game,pending,id).ok_or("現在の人形使いの選択ではありません。")?;
-    let index:Option<usize>=serde_json::from_value(input.get("choice_index").cloned().ok_or("職業を選ぶか、辞退してください。")?)
-        .map_err(|_| "提示された職業を選んでください。")?;
-    let detail=match index {
-        None=>None,
-        Some(index)=>Some(serde_json::from_value(offer["options"].as_array().and_then(|v|v.get(index))
-            .ok_or("提示された職業ではありません。")?["detail"].clone()).map_err(|_|"職業の選択が不正です。")?),
+    let offer = c152_offer(game, pending, id).ok_or("現在の人形使いの選択ではありません。")?;
+    let index: Option<usize> = serde_json::from_value(
+        input
+            .get("choice_index")
+            .cloned()
+            .ok_or("職業を選ぶか、辞退してください。")?,
+    )
+    .map_err(|_| "提示された職業を選んでください。")?;
+    let detail = match index {
+        None => None,
+        Some(index) => Some(
+            serde_json::from_value(
+                offer["options"]
+                    .as_array()
+                    .and_then(|v| v.get(index))
+                    .ok_or("提示された職業ではありません。")?["detail"]
+                    .clone(),
+            )
+            .map_err(|_| "職業の選択が不正です。")?,
+        ),
     };
-    Ok(PendingResolution::C152PuppeteerInterrupt {detail})
+    Ok(PendingResolution::C152PuppeteerInterrupt { detail })
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
-    if let Some(offer)=c152_offer(game,decision,id) { return Some(offer); }
+    if let Some(offer) = c152_offer(game, decision, id) {
+        return Some(offer);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1481,7 +1530,10 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game.pending().is_some_and(|p| matches!(&p.kind,PendingKind::C152PuppeteerInterrupt { .. })) {
+            if game
+                .pending()
+                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+            {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
             if game
@@ -1499,7 +1551,10 @@ impl Session {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("c152_puppeteer_interrupt") => c152_answer(
-                game,input,game.pending().ok_or("人形使いの選択がありません。")?,*id,
+                game,
+                input,
+                game.pending().ok_or("人形使いの選択がありません。")?,
+                *id,
             )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
@@ -2077,21 +2132,31 @@ impl Session {
         Ok(session)
     }
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
-        if self.game.public.active_player != 0 && action.space==Space::TravelingPlayers
-            && self.game.public.players[0].played_cards.iter().any(|id|id=="C152")
+        if self.game.public.active_player != 0
+            && action.space == Space::TravelingPlayers
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C152")
         {
             let (step, _) = self.game.probe_action(&action)?;
-            if matches!(&step,Transition::Paused(p) if p.player==0 && matches!(&p.kind,PendingKind::C152PuppeteerInterrupt {..})) {
+            if matches!(&step,Transition::Paused(p) if p.player==0 && matches!(&p.kind,PendingKind::C152PuppeteerInterrupt {..}))
+            {
                 if self.game.will_harvest_after_work() {
-                    let mut staged=self.game.clone();
-                    let Transition::Paused(p)=staged.apply_with_decisions(action.clone())? else {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(p) = staged.apply_with_decisions(action.clone())? else {
                         return Err("人形使いの選択を再現できません。".into());
                     };
-                    if p.player!=0 || !matches!(&p.kind,PendingKind::C152PuppeteerInterrupt {..}) {
+                    if p.player != 0
+                        || !matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                    {
                         return Err("人形使いの選択を再現できません。".into());
                     }
-                    self.pending=Some(PendingHarvest::PostWorkSequence {
-                        game:Box::new(staged),action,answers:Vec::new(),offer_id:None,
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
                     });
                     self.bind_stage_id();
                 } else {
@@ -2497,8 +2562,12 @@ impl Session {
                     )?;
                     continue;
                 }
-                if pending.player != 0 && matches!(&pending.kind,PendingKind::C152PuppeteerInterrupt { .. }) {
-                    self.game.resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {detail:None})?;
+                if pending.player != 0
+                    && matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::C152PuppeteerInterrupt { detail: None },
+                    )?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
@@ -5608,12 +5677,12 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if matches!(&pending.kind,PendingKind::C152PuppeteerInterrupt { .. }) {
-            let answer=c152_answer(&self.game,input,pending,pending.id)?;
-            let mut next=self.clone();
+        if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
+            let answer = c152_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if pending.player != 0 || self.game.public.active_player != 0 {

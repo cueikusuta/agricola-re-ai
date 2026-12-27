@@ -216,7 +216,9 @@ impl Game {
 
     /// Resolve the actual C152 owner choice on a disposable final-work projection.
     pub(crate) fn preview_resume_c152_interrupt(
-        &mut self, resolution: PendingResolution, space: Space,
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
     ) -> Result<Transition, String> {
         if space != Space::TravelingPlayers || !self.pending().is_some_and(|pending| {
             matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
@@ -226,7 +228,8 @@ impl Game {
             return Err("expected the recorded C152 interrupt".into());
         }
         self.resume_pending_with_room_event(
-            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
