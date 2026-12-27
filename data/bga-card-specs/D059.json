@@ -59,16 +59,164 @@
     "prerequisites": [],
     "printed_points": 3
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 vegetable into 3 food; repeatable."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "sheep",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 sheep into 2 food; repeatable."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "boar",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 boar into 3 food; repeatable."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "cattle",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 3,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 cattle into 3 food; repeatable."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "minor_baking_slot",
+            "name": "earth_oven",
+            "grain_to_food": 2,
+            "batch": null,
+            "counts_as_baking_improvement": true,
+            "unlimited_grain": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 4,
+      "decision_owner": "owner",
+      "notes": "Adds an unlimited baking facility slot: during any Bake Bread action the owner may convert any number of grain into 2 food each (combinable with other baking improvements)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Stays in play area as a conversion facility; counts as either 1 minor improvement or 1 major improvement (whichever is most convenient), never 2 improvements at once."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: パン焼き変換（小麦1→食料2）の施設フックが未定義（V04）。いつでも変換（野菜1→食料3、羊1→食料2、猪1→食料3、牛1→食料3）は V10 Anytime で実装済み（src/cards/per_card/d059.rs、Issue #3443）"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D059-cost-prereq",
       "D059-conversion-rates",
@@ -76,7 +224,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF および Compendium v4.1 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど（Fireplace のみ、調理場不可）を返却してプレイ（追加資源コストなし、3VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時不可）。2026-12-25 (Issue #3443): いつでも変換4本と印刷得点を src/cards/per_card/d059.rs に実装し、返却コストは前提 HasImprovementAnyOf(かまど2/かまど3) として所有を要求、パン焼き変換は施設フック未定義のため未実装のまま記録。残課題は V08 返却実行・multi_type のエンジン表現・V04 パン焼き施設フック、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。2026-12-27 (Issue #3983): かまど返却（V08 return_improvement）の実行をプレイディスパッチ（src/card_events/dispatch/play.rs）へ実装し、D059 を registry の deal_kind で小進歩の裏面として配布可能にした。かまど2/かまど3 を所有しているときだけプレイでき、支払い後にそのかまどを供給ボードへ 1 枚だけ戻す。multi_type は multi_role_card_ops のロール表へ登録し、条件ごとに小進歩または大進歩として数える。残る未解決は「パンを焼く」の施設レート（V04）のみ。"
+    "implementation_status": "tested",
+    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF および Compendium v4.1 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど（Fireplace のみ、調理場不可）を返却してプレイ（追加資源コストなし、3VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時不可）。2026-12-25 (Issue #3443): いつでも変換4本と印刷得点を src/cards/per_card/d059.rs に実装し、返却コストは前提 HasImprovementAnyOf(かまど2/かまど3) として所有を要求、パン焼き変換は施設フック未定義のため未実装のまま記録。残課題は V08 返却実行・multi_type のエンジン表現・V04 パン焼き施設フック、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。2026-12-27 (Issue #3983): かまど返却（V08 return_improvement）の実行をプレイディスパッチ（src/card_events/dispatch/play.rs）へ実装し、D059 を registry の deal_kind で小進歩の裏面として配布可能にした。かまど2/かまど3 を所有しているときだけプレイでき、支払い後にそのかまどを供給ボードへ 1 枚だけ戻す。multi_type は multi_role_card_ops のロール表へ登録し、条件ごとに小進歩または大進歩として数える。残る未解決は「パンを焼く」の施設レート（V04）のみ。 2026-12-28: the remaining Bake Bread rate is implemented as the shared MinorBakingSlot::EarthOven (unlimited grain -> 2 food, cooking symbol); the ordinary Bake Bread action and granted on-play bake quote it as a BakingSource::Minor."
   }
 }

@@ -1106,3 +1106,15 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 状態は `RoundPlacementHistory` から導出する（2番目の配置スペース＝対象、それ以降の自分の同スペース配置＝使用済み）。専用の Player フラグは持たない。
 - ゲート: `engine::a130_shared_space` が対象を返し、`available_spaces_with_sharing`・配置の apply ゲート・`passive_shared_space_allowed` が同じ判定を使う。Meeting Place と仮想スペースは対象外（C150 と同じ読み）。
 - 実装: `src/cards/per_card/a130.rs`（Issue #3532 の blocked を解消）。実行テスト4件（3番目の再使用／1番目スペース不可／2人未満では不可／カード無しでは不可）。
+
+## 2026-12-28追補：E063 鉄窯・E064 簡易窯・D059 掘り土窯 — MinorBakingSlot の live 経路
+
+### 追加・確定した語彙
+- `BakingSource::Minor(MinorBakingSlot)` の既存 3 枠（`IronOven`=E063、`SimpleOven`=E064、`OrientalFireplace`=A060）に `EarthOven`=D059 を追加（`src/baking_capability.rs`）。
+- `MinorBakingSlot::EarthOven` のプロファイル: 小麦は無制限、1 小麦→食料 2、cooking symbol あり（D059 のいつでも調理変換と同じ施設）。
+- `spec` の `operation: other` / `minor_baking_slot`（`name`, `grain_to_food`, `batch`, `counts_as_baking_improvement`, `unlimited_grain`）が対応する。
+
+### live 経路
+- 通常の「パンを焼く」アクションと、プレイ時の即時「パンを焼く」（E063/E064 の `ON_PLAY_GRANT`）は、所有する `BakingSource::Minor` を物理的な大進歩と同じ `quote_baking` で見積もる。
+- registry の `has_unwired_gameplay_effect` にあった `MinorBakingSlot` の保留を解除し、E063/E064/D059 を通常の配札プールへ戻した。
+- 実装: `src/cards/per_card/e063.rs`・`e064.rs`・`d059.rs`。
