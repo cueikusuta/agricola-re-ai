@@ -124,6 +124,11 @@ mod tests {
         }
         if played {
             game.public.players[0].played_cards.push(CARD.to_owned());
+        } else {
+            // Not played: A097 stays in the card partition (undealt) so
+            // validate() still sees every implemented card exactly once;
+            // it simply is not in any played area, so it cannot fire.
+            game.cards.undealt.push(CARD.to_owned());
         }
         game.cards.hands[0].push(FREE_OCC.to_owned());
         game.public.start_player = 0;
@@ -342,6 +347,7 @@ mod tests {
         assert_eq!(transition, Transition::Completed);
         assert!(game.pending.is_none());
         let player = &game.public.players[0];
+        assert!(!player.played_cards.iter().any(|id| id == CARD));
         assert!(!player.played_cards.iter().any(|id| id == FREE_OCC));
         assert_eq!(player.supply.grain, 0);
         assert_eq!(player.supply.food, food_before + 2);
