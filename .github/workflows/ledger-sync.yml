@@ -23,6 +23,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write
 
 concurrency:
   group: ledger-sync
@@ -227,3 +228,6 @@ jobs:
           else
             repair_pr_body "$new_sha" "$old_sha"
           fi
+          # Pushes made with GITHUB_TOKEN do not start pull_request workflows,
+          # so dispatch the data-specs-only CI run for the new bot head.
+          gh workflow run ci.yml --ref "$branch" -f data_specs_only=true

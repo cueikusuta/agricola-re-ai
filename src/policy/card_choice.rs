@@ -953,6 +953,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
                                     horizon * 5
                                 }
+                                // B128 配管工: an optional renovation that costs 2
+                                // fewer building resources after the Major Improvement
+                                // space; valued like the sibling granted actions, net of
+                                // the one resource discount the heuristic can price.
+                                CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {
+                                    horizon * 4
+                                }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
@@ -1166,6 +1173,7 @@ fn card_priority(
                                 | CardEffect::StartRoundGainIfLessonsOccupants { good, amount, .. }
                                 | CardEffect::StartRoundGainIfAccumulationGrew { good, amount, .. }
                                 | CardEffect::StartRoundGainIfAccumulationAtLeast { good, amount, .. }
+                                | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { good, amount, .. }
                                 | CardEffect::StartRoundGainIfNoHarvestAndAnimals {
                                                                                                     good,
                                                                     amount,
@@ -1187,6 +1195,10 @@ fn card_priority(
                                                                                                 CardEffect::OnPlayRenovate { cost, .. } => match cost {
                                                                                                     crate::cards::RenovateCost::FreeBuildingResources => 18,
                                                                                                     crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
+                                                                                                    // B128 配管工: losing 2 building
+                                                                                                    // resources sits between the free and
+                                                                                                    // the 1-resource discount.
+                                                                                                    crate::cards::RenovateCost::MaterialDiscount { .. } => 6,
                                                                                                     crate::cards::RenovateCost::Normal => 4,
                                                                                                 },
                                                                                                 // B-band ch01 remaining effects (B054/B117/B160)
@@ -1614,6 +1626,12 @@ fn card_priority(
                                 // choice heuristic stays neutral.
                                 CardEffect::AfterImprovementGainPrintedCost => 0,
                                 CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
+                                // E054 密輸品 pays a building resource for food
+                                // only when the owner chooses; the choice
+                                // heuristic stays neutral.
+                                CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood {
+                                    ..
+                                } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()
                                     .map(|(good, amount)| {

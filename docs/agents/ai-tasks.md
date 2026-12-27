@@ -4,14 +4,19 @@
 
 ## 1. 作業を選ぶ
 
+`queue` は絞り込み前に同じ open PR 番号を複数回検出すると、関連付けの混在を防ぐため集計を中止する。`duplicate open PR` が出たら再実行する。`--input` の場合は一覧を取り直してから再実行する。
+
 ```sh
 python scripts/ai_tasks.py queue --summary
 python scripts/ai_tasks.py queue --next check_overlap
 python scripts/ai_tasks.py queue --pr 478 1027
 python scripts/ai_tasks.py queue --issue 492
+python scripts/ai_tasks.py queue --card E126 A001
 gh issue list --state open --search "検索語" --json number,title,assignees,labels
 gh pr list --state all --search "検索語" --json number,title,state,assignees
 ```
+
+別Issueの重複も探すときは、`--issue` と別に `--card` を実行する。行頭の `Card:` に列挙されたIDのいずれかに大小文字を区別せず一致するPRを返す。併用時は両方の条件を満たすPRに絞る。未記入のテンプレート（値が `<` で始まる行）は除外する。記載漏れや例示は手動で確認する。
 
 - queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
 - `--summary` は入力中の全 open 件数、絞り込み後の件数と内訳を返す。全件の関係を調べてから表示を絞るため、表示外のPR番号も関連候補に残る。`--pr` と `--issue` はそれぞれ複数番号のどれかに一致すればよい。異なる条件はすべて満たす必要がある。`--next` は重複確認（check_overlap）、ドラフト待ち（wait_draft）、個別調査（inspect）のいずれか。ドラフトでも重複確認が優先される。番号は使用例。
@@ -54,7 +59,22 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 - 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
 - リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
-## 4. 別のAIへ渡す記録
+## 4. 台帳同期PRの確認
+
+`ledger-sync.yml` が開く `ledger-sync/auto` PR は台帳 CSV と仕様 JSON の `implementation_status` だけを変える data-only PR になる。`GITHUB_TOKEN` の push では `pull_request` の CI が起動しないため、workflow は bot ブランチ更新後に `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` を実行して `CI required` を作る（`actions: write` が必要）。マージ前の確認:
+
+```sh
+gh pr checks <PR> --required
+gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true
+git grep -n 'implementation_status"' -- src tests
+```
+
+- `CI required` が success になった最新 HEAD でマージする。チェックが空・未実行のときは PR を close → reopen するか、上記 `gh workflow run` で CI を起動してから確認する。
+- 同期で `implementation_status` が変わったカードの per-card Rust テストが旧 status を assert していないか確認し、壊れるものは同じ PR で期待値を更新する（例: #3696 の C137 `not_started` → `in_progress`）。
+- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
+- bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
+
+## 5. 別のAIへ渡す記録
 
 次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
 

@@ -111,7 +111,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: at round start, if 小劇場 (Traveling Players) has more food than 漁 (Fishing), gain the difference in food from general supply. [2026-12-26 implementation] The two-space comparison/difference vocabulary gap is closed by CardEffect::StartRoundGainAccumulationDifference (higher/lower/good), gated to RoundStart and resolved in src/card_events/resolve/start_round.rs against the live public accumulations map; src/cards/per_card/c159.rs implements the card with unit tests. Spec promoted to bga_checked because the only unresolved fields were the missing vocabulary. implementation_status stays not_started here because the issue scope forbids editing the ledger CSV; ledger sync is left to the repository's sync mechanism."
   }
 }
