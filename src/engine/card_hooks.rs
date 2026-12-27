@@ -558,6 +558,13 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        // A094 怠惰な種まき (Lazy Sowman): a board Sow the owner replaced with a
+        // bake or a plow is a declined unconditional Sow, so the follow-up
+        // placement is owed at the end of this turn. Only the committing path
+        // records it — the harvest preview runs on a throwaway projection.
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            self.note_a094_board_declined_sow(player, action);
+        }
         self.dispatch_room_build_rewards(player, previous)?;
         if !previous.played_cards.iter().any(|id| id == "A003") {
             if let Some(card_index) = self.public.players[player]

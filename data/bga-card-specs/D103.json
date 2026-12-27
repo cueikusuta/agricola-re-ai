@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: none. Prereq: none. Points: 0. Effect: Each time using Fishing or Reed Bank, may pay 1 food to place a person on this card and gain either 3 stone OR 1 grain + 1 vegetable. Trigger: after_worker_space (Fishing/Reed Bank). Unresolved: person source (unplaced? from board?), card person limit, resource choice, person persistence on card."
   }
 }
