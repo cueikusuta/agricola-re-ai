@@ -2394,8 +2394,10 @@ impl Session {
                     )?;
                     continue;
                 }
-                if pending.player!=0 && crate::round_boundary::is_c125_night_placement(pending) {
-                    self.game.resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {space:None})?;
+                if pending.player != 0 && crate::round_boundary::is_c125_night_placement(pending) {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None },
+                    )?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
@@ -5507,20 +5509,29 @@ impl Session {
             return Ok(());
         }
         if crate::round_boundary::is_c125_night_placement(pending) {
-            check_construction_id(input,pending.id)?;
-            if pending.player!=0 || !input.as_object().is_some_and(|input|input.len()==2) {
+            check_construction_id(input, pending.id)?;
+            if pending.player != 0 || !input.as_object().is_some_and(|input| input.len() == 2) {
                 return Err("現在の夜間労働者の選択ではありません。".into());
             }
-            let space:Option<Space>=serde_json::from_value(input.get("space").cloned().ok_or("場所または辞退を選んでください。")?)
-                .map_err(|_|"提示された場所を選んでください。")?;
-            let PendingKind::BeforeWorkPhaseWorkerPlacement {options,..}=&pending.kind else {unreachable!()};
-            if space.is_some_and(|space|!options.contains(&space)) {
+            let space: Option<Space> = serde_json::from_value(
+                input
+                    .get("space")
+                    .cloned()
+                    .ok_or("場所または辞退を選んでください。")?,
+            )
+            .map_err(|_| "提示された場所を選んでください。")?;
+            let PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. } = &pending.kind else {
+                unreachable!()
+            };
+            if space.is_some_and(|space| !options.contains(&space)) {
                 return Err("提示された場所ではありません。".into());
             }
-            let mut next=self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {space})?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            )?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if pending.player != 0 || self.game.public.active_player != 0 {

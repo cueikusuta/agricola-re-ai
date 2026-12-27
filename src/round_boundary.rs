@@ -102,11 +102,12 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
 }
 
 /// Native C125 night placement is a round-opening offer, not a worker turn.
-pub(crate) fn is_c125_night_placement(pending:&PendingDecision)->bool {
+pub(crate) fn is_c125_night_placement(pending: &PendingDecision) -> bool {
     matches!(&pending.kind,PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,..} if source_card=="C125")
 }
 pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
-    acquirer_offer(pending).is_some() || live_web_round_space_entry(pending).is_some()
+    acquirer_offer(pending).is_some()
+        || live_web_round_space_entry(pending).is_some()
         || is_c125_night_placement(pending)
 }
 
