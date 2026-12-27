@@ -105,7 +105,7 @@
     ],
     "checked_by": "Lane-C C1-2 primary-source cross-check (Appendix p.4, Compendium v4.1, BGA #73640)",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics fully resolved: Compendium v4.1 and BGA #73640 agree that Equipper lets you play 1 minor improvement from hand (normal cost/prereqs) immediately after using a wood accumulation space, and does NOT grant a 'Minor Improvement' action. Kept needs_resolution strictly because established vocabulary only has grant_action(minor_improvement) without a non-action distinction."
   }
 }
