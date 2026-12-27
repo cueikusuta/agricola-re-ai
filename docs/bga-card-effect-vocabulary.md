@@ -932,3 +932,15 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 [Rust 標準ライブラリの Iterator](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.max)
 の最大値集約を資源ごとに採用した。選択肢のどれかが下限に達するかを判定できるためである。
 排他的な選択肢を横断して sum を取ると実在しないコストになるため、合算は各選択肢の中に限る。
+
+## 2026-12-27追補：C156 装蹄師 — 累積スペースへの家畜追加と「そのスペースに立つ家畜」カウント源
+
+### 新しい `operation: other` の kind
+- `add_animal_to_accumulation`: `space`（累積スペース。C156 は `cattle_market`）、`animal`、`add_amount`。共通ストックから指定した累積スペースへ家畜を加える。仕様JSON の `effects` は未記入（C156 は `effects: null`）だが、Rust 実装は `CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal`（`src/card_events/on_play.rs` の `handle_on_play_add_animal_to_space_and_gain_per_space_animal`）で同じ操作を実行する。
+
+### 新しいカウント源（`count` / `per` の `source`）
+- `animals_on_accumulation_space`: 指定した累積スペースに立っている家畜の数（`space` と家畜種で限定）。C156 は `cattle_market` に立つ牛を数え、プレイ直前に追加した1頭も既存の牛も同じように数える。
+
+### 実装と受け入れ
+- C156 の定義は `src/cards/per_card/c156.rs`、実行テストは同ファイルの `c156_adds_one_cattle_and_grants_one_grain_and_one_food_on_empty_market` と `c156_counts_pre_existing_and_newly_added_cattle_for_both_grain_and_food`。
+- 一次出典: `data/bga-card-specs/C156.json` の `bga.references`（非公式 Compendium v4.1 の照合）と台帳 `card_text`。公式裁定ではなく二次資料の照合であることは spec の `review.checked_by` に記録済み。
