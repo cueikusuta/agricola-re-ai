@@ -1304,6 +1304,7 @@ impl Game {
             // stays in Continuation::PostWork and still finishes this action.
             player: if p.wares_salesman_options().is_some()
                 || p.is_cord_maker_offer()
+                || matches!(&p.kind, crate::pending::PendingKind::PlaceTriggeredReservedStable { .. })
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player
