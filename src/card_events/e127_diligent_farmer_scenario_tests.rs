@@ -149,7 +149,10 @@ fn e127_builds_one_free_room_when_three_categories_are_maxed() {
                 placed_fields += 1;
             }
         }
-        assert_eq!(placed_fields, 5, "five field tiles reach the 4-point maximum");
+        assert_eq!(
+            placed_fields, 5,
+            "five field tiles reach the 4-point maximum"
+        );
     }
     play_e127(&mut game);
     assert_eq!(
