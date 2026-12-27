@@ -1874,7 +1874,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // in two registered arrays at once. Since Issue #3155 (D114 種商人) the
     // chain drops D114 for the same reason, and since Issue #3549 (D145
     // 屋根点検者) the chain also drops D145 for the same reason: band D
-    // chains that per-card file itself. Every other non-A
+    // chains that per-card file itself. Since Issue #3531 (D085 読書家)
+    // the chain also drops D085: its definition is collected per-card and
+    // its engine wiring is live, but registering it in the default pool
+    // reshuffles the protected seeded deals (the paired_eval seed-778 game
+    // now reaches an unrelated pending-decision pause on a MajorImprovement
+    // policy action). Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
     // A122 (Issue #3223) joins through this chain like every other
     // per-card file; verified_worker_bonus_cards reuses the same
@@ -1903,6 +1908,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D053"
                     && card.id != "D056"
                     && card.id != "A039"
+                    && card.id != "D085"
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"

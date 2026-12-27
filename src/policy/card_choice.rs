@@ -1625,6 +1625,12 @@ fn card_priority(
                                 // choice heuristic stays neutral.
                                 CardEffect::AfterImprovementGainPrintedCost => 0,
                                 CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
+                                // E054 密輸品 pays a building resource for food
+                                // only when the owner chooses; the choice
+                                // heuristic stays neutral.
+                                CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood {
+                                    ..
+                                } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()
                                     .map(|(good, amount)| {

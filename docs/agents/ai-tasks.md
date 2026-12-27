@@ -4,6 +4,8 @@
 
 ## 1. 作業を選ぶ
 
+`queue` は絞り込み前に同じ open PR 番号を複数回検出すると、関連付けの混在を防ぐため集計を中止する。`duplicate open PR` が出たら再実行する。`--input` の場合は一覧を取り直してから再実行する。
+
 ```sh
 python scripts/ai_tasks.py queue --summary
 python scripts/ai_tasks.py queue --next check_overlap
@@ -59,7 +61,21 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 - 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
 - リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
-## 4. 別のAIへ渡す記録
+## 4. 台帳同期PRの確認
+
+`ledger-sync.yml` が開く `ledger-sync/auto` PR は台帳 CSV と仕様 JSON の `implementation_status` だけを変える data-only PR になる。Push は GitHub App トークン（`LEDGER_SYNC_APP_CLIENT_ID` / `LEDGER_SYNC_APP_PRIVATE_KEY`）で行い、通常の `pull_request` CI が自動で走るようにしている。App 未設定時の `GITHUB_TOKEN` フォールバックでは CI が起動しないため、その場合は PR を close → reopen するか `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` で CI を実行して確認する（workflow_dispatch の結果は PR の必須チェックには数えられない）。マージ前の確認:
+
+```sh
+gh pr checks <PR> --required
+git grep -n 'implementation_status"' -- src tests
+```
+
+- `CI required` が success になった最新 HEAD でマージする。
+- 同期で `implementation_status` が変わったカードの per-card Rust テストが旧 status を assert していないか確認し、壊れるものは同じ PR で期待値を更新する（例: #3696 の C137 `not_started` → `in_progress`）。
+- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
+- bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
+
+## 5. 別のAIへ渡す記録
 
 次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
 

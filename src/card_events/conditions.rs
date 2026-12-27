@@ -384,6 +384,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterImprovementGainPrintedCost => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
+        // E054 密輸品: the generic-scan half fires only for a major
+        // improvement build (same shape as E146 転売人); minor plays are
+        // offered by the engine's post-work hook.
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
         CardEffect::AfterClayConstructionGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

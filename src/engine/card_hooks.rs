@@ -201,8 +201,39 @@ impl Game {
         self.public
             .players
             .get(player_id)
-            .map(|p| crate::persistent_effects::effective_housing_capacity(p, self.public.round))
+            .map(|p| self.effective_housing_capacity_for(p))
             .unwrap_or(0)
+    }
+
+    /// D085 読書家 (Reader) live residence slots for `player`: 1 once the
+    /// owner has the threshold number of played occupations in front of
+    /// them (6 in a non-draft random-hand game, 7 in a draft-variant
+    /// game), else 0. Person capacity only — never a house room.
+    pub fn d085_residence_slots(&self, player: &Player) -> usize {
+        crate::housing_family_exceptions_ops::d085_reader_residence_slots_for_player(
+            player,
+            &self.card_set.definitions,
+            self.public.draft_variant_enabled,
+        ) as usize
+    }
+
+    /// Effective housing capacity for `player` in the current round: the
+    /// persistent-effects capacity (rooms and card housing modifiers) plus
+    /// the live D085 residence slot, which needs the game's card
+    /// definitions and selection mode and therefore lives at this level.
+    pub fn effective_housing_capacity_for(&self, player: &Player) -> usize {
+        crate::persistent_effects::effective_housing_capacity(player, self.public.round)
+            + self.d085_residence_slots(player)
+    }
+
+    /// Game-aware room-requiring family-growth check: the shared
+    /// persistent-effects gate plus the live D085 slot.
+    pub fn can_grow_family_with_room(&self, player: &Player) -> bool {
+        !crate::persistent_effects::is_action_prohibited(
+            player,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        ) && player.family < 5
+            && self.effective_housing_capacity_for(player) > usize::from(player.family)
     }
 
     /// Returns `true` if `player_id` is persistently prohibited from renovating
@@ -927,6 +958,24 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterMinorFromHand),
             ));
         }
+        // E054 密輸品: after a minor-improvement play, the owner may pay 1
+        // additional building resource of a type in that improvement's
+        // printed cost to gain 3 food. The decision rides the shared
+        // `SpendResource` carrier and pauses the same way E146's does.
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_pay_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -1076,6 +1125,32 @@ impl Game {
         )?;
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
+        }
+        // B085 作手 (Farm Hand, Issue #3608): when the owner uses the
+        // Build Stables action (Farm Expansion building at least one
+        // stable) with four field tiles standing in a 2x2, build one
+        // stable in the centre of the 2x2, once per game. The centre is
+        // not a farmyard cell, so the stable is represented off-cell:
+        // one personal-stock stable is consumed and the "B085"
+        // card-housing latch grants +1 person capacity with no animal
+        // capacity (see `per_card/b085.rs`). Deterministic fixed policy:
+        // the printed "may" builds whenever every condition holds.
+        {
+            let built_stable_this_action = action.space == Space::FarmExpansion
+                && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
+            if built_stable_this_action
+                && matches!(mode, PostWorkMode::Commit(_))
+                && self
+                    .public
+                    .players
+                    .get(player)
+                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
+            {
+                crate::cards::per_card_generated::b085::maybe_build_center_stable(
+                    &mut self.public.players[player],
+                    true,
+                );
+            }
         }
         if let Transition::Paused(mut offer) = result {
             crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
