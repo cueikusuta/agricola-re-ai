@@ -1882,6 +1882,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // identical variants by player count.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // Since Issue #3460 (D053) the chain also drops D053 for the same reason.
+    // Since Issue #3606 (A094 怠惰な種まき) the chain also drops A094 for the
+    // same reason: its engine wiring is live by played-card id, but
+    // registering it in the default pool would reshuffle the same protected
+    // seeded deals (the card is exercised from src/cards/per_card/a094.rs with
+    // its definition pushed into the scenario set).
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1904,6 +1909,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D125"
                     && card.id != "D022"
                     && card.id != "D112"
+                    && card.id != "A094"
             }),
     )
     .collect()
