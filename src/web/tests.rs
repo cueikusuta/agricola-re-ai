@@ -10443,6 +10443,68 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
     }
 }
 
+#[test]
+fn a131_real_web_free_occupation_choice_and_decline() {
+    use crate::cards::{can_play_in_context, card_set_for_game, CardKind, CardPlayContext};
+    let set = card_set_for_game(3, true);
+    let mut hand0: Vec<String> = vec!["A131".to_owned()];
+    for card in &set.definitions {
+        if card.kind == CardKind::MinorImprovement && hand0.len() < 8 && card.id != "A131" { hand0.push(card.id.clone()); }
+    }
+    for card in &set.definitions {
+        if card.kind == CardKind::Occupation && hand0.len() < 14 && card.id != "A131" { hand0.push(card.id.clone()); }
+    }
+    let mut hand1: Vec<String> = Vec::new();
+    for card in &set.definitions { if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) { hand1.push(card.id.clone()); } }
+    for card in &set.definitions { if card.kind == CardKind::MinorImprovement && hand1.len() < 14 && !hand0.contains(&card.id) { hand1.push(card.id.clone()); } }
+    let mut hand2: Vec<String> = Vec::new();
+    for card in &set.definitions { if card.kind == CardKind::Occupation && hand2.len() < 7 && !hand0.contains(&card.id) && !hand1.contains(&card.id) { hand2.push(card.id.clone()); } }
+    for card in &set.definitions { if card.kind == CardKind::MinorImprovement && hand2.len() < 14 && !hand0.contains(&card.id) && !hand1.contains(&card.id) { hand2.push(card.id.clone()); } }
+    let mut game = Game::with_cards_and_hands_with_start_player(Config { players: 3, seed: 7, additional_action_space_enabled: false }, set, vec![hand0, hand1, hand2], 0).expect("A131 web game setup");
+    game.public.players[0].supply.set(crate::model::Good::Wood, 4);
+    game.public.players[0].supply.set(crate::model::Good::Stone, 4);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.play(&json!({"space":Space::Lessons,"detail":{"PlayOccupation":{"card_id":"A131"}}})).unwrap();
+    assert!(session.game.public.players[0].played_cards.iter().any(|id| id == "A131"));
+    assert_eq!(session.game.public.active_player, 0, "turn returns to the owner after CPU seats move");
+    let food_before = session.game.public.players[0].supply.food;
+    session.play(&json!({"space":Space::MajorImprovement,"detail":{"Buy":{"improvement":crate::model::Improvement::Joinery,"instant_bake":0}}})).unwrap();
+    assert!(session.game.public.players[0].improvements.contains(&crate::model::Improvement::Joinery));
+    assert_eq!(session.game.pending().unwrap().player, 0);
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "a131_free_occupation");
+    assert_eq!(view["plays_remaining"], 2);
+    let options = view["options"].as_array().unwrap();
+    assert!(!options.is_empty(), "at least one playable occupation is offered");
+    for opt in options {
+        let cid = opt["card_id"].as_str().unwrap();
+        let card = session.game.card_set.definition(cid).unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(can_play_in_context(&session.game.card_set, card, &session.game.public.players[0], CardPlayContext::with_worker_spaces(session.game.public.round, Some(&session.game.public.used)), 0) || crate::cards::can_play_in_context(&session.game.card_set, card, &session.game.public.players[0], CardPlayContext::with_worker_spaces(session.game.public.round, Some(&session.game.public.used)), 0));
+    }
+    let first_card = options[0]["card_id"].as_str().unwrap().to_owned();
+    let id = view["decision_id"].as_u64().unwrap();
+    let played_before = session.game.public.players[0].played_cards.len();
+    let hand_before = session.game.cards.hands[0].len();
+    for invalid in [json!({"decision_id":id+1,"choice_index":0}), json!({"decision_id":id,"choice_index":999}), json!({"decision_id":id,"choice_index":0,"card_id":first_card}), json!({"decision_id":id,"cancel":true})] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.public.players[0].played_cards.len(), played_before);
+        assert_eq!(session.game.cards.hands[0].len(), hand_before);
+    }
+    session.resolve_decision(&json!({"decision_id":id,"choice_index":0})).unwrap();
+    assert!(session.game.public.players[0].played_cards.iter().any(|x| x == &first_card));
+    assert_eq!(session.game.public.players[0].supply.food, food_before, "free play pays no occupation cost");
+    assert_eq!(session.game.cards.hands[0].len(), hand_before - 1);
+    let view2 = session.view()["decision"].clone();
+    assert_eq!(view2["type"], "a131_free_occupation");
+    assert_eq!(view2["plays_remaining"], 1);
+    assert_eq!(session.game.pending().unwrap().player, 0, "second offer belongs to the owner seat");
+    let id2 = view2["decision_id"].as_u64().unwrap();
+    session.resolve_decision(&json!({"decision_id":id2,"choice_index":null})).unwrap();
+    assert!(session.game.pending().is_none(), "decline closes the grant");
+}
+
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     use crate::model::RoundCard;
