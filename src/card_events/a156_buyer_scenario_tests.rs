@@ -399,7 +399,7 @@ fn a156_definition_is_dealt_for_four_players() {
 #[test]
 fn a156_live_dispatch_offers_and_resolves_another_players_use() {
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, RoundCard};
+    use crate::model::Config;
     use crate::pending::{PendingKind, PendingResolution, Transition};
 
     let mut set = crate::cards::verified_basic_card_set(2).unwrap();
@@ -421,7 +421,6 @@ fn a156_live_dispatch_offers_and_resolves_another_players_use() {
     game.public.players[0].supply.set(Good::Food, 1);
     game.public.players[1].supply.set(Good::Food, 0);
     game.public.active_player = 1;
-    game.public.revealed[0] = RoundCard::ReedBank;
     let transition = game
         .apply_with_decisions(Action {
             space: Space::ReedBank,
