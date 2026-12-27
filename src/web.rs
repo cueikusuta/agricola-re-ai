@@ -1047,6 +1047,40 @@ fn free_plow_offer(game: &Game) -> Option<FreePlowOffer> {
     })
 }
 
+/// D069 小温室's optional round-start purchase: returns the human pending
+/// decision id, the matching queued entry, its food cost, and whether food is
+/// available to confirm it.
+fn d069_offer(game: &Game) -> Option<(u64, usize, u32, bool)> {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    let pending = game.pending().filter(|pending| pending.player == 0)?;
+    let PendingKind::RoundSpace { round, entries } = &pending.kind else {
+        return None;
+    };
+    if *round != game.public.round {
+        return None;
+    }
+    let (entry, food_cost) = entries.iter().enumerate().find_map(|(index, entry)| {
+        if entry.card_id != "D069" {
+            return None;
+        }
+        if !matches!(
+            entry.payload,
+            RoundSpacePayload::Good {
+                good: crate::model::Good::Vegetable,
+                amount: 1,
+            }
+        ) {
+            return None;
+        }
+        match &entry.action {
+            Some(RoundSpaceAction::BuyPayload { food_cost }) => Some((index, *food_cost)),
+            _ => None,
+        }
+    })?;
+    let can_buy = game.public.players[0].supply.food >= food_cost;
+    Some((pending.id, entry, food_cost, can_buy))
+}
+
 /// A CPU owner accepts the free placement on the engine's deterministic
 /// first legal cell; with no legal cell the reservation is declined (the
 /// printed offer is a "may").
@@ -3855,6 +3889,10 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::RoundSpace { .. } if d069_offer(&self.game).is_some() => {
+                    let (id, entry, cost, can_buy) = d069_offer(&self.game).unwrap();
+                    json!({"type":"d069_purchase","decision_id":id,"entry":entry,"cost":cost,"can_buy":can_buy})
+                }
                 PendingKind::RoundSpace { .. } if e152_entry(pending).is_some() => {
                     let entry = e152_entry(pending).unwrap();
                     let options: Vec<_> = e152_options(&self.game, entry)
@@ -6529,6 +6567,23 @@ impl Session {
                     .ok_or("この小進歩は出せません。")?;
                 Some(detail)
             };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("d069_buy").is_some() {
+            let (id, entry, _, _) =
+                d069_offer(&self.game).ok_or("現在の小温室の購入選択ではありません。")?;
+            if input["decision_id"].as_u64() != Some(id) {
+                return Err("現在の小温室の購入選択ではありません。".into());
+            }
+            let buy = input["d069_buy"]
+                .as_bool()
+                .ok_or("小温室の購入か辞退かを指定してください。")?;
+            let detail = if buy { Some(Detail::None) } else { None };
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
