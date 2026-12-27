@@ -7298,9 +7298,10 @@ fn c147_d164_actual_cpu_final_cattle_market_matches_native_compound_order() {
     assert_eq!(game.public.active_player, 3);
     assert!(game.will_harvest_after_work());
     let owner = &game.public.players[3];
-    assert!(featured
+    assert!(featured.iter().all(|id| owner
+        .played_cards
         .iter()
-        .all(|id| owner.played_cards.iter().any(|played| played.as_str() == *id)));
+        .any(|played| played.as_str() == *id)));
     assert_eq!(owner.pet, None);
     let total = game.public.animal_accumulations[&Space::CattleMarket];
     let market = Action {
