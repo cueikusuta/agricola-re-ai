@@ -71,9 +71,21 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     });
     game.replace_card_set(crate::cards::CardSet::new(definitions));
     game.card_use_limits = std::collections::BTreeMap::new();
+    // Undealt fixture cards live in `undealt` so the saved state keeps a
+    // complete card partition (every implemented card dealt somewhere)
+    // and `load_json` validation accepts the round-trip.
+    let mut placed: Vec<String> = hand.iter().map(|id| id.to_string()).collect();
+    placed.push(SOURCE.to_owned());
+    let undealt: Vec<String> = game
+        .card_set
+        .definitions
+        .iter()
+        .map(|d| d.id.clone())
+        .filter(|id| !placed.contains(id))
+        .collect();
     game.cards = crate::cards::CardState {
         hands: vec![hand.iter().map(|id| id.to_string()).collect(), vec![]],
-        undealt: vec![],
+        undealt,
         discarded: Default::default(),
     };
     let owner = &mut game.public.players[0];
