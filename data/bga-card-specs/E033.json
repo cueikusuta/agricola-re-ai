@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point."
+    "implementation_status": "tested",
+    "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point. 2026-12-27 (Issue #3984): behaviour tests added in src/card_events/e033_beaver_colony_scenario_tests.rs (playing E033 sets the empty-stable-pasture restriction, taking reed at Reed Bank awards 1 bonus point, Forest awards nothing); implementation_status set to tested."
   }
 }

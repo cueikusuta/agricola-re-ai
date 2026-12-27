@@ -1536,6 +1536,11 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E033 ビーバーの巣 (Beaver Colony): the empty stable pasture restriction and the
+// +1 bonus point for taking reed from an action space.
+#[cfg(test)]
+mod e033_beaver_colony_scenario_tests;
+
 // C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
 // granted when an owned action space is used next to the owner's own worker.
 #[cfg(test)]
