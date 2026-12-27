@@ -101,6 +101,17 @@ impl Game {
         )
     }
 
+    pub(crate) fn preview_resume_workshop(
+        &mut self,
+        option: Option<usize>,
+        space: Space,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            PendingResolution::AfterTurnBuildWorkshop { option },
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C016's immediate fencing decision precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c016_fences(
         &mut self,
@@ -326,6 +337,7 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
+            | crate::pending::Continuation::AfterWorkPhaseRooms
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
@@ -3373,6 +3385,21 @@ impl Game {
                         return Err("cannot plow where stable exists".into());
                     }
                 }
+                // C037 Dwelling Mound: the mandatory per-tile food cost is
+                // charged for these tiles on top of the offer's own cost,
+                // and the whole resolution is refused when the owner cannot
+                // cover both (checked before anything is paid or consumed).
+                let field_food_cost = player
+                    .field_tile_food_cost_per_tile
+                    .saturating_mul(site_indices.len() as u32);
+                let food_cost_total = field_food_cost
+                    + match cost {
+                        Some((crate::model::Good::Food, amt)) => *amt,
+                        _ => 0,
+                    };
+                if player.supply.food < food_cost_total {
+                    return Err("field tile requires food payment (C037)".into());
+                }
                 if source_card == "B019" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
                     if *trigger_space != Space::Farmland
@@ -3390,6 +3417,9 @@ impl Game {
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
+                }
+                if field_food_cost > 0 {
+                    player.supply.food -= field_food_cost;
                 }
                 for &idx in site_indices {
                     let site = valid_sites[idx];
@@ -4066,9 +4096,16 @@ impl Game {
                     ..
                 },
                 choice @ (PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
                 let wood_sites = match choice {
+                    PendingResolution::WorkPhaseRoomsManual { wood_sites, .. } => {
+                        if !wood_sites.is_empty() {
+                            crate::engine::check_wood_sites(sites, wood_sites)?;
+                        }
+                        wood_sites.as_slice()
+                    }
                     PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
                         crate::engine::check_wood_sites(sites, wood_sites)?;
                         wood_sites.as_slice()

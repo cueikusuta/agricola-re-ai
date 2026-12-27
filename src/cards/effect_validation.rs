@@ -287,6 +287,9 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundGainIfLessonsOccupants { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
+                        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll {
+                            amount, ..
+                        }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
@@ -359,10 +362,13 @@ pub(crate) fn has_invalid_card_structure(
                         // B054/B117/B160: fixed printed amounts (1) on the
                         // chapter-1 remaining-effect variants.
                         CardEffect::AfterSowGainPerStable { amount, .. }
+                        | CardEffect::AfterSowGainPerVegetableField { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { amount, .. }
                         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
+                        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
                         // E143: the printed per-good amounts (1 stone,
                         // 1 food) bound the sanity check.
@@ -672,7 +678,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B128 配管工: the granted renovation is an extra
+                        // action and reports the neutral unit for the sanity
+                        // check (it grants no good by itself).
+                        | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
@@ -829,7 +839,8 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }
                         | CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | CardEffect::AfterStableBuiltGainFood { amount, .. }
-                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. } => *amount,
+                        | CardEffect::AfterTurnMultipleStablesGainAnimal { amount, .. }
+                        | CardEffect::AfterTurnUnusedFarmSpaceGain { amount, .. } => *amount,
                         CardEffect::AfterFenceBuildExchange {
                             food_amount,
                             points,
