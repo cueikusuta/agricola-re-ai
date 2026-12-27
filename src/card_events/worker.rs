@@ -2027,11 +2027,65 @@ pub(super) fn handle_after_worker_space_grant_sow_on_space(
     Ok(EffectResult::Resolved)
 }
 
+// B128 配管工 (Plumber): each time the owner uses the printed action space
+// (the Major Improvement space), the owner MAY afterwards renovate while
+// paying 2 fewer building resources (ledger card_text: 「アクションスペース
+// 「大きい進歩」を使うたびに、その後でレンガ2または石材2安く「改築」アクションが
+// できる。」; spec data/bga-card-specs/B128.json: `discount_cost`
+// clay_or_stone 2 within `scope: renovation`, `grant_action` renovation,
+// `optional: true`, `frequency: every_use`, `decision_owner: owner`).
+//
+// The grant reuses the shared card-triggered renovation decision instead of a
+// bespoke pending kind: `engine::renovation_offer` builds a
+// `PendingKind::RenovationPayment` / `PendingKind::Renovate` carrying
+// `source_card: "B128"` and `RenovateCost::MaterialDiscount { amount }` — the
+// shape A013 Renovation Company / D002 use — so
+// `settle_renovation_decision` pays through the canonical
+// `renovation_payment` (house material saturating at zero, reed at its normal
+// amount) and the discount covers that one offer only, never becoming a
+// permanent modifier.
+//
+// Two gates, both following existing precedent:
+// - when the discounted renovation is not payable right now
+//   `renovation_offer` returns `None`, so the optional grant resolves without
+//   a decision (the A023/A095 gate);
+// - the one-shot headless path (`pause_permitted == false`) declines the
+//   optional action instead of forcing a pause the caller would discard (the
+//   B016/E115 gate). A decline is a no-op either way, so headless
+//   trajectories stay deterministic.
+pub(super) fn handle_after_worker_space_grant_renovation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    discount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let cost = crate::cards::RenovateCost::MaterialDiscount { amount: discount };
+    let set = ctx.card_set;
+    let player = &*ctx.player;
+    let Some(kind) = crate::engine::renovation_offer(player, set, card_id, cost, None) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "discount": discount }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 /// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
     crate::sow_hooks::valid_plow_sites_for_player(player)
 }
-
 /// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
 /// Supports `OnPlay` (deterministic auto-plow at play time), `AfterWorkerSpaces`,
 /// and `AfterAccumulatedAnimalsAccommodated` (interactive `PendingKind::PlowFields`
@@ -3443,6 +3497,46 @@ pub(super) fn handle_after_turn_build_workshop_grant(
         serde_json::json!({ "card": card_id }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// C048 農園 (Farmstead): mandatory `amount` of `good` (printed: 1 food)
+/// after the owner's own work turn in which at least one previously unused
+/// farmyard space became used. The unused count is compared against the
+/// pre-action snapshot (`trigger.previous_player`, the B027 trigger
+/// family): placing a room or field tile, building a stable, or fencing a
+/// cell into a pasture all decrement
+/// `crate::cards::unused_farm_spaces`, and several spaces used inside one
+/// action still grant once for the turn. The condition gate in
+/// `conditions` applies the same check, so this handler only re-verifies
+/// defensively.
+pub(super) fn handle_after_turn_unused_farm_space_gain(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    good: &Good,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let used_new_space = trigger.previous_player.as_ref().is_some_and(|prev| {
+        prev.played_cards.iter().any(|id| id == card_id)
+            && crate::cards::unused_farm_spaces(ctx.player) < crate::cards::unused_farm_spaces(prev)
+    });
+    if !used_new_space || amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let total = ctx
+        .player
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    ctx.player.supply.set(*good, total);
+    Ok(EffectResult::Resolved)
 }
 
 /// Whether Grain Utilization still has one printed action to replace.

@@ -133,7 +133,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "出典照合済み（Compendium v4.1 / BGA wiki ?p=2599）: 石の家に住み次第（非遡及）、各改築で食料2、および得点計算時に木の家・レンガの家のプレイヤー1人につきボーナス1点（得点ボーナスも石の家条件が必要のため effects.1.conditions に house_is: stone を追加、frequency を every_use に統一）。残課題は V01/V02 基盤不足と、所有者自身の石の家への改築自体の食料2発火タイミング確認。"
   }
 }
