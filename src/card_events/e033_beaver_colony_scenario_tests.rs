@@ -148,7 +148,12 @@ fn game_with_e033_played() -> Game {
 fn e033_reed_from_an_action_space_awards_one_bonus_point() {
     let mut game = game_with_e033_played();
     let before = game.public.players[0].bonus_points;
-    place(&mut game, 0, Space::ReedBank, "seat 0 Reed Bank must complete");
+    place(
+        &mut game,
+        0,
+        Space::ReedBank,
+        "seat 0 Reed Bank must complete",
+    );
     assert_eq!(
         game.public.players[0].bonus_points,
         before + 1,
