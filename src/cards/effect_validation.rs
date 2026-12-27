@@ -174,6 +174,7 @@ pub(crate) fn has_invalid_card_structure(
                         // D150 信仰深い配偶者: one recall per round (cap in
                         // `card_uses`), so the sanity ceiling is 1.
                         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
@@ -786,6 +787,12 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::StartRoundChooseExchange { options } => options
                             .iter()
                             .flat_map(|o| o.receive.iter())
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1),
+                        // E126 収税官: the largest printed choice gain.
+                        CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                            .iter()
                             .map(|(_, amount)| *amount)
                             .max()
                             .unwrap_or(1),

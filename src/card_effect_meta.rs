@@ -1680,6 +1680,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_choose_exchange",
             &[RoundStart],
         ),
+        CardEffect::StartRoundChooseGainIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_choose_gain_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundCollectOwnRoundSpace => row(
             TriggerPhase::After,
             "start_round_collect_own_round_space",
@@ -1810,6 +1815,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => row(
             TriggerPhase::After,
             "return_first_person_on_second_family_growth",
+            &[WorkerPlaced],
+        ),
+        // D094 恐妻家 (Henpecked Husband): same shape as D150 but tied to the
+        // Build Rooms action space; resolved by the inline post-work hook.
+        CardEffect::ReturnFirstPersonOnSecondBuildRoom => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_build_room",
             &[WorkerPlaced],
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => row(
