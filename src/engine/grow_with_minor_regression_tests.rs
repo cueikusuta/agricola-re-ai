@@ -2156,9 +2156,11 @@ fn a085_homekeeper_scenario_boundary_diagonal_and_single_bonus() {
 
     // Two rooms both qualify simultaneously:
     // Rooms {0, 1, 5} form one connected L-shape (0 touches both 1 and 5).
-    // Room 1 neighbors {0 (Room), 2 (Field), 6 (Pasture)}.
-    // Room 5 neighbors {0 (Room), 6 (Pasture), 10 (Field)}.
-    // Both rooms touch a field and a pasture, yet total bonus is capped at +1.
+    // Room 1 neighbors {0 (Room), 2 (Pasture), 6 (Field)}.
+    // Room 5 neighbors {0 (Room), 6 (Field), 10 (Pasture)}.
+    // The pasture path {2, 7, 12, 11, 10} is edge-connected and reaches both
+    // rooms, so both rooms touch a field and a pasture, yet total bonus is
+    // capped at +1.
     let mut game = a085_homekeeper_game();
     let me = game.public.active_player;
     let other = 1 - me;
@@ -2166,9 +2168,18 @@ fn a085_homekeeper_scenario_boundary_diagonal_and_single_bonus() {
         let p = &mut game.public.players[me];
         p.farm[1].tile = Tile::Room;
         p.house = House::Clay;
-        a085_set_empty_field(p, 2);
-        a085_set_empty_field(p, 10);
-        a085_set_one_cell_pasture(p, 6, 1);
+        a085_set_empty_field(p, 6);
+        let cells = vec![2usize, 7, 12, 11, 10];
+        for &cell in &cells {
+            p.farm[cell].tile = Tile::Pasture { id: 1 };
+        }
+        p.pastures.push(crate::model::Pasture {
+            id: 1,
+            cells: cells.clone(),
+            animal: None,
+            quantity: 0,
+        });
+        p.fences.extend(crate::model::pasture_border(&cells));
         p.has_homekeeper = true;
         assert_eq!(p.rooms(), 3);
         assert_eq!(p.homekeeper_extra_capacity(), 1);
