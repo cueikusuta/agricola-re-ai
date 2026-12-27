@@ -39,6 +39,25 @@ use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
 
+/// Quote the existing breeding plan's optional E090 payment against the
+/// actual post-feeding player. No change to the authoritative game state.
+fn web_breeding_hints(player: &crate::model::Player) -> Value {
+    let hints = crate::hints::breeding_hints(player);
+    let e090_available = hints.eligible.len() >= 2
+        && player.played_cards.iter().any(|id| id == "E090")
+        && player.supply.food >= 1
+        && {
+            let mut plan = BreedingPlan::simple(player);
+            plan.e090_plows = 1;
+            plan.apply(&mut player.clone()).is_ok()
+        };
+    let mut view = serde_json::to_value(hints).unwrap_or(Value::Null);
+    if e090_available {
+        view["e090_plow_available"] = json!(true);
+    }
+    view
+}
+
 const INDEX: &str = include_str!("../web/index.html");
 const MAX_BODY: usize = 65_536;
 /// Browser game logs grow throughout fourteen rounds. Loading uses a larger,
@@ -3057,18 +3076,12 @@ impl Session {
         };
         let breeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("breeding") => {
-                serde_json::to_value(crate::hints::breeding_hints(
-                    &stage.staged.public.players[0],
-                ))
-                .unwrap_or(Value::Null)
+                web_breeding_hints(&stage.staged.public.players[0])
             }
             Some(PendingHarvest::Breeding(action, feeding)) => action
                 .preview(&self.game, Some(feeding))
                 .ok()
-                .map(|preview| {
-                    serde_json::to_value(crate::hints::breeding_hints(&preview.players[0]))
-                        .unwrap_or(Value::Null)
-                })
+                .map(|preview| web_breeding_hints(&preview.players[0]))
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
