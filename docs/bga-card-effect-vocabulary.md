@@ -1005,3 +1005,20 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `farm_spaces_with_cattle`: 牛を1頭以上置いている農場スペース（15区画、部屋を含む）の数。スペースごとに最大1点で、`gain_points` の `points_per_space: 1` と対になる。C134 牛の王子で使用。
 - 実装: `ScoreBonusRule::CattleOnFarmSpaceWithCattle`（`src/cards/scoring.rs`）が `stable_animal == Some(Animal::Cattle)` の区画を数え、`crate::scoring_and_pair_ops::score_c134_cattle_prince` が区画ごとの頭数から上限1点で合計する。ルール解釈は `docs/rule-decisions.md` に記録済み。
 
+
+## 2026-12-28追補：D160 助産師 — 他プレイヤーのラウンド1人目の家族成長で小麦1
+
+### 述語の適用範囲の明確化
+- `own_placement_index_this_round`（`index: 1`）は、`after_worker_space` で所有者自身の配置順を表す用途（A107）に加え、`after_family_growth` + `other_player_only` と併用するときは**そのイベントの行為者（家族成長を行った他プレイヤー）の当該ラウンド内配置順**を指す。D160 は他プレイヤーがそのラウンドの1人目の人物で行う家族成長だけに反応し、行為者の2人目以降や所有者自身の家族成長では発火しない。
+- `after_family_growth` は Basic Wish for Children の家族成長と Urgent Wish for Children の両方、および1人目配置で行うカード付与の家族成長（C127 の「授業」など）を含む。Basic Wish で小進歩のみを行い家族を増やさなかった場合は発火しない。
+
+### 実装と受け入れ
+- `CardEffect::OtherPlayerReactionCard { kind: D160Midwife }`（`src/cards/band_d.rs`）を `d160_midwife_rule`（`src/other_player_reactions.rs`）が `ReactionCondition::FamilyGrowthPerformed` と `FirstTurnOfRound` で評価し、`src/engine/card_hooks.rs` が `turn_index_in_round` と配置前後の `family` 比較から `performed_family_growth` を渡す。
+- テスト: `src/other_player_reactions.rs` の `d160_midwife_grants_grain_only_on_other_player_first_turn_family_growth`、`src/cards/band_c_c127_tests.rs` の C127 経由の家族成長テスト。
+- 出典: spec の `bga.references`（BGA wiki ?p=2761、非公式 Compendium v4.1、公式 Appendix §6）。
+
+## 2026-12-28追補：D159 葦売り — 他者買い取り付き anytime 変換（受入同期、語彙は保留）
+
+- `anytime`（V10）の `AnytimeActionKind::Exchange`（葦1→食料3、`Unlimited`、`OwnTurnBeforeWork` / `OwnTurnAfterWork`）として実装が先行する（`src/cards/per_card/d159.rs`、Issue #3729）。
+- 他プレイヤーが食料2を所有者へ払ってその葦1を買い取り、複数名乗り出たときは所有者が1人を選ぶ V12 割り込み購入プロトコルは語彙に登録されていない。このため D159 の spec は `effects: null`・`review.status: needs_resolution` を維持し、`review.unresolved_fields` に語彙未定義として記録する。
+- 実装は Custom 決定キュー（`src/engine/anytime.rs` の `declare_d159`、`src/model/pending_resume.rs` の `apply_d159_reed_seller`）でこのプロトコルを扱い、実行テストがあるため `implementation_status` は `tested` とする。

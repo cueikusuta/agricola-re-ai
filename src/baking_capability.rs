@@ -12,15 +12,22 @@ use crate::model::Improvement;
 pub enum MinorBakingSlot {
     IronOven,
     SimpleOven,
+    OrientalFireplace,
 }
 
 impl MinorBakingSlot {
-    pub const ALL: [Self; 2] = [Self::IronOven, Self::SimpleOven];
+    pub const ALL: [Self; 3] = [Self::IronOven, Self::SimpleOven, Self::OrientalFireplace];
+
+    /// Slots whose printed text grants an optional Bake Bread immediately
+    /// after the card is played. A060 is a baking facility but prints no such
+    /// on-play action, so it stays out of this set.
+    pub const ON_PLAY_GRANT: [Self; 2] = [Self::IronOven, Self::SimpleOven];
 
     pub const fn external_id(self) -> &'static str {
         match self {
             Self::IronOven => "E063",
             Self::SimpleOven => "E064",
+            Self::OrientalFireplace => "A060",
         }
     }
 }
@@ -51,6 +58,7 @@ impl BakingSource {
             Self::Major(_) => return None,
             Self::Minor(MinorBakingSlot::IronOven) => (1, 6, false),
             Self::Minor(MinorBakingSlot::SimpleOven) => (1, 3, false),
+            Self::Minor(MinorBakingSlot::OrientalFireplace) => (u32::MAX, 2, true),
         };
         Some(BakingProfile {
             max_grain,
@@ -88,8 +96,11 @@ pub(crate) fn owns_baking_source_in_defs(
                     .iter()
                     .find(|card| card.id == id)
                     .is_some_and(|card| {
-                        card.kind == crate::cards::CardKind::MinorImprovement
-                            && card.post_play == crate::cards::PostPlayDestination::PlayedArea
+                        matches!(
+                            card.kind,
+                            crate::cards::CardKind::MinorImprovement
+                                | crate::cards::CardKind::MultiType
+                        ) && card.post_play == crate::cards::PostPlayDestination::PlayedArea
                             && card
                                 .effects
                                 .iter()
@@ -178,7 +189,7 @@ pub(crate) fn oven_purchase_card(action: &crate::engine::Action) -> Option<&str>
         (Space::HouseRedevelopment, Detail::RenovateAndPlayMinor { card_id, .. }) => card_id,
         _ => return None,
     };
-    MinorBakingSlot::ALL
+    MinorBakingSlot::ON_PLAY_GRANT
         .iter()
         .any(|slot| slot.external_id() == card_id.as_str())
         .then_some(card_id.as_str())

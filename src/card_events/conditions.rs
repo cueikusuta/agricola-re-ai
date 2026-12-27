@@ -433,6 +433,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFieldGain { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => false,
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
@@ -1641,6 +1642,7 @@ fn harvest_condition_holds(
             trigger.site == EventKind::Harvest
         }
         CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => false,
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => false,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => {
             trigger.site == EventKind::Harvest

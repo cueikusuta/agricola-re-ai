@@ -4293,6 +4293,13 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C060 陶工の小窯 (Small Potter's Oven): immediately before each Bake
+    /// Bread action, the owner may build one of `options` from the major
+    /// improvement supply board at its normal cost. The nested Bake Bread
+    /// granted by the newly built oven does not re-trigger this effect.
+    BeforeBakeBuildMajorImprovement {
+        options: Vec<Improvement>,
+    },
     /// A097 Freshman: before a Bake Bread action, may replace it with playing
     /// 1 occupation without paying its occupation cost. Capped once per turn
     /// and once per harvest. Appended at enum tail.

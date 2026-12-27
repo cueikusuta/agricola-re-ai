@@ -728,10 +728,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
         // The market may only contain items that were already in the
-        // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table, or the Pottery returned by playing D060 大製陶所
-        // (Large Pottery), whose printed cost returns Pottery to the supply
-        // board. A market is not provably legal mid-round.
+        // pre-market, a Fireplace returned via a hearth exchange from a
+        // pre-round table, the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), or a Clay/Stone Oven returned by playing C060
+        // 陶工の小窯. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -744,7 +744,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -1162,9 +1166,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
-        // Same market-origin rule as the work-move validator above: only a
-        // Fireplace returned via a hearth exchange, or the Pottery returned
-        // by playing D060 大製陶所, may newly appear in the market.
+        // Same market-origin rule as the work-move validator above: a
+        // Fireplace returned via a hearth exchange, the Pottery returned by
+        // playing D060 大製陶所, or a Clay/Stone Oven returned by playing C060
+        // 陶工の小窯 may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -1177,7 +1182,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());

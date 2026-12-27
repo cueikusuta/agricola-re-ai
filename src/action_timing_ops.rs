@@ -330,9 +330,10 @@ impl ActionTimingRule {
     /// D119 (Wood Barterer / 森の労役者): immediately before the owner uses an
     /// action space that carries the Build Fences (柵の建設) or Build Rooms
     /// (部屋の建設) action, they may either gain 2 wood or exchange up to 2 wood
-    /// into 1 reed each (1:1, so 0/1/2 units). The matching revised-board
-    /// spaces are Fencing, Farm Expansion and Farm Redevelopment
-    /// (data/bga-card-specs/D119.json `conditions[0].params.spaces`).
+    /// into 1 reed each (1:1, so 0/1/2 units). The matching spaces are
+    /// Fencing, Farm Expansion, Farm Redevelopment and the D127 Hardworking
+    /// Man card-hosted space (data/bga-card-specs/D119.json
+    /// `conditions[0].params.spaces`).
     ///
     /// The rule is keyed on the action space itself, so a card-granted
     /// fencing / room-building action that never occupies a board space
@@ -347,6 +348,7 @@ impl ActionTimingRule {
                 Space::Fencing,
                 Space::FarmExpansion,
                 Space::FarmRedevelopment,
+                Space::HardworkingMan,
             ]),
             ActionTimingEffect::OptionalGainOrOneForOneExchange {
                 gain_good: Good::Wood,
