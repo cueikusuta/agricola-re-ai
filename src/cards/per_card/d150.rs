@@ -47,16 +47,16 @@
 //   owner (`workers_placed[player] + 1 == 2` in the Commit branch, before
 //   the commit increments the counter). This is the printed reading: the
 //   round's first worker placed may return later in the same round.
-// - "Any Family Growth action" means the two printed Wish-for-Children
-//   spaces (FamilyGrowthWithRoom, FamilyGrowthNoRoom) — the engine-specific
-//   ModestFamilyGrowth is excluded, matching A026 Sleeping Corner's
-//   treatment. The spec's `resolution` of "any source of Family Growth"
-//   (action card, effect-granted growth) is out of scope for this
-//   implementation; all official sources name the action space, which is
-//   the printed reading used above.
+// - Family Growth from any source counts: the two printed Wish-for-Children
+//   spaces (FamilyGrowthWithRoom, FamilyGrowthNoRoom) or a card effect that
+//   grew the family during the owner's second placement of the round
+//   (2026-12-27 ruling). The source is irrelevant, but the card's condition
+//   still requires the 2nd worker placed this round; the engine compares
+//   the pre-action family count with the current one. ModestFamilyGrowth
+//   is a 2-player-only action, so it cannot coexist with D150's 4-player
+//   eligibility.
 //
-// Spec: data/bga-card-specs/D150.json (review status needs_resolution; the
-// spec keeps the unresolved machinery notes), contract:
+// Spec: data/bga-card-specs/D150.json (review status bga_checked), contract:
 // data/bga-card-tests/D150.json.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
@@ -161,6 +161,7 @@ mod tests {
                 "D150-family-growth-1st-person-no-effect",
                 "D150-other-action-no-effect",
                 "D150-second-family-growth-same-round",
+                "D150-card-effect-family-growth-returns-1st",
             ],
         );
     }
@@ -230,6 +231,20 @@ mod tests {
                 });
             }
         }
+        // A021-style after-Build-Rooms family growth, used by the
+        // source-agnostic D150 regression below.
+        definitions.push(CardDefinition {
+            id: "PAD_FamilyGrowth".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceFamilyGrowth {
+                space: Space::FarmExpansion,
+                food_amount: 1,
+            }],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        });
         let mut game = Game::with_cards(
             Config {
                 players: 4,
@@ -568,6 +583,53 @@ mod tests {
         assert_eq!(
             game.public.round, round,
             "the round continues after the return and the re-placement"
+        );
+    }
+
+    /// Contract case D150-card-effect-family-growth-returns-1st: a card
+    /// effect that grows the family during the 2nd person's action (an
+    /// A021-style after-Build-Rooms growth, with no Family Growth action
+    /// space) still returns the 1st person home per the 2026-12-27 ruling.
+    #[test]
+    fn d150_card_effect_family_growth_on_the_second_worker_returns_the_first() {
+        let mut game = setup();
+        game.public.players[0]
+            .played_cards
+            .push("PAD_FamilyGrowth".to_owned());
+        game.public.players[0].supply.wood = 20;
+        game.public.players[0].supply.reed = 20;
+        place_first_on_forest(&mut game);
+        game.public.active_player = 0;
+        let cell = game
+            .detail_hints(Space::FarmExpansion)
+            .room_cells
+            .first()
+            .copied()
+            .expect("a Build Rooms room site must be available");
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![cell],
+                stables: vec![],
+            },
+        })
+        .expect("the card-effect growth action must succeed");
+
+        assert_eq!(
+            game.public.players[0].family, 3,
+            "the card effect grew the family"
+        );
+        assert_eq!(
+            game.public.workers_placed[0], 1,
+            "the 1st worker returned home leaves the 2nd net placed"
+        );
+        assert!(
+            !game.public.used.contains(&Space::Forest),
+            "the returned worker's space must be released for reuse this round"
+        );
+        assert!(
+            game.public.card_uses.contains_key(&cap_key()),
+            "the once-per-round cap must be recorded after the firing"
         );
     }
 }

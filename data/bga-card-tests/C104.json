@@ -83,7 +83,7 @@
         "begging_markers_delta": 1,
         "goods_gained": 0
       },
-      "notes": "2026-12-27 user-approved provisional MQ-13 ruling: the 5th use grants 1 begging marker and 0 goods. The current engine still blocks the 5th use (implementation gap tracked by implementation_status=in_progress)."
+      "notes": "2026-12-27 user-approved provisional MQ-13 ruling: the 5th use grants 1 begging marker and 0 goods. Implemented with the empty collector mask for uses >= 4."
     },
     {
       "id": "C104-owner-only-space",

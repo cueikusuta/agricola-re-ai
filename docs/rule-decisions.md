@@ -3190,3 +3190,12 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **テスト**: `tests/c053_gypsy_crock.rs` に、1品ずつ2回別アクションで調理した場合も同一ターンなら合計2品として1食料のボーナスが付くことを追加した。
 - **同期**: 台帳と `data/bga-card-specs/C053.json` を `implementation_status=tested` にし、契約へ `C053-same-turn-batch` を追加した。
 - **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C104 コレクター（Collector）— 5回目以降使用の実装
+
+2026-12-27 のユーザー承認済み暫定裁定（5回目以降は物乞い1枚・品物0個で使用可）に従い、C104 の実装ギャップを解消した。
+
+- **実装**: `c104::selection` は使用回数 4 以降で空マスク（品物0個）を返し、`CardActionSpaceRegistry::check_access` から `UsesExhausted` の拒否を削除した。`collect` は従来どおり物乞いを1枚加算するため、5回目以降も使用可能で品物は得ない。
+- **テスト**: 第5・第6使用が成功し、品物が増えず、物乞いだけが増えることを `src/cards/per_card/c104.rs` の実エンジンテストで固定した。選択関数は使用回数 4 以上でインデックス 0 のみ有効とする。
+- **同期**: `data/bga-card-specs/C104.json` は `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested`、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` にし、契約の第5使用ケースを実装済みへ更新した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
