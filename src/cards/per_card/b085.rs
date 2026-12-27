@@ -347,6 +347,19 @@ mod tests {
         .expect("ordinary placement");
     }
 
+    /// Advance through a real round boundary: the FarmExpansion space is
+    /// taken for the rest of the round in which it was used, so the second
+    /// Build Stables action must happen in a later round. A direct
+    /// `public.round` write is rejected, but `start_round` re-derives the
+    /// active player from `start_player` (pinned to seat 0 in the fixture)
+    /// and clears the per-round used spaces.
+    fn advance_to_round(game: &mut Game, target: u8) {
+        while game.public.round < target {
+            game.start_round().expect("round start must succeed");
+        }
+        debug_assert_eq!(game.public.active_player, 0, "seat 0 stays to move");
+    }
+
     /// Contract B085-normal through the ordinary game path: using the
     /// Build Stables action with a standing 2x2 builds the centre
     /// stable once (+1 person capacity, no animal capacity on any cell,
@@ -398,15 +411,15 @@ mod tests {
     }
 
     /// Contract B085-once-per-game through the ordinary game path: after
-    /// the centre stable stands, a second Build Stables action (with the
-    /// 2x2 still in place) builds only the ordinary stable.
+    /// the centre stable stands, a second Build Stables action in the next
+    /// round (with the 2x2 still in place) builds only the ordinary stable.
     #[test]
     fn b085_once_per_game_second_build_stables_action_adds_nothing() {
         let mut game = game_with_b085_played();
         let capacity_before = game.public.players[0].housing_capacity();
 
         game.apply(build_stables(&[2])).expect("first Build Stables action");
-        place(&mut game, Space::GrainSeeds);
+        advance_to_round(&mut game, 2);
         assert_eq!(game.public.active_player, 0, "seat 0 reaches its next turn");
         game.apply(build_stables(&[3])).expect("second Build Stables action");
 
