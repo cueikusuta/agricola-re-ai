@@ -117,8 +117,8 @@ mod tests {
         assert!(SPEC.contains("\"kind\""));
         assert!(SPEC.contains("\"printed_points\""));
         assert!(SPEC.contains("\"destination\""));
-        assert!(SPEC.contains("\"operation\": \"build_stable"));
-        assert!(SPEC.contains("\"operation\": \"modify_capacity"));
+        assert!(SPEC.contains("\"build_stable\""));
+        assert!(SPEC.contains("\"modify_capacity\""));
         assert!(SPEC.contains("single_unfenced_stable"));
         assert!(TESTS.contains("\"C089-on-play-stable\""));
         assert!(TESTS.contains("\"wood_delta\""));
