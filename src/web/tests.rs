@@ -6867,7 +6867,10 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
         }
         work(&mut game, Space::ClayPit, Detail::None);
     }
-    assert!(game.public.players[0].played_cards.iter().any(|id| id == "C070"));
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "C070"));
     let index = game.public.players[0]
         .card_fields
         .iter()

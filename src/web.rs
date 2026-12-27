@@ -3013,10 +3013,9 @@ impl Session {
                 .feeding_preview_with_c070_receipt(&self.game)
                 .ok()
                 .map(|(preview, c070_receipt)| {
-                    let mut hints = serde_json::to_value(crate::hints::feeding_hints(
-                        &preview.players[0],
-                    ))
-                    .unwrap_or(Value::Null);
+                    let mut hints =
+                        serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
+                            .unwrap_or(Value::Null);
                     if c070_receipt > 0 {
                         hints["c070_harvested_vegetables"] = json!(c070_receipt);
                     }
