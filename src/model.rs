@@ -3743,8 +3743,7 @@ impl Game {
                     .get(&self.public.round)
                     .is_some_and(|entries| entries.is_empty())
                 {
-                    self.public
-                        .players[seat]
+                    self.public.players[seat]
                         .round_space_deliveries
                         .remove(&self.public.round);
                 }
