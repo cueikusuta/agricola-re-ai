@@ -25,8 +25,9 @@
 // docs/rule-decisions.md has no A130 entry.
 //
 // Registration: build.rs auto-collects this file into
-// all_per_card_definitions(); the card keeps its existing band-A exclusion
-// (src/cards/band_a.rs).
+// all_per_card_definitions() and the band-A chain now keeps A130 in the
+// default deal pool; the MinimumPlayers(3) prerequisite keeps it out of the
+// 2-player pool.
 // Test contract: data/bga-card-tests/A130.json
 // (A130-normal, A130-twice).
 
