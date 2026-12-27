@@ -3515,7 +3515,6 @@ impl Game {
                     if !instant_baking.is_empty() {
                         self.apply_before_bake_gains_for(id)?;
                     }
-                    self.take_d025_for_exchange(id, *improvement, *mode)?;
                     let p = &mut self.public.players[id];
                     buy_improvement_with_e123_stack(
                         p,
