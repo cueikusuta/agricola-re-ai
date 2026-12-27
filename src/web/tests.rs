@@ -10373,6 +10373,8 @@ fn c042_web_final_worker_offer_stages_before_manual_harvest() {
         &session.pending,
         Some(PendingHarvest::Feeding(_))
     ));
+}
+
 // D159 owner entry and genuine buyer queue are live ordinary Web decisions,
 // not a direct resource exchange or a staged work placement.
 #[test]
