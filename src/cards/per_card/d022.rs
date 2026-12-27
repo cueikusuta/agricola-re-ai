@@ -461,6 +461,7 @@ mod tests {
         clear_building_materials(&mut game.public.players[0]);
         game.public.players[0].supply.set(Good::Food, 1);
         game.public.players[0].supply.set(Good::Wood, 2);
+        game.public.players[0].supply.set(Good::Clay, 1);
 
         play_d022(&mut game).expect("D022 play succeeds");
 
