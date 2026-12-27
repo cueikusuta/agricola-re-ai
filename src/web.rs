@@ -633,7 +633,10 @@ impl HarvestWork {
     /// The ordinary feeding form is quoted before its optional post-field
     /// plan is submitted, so A059's trigger also comes from the true
     /// projected board rather than standing crops after harvest.
-    fn feeding_preview_with_receipts(&self, game: &Game) -> Result<(PublicState, u32, u32), String> {
+    fn feeding_preview_with_receipts(
+        &self,
+        game: &Game,
+    ) -> Result<(PublicState, u32, u32), String> {
         let mut projected = self.final_work_projection(game)?;
         projected.prepare_pre_harvest()?;
         let vegetable_receipt = crate::cards::vegetable_yield(&projected.public.players[0]);
