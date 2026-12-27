@@ -6646,6 +6646,13 @@ mod c094_stable_cleaner_tests {
             )
             .expect("game setup");
             let seat = game.public.active_player;
+            for hand in &mut game.cards.hands {
+                hand.retain(|id| id != "C093");
+            }
+            game.cards.undealt.retain(|id| id != "C093");
+            for discarded in game.cards.discarded.values_mut() {
+                discarded.retain(|id| id != "C093");
+            }
             game.public.players[seat]
                 .played_cards
                 .push("C093".to_string());
