@@ -1231,7 +1231,10 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
-    if game.pending().is_some_and(|p| c042_extra_accumulation_offer(game, p.id).is_some()) {
+    if game
+        .pending()
+        .is_some_and(|p| c042_extra_accumulation_offer(game, p.id).is_some())
+    {
         return game.preview_resume_c042(choice, space);
     }
     if game.pending().is_some_and(|p| {
@@ -1501,7 +1504,11 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
 
 fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
-    let PendingKind::Custom { source_card, payload } = &decision.kind else {
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    else {
         return None;
     };
     if source_card != "C042"
@@ -1510,7 +1517,8 @@ fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
     {
         return None;
     }
-    let spaces: Vec<Space> = serde_json::from_value(payload.get("candidate_spaces")?.clone()).ok()?;
+    let spaces: Vec<Space> =
+        serde_json::from_value(payload.get("candidate_spaces")?.clone()).ok()?;
     if spaces.is_empty() {
         return None;
     }
