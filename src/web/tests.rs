@@ -10446,7 +10446,7 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
 #[test]
 fn b015_web_live_offer_can_decline_or_build() {
     use crate::cards::{card_set_for_game, CardKind};
-    use crate::model::{Pasture, Tile};
+    use crate::model::Tile;
     fn b015_web_session() -> Session {
         let set = card_set_for_game(2, true);
         let config = Config {
@@ -10476,41 +10476,22 @@ fn b015_web_live_offer_can_decline_or_build() {
         }
         let mut game =
             Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
-        game.public.players[0].supply.wood = 1;
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
+        // Buy B015 with round one's Forest wood. Meeting Place keeps the
+        // owner first for the replenished Forest at the start of round two.
+        let work = |game: &mut Game, space, detail| {
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
                 card_id: "B015".into(),
             },
-        })
-        .unwrap();
-        // Fixture surgery (same shape as the per-card B015 tests): two
-        // fenced single-cell pastures on cells 2 and 3, so cell 4 costs
-        // 3 new segments minus the printed free one = 2 payable wood.
-        let owner = &mut game.public.players[0];
-        owner.farm[2].tile = Tile::Pasture { id: 0 };
-        owner.farm[3].tile = Tile::Pasture { id: 1 };
-        owner.pastures.push(Pasture {
-            id: 0,
-            cells: vec![2],
-            animal: None,
-            quantity: 0,
-        });
-        owner.pastures.push(Pasture {
-            id: 1,
-            cells: vec![3],
-            animal: None,
-            quantity: 0,
-        });
-        for cell in [2usize, 3usize] {
-            owner.fences.extend(crate::model::cell_edges(cell));
-        }
-        game.apply(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        })
-        .unwrap();
-        game.public.accumulations.insert(Space::Forest, 3);
+        );
+        work(&mut game, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.players[0].supply.wood, 2);
         let mut session = Session::new(config).unwrap();
         session.game = game;
         session
@@ -10543,6 +10524,8 @@ fn b015_web_live_offer_can_decline_or_build() {
             .is_err());
         assert_eq!(session.view()["decision"], offer);
         assert_eq!(session.export_save().unwrap(), saved_before);
+        session.import_save(&saved_before).unwrap();
+        assert_eq!(session.view()["decision"], offer);
         let wood_at_offer = session.game.public.players[0].supply.wood;
         let detail = if accepted {
             json!(Detail::Fence {
@@ -10556,28 +10539,23 @@ fn b015_web_live_offer_can_decline_or_build() {
             .unwrap();
         assert!(session.view()["decision"].is_null());
         let owner = &session.game.public.players[0];
-        assert_eq!(owner.pastures.len(), if accepted { 3 } else { 2 });
+        assert_eq!(owner.pastures.len(), usize::from(accepted));
         assert!(matches!(owner.farm[4].tile, Tile::Pasture { .. }) == accepted);
         assert_eq!(
             owner.supply.wood,
             if accepted {
-                wood_at_offer - 2
+                wood_at_offer - 3
             } else {
                 wood_at_offer
             }
         );
         assert_eq!(owner.free_fence_wood, 0);
-        // The fixture reaches this state with direct setup edits (seeded
-        // pastures, pinned accumulation), which the organic replay
-        // verification inside Game::load_json cannot reconstruct
-        // (replay prestate hash mismatch; the B025/E130 pattern). Assert
-        // the canonical save path instead: the stamped save JSON must
-        // deserialize back to an identical state.
-        let saved = session.game.save_json().expect("B015 web fixture save");
-        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
-        assert_eq!(restored.state_hash(), session.game.state_hash());
-        assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
-        assert_eq!(restored.public, session.game.public);
+        let saved = session.export_save().unwrap();
+        let mut restored = Session::new(session.game.config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.game.state_hash(), session.game.state_hash());
+        assert_eq!(restored.game.integrity_hash(), session.game.integrity_hash());
+        assert_eq!(restored.game.public, session.game.public);
     }
 }
 
