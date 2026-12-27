@@ -319,6 +319,12 @@ pub fn validate_player_state_with_granted_persons(
             }
         }
     }
+    if crate::farm_geometry::connected_components(&covered.iter().copied().collect::<Vec<_>>())
+        .len()
+        > 1
+    {
+        return Err("pastures are not edge-connected".into());
+    }
     if crate::farm_geometry::room_components(player).len() > 1 {
         return Err("rooms are not connected".into());
     }
@@ -392,7 +398,7 @@ pub fn validate_player_state_with_granted_persons(
         }
         if cell.stable_extra > 0
             && (cell.stable_animal.is_none()
-                || cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
+                || 1 + cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
         {
             return Err("unfenced stable over capacity".into());
         }

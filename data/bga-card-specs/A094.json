@@ -94,7 +94,7 @@
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Resolved via Official Appendix p.5 (unconditional Sow covers both person-triggered and card-granted sow actions on the player's turn) and Compendium v4.1 errata (occupied Meeting Place excluded). See docs/rule-decisions.md."
   }
 }

@@ -490,6 +490,16 @@ pub(super) fn resolve_after_worker(
                 trigger_data,
             )?
         }
+        // C096 商人
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { spaces, food_cost } => {
+            handle_after_worker_space_pay_food_repeat_improvement_action(
+                ctx,
+                card_id,
+                spaces,
+                *food_cost,
+                trigger_data,
+            )?
+        }
         // A115 森林官
         CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
             handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?

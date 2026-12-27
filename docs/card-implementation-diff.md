@@ -16,13 +16,13 @@ python3 scripts/card_impl_diff.py
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 788 |
-| 同・定義の総数（人数別バリアントを含む） | 790 |
-| 既定レジストリに登録されたID | 774 |
-| 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 757 |
-| うち**重い差分**（下記3節） | 18 |
-| 情報提供の差分だけのカード | 738 |
+| `src/cards/*.rs` が定義するカードID | 815 |
+| 同・定義の総数（人数別バリアントを含む） | 817 |
+| 既定レジストリに登録されたID | 800 |
+| 一次台帳が「実装済み」と主張するID | 53 |
+| 差分が1件以上あるカード | 783 |
+| うち**重い差分**（下記3節） | 19 |
+| 情報提供の差分だけのカード | 763 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -33,8 +33,8 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 736 件
-- `build_default_registry()` に未接続のID: A036, A039, B149, C035, C117, C132, D009, D024, D053, D085, E016, E033, E036, E096
+- コードにあるが一次台帳が未実装と主張するID: 762 件
+- `build_default_registry()` に未接続のID: A036, A039, A094, B149, C035, C117, C132, D009, D024, D053, D085, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
 全登録数は人数条件を適用した実対局の配布枚数とは異なる。公式照合の状態で配布セットを分けない。
@@ -64,17 +64,17 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 312 |
+| `effect-hook-differs-from-spec` | 情報提供 | 322 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
-| `effect-hook-unresolved-in-code` | **重い** | 8 |
-| `effect-wired-outside-definition` | 情報提供 | 24 |
+| `effect-hook-unresolved-in-code` | **重い** | 9 |
+| `effect-wired-outside-definition` | 情報提供 | 26 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
-| `not-in-default-registry` | 情報提供 | 14 |
+| `not-in-default-registry` | 情報提供 | 15 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 736 |
+| `preliminary-says-unimplemented` | 情報提供 | 762 |
 | `spec-cost-not-comparable` | 情報提供 | 21 |
 | `spec-points-pending-official-source` | 情報提供 | 2 |
 
@@ -82,6 +82,7 @@ Issue #115 が名指しした高リスクカードの在処:
 
 | ID | 日本語名 | 差分 | コード側の根拠 |
 |---|---|---|---|
+| A094 | 怠惰な種まき | `effect-hook-unresolved-in-code` | a094.rs / 未登録=per_card_a094 |
 | B023 | 最終章 | `effect-hook-unresolved-in-code` | b023.rs / pool=verified_band_a_cards |
 | B048 | 森の石 | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B055 | 整備保証 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
@@ -114,6 +115,7 @@ Issue #115 が名指しした高リスクカードの在処:
 - **B029**: commit_worker_placement records the 授業 (Lessons) half and the cooking-conversion sites record the pot-improvement half (src/engine.rs commit_worker_placement; src/engine/anytime.rs CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs pay_animal_play_cost; src/special_rule_cards_ops.rs award; src/cards/per_card/b029.rs)
 - **C051**: c051::collect_toll_before_using runs at the Fishing worker placement (src/engine/work.rs) and the night placement (src/engine.rs), c051::can_use_space gates availability and sharing (src/engine.rs), and c051::return_home_refill places the 2 food at the start of the returning home stages (src/engine.rs; src/cards/per_card/c051.rs tests)
 - **C053**: d_round_and_cooking_ops::apply_gypsy_crock_bonus fires from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking and cooking-improvement baking (src/engine/anytime.rs; src/engine/animals.rs; src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest harvest feeding settles one cooked batch through gypsy_crock_bonus_food (src/harvest.rs; tests/c053_gypsy_crock.rs)
+- **C062**: c_cooking_and_bundle_ops::c062_doubled_food fires from harvest feeding (src/harvest.rs feed/feed_animals): one additional base yield per cooking improvement per harvest, for 1 animal or 1 vegetable (src/cards/per_card/c062.rs; ledger status tested)
 - **C070**: play_from_hand_in_round registers the vegetable-only card field (src/card_zones.rs); each vegetable that field yields in a field phase may be turned into 4 food via FeedingPlan::c070_cook (src/harvest.rs; src/cards/band_c_tests.rs)
 - **C080**: c080::plow_purchase_offer opens the printed optional 1-food/1-stone purchase at the post-work FinishPlacement window of the owner's action that plows, counted by c080::plowed_fields (new field tiles plus new virtual card fields) and answered through PendingKind::SpendResource (src/cards/per_card/c080.rs; src/engine/card_hooks.rs apply_post_work_card_effects). The current scope covers plows inside the owner's work action; the round-start paid plows (A090/D091) are recorded as a remaining gap in the file.
 - **D024**: next_worker_or_round consumes simultaneous_placement_stage so the owner places the 4th person immediately after the 3rd with no interleaved turn, grant_d024_simultaneous_offer arms the offer at the 3rd-person turn when the owner has exactly 4 family members, and d024_second_placement_space re-opens the 3rd person's space for the 4th (src/engine/work.rs; src/card_special_ops.rs CardSpecialOpsState::simultaneous_placement_stage; src/cards/per_card/d024.rs d024_simultaneous_pair tests)
@@ -122,6 +124,7 @@ Issue #115 が名指しした高リスクカードの在処:
 - **D075**: play_from_hand_in_round registers one card field with two wood-only planting slots (src/card_zones.rs); ordinary sowing and field-phase harvest consume and yield wood through this field (src/engine.rs; src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). 未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。
 - **D085**: Game::d085_residence_slots reads the live played-occupation count (6, or 7 in a draft-variant game) through housing_family_exceptions_ops::d085_reader_residence_slots_for_player, and Game::can_grow_family_with_room / grow_with_extra_capacity spend the slot on room-requiring family growth without changing Player::rooms() (src/engine/card_hooks.rs; src/engine.rs; src/cards/per_card/d085.rs)
 - **D116**: card action space registration, placement, fee payment, and effect execution are wired via PublicState::card_action_spaces and Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)
+- **E058**: the owner's skip-field-and-breeding-for-food choice rides FeedingPlan::e058_skip_field_and_breeding, validated in the field-phase loop (played card check) and applied via apply_e058_harvest_choice, which grants exactly 1 food and skips the field and breeding phases while the feeding phase still runs (src/harvest.rs; src/field_crop_batch4_ops.rs; src/cards/per_card/e058.rs e058_* tests)
 - **E068**: play_from_hand_in_round registers the wood-only card field (src/card_zones.rs); wood sowing reaches it through wood_sow_cells (src/engine.rs), and the field phase grants 1 vegetable only when the last wood is harvested from this card (src/harvest.rs; src/cards/per_card/e068.rs)
 - **E072**: play_from_hand_in_round registers the standard card field (src/card_zones.rs); the field phase awards one food only when that field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)
 - **E073**: the owner's single-field full harvest rides FeedingPlan::e073_full_harvest_field, validated in harvest_fields_with_plan and applied by the field-phase yield loop in harvest_fields_for_plans, which takes ALL standing crops from the one chosen planted field while every other field keeps the normal single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs e073_* tests)
@@ -214,7 +217,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A069 | 大温室 | Large Greenhouse | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A070 | 掘り取り機 | Lifting Machine | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, prerequisite/round_end | 未記録/2, 3, 4 | resolved | a070.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A071 | 掘り返しシャベル | Clearing Spade | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/未記録 | 未記録/2, 3, 4 | resolved | a071.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
-| A072 | 石灰肥料 | Calcium Fertilizers | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | a072.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| A072 | 石灰肥料 | Calcium Fertilizers | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | a072.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A073 | 農業用肥料 | Agricultural Fertilizers | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | a073.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A074 | 厩の木 | Stable Tree | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, round_start/after_stable_built, round_start | 未記録/2, 3, 4 | resolved | a074.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A075 | 木挽水車 | Lumber Mill | minor_improvement/minor_improvement/minor_improvement | stone2/stone2 | 2/2 | passive, prerequisite/when_buying | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | `effect-hook-differs-from-spec` |
@@ -235,10 +238,12 @@ Issue #115 が名指しした高リスクカードの在処:
 | A091 | 焼畑農家 | Shifting Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | a091.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A092 | 養父母 | Adoptive Parents | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | a092.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A093 | ベッド造り | Bed Maker | occupation/occupation/occupation | 0/0 | 0/0 | other/after_room_construction | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| A094 | 怠惰な種まき | Lazy Sowman | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/sow_action_declined | 未記録/2, 3, 4 | empty | a094.rs; 未登録=per_card_a094 | `preliminary-says-unimplemented`, `not-in-default-registry`, `effect-hook-unresolved-in-code` |
 | A095 | 釣り師 | Angler | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A096 | 受注生産職人 | Task Artisan | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, stone_accumulation_space_revealed | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A098 | 厩建築士 | Stable Architect | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_scoring_cards | — |
 | A099 | 放牧人 | Fellow Grazer | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | A099.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| A100 | 後見人 | Curator | occupation/occupation/occupation | 0/0 | 0/0 | other/round_end | 未記録/2, 3, 4 | resolved | a100.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A101 | 調理器具商 | Cookery Outfitter | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A102 | 小売人 | Grocer | occupation/occupation/occupation | 0/0 | 0/0 | other/on_play, passive | 未記録/2, 3, 4 | resolved | a102.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A103 | 港の商人 | Portmonger | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
@@ -326,6 +331,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B019 | 突き鋤 | Moldboard Plow | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | after_worker_space, on_play, prerequisite/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | b019.rs; pool=verified_band_a_cards | — |
 | B020 | 鎖状農具 | Chain Float | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B021 | 干し草小屋 | Hayloft Barn | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, prerequisite/after_good_gain, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `effect-hook-differs-from-spec` |
+| B022 | 旅行靴 | Walking Boots | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | b022.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B023 | 最終章 | Final Scenario | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | prerequisite/on_play | 未記録/2, 3, 4 | resolved | b023.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
 | B024 | 投げ縄 | Lasso | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | （なし）/your_turn_in_work_phase | 未記録/2, 3, 4 | empty | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | B025 | パン焼き棒 | Bread Paddle | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_occupation, on_play/after_occupation, on_play | 未記録/2, 3, 4 | resolved | b025.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
@@ -388,6 +394,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B082 | 資産価値 | Value Assets | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest/harvest_end | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B083 | 泥溜り | Muddy Puddles | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | other/on_play | 未記録/2, 3, 4 | resolved | b083.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B084 | どんぐりいっぱいのカゴ | Acorns Basket | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | b084.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| B085 | 作手 | Farm Hand | occupation/occupation/occupation | 0/0 | 0/0 | other/on_build_stable | 未記録/2, 3, 4 | resolved | b085.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B086 | トリュフ探し | Truffle Searcher | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B089 | 馬手 | Groom | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B090 | 組合の鋤手 | Cooperative Plower | occupation/occupation/occupation | 0/0 | 0/0 | other/on_use_farmland | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -428,8 +435,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | B125 | 借地農夫 | Estate Worker | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B126 | 大工 | Carpenter | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | — |
 | B127 | 女たらし | Seducer | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
+| B128 | 配管工 | Plumber | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 3, 4/3, 4 | resolved | b128.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B129 | 隣り合わせた人 | Seatmate | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B130 | 汎農 | Full Peasant | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/3, 4 | resolved | b130.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| B131 | 装備品揃え | Equipper | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/3, 4 | resolved | b131.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B132 | 地主 | Estate Master | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B133 | 村の農婦 | Village Peasant | occupation/occupation/occupation | 0/0 | 0/0 | other/end_scoring | 未記録/3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B134 | 名家録の編纂者 | Housebook Master | occupation/occupation/occupation | 0/0 | 0/0 | after_renovation, prerequisite/after_renovation | 3, 4/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
@@ -486,6 +495,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C019 | 耕運鋤 | Swing Plow | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_c_counter_cards | — |
 | C020 | もぐら鋤 | Mole Plow | minor_improvement/minor_improvement/minor_improvement | food1 wood3/food1 wood3 | 0/0 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C021 | 石の心臓 | Heart of Stone | minor_improvement/minor_improvement/minor_improvement | food4/food4 | 0/0 | round_start/stone_accumulation_space_revealed | 未記録/2, 3, 4 | resolved | c021.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C022 | 籠椅子 | Basket Chair | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | on_play/on_play | 未記録/2, 3, 4 | resolved | c022.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C023 | 雇用契約 | Job Contract | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/2, 3, 4 | resolved | c023.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C024 | 小麦畑のベッド | Bed in the Grain Field | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | other, prerequisite/harvest_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C026 | 脱穀棒 | Flail | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
@@ -508,8 +518,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | C043 | 農舎 | Farm Building | minor_improvement/minor_improvement/minor_improvement | clay1 reed1/clay1 reed1 | 1/1 | other, round_start/major_improvement_built | 未記録/2, 3, 4 | resolved | c043.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C044 | 鶏小屋 | Chicken Coop | minor_improvement/minor_improvement/minor_improvement | reed1/未記録 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `spec-cost-not-comparable` |
 | C045 | シチュー | Stew | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | after_worker_space, round_start/after_worker_space | 未記録/2, 3, 4 | resolved | c045.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C046 | マンドリン | Mandoline | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other, round_start/round_start | 未記録/2, 3, 4 | resolved | c046.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C047 | 園芸用熊手 | Garden Claw | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C048 | 農園 | Farmstead | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | other, prerequisite/unused_farm_space_used | 未記録/2, 3, 4 | resolved | c048.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C049 | ビール屋台 | Beer Stall | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_feeding/harvest_feeding_phase | 未記録/2, 3, 4 | resolved | c049.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C050 | 厩の庭 | Stable Yard | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, other, prerequisite/on_play, passive | 未記録/2, 3, 4 | resolved | c050.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C051 | 漁網 | Fishing Net | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | （なし）/before_worker_space, round_end | 未記録/2, 3, 4 | empty | c051.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | C052 | 猟師の帽子 | Huntsman's Hat | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
@@ -522,6 +534,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C059 | シュナップス蒸留所 | Schnapps Distillery | minor_improvement/minor_improvement/minor_improvement | stone2 vegetable1/stone2 vegetable1 | 2/2 | end_scoring, harvest_feeding/end_scoring, harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C060 | 陶工の小窯 | Small Potter's Oven | minor_improvement/minor_improvement/minor_improvement | clay2/未記録 | 5/5 | on_play, prerequisite/before_bake_bread, on_play | 未記録/2, 3, 4 | resolved | c060.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `spec-cost-not-comparable` |
 | C061 | ビールジョッキ | Beer Stein | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | after_bake_bread/after_bake_bread | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C062 | 調理場の拡張 | Cooking Hearth Extension | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | （なし）/harvest_feeding | 未記録/2, 3, 4 | empty | c062.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | C063 | クラフトビール醸造所 | Craft Brewery | minor_improvement/minor_improvement/minor_improvement | clay1 wood2/clay1 wood2 | 0/0 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C064 | 穀物蒸留酒製造所 | Corn Schnapps Distillery | minor_improvement/minor_improvement/minor_improvement | clay2 wood1/clay2 wood1 | 1/1 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_cards | `preliminary-says-unimplemented` |
 | C065 | 穀物倉庫 | Granary | minor_improvement/minor_improvement/minor_improvement | 0/未記録 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | c065.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `spec-cost-not-comparable` |
@@ -548,19 +561,23 @@ Issue #115 が名指しした高リスクカードの在処:
 | C086 | 家畜の餌係 | Livestock Feeder | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/on_play, passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C087 | 左官屋 | Mason | occupation/occupation/occupation | 0/0 | 0/0 | other/未記録 | 未記録/2, 3, 4 | resolved | c087.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C088 | 見習い大工 | Carpenter's Apprentice | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C089 | 厩の親方 | Stable Master | occupation/occupation/occupation | 0/0 | 0/0 | on_play, passive/on_play, passive | 未記録/2, 3, 4 | resolved | c089.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C090 | 畑番 | Field Watchman | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C091 | 耕作の英雄 | Plow Hero | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C093 | 内地管理者 | Inner Districts Director | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C094 | 厩掃除人 | Stable Cleaner | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C095 | カゴ編み | Basket Weaver | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C096 | 販売人 | Merchant | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | c096.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C097 | 種子研究者 | Seed Researcher | occupation/occupation/occupation | 0/0 | 0/0 | other, round_end/round_end | 未記録/2, 3, 4 | resolved | c097.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C098 | サイコロ彫り | Cube Cutter | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase, on_play/harvest_field_phase, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C100 | 使用人頭 | Butler | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring, on_play | 未記録/2, 3, 4 | resolved | c100.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C101 | 屋台の所有者 | Stall Holder | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | c101.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C102 | 森林保護者 | Tree Guard | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C103 | 青果商 | Green Grocer | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented` |
+| C104 | コレクター | Collector | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space, passive | 未記録/2, 3, 4 | resolved | c104.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C105 | かご運び | Basket Carrier | occupation/occupation/occupation | 0/0 | 0/0 | harvest_start/harvest_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C106 | じゃがいも収穫者 | Potato Harvester | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase, on_play/harvest_field_phase, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C107 | パン職人 | Baker | occupation/occupation/occupation | 0/0 | 0/0 | harvest_feeding, on_play/harvest_feeding, on_play | 未記録/2, 3, 4 | resolved | c107.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C108 | 居候 | Layabout | occupation/occupation/occupation | 0/0 | 0/0 | other/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C109 | シュナップス蒸留者 | Schnapps Distiller | occupation/occupation/occupation | 0/0 | 0/0 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C110 | 自家醸造師 | Home Brewer | occupation/occupation/occupation | 0/0 | 0/0 | other/harvest_feeding | 未記録/2, 3, 4 | resolved | c110.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -605,10 +622,13 @@ Issue #115 が名指しした高リスクカードの在処:
 | C151 | 種まきの指導者 | Sowing Director | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C152 | 人形使い | Puppeteer | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | c152.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C153 | 原型製作者 | Pattern Maker | occupation/occupation/occupation | 0/0 | 0/0 | other/after_renovation | 未記録/4 | resolved | c153.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C154 | 双子の研究者 | Twin Researcher | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | — |
+| C155 | 食料供給人 | Food Distributor | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play, round_end | 未記録/4 | resolved | c155.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C156 | 装蹄師 | Hoof Caregiver | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite/未記録 | 4/4 | resolved | c156.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
-| C158 | 森林活動家 | Forest Campaigner | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C157 | 資源分析者 | Resource Analyzer | occupation/occupation/occupation | 0/0 | 0/0 | prerequisite, round_start/round_start | 4/4 | resolved | c157.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C158 | 森林活動家 | Forest Campaigner | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | `preliminary-says-unimplemented` |
 | C159 | 漁師の友人 | Fisherman's Friend | occupation/occupation/occupation | 0/0 | 0/0 | prerequisite, round_start/round_start | 4/4 | resolved | c159.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
-| C160 | 先行騎手 | Outrider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C160 | 先行騎手 | Outrider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C161 | 芋掘り | Potato Digger | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite/on_play | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C162 | 森林所有者 | Forest Owner | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/未記録 | 4/4 | resolved | c162.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C163 | 素材運び | Material Deliveryman | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | c163.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -709,6 +729,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D091 | 鋤手 | Plowman | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play, round_start | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D092 | 児童相談員 | Child Ombudsman | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D093 | 羊調査員 | Sheep Inspector | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/end_work_phase | 未記録/2, 3, 4 | resolved | d093.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D094 | 恐妻家 | Henpecked Husband | occupation/occupation/occupation | 0/0 | 0/0 | other/after_room_construction | 未記録/2, 3, 4 | resolved | d094.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D095 | 現場監督 | Site Manager | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D096 | 家具調達人 | Furnisher | occupation/occupation/occupation | 0/0 | 0/0 | on_play/after_room_construction, on_play | 未記録/2, 3, 4 | resolved | d096.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D097 | 無心する学生 | Begging Student | occupation/occupation/occupation | 0/0 | 0/0 | harvest_start, on_play/harvest_start, on_play | 未記録/2, 3, 4 | resolved | d097.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
@@ -718,6 +739,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D101 | 菓子職人 | Sugar Baker | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D102 | 厩の見本作り | Sample Stable Maker | occupation/occupation/occupation | 0/0 | 0/0 | other/round_end | 未記録/2, 3, 4 | resolved | d102.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D103 | 運河の船頭 | Canal Boatman | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | d103.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| D104 | 耕作者 | Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | passive/after_field_gained | 未記録/2, 3, 4 | resolved | d104.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D105 | 彫刻家 | Sculptor | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D106 | ウイスキー蒸留者 | Whisky Distiller | occupation/occupation/occupation | 0/0 | 0/0 | other, round_start/passive, round_start | 未記録/2, 3, 4 | resolved | d106.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D107 | 釣鐘鋳造師 | Bellfounder | occupation/occupation/occupation | 0/0 | 0/0 | other/round_end | 未記録/2, 3, 4 | resolved | d107.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -741,6 +763,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D126 | 畑の耕作者 | Field Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D127 | 稼ぎ頭 | Hardworking Man | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/passive | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_three_plus_player_cards | `preliminary-says-unimplemented` |
 | D128 | 建設の獅子 | Building Tycoon | occupation/occupation/occupation | 0/0 | 0/0 | other/after_room_construction | 未記録/3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D129 | 材木の名手 | Lumber Virtuoso | occupation/occupation/occupation | 0/0 | 0/0 | prerequisite/未記録 | 3, 4/3, 4 | resolved | d129.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D130 | 日曜大工 | Recreational Carpenter | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/未記録 | 未記録/3, 4 | empty | d130.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D131 | 職人技術奨励者 | Craftsmanship Promoter | occupation/occupation/occupation | 0/0 | 0/0 | on_play, passive/on_play, passive | 未記録/3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D132 | 隠れ農夫 | Hide Farmer | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, prerequisite/passive | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_three_plus_player_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -800,8 +823,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | E019 | 牛突き棒 | Ox Goad | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 1/1 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E020 | 鉄のくわ | Iron Hoe | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/end_work_phase | 未記録/未記録 | resolved | e020.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E021 | 羊皮の絨毯 | Sheep Rug | minor_improvement/minor_improvement/minor_improvement | 0/sheep1 | 1/1 | on_play, passive, prerequisite/passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `cost-differs-from-spec` |
+| E022 | ゲストルーム | Guest Room | minor_improvement/minor_improvement/minor_improvement | reed1 wood4/reed1 wood4 | 0/0 | other/on_play, passive | 未記録/未記録 | resolved | e022.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E023 | 養蜂場 | Apiary | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | other, prerequisite/end_work_phase | 未記録/未記録 | resolved | e023.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E024 | 野心 | Ambition | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive, prerequisite/passive | 未記録/未記録 | resolved | presets.rs; pool=verified_extra_simple_cards | `preliminary-says-unimplemented` |
+| E025 | 豊作 | Bumper Crop | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, prerequisite/on_play | 未記録/未記録 | resolved | e025.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | E026 | 日時計 | Sundial | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/end_work_phase | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E027 | 貯金箱 | Piggy Bank | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest, other/end_work_phase, passive | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec` |
 | E028 | しおり | Bookmark | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play/on_play, round_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -815,6 +840,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E036 | ハーブ園 | Herbal Garden | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 2/2 | passive/passive | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | E037 | 牛の頭骨 | Ox Skull | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | end_scoring, on_play, prerequisite/end_scoring, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E038 | 釣竿集め | Rod Collection | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/1 | after_worker_space, other/after_worker_space, end_scoring | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `points-differ-from-spec` |
+| E039 | 絵筆 | Paintbrush | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | harvest_feeding, prerequisite/harvest_feeding | 未記録/未記録 | resolved | e039.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | E040 | 蜂の彫像 | Bee Statue | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | other/after_worker_space, on_play | 未記録/未記録 | resolved | e040.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E041 | 泥水 | Muddy Waters | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | on_play, prerequisite, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E042 | 水路 | Water Gully | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -829,9 +855,11 @@ Issue #115 が名指しした高リスクカードの在処:
 | E051 | 鯨油 | Whale Oil | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, passive/after_worker_space, before_pay_occupation_cost | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec` |
 | E052 | 小部屋 | Cubbyhole | minor_improvement/minor_improvement/minor_improvement | 0/reed1 wood1 | 0/1 | other/after_room_construction | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `effect-hook-differs-from-spec`, `cost-differs-from-spec`, `points-differ-from-spec` |
 | E053 | ボアスピア | Boar Spear | minor_improvement/minor_improvement/minor_improvement | stone1 wood1/stone1 wood1 | 1/1 | （なし）/after_good_gain | 未記録/未記録 | empty | e053.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
+| E054 | 密輸品 | Contraband | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | after_improvement/after_improvement | 未記録/未記録 | resolved | e054.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | E055 | 石の堰 | Stone Weir | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 1/1 | after_worker_space, prerequisite/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E056 | ローマ土器 | Roman Pot | minor_improvement/minor_improvement/minor_improvement | 0/clay1 | 0/1 | on_play, round_start/on_play, round_start | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | `cost-differs-from-spec`, `points-differ-from-spec` |
 | E057 | チーズフォンデュ | Cheese Fondue | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 1/1 | after_bake_bread/after_bake_bread | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
+| E058 | 昼どきのビール | Lunchtime Beer | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | （なし）/harvest_start | 未記録/未記録 | empty | e058.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | E059 | 刃付き櫛 | Comb and Cutter | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E060 | 軍手 | Working Gloves | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, passive/before_pay_occupation_cost, on_play | 未記録/未記録 | resolved | e060.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E061 | 揚げ床 | Raised Bed | minor_improvement/minor_improvement/minor_improvement | clay2 stone2/clay2 stone2 | 1/1 | harvest_start, prerequisite/harvest_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
@@ -890,6 +918,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E123 | 資材ためこみ屋 | Resource Hoarder | occupation/occupation/occupation | 0/0 | 0/0 | other/on_play, when_buying | 未記録/未記録 | resolved | e123.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E124 | 市長候補者 | Mayor Candidate | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, on_play/end_scoring, on_play, passive | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E125 | 遅れてきた旅人 | Delayed Wayfarer | occupation/occupation/occupation | 0/0 | 0/0 | on_play/end_work_phase, on_play | 未記録/未記録 | resolved | E125.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E126 | 収税官 | Tax Collector | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | e126.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | E127 | 勤勉な農夫 | Diligent Farmer | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E128 | 馬具屋 | Saddler | occupation/occupation/occupation | 0/0 | 0/0 | other/after_improvement | 未記録/未記録 | resolved | e128.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E129 | 模倣者 | Imitator | occupation/occupation/occupation | 0/0 | 0/0 | passive, prerequisite/on_action_space_used | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -899,7 +928,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E133 | チャンピオンブリーダー | Champion Breeder | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/harvest_breeding | 未記録/未記録 | empty | E133.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | E134 | 総合農家 | Omnifarmer | occupation/occupation/occupation | 0/0 | 0/0 | other/harvest_start, passive | 未記録/未記録 | resolved | e134.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E135 | ピクルス作り | Pickler | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring, on_play/end_scoring, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
-| E136 | 畜産労働者 | Animal Husbandry Worker | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/end_scoring, game_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| E136 | 畜産労働者 | Animal Husbandry Worker | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/end_scoring, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E137 | 亜麻農家 | Flax Farmer | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E138 | 家畜の専門家 | Livestock Expert | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E139 | ウサギ飼い | Bunny Breeder | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, round_start | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
@@ -926,6 +955,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E160 | 海藻集め | Kelp Gatherer | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E161 | パン職人の長老 | Elder Baker | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/passive | 未記録/未記録 | empty | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | E162 | 起業家 | Entrepreneur | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | counter_cards.rs; pool=verified_band_e_counter_cards | — |
+| E163 | 女パトロン | Patroness | occupation/occupation/occupation | 0/0 | 0/0 | after_occupation/after_occupation | 未記録/未記録 | resolved | e163.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | E164 | 山の耕作者 | Mountain Plowman | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/after_field_gained | 未記録/未記録 | empty | e164.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
 | E165 | 熟練猟師 | Master Huntsman | occupation/occupation/occupation | 0/0 | 0/0 | after_improvement, on_play/after_improvement, on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E166 | 肉焼き名人 | Roastmaster | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 4/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
@@ -935,12 +965,13 @@ Issue #115 が名指しした高リスクカードの在処:
 ## 5. 層化サンプルの整合性
 
 - 対象: 16 件（deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids）
-- 差分あり: 11 件 → A001, A011, B001, B011, B023, B121, C001, C011, C071, D001, D010
-- 差分なし: 5 件 → A005, B010, C019, D158, E162
+- 差分あり: 12 件 → A001, A011, A094, B001, B011, B023, B121, C001, C011, C071, D001, D010
+- 差分なし: 4 件 → A005, B010, C019, D158
 
 | ID | 種別 | 重い差分 | 情報提供の差分 |
 |---|---|---|---|
 | A005 | clean | — | — |
+| A094 | hard | `effect-hook-unresolved-in-code` | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | A011 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A001 | informational | — | `preliminary-says-unimplemented` |
 | B010 | clean | — | — |
@@ -955,7 +986,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | D158 | clean | — | — |
 | D010 | hook-differs | — | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D001 | informational | — | `preliminary-says-unimplemented` |
-| E162 | clean | — | — |
 
 これは**仕様JSON・台帳・コードの三者一致率**であり、公式カードとの
 偽陽性・偽陰性ではない。公式一次資料がないため、公式に対する誤り率は本環境では測れない。
