@@ -8129,7 +8129,6 @@ fn c071_actual_e058_skip_does_not_offer_sow_for_unrealized_births() {
     }
 }
 
-
 fn e167_real_web_game(owner: usize, start: usize) -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
