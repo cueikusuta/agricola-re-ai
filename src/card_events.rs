@@ -1536,18 +1536,15 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
-
 // C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
 // granted when an owned action space is used next to the owner's own worker.
 #[cfg(test)]
 mod c117_legworker_scenario_tests;
 
-
 // C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
 // on rooms and the per-room end-game bonus.
 #[cfg(test)]
 mod c132_timber_shingle_maker_scenario_tests;
-
 
 #[cfg(test)]
 mod a103_portmonger_tests;
