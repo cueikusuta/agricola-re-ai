@@ -980,6 +980,45 @@ pub fn dispatch_play_with_board_spaces<'a>(
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
                     }
+                    // E163 女パトロン (Patroness): each time the owner plays an
+                    // occupation AFTER this card, the owner gains one building
+                    // resource (wood / clay / reed / stone) of choice. The
+                    // printed effect is mandatory (`optional: false`,
+                    // data/bga-card-specs/E163.json), so the scan opens the
+                    // shared `PendingKind::ChooseGain` decision for the acting
+                    // player — the owner — and the ordinary resolution path
+                    // credits the chosen good. The scan walks the cards played
+                    // BEFORE the new occupation, so E163 itself, occupations
+                    // played before it and other players' occupations never
+                    // fire it. The mandatory choice keeps the single pending
+                    // slot ahead of the optional B025 bake offer.
+                    if let CardEffect::AfterOccupationChooseGain { options } = effect {
+                        if ctx.pending.is_none() {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            *ctx.pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::ChooseGain {
+                                    source_card: id.clone(),
+                                    options: options
+                                        .iter()
+                                        .map(|&(good, amount)| crate::pending::GainOption {
+                                            good,
+                                            amount,
+                                        })
+                                        .collect(),
+                                },
+                                String::new(),
+                                serde_json::json!({ "card": id, "occupation": new_card_id }),
+                            ));
+                        }
+                    }
                     // B049 天秤: after this occupation's zone move, if the
                     // improvements in front and the occupations are equal
                     // (both counts include the new occupation), gain food.

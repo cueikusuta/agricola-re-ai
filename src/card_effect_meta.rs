@@ -360,6 +360,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOccupationGain { .. } => {
             row(TriggerPhase::After, "after_occupation_gain", &[CardPlayed])
         }
+        // E163 女パトロン: the mandatory building-resource choice follows the
+        // owner's later occupation play (dispatch_play's after-occupation scan).
+        CardEffect::AfterOccupationChooseGain { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_choose_gain",
+            &[CardPlayed],
+        ),
         CardEffect::AfterOccupationGainPerFoodCost { .. } => row(
             TriggerPhase::After,
             "after_occupation_gain_per_food_cost",
@@ -572,6 +579,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerAccumulationCountGain { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_count_gain",
+            &[WorkerPlaced],
+        ),
+        // C154 双子の研究者: the optional point purchase is offered after an
+        // accumulation-space placement (the handler re-checks the pair).
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => row(
+            TriggerPhase::After,
+            "after_worker_accumulation_pair_buy_points",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => row(
@@ -1565,6 +1579,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayReturnWorkerFromSpace { .. } => row(
             TriggerPhase::Before,
             "on_play_return_worker_from_space",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => row(
+            TriggerPhase::Before,
+            "on_play_move_first_person_to_card_and_extra_turn",
             &[CardPlayed],
         ),
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => row(

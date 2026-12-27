@@ -342,6 +342,9 @@ pub fn apply_on_play_effects_legacy(
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
+                crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -470,6 +473,12 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // E163 女パトロン: the mandatory building-resource choice belongs
+            // to dispatch_play's after-occupation scan
+            // (PendingKind::ChooseGain); playing the card itself grants
+            // nothing. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterOccupationChooseGain { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
             // B076 天井: the cancellation belongs to the after-renovation

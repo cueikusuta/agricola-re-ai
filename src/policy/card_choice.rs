@@ -256,6 +256,19 @@ fn card_priority(
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }
+                                // E163 女パトロン: one mandatory building-resource
+                                // choice per later occupation play; value the best
+                                // printed option with C068 書棚's per-occupation shape.
+                                CardEffect::AfterOccupationChooseGain { options } => {
+                                    let best = options
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best * horizon
+                                }
                                 // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
                                 CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                                     i64::try_from(counts.len()).unwrap_or(1) * 18
@@ -591,20 +604,28 @@ fn card_priority(
                                 // shared bonus can also go to opponents; scored like
                                 // the owner-only end-game bonuses.
                                 CardEffect::AllPlayerEndGameBonus { .. } => 12,
-                                // C135/E136: highest unstarted-rounds resource tier;
-                                // only positive `fence_spaces` add free-pasture value.
+                                // C135/D135/D136/E136: highest unstarted-rounds resource tier;
+                                // E136's Build Fences action is valued separately from
+                                // free pasture spaces and still pays normal material costs.
                                 CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                                     good,
                                     thresholds,
                                     fence_spaces,
+                                    build_fences_action,
                                 } => {
                                     let top = thresholds
                                         .iter()
                                         .map(|(_, amount)| *amount)
                                         .max()
                                         .unwrap_or(0);
+                                    let action_value = if *build_fences_action {
+                                        horizon * 3
+                                    } else {
+                                        0
+                                    };
                                     card_good_value(*good) * i64::from(top)
                                         + horizon * 3 * i64::from(*fence_spaces)
+                                        + action_value
                                 }
                                 // A136 監督官: value the cumulative
                                 // unstarted-rounds tier from the shared
@@ -798,6 +819,9 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // C154: the optional point purchase is a
+                                // post-work decision, not a play-time gain.
+                                CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => 0,
                                 CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
                                     replaced_food,
                                     animals,
@@ -1763,6 +1787,9 @@ fn card_priority(
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                // C022: the optional immediate move plus an
+                                // extra placement is a full work-turn value.
+                                CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => horizon * 6,
                                 CardEffect::LazybonesReserveStables { .. } => 6,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {

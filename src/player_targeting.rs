@@ -120,7 +120,7 @@ pub fn total_animal_capacity(player: &Player) -> u32 {
         .iter()
         .enumerate()
         .filter(|(i, c)| c.stable && !fenced.contains(i))
-        .map(|_| player.unfenced_stable_capacity())
+        .map(|(i, _)| player.unfenced_stable_cell_capacity(i))
         .sum();
     // +1 for the house pet slot
     pasture_cap

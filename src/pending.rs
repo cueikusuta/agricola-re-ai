@@ -1224,6 +1224,13 @@ impl PendingDecision {
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
+    /// C022 籠椅子 (Basket Chair): the optional on-play move of the first
+    /// person placed this work phase onto the played card.
+    pub(crate) fn is_c022_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C022" && payload["type"] == "c022_move_first_person")
+    }
+
     /// E053 ボアスピア (Boar Spear): true for the engine's optional
     /// 「新たに得た猪を1頭につき食料4に変換」 offer (the E053 post-work hook
     /// in `src/engine/card_hooks.rs`). The payload carries the number of
@@ -1371,6 +1378,22 @@ impl PendingDecision {
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
         }
+        // E163 女パトロン (Patroness): the building-resource choice after a
+        // later occupation play is mandatory, so the one-shot headless path
+        // takes the first offered option (wood, the printed order) — the same
+        // E144 precedent. Interactive callers still receive the choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E163" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
         // E167: each affected player's sheep/food choice is mandatory, so
         // the one-shot headless path takes the first offered option for
         // every queued player in turn order (the E144 precedent);
@@ -1435,6 +1458,14 @@ impl PendingDecision {
         // callers still receive the offer and may confirm with a detail for
         // the sibling space.
         if self.is_full_peasant_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // C022 籠椅子: the printed 「移動することができる」 is DECLINED on
+        // the one-shot headless path (the B130 precedent), so simulations
+        // never vacate the first person's space without a decision.
+        if self.is_c022_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1885,6 +1916,19 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // C022 籠椅子: the printed optional move is DECLINED on the
+            // one-shot headless path (the B130 precedent).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C022"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c022_move_first_person") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
                 })
             }
             // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
