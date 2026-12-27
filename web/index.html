@@ -2158,8 +2158,21 @@ if(retained.length){
   for(const cell of retained)add("畑 "+cell+" の小麦を残す","e112_"+cell,"checkbox",false);
 }
 const owner=state.harvest.preview.players[0];
+if(owner.played_cards?.includes("D062")&&owner.supply.grain>=2&&!owner.c108_next_harvest_skip?.armed){
+ const choices=[["0","辞退"],...[2,3,4].filter(n=>n<=owner.supply.grain).map(n=>[String(n),"小麦"+n+" → 食料"+((n-1)*3)])];
+ select("ビールタップ：交換する量","d062Grain",choices,"0");
+}
 if(owner.played_cards?.includes("E132")&&owner.supply.grain>0&&owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
  add("野菜愛好家：小麦1と野菜1を食料6に交換する","e132Exchange","checkbox",false);
+}
+if($("d062Grain")&&$("e132Exchange")){
+ const beer=$("d062Grain"),lover=$("e132Exchange");
+ const refresh=()=>{
+  const remaining=owner.supply.grain-(lover.checked?1:0);
+  for(const option of beer.options)option.disabled=Number(option.value)>remaining;
+  lover.disabled=!lover.checked&&Number(beer.value)+1>owner.supply.grain;
+ };
+ beer.addEventListener("change",refresh);lover.addEventListener("change",refresh);refresh();
 }
 const fh=state.feeding_hints;if(fh){const p=document.createElement("p");p.className="minor";p.textContent="必要食料: "+fh.owed_food+" / 所持食料: "+fh.stored_food+" / 変換: "+(fh.options.filter(o=>o.available>0&&o.food_each>0).map(o=>feeds[o.source]+"×"+o.available+"→食料"+o.food_each).join("、")||"なし");$("fields").append(p);}
 feedOrder=Object.keys(feeds);const list=document.createElement("div");list.id="feedOrder";list.className="details";$("fields").append(list);
@@ -2182,7 +2195,7 @@ const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);

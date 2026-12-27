@@ -1344,7 +1344,7 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
-        for player in &mut self.public.players {
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
             // C108 居候: the owner's harvest has no feeding phase, so the
             // automatic feeding gains must not be granted (previews and the
             // live path share this entry point).
@@ -1352,6 +1352,7 @@ impl Game {
                 continue;
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
+            apply_d062_feeding_exchange(player, plan)?;
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
@@ -3083,6 +3084,26 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     Ok(())
 }
 
+/// D062's single linked grain/food choice, shared by live feeding and preview.
+/// Preserve the existing best-effort ownership and affordability rule.
+fn apply_d062_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Result<()> {
+    if plan.d062_grain >= 2
+        && player.played_cards.iter().any(|id| id == "D062")
+        && player.supply.grain >= plan.d062_grain
+    {
+        let food = match plan.d062_grain {
+            2 => 3,
+            3 => 6,
+            4 => 9,
+            _ => return Err("d062_grain is validated to 0/2/3/4".into()),
+        };
+        let next = player.supply.food.checked_add(food).ok_or("food overflow")?;
+        player.supply.grain -= plan.d062_grain;
+        player.supply.food = next;
+    }
+    Ok(())
+}
+
 fn execute_harvest_feeding_exchanges(
     players: &mut [Player],
     plans: &[FeedingPlan],
@@ -3188,26 +3209,7 @@ fn execute_harvest_feeding_exchanges(
             }
         }
 
-        // D062 ビールタップ (Beer Tap): exchange exactly 2/3/4 grain for
-        // 3/6/9 food (one shared choice per harvest).
-        if plan.d062_grain >= 2
-            && owns("D062", &player.played_cards)
-            && player.supply.grain >= plan.d062_grain
-        {
-            let n = plan.d062_grain;
-            player.supply.grain -= n;
-            let food = match n {
-                2 => 3,
-                3 => 6,
-                4 => 9,
-                _ => unreachable!("d062_grain is validated to 0/2/3/4"),
-            };
-            player.supply.food = player
-                .supply
-                .food
-                .checked_add(food)
-                .ok_or("food overflow")?;
-        }
+        apply_d062_feeding_exchange(player, plan)?;
 
         // D084 飼料ペレット (Feed Pellets): convert 1 vegetable into 1
         // animal of a type already owned, placed into an existing pasture
