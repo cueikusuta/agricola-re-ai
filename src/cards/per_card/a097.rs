@@ -13,11 +13,15 @@
 // no occupation cost; the Bake Bread action is replaced, not performed.
 //
 // Source distinction (AGENTS.md #3): the PRIMARY source is the ledger
-// card_text column. The once-per-turn limit even without grain or oven is
-// confirmed by the official errata as summarized in the Unofficial
+// card_text column. The once-per-turn limit even without grain or oven
+// comes from the official errata as summarized in the Unofficial
 // Compendium v4.1 A097 entry (p.26) and recorded in
-// docs/rule-decisions.md; the BGA wiki card page is a secondary
-// cross-check only. No secondary source is presented as primary here.
+// docs/rule-decisions.md, so it is a secondary confirmation, not a
+// primary source; the BGA wiki card page is also secondary. No secondary
+// source is presented as primary here. This matches the spec record
+// data/bga-card-specs/A097.json: review.status is bga_checked with empty
+// unresolved_fields, and the replace_action operation is registered in
+// docs/bga-card-effect-vocabulary.md.
 //
 // Wiring: CardEffect::BeforeBakeBreadReplaceWithFreeOccupation is offered
 // from dispatch_before_work_step's Actor/ActorBake bake scan, pauses as

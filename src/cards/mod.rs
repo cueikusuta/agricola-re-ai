@@ -4265,10 +4265,6 @@ pub enum CardEffect {
     HarvestFeedingBakeBread,
     /// A100: may buy a point after three or more own accumulation returns.
     ReturningHomeCurator,
-    /// A097 Freshman: before a Bake Bread action, may replace it with playing
-    /// 1 occupation without paying its occupation cost. Capped once per turn
-    /// and once per harvest. Appended at enum tail.
-    BeforeBakeBreadReplaceWithFreeOccupation,
     /// E025 Bumper Crop: on play, immediately run the field phase of a
     /// harvest for the owner only (spec run_field_phase, only_owner true,
     /// mandatory, once per play). No feeding/breeding and no granted
@@ -4277,6 +4273,10 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and CardSet::content_hash stay byte-identical.
     OnPlayRunFieldPhaseOnlyOwner,
+    /// A097 Freshman: before a Bake Bread action, may replace it with playing
+    /// 1 occupation without paying its occupation cost. Capped once per turn
+    /// and once per harvest. Appended at enum tail.
+    BeforeBakeBreadReplaceWithFreeOccupation,
 }
 
 impl CardEffect {
