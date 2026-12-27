@@ -36,6 +36,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
 - 成功した実行では `cargo test`（unit/integration）の開始が `lint` の完了（60〜85秒）だけ後ろにずれ、実行全体の壁時計は約60〜75秒伸びる（例: 214秒→283秒）。ジョブの総実行時間は変わらない。
 - `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
+- 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
