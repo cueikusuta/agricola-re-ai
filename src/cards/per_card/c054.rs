@@ -35,11 +35,9 @@
 //
 // Spec: data/bga-card-specs/C054.json, contract:
 // data/bga-card-tests/C054.json (cases C054-normal / C054-declined /
-// C054-not-enough). The spec's wood approximation for the fence payment
-// and its `harvest_feeding` trigger approximation are superseded by the
-// fence ledger and the exact field-phase window above; the spec review
-// status is left as-is and the ledger status flip stays with the batch
-// step that owns the ledger CSV (the C110 precedent).
+// C054-not-enough). The spec records the exact field-phase trigger
+// (`after_field_phase`) and the fence payment as a fence cost; the ledger
+// status is synchronized to `tested`.
 //
 // Registered through build.rs's per-card collector:
 // `verified_band_c_cards()` chains `all_per_card_definitions()` through
@@ -182,6 +180,15 @@ mod tests {
             "the ledger prints the card for 2/3/4 players"
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
+        assert_eq!(spec["effects"][0]["trigger"], "after_field_phase");
+        assert_eq!(
+            spec["effects"][0]["steps"][0]["params"]["give"][1]["good"],
+            "fence"
+        );
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
         assert_eq!(spec["effects"][0]["optional"], serde_json::json!(true));
         assert_eq!(spec["effects"][0]["frequency"], "every_harvest");
 
@@ -204,8 +211,8 @@ mod tests {
             vec!["C054-normal", "C054-declined", "C054-not-enough"],
             "all three printed contract cases must stay"
         );
-        // C054-normal: use_card pays the grain and grants 5 food (the wood
-        // approximation in the contract becomes the fence ledger charge).
+        // C054-normal: use_card pays the grain and grants 5 food; the
+        // contract's fence component is charged through the fence ledger.
         assert_eq!(tests["cases"][0]["action"]["use_card"], serde_json::json!(true));
         assert_eq!(tests["cases"][0]["expected"]["grain_delta"], -1);
         assert_eq!(tests["cases"][0]["expected"]["food_delta"], 5);

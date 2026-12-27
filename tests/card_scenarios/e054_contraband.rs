@@ -15,6 +15,9 @@
 //!   nothing beyond the improvement's own cost (E054-decline)
 //! - a major build offers the qualifying building resources of its printed
 //!   cost, and the owner may pick one of several (E054-major-improvement-choice)
+//! - a Cooking Hearth built by returning a Fireplace also offers the Hearth's
+//!   printed clay (E054-hearth-exchange, the 2026-12-22 D080 printed-cost
+//!   ruling)
 //! - a minor whose printed cost has no building resource never offers
 //!   (E054-no-building-resource-cost)
 //!
@@ -27,8 +30,8 @@
 use super::harness::Scenario;
 use agricola_re_ai::card_events::dispatch_after_clay_construction;
 use agricola_re_ai::cards::CardDefinition;
-use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, Improvement, Player, Space};
+use agricola_re_ai::engine::{Detail, PurchaseMode};
+use agricola_re_ai::model::{Good, Improvement, Player, RoundCard, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 /// E054 plus the two minors the contract cases need. E054 arrives through
@@ -242,6 +245,73 @@ fn e054_major_choice() {
     s.game
         .validate()
         .expect("game stays valid after the major choice");
+}
+
+/// E054-hearth-exchange: the Printed text qualifies on the newly played
+/// card's printed cost, not the goods actually handed over. Exchanging a
+/// Fireplace3 for a Cooking Hearth5 therefore offers the Hearth's printed
+/// clay (5 clay, paid as 1). This matches the D080 2026-12-22 printed-cost
+/// ruling and the recorded E054 案A decision.
+#[test]
+fn e054_hearth_exchange_offers_printed_clay() {
+    let mut s = e054_scenario();
+    s.set_round(1)
+        .reveal_round_card(RoundCard::MajorImprovement)
+        .place_played_card(0, "E054")
+        .add_major(0, Improvement::Fireplace3);
+    s.set_good(0, Good::Clay, 1);
+    let food_before = s.good(0, Good::Food);
+
+    let transition = s
+        .apply_with_decisions(
+            Space::MajorImprovement,
+            Detail::BuyWithMode {
+                improvement: Improvement::Hearth5,
+                instant_baking: vec![],
+                mode: PurchaseMode::Exchange(Improvement::Fireplace3),
+            },
+        )
+        .expect("the Hearth exchange pauses on the E054 offer");
+    let decision = match transition {
+        Transition::Paused(d) => d,
+        other => panic!("expected an E054 offer pause, got {other:?}"),
+    };
+    match &decision.kind {
+        PendingKind::SpendResource {
+            source_card,
+            options,
+            optional,
+        } => {
+            assert_eq!(source_card, "E054");
+            assert!(*optional, "the printed 「得ることができる」 is optional");
+            assert_eq!(
+                options.len(),
+                1,
+                "only the Hearth's printed building resource qualifies"
+            );
+            assert_eq!(options[0].costs, vec![(Good::Clay, 1)]);
+            assert_eq!(options[0].gain_goods, vec![(Good::Food, 3)]);
+        }
+        other => panic!("expected SpendResource, got {other:?}"),
+    }
+
+    s.resolve_pending(PendingResolution::SpendResource {
+        option_index: Some(0),
+    })
+    .expect("accept the E054 offer after the Hearth exchange");
+    assert_eq!(s.good(0, Good::Clay), 0, "1 clay paid via E054");
+    assert_eq!(s.good(0, Good::Food), food_before + 3, "3 food gained");
+    assert!(s.player(0).improvements.contains(&Improvement::Hearth5));
+    assert!(!s.player(0).improvements.contains(&Improvement::Fireplace3));
+    assert!(s
+        .game
+        .public
+        .improvement_market
+        .contains(&Improvement::Fireplace3));
+    assert!(!s.game.has_pending(), "the decision is cleared");
+    s.game
+        .validate()
+        .expect("game stays valid after the Hearth-exchange offer");
 }
 
 /// E054-no-building-resource-cost: B008's printed cost is 1 grain only, so

@@ -177,6 +177,9 @@ pub enum PurchaseMode {
     Auto,
     Pay,
     Exchange(Improvement),
+    /// D025 魔女の踊り場 counts as a no-effect Fireplace and may be returned
+    /// instead of a real Fireplace when building a Cooking Hearth.
+    ExchangeD025,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BakeAllocation {
@@ -365,6 +368,16 @@ pub enum Detail {
     CardActionSpaceChoice {
         option: usize,
     },
+    /// Explicit bake-only action using physical and/or registered minor oven
+    /// slots. Appended to preserve every old detail's encoding.
+    BakeWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
+    /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
+    /// a Minor Improvement action. Appended at the enum tail so existing
+    /// serialized details stay unchanged.
+    #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
+    SubstituteBakeBread,
 }
 
 impl Detail {
@@ -563,6 +576,13 @@ pub enum FreeAction {
     /// `sow` is consumed from the actor's `granted_actions` store.
     Sow {
         plantings: Vec<Plant>,
+    },
+    /// Eat grain or vegetables directly at the printed one food per crop,
+    /// even when a cooking improvement is available. Distinct from using
+    /// the improvement in ConvertCrop; no cooking-card triggers apply.
+    ConvertRawCrop {
+        good: Good,
+        quantity: u32,
     },
 }
 

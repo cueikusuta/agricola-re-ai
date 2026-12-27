@@ -540,9 +540,6 @@ impl CardActionSpaceRegistry {
         actor_seat: usize,
         board: &BoardOccupancySnapshot,
     ) -> Result<(), SpaceUseBlockReason> {
-        if matches!(space.effect, CardSpaceEffect::Collector { uses: 4.. }) {
-            return Err(SpaceUseBlockReason::UsesExhausted);
-        }
         if let Some(by_seat) = space.occupied_by {
             return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
         }

@@ -394,9 +394,21 @@ fn dispatch_after_worker_any_player(
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];
+                        let before = owner.farmyard_goods_count().1;
                         let plan = auto_animal_plan(owner, *animal, *amount);
                         crate::engine::place_animals(owner, &plan, *amount, &card_set.definitions)
                             .map_err(|e| format!("pig market animal gain failed: {e}"))?;
+                        // The acting player's ordinary worker receipt already
+                        // accounts for their own acquisition. The non-acting
+                        // C164 owner needs the actual physical placement here;
+                        // a discarded, cooked or card-local sheep is not placed
+                        // on the farmyard and cannot trigger B140.
+                        if card_owner != actor {
+                            let placed = owner.farmyard_goods_count().1.saturating_sub(before);
+                            owner.work_phase_farmyard_goods_placed = owner
+                                .work_phase_farmyard_goods_placed
+                                .saturating_add(placed);
+                        }
                         crate::card_events::award_animal_acquisition_bonuses(card_set, owner)?;
                     }
                     CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
@@ -1035,6 +1047,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         start_player,
         used_spaces,
         used_by_player,
+        None,
         player_count,
         additional_enabled,
         accumulations,
@@ -1073,6 +1086,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     used_by_player: &[std::collections::BTreeSet<Space>],
+    round_history: Option<&crate::worker_relocation::RoundPlacementHistory>,
     player_count: usize,
     additional_enabled: bool,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
@@ -1097,8 +1111,18 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     // to its owner.
     card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
-    // Clone players for all_players parameter to avoid borrow checker issues
-    let all_players = players.to_vec();
+    // Clone players for all_players parameter to avoid borrow checker issues.
+    // E131 reads a runtime owner-history snapshot; the actual players and their
+    // saved history are not changed before the placement commit.
+    let mut all_players = players.to_vec();
+    let owner_history_available = crate::card_events::set_e131_owner_history_snapshot(
+        &mut all_players,
+        used_by_player,
+        round_history,
+        player,
+        Some(space),
+        worker_ordinal,
+    );
     let animal_accumulations_snapshot = animal_accumulations.clone();
     let (sow_detail, worker_gain) = match worker_detail {
         Some(Detail::DayLaborerGain(good)) => (None, Some(good)),
@@ -1118,7 +1142,9 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
-        worker_is_last,
+        // This predicate is consumed only by E131. Missing owner history
+        // suppresses the offer instead of falling back to the global set.
+        worker_is_last: worker_is_last && owner_history_available,
     };
 
     if matches!(
@@ -1409,8 +1435,84 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             return Ok(Transition::Paused(Box::new(decision)));
         }
     }
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_a156_buyer_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
 
     Ok(interrupt_result)
+}
+
+/// A156 買い付け人 (Buyer): when another player uses Reed Bank, a Quarry,
+/// Sheep Market, or Pig Market, the owner may give that player 1 food to gain
+/// one of the same item from the common stock. Declining or lacking food opens
+/// no decision.
+fn dispatch_a156_buyer_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::other_player_interrupt_t3_ops::A156GainedItem;
+    if A156GainedItem::from_space(space).is_none() {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_buyer = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A156Buyer
+                )
+            });
+            if !is_buyer || players[owner].supply.get(Good::Food) < 1 {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a156_buyer",
+                        "actor": actor,
+                        "space": space,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
 }
 
 /// A159 海の指物師 (Joiner of the Sea): whenever another player uses the

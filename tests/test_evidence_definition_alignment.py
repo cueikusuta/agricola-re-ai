@@ -21,9 +21,11 @@ class DefinitionAlignmentTest(unittest.TestCase):
         self.assertEqual(defined, parsed)
 
     def test_ops_mentions_are_not_definition_evidence(self):
-        # A100 only appears as an experimental cluster definition outside the
-        # parsed card sources and in ops helpers; it is not a default card.
-        self.assertNotIn("A100", checker.SourceIndex().defined)
+        # A100 is now a real per-card definition; the experimental cluster set
+        # must re-export it from src/cards/per_card/a100.rs rather than carry a
+        # second literal definition.
+        index = checker.SourceIndex()
+        self.assertIn("src/cards/per_card/a100.rs", index.defined["A100"])
 
 
 if __name__ == "__main__":

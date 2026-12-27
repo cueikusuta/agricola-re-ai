@@ -294,11 +294,13 @@ fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
         // D094 恐妻家は部屋の建設（Build Rooms / FarmExpansion）がトリガー。
         matches!(placement.space, Space::FarmExpansion)
     } else {
-        // D150 信仰深い配偶者は家族を増やす（Family Growth）がトリガー。
-        matches!(
-            placement.space,
-            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
-        )
+        // D150 信仰深い配偶者は家族増員がトリガー。発生源はアクション
+        // スペースでもカード効果でもよい（2026-12-27 裁定）。
+        post.public
+            .players
+            .get(actor)
+            .zip(pre.public.players.get(actor))
+            .is_some_and(|(after, before)| after.family > before.family)
     };
     if !valid_space {
         return Verdict::Fail("invalid placement for D150".into());
@@ -728,10 +730,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
         // The market may only contain items that were already in the
-        // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table, or the Pottery returned by playing D060 大製陶所
-        // (Large Pottery), whose printed cost returns Pottery to the supply
-        // board. A market is not provably legal mid-round.
+        // pre-market, a Fireplace returned via a hearth exchange from a
+        // pre-round table, the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), or a Clay/Stone Oven returned by playing C060
+        // 陶工の小窯. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -744,7 +746,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -1162,9 +1168,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
-        // Same market-origin rule as the work-move validator above: only a
-        // Fireplace returned via a hearth exchange, or the Pottery returned
-        // by playing D060 大製陶所, may newly appear in the market.
+        // Same market-origin rule as the work-move validator above: a
+        // Fireplace returned via a hearth exchange, the Pottery returned by
+        // playing D060 大製陶所, or a Clay/Stone Oven returned by playing C060
+        // 陶工の小窯 may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -1177,7 +1184,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
+                    | crate::model::Improvement::ClayOven
+                    | crate::model::Improvement::StoneOven
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -1397,7 +1408,18 @@ pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Resu
         && pre.public.workers_placed[actor] == 1
         && post.public.workers_placed[post.public.active_player]
             < post.public.work_quota[post.public.active_player];
-    if post.public.active_player != pre.public.active_player && !is_d053_skip {
+    let is_e062_skip = post.public.active_player != pre.public.active_player
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "E062")
+        && pre.public.card_uses.get("E062").copied().unwrap_or(0) == 0
+        && post.public.card_uses.get("E062").copied().unwrap_or(0) == 1
+        && post.public.workers_placed[actor] == pre.public.workers_placed[actor]
+        && post.public.work_quota == pre.public.work_quota
+        && post.public.workers_placed[post.public.active_player]
+            < post.public.work_quota[post.public.active_player];
+    if post.public.active_player != pre.public.active_player && !is_d053_skip && !is_e062_skip {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {

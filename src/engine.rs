@@ -37,8 +37,8 @@ pub(crate) use fencing::{
     can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
-pub(crate) use baking::bake_bread_max;
 use baking::*;
+pub(crate) use baking::{bake_bread_max, bake_registered_max};
 mod animals;
 pub(crate) use animals::cook_value as animal_cooking_food;
 pub use animals::place_animals;
@@ -111,6 +111,8 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
         | Detail::Renovate {
             instant_bake: bake, ..
         } => *bake > 0,
+        Detail::BakeWithSources { baking } => !baking.is_empty(),
+        Detail::SubstituteBakeBread => true,
         Detail::SowDetailed { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
@@ -128,6 +130,21 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
         Detail::WithCostSubstitution { detail, .. }
         | Detail::WithConstructionPayment { detail, .. } => is_bake_bread_detail(detail),
         _ => false,
+    }
+}
+
+fn source_baking_detail(
+    detail: &Detail,
+) -> Option<&[crate::baking_capability::BakingSourceAllocation]> {
+    match detail {
+        Detail::BakeWithSources { baking } => Some(baking),
+        Detail::WithConstructionPayment {
+            detail,
+            payment: ConstructionPayment::B150MoveToOther { second },
+        } => source_baking_detail(detail).or_else(|| source_baking_detail(&second.detail)),
+        Detail::WithCostSubstitution { detail, .. }
+        | Detail::WithConstructionPayment { detail, .. } => source_baking_detail(detail),
+        _ => None,
     }
 }
 
@@ -192,6 +209,10 @@ pub(super) fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
 
 pub(crate) fn can_bake_bread(p: &Player) -> bool {
     can_bake(p)
+}
+
+pub(crate) fn can_bake_registered(set: &crate::cards::CardSet, p: &Player) -> bool {
+    baking::can_bake_registered(set, p)
 }
 
 pub(crate) fn can_buy_major_item(p: &Player, item: Improvement, market: &[Improvement]) -> bool {
@@ -638,6 +659,19 @@ impl Game {
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
+        // B023 最終章: the owner may use round 14's action space early while
+        // the round card is still in the owner's area; other players gain
+        // access only when round 14 reveals it to the board.
+        if self.card_set.enabled()
+            && self.public.round < 14
+            && self.public.players[self.public.active_player]
+                .played_cards
+                .iter()
+                .any(|id| id == "B023")
+            && !list.contains(&Space::FarmRedevelopment)
+        {
+            list.push(Space::FarmRedevelopment);
+        }
         list.extend(self.public.card_action_spaces.registered_spaces());
         if self.card_set.enabled()
             && (crate::card_action_space_ops::a162_gap_open(
@@ -1112,7 +1146,7 @@ impl Game {
                 Space::GrainUtilization => {
                     let payer = round_space_payer(s);
                     can_sow(&payer)
-                        || can_bake(&payer)
+                        || can_bake_registered(&self.card_set, &payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
                         || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
                 }
@@ -2089,6 +2123,7 @@ impl Game {
         // printed trigger requires both uses 「同じ手番中に」).
         for p in &mut self.public.players {
             p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
         }
         Ok(())
     }
@@ -2104,8 +2139,9 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
-        // harvest-start free occupation are offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤, the D097 無心する学生
+        // harvest-start free occupation and the C092 秋の母 harvest-start
+        // paid family growth are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
@@ -2115,10 +2151,12 @@ impl Game {
         if carpenter.is_none()
             && !four_player_offer
             && !archway_offer
+            && crate::returning_home::curator_effects(self).is_empty()
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+            && crate::returning_home::harvest_start_optional_family_growth_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
             // every player count, so it must reach the offer window too.
             && crate::returning_home::seed_pair_free_occupation_effects(self).is_empty()
@@ -2261,9 +2299,7 @@ impl Game {
             plan.validate()?;
         }
         let mut fed = self.search_clone();
-        fed.apply_before_harvest_plans(&feeding)?;
-        fed.harvest_fields_with_plan(&feeding)?;
-        fed.feed_after_fields(&feeding)?;
+        fed.project_prepared_harvest_feeding(&feeding)?;
         let breeding = (0..self.public.players.len())
             .map(|owner| policy.plan_breeding(&fed.observation(owner).expect("valid player")))
             .collect::<Vec<_>>();
@@ -2341,10 +2377,14 @@ impl Game {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::curator_effects(self));
                 effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
+                effects.extend(
+                    crate::returning_home::harvest_start_optional_family_growth_effects(self),
+                );
                 let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
                 effects.extend(seed_offers);
             }
@@ -2772,6 +2812,40 @@ impl Game {
             {
                 bake_allocated(&mut self.public.players[player], baking)?;
                 self.dispatch_granted_post_harvest_bake(player)
+            }
+            (GrantedActionKind::BakeBread, Detail::BakeWithSources { baking })
+                if !baking.is_empty() =>
+            {
+                // A granted bake is not a second worker placement. Keep the
+                // optional hooks fail-closed until this parent continuation can
+                // represent their choices (decline of the grant remains legal).
+                for id in &self.public.players[player].played_cards {
+                    if self.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                        matches!(effect,
+                            crate::cards::CardEffect::BeforeBakeOptionalExchange { .. }
+                            | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                            | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. })
+                    })
+                    }) {
+                        return Err("granted typed bake requires unsupported optional hook".into());
+                    }
+                }
+                let mut next = self.clone();
+                let family = next.public.players[player].family;
+                next.apply_before_bake_gains_for(player)?;
+                baking::bake_registered_sources(
+                    next.card_set.card_set(),
+                    &mut next.public.players[player],
+                    baking,
+                )?;
+                crate::card_events::settle_family_growth(&mut next, player, family)?;
+                next.dispatch_granted_post_harvest_bake(player)?;
+                if next.pending.is_some() {
+                    return Err("granted typed bake requires unsupported follow-up".into());
+                }
+                *self = next;
+                Ok(())
             }
             (GrantedActionKind::Sow, Detail::Sow { plantings, bake: 0 })
                 if !plantings.is_empty() =>
@@ -3438,8 +3512,23 @@ impl Game {
             WorkResolution::ReplayWebWaresSalesman => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
-        let action = self.canonical_typed_action(&action)?.unwrap_or(action);
         let player = self.public.active_player;
+        // A before-work pause must not commit an impossible typed bake.
+        // This stage accepts only the standalone bake detail, not a nested
+        // construction/substitution/relocation protocol.
+        if let Some(baking) = source_baking_detail(&action.detail) {
+            if !matches!(&action.detail, Detail::BakeWithSources { .. })
+                || action.space != Space::GrainUtilization
+                || baking.is_empty()
+            {
+                return Err("typed baking requires a standalone Grain Utilization bake".into());
+            }
+            let mut quote = self.clone();
+            quote.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            quote.apply_before_bake_gains_for(player)?;
+            quote.preview_registered_baking(player, baking)?;
+        }
+        let action = self.canonical_typed_action(&action)?.unwrap_or(action);
 
         // E053 ボアスピア: the per-action boar-conversion ledger only ever
         // holds boars gained by the action currently executing. Clear any
@@ -3727,9 +3816,7 @@ impl Game {
             let mut preview = next.clone();
             preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
-            preview.feed_after_fields(feeding)?;
+            preview.project_prepared_harvest_feeding(feeding)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -3792,8 +3879,11 @@ impl Game {
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
+                        || crate::returning_home::is_d102_return_stable_offer(pending)
+                        || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.c071_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -3870,7 +3960,14 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
-                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
+                    || pending.c071_sow_options().is_some()
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some())
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if payload["type"] == "before_worker_gain_or_exchange"
+                        )))
             {
                 return Ok(step);
             }
@@ -3931,6 +4028,16 @@ impl Game {
             return false;
         }
         let me = &self.public.players[player];
+        if me.played_cards.iter().any(|id| id == "C060")
+            && [Improvement::ClayOven, Improvement::StoneOven]
+                .into_iter()
+                .any(|oven| {
+                    self.public.improvement_market.contains(&oven)
+                        && crate::engine::payable_major_cost(me, oven).is_some()
+                })
+        {
+            return true;
+        }
         let has_bake_imp = me.improvements.iter().any(|i| {
             matches!(
                 i,
@@ -4361,9 +4468,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
-            preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
-            preview.feed_after_fields(feeding)?;
+            preview.project_prepared_harvest_feeding(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -4700,9 +4805,7 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
         if let Some(plans) = feeding {
-            self.apply_before_harvest_plans(plans)?;
-            self.harvest_fields_with_plan(plans)?;
-            self.feed_after_fields(plans)?;
+            self.project_prepared_harvest_feeding(plans)?;
         } else {
             self.harvest_fields()?;
         }

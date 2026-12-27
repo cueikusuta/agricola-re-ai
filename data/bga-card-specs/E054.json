@@ -96,21 +96,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: requires V02 'improvement_matches' covering both minor improvements (played) and major improvements (built) after E054 whose printed cost contains at least one building resource (wood/clay/reed/stone)",
-      "effects[0].steps[0]: requires V04 dynamic owner choice to pay 1 additional building resource of a type present in the triggering improvement's printed cost (placeholder wood:1 is an approximation)",
-      "edge_case: whether building a Cooking Hearth via returning a Fireplace (instead of paying its printed 4/5 clay) still allows paying 1 clay via Contraband is not yet confirmed by official FAQ or BGA live log"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E054-pay-wood",
       "E054-decline",
       "E054-major-improvement-choice",
-      "E054-no-building-resource-cost"
+      "E054-no-building-resource-cost",
+      "E054-hearth-exchange"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Core semantics confirmed via BGA wiki (?p=2699) and Compendium v4.1: applies to both minor and major improvements played/built after E054 (removed inaccurate improvement_played_from_hand condition); only building resources (wood/clay/reed/stone) in the printed cost qualify; improvements with no building resource in printed cost cannot trigger E054. Kept needs_resolution due to V02/V04 vocabulary gaps and Fireplace-upgrade edge case."
+    "implementation_status": "tested",
+    "notes": "Core semantics confirmed via BGA wiki (?p=2699) and Compendium v4.1: applies to both minor and major improvements played/built after E054; only building resources (wood/clay/reed/stone) in the printed cost qualify; improvements with no building resource in printed cost cannot trigger E054. 2026-12-28: implemented as `AfterImprovementPayPrintedCostBuildingResourceForFood` with printed-cost evaluation and owner choice; the Fireplace-return Cooking Hearth build uses the Hearth's printed clay, following the D080 printed-cost ruling (案A), covered by `E054-hearth-exchange`. unresolved_fields are empty. Exact head 73f18ef49 の GitHub Actions 全チェック成功後に implementation_status を tested へ同期。 2026-12-28 (Issue #3984): unresolved_fields は空で実装・実行テストは main に揃っているため review.status を bga_checked に昇格させた（implementation_status は tested のまま）。"
   }
 }

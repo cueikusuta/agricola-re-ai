@@ -329,6 +329,32 @@
         }
       }
     },
+    "card_tags": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "upgrade": {
+          "type": "boolean"
+        },
+        "can_bake": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
     "review": {
       "type": "object",
       "additionalProperties": false,

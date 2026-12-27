@@ -101,7 +101,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "in_progress",
-    "notes": "Rule semantics resolved via Official Appendix p.4, Compendium v4.1, and BGA dev comment (t=45435): orthogonally adjacent (shared edge, including across board seams; no diagonals) to another action space already occupied by one of your people grants 1 wood per use (boolean trigger, not per adjacent worker). Kept needs_resolution due to V11 vocabulary gap (orthogonally_adjacent_to not in core vocabulary) and incomplete round-card board-geometry mapping."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via Official Appendix p.4, Compendium v4.1, and BGA dev comment (t=45435): orthogonally adjacent (shared edge, including across board seams; no diagonals) to another action space already occupied by one of your people grants 1 wood per use (boolean trigger, not per adjacent worker). Kept needs_resolution due to V11 vocabulary gap (orthogonally_adjacent_to not in core vocabulary) and incomplete round-card board-geometry mapping. 2026-12-27 (Issue #3984): behaviour tests added in src/card_events/c117_legworker_scenario_tests.rs (board adjacency geometry, +1 wood for an edge-adjacent own worker, no trigger for diagonal or foreign workers); implementation_status set to tested. The V11 raw_text/vocabulary and board-geometry items stay unresolved."
   }
 }

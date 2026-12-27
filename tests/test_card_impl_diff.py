@@ -287,13 +287,32 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
-                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                "A130", "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
                 # vocabulary; it is wired card-specifically in
                 # src/card_events (charcoal-burner hooks).
                 "C137",
+                # D053 茶屋 (#3982): the spec records the anytime skip-second-
+                # placement effect, while the implementation is wired by
+                # played-card id in src/engine/anytime.rs and src/engine/work.rs
+                # rather than as a CardEffect. This is deliberate and covered
+                # by the D053 scenario tests.
+                "D053",
+                # D129 材木の名手 (#3527): the accepted spec records the
+                # harvest_start discard-down-to-5 build choice effect, while
+                # the implementation is wired by played-card id through the
+                # harvest window in src/harvest.rs and
+                # src/harvest_window_and_adjacency.rs rather than as a
+                # CardEffect. The definition only carries its 3+ player
+                # prerequisite.
+                "D129",
+                # D130 日曜大工 (#3727): the accepted spec records the
+                # after_work_phase Build Rooms effect, while the implementation
+                # is wired by played-card id through src/cards/per_card/d130.rs
+                # and the work-phase-end dispatch rather than as a CardEffect.
+                "D130",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )

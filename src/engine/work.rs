@@ -28,6 +28,36 @@ fn livestock_market(space: Space) -> bool {
 }
 
 impl Game {
+    /// D025 魔女の踊り場 may be returned as a no-effect Fireplace when
+    /// building a Cooking Hearth. Remove it from the played area and its
+    /// virtual card field, and park the physical card in the undealt zone.
+    fn take_d025_for_exchange(
+        &mut self,
+        player: usize,
+        improvement: Improvement,
+        mode: PurchaseMode,
+    ) -> Result<()> {
+        if !matches!(mode, PurchaseMode::ExchangeD025) {
+            return Ok(());
+        }
+        if !matches!(improvement, Improvement::Hearth4 | Improvement::Hearth5) {
+            return Err("D025 can only be exchanged for a Cooking Hearth".into());
+        }
+        let p = self
+            .public
+            .players
+            .get_mut(player)
+            .ok_or_else(|| format!("invalid player id {player}"))?;
+        let index = p
+            .played_cards
+            .iter()
+            .position(|id| id == "D025")
+            .ok_or("D025 is not in play")?;
+        p.played_cards.remove(index);
+        p.card_fields.retain(|field| field.spec.card_id != "D025");
+        self.cards.undealt.push("D025".to_owned());
+        Ok(())
+    }
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
     /// Card-stacking vocabulary: create the on-play token stacks a played
@@ -93,39 +123,41 @@ impl Game {
                 };
             }
         }
-        match delivery.payload {
-            RoundSpacePayload::Good { good, amount } => {
-                let supply = &mut self.public.players[player].supply;
-                let total = supply
-                    .get(good)
-                    .checked_add(amount)
-                    .ok_or("resource overflow")?;
-                supply.set(good, total);
-                if good == Good::Grain {
-                    crate::card_events::settle_grain_receipt(
-                        &mut self.public.players[player],
-                        &mut self.public.card_accumulations,
-                        &mut self.public.card_uses_game,
-                        self.public.round,
+        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) {
+            match delivery.payload {
+                RoundSpacePayload::Good { good, amount } => {
+                    let supply = &mut self.public.players[player].supply;
+                    let total = supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    supply.set(good, total);
+                    if good == Good::Grain {
+                        crate::card_events::settle_grain_receipt(
+                            &mut self.public.players[player],
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            amount,
+                            crate::trigger_phase::GainSource::Other,
+                        )?;
+                    }
+                }
+                RoundSpacePayload::Animal { animal, amount } => {
+                    let plan = crate::card_events::auto_animal_plan(
+                        &self.public.players[player],
+                        animal,
                         amount,
-                        crate::trigger_phase::GainSource::Other,
+                    );
+                    place_animals(
+                        &mut self.public.players[player],
+                        &plan,
+                        amount,
+                        &self.card_set.definitions,
                     )?;
                 }
+                _ => {}
             }
-            RoundSpacePayload::Animal { animal, amount } => {
-                let plan = crate::card_events::auto_animal_plan(
-                    &self.public.players[player],
-                    animal,
-                    amount,
-                );
-                place_animals(
-                    &mut self.public.players[player],
-                    &plan,
-                    amount,
-                    &self.card_set.definitions,
-                )?;
-            }
-            _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
         if delivery.card_id == "B097" {
@@ -170,6 +202,34 @@ impl Game {
                 let p = &mut self.public.players[player];
                 p.supply.pay(Good::Food, *food_cost)?;
                 plow(p, *cell)
+            }
+            // `Some(Detail::None)` confirms the purchase; omitting the detail
+            // above already returned the deterministic decline.
+            (RoundSpaceAction::BuyPayload { food_cost }, Detail::None) => {
+                let p = &mut self.public.players[player];
+                p.supply.pay(Good::Food, *food_cost)?;
+                match delivery.payload {
+                    RoundSpacePayload::Good { good, amount } => {
+                        let total = p
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(good, total);
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                amount,
+                                crate::trigger_phase::GainSource::Other,
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    _ => Err("paid round-space purchase requires a good payload".into()),
+                }
             }
             (RoundSpaceAction::ChooseAction { options }, detail) => {
                 let effective_detail = match detail {
@@ -405,6 +465,12 @@ impl Game {
                         )?;
                         return Ok(());
                     }
+                    Detail::SubstituteBakeBread
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        self.apply_c140_substitute_bake_bread(player)?;
+                        return Ok(());
+                    }
                     _ => return Err("detail does not match a granted action".into()),
                 };
                 if !options.contains(&required) {
@@ -520,6 +586,9 @@ impl Game {
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[current]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             return Ok(());
         }
 
@@ -544,6 +613,9 @@ impl Game {
             // printed 「同じ手番中に」 pair can never span two turns.
             self.public.players[next].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[next]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             // B024 投げ縄: when the owner's work turn starts, grant a
             // consecutive-placement bonus if they hold the card, have at
             // least two unplaced workers, and a livestock market space is
@@ -713,6 +785,35 @@ impl Game {
         self.public.players[player]
             .supply
             .gain(crate::model::Good::Food, 1);
+        self.next_worker_or_round(None, None)
+    }
+
+    /// E062 発酵生地 (Sour Dough): once per round, before placing a person,
+    /// when every player still holds at least one unplaced person, the owner
+    /// may skip the placement without consuming a person and take a Bake
+    /// Bread action instead. Wired by played-card id (D053 pattern).
+    fn e062_eligible(&self, player: usize) -> bool {
+        self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E062")
+            && !self.public.card_uses.contains_key("E062")
+            && (0..self.public.players.len())
+                .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
+            && crate::engine::can_bake_bread(&self.public.players[player])
+    }
+
+    pub(crate) fn can_declare_e062(&self, player: usize) -> bool {
+        self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.e062_eligible(player)
+    }
+
+    pub(super) fn declare_e062(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_e062(player) {
+            return Err("E062 skip unavailable".into());
+        }
+        self.public.card_uses.insert("E062".to_owned(), 1);
+        crate::engine::bake_bread_max(&mut self.public.players[player])?;
         self.next_worker_or_round(None, None)
     }
 
@@ -992,6 +1093,37 @@ impl Game {
             substitution_plan,
             played_on_space,
             false,
+            None,
+            None,
+        )
+    }
+
+    /// Play an occupation while treating `in_flight_space` as the current
+    /// worker placement for validation and on-play effects. This is used by
+    /// E131, whose AfterWorker decision is resolved before the engine commits
+    /// the placement. The space is only an overlay; it is not committed here.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn play_occupation_with_fee_and_in_flight(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+        in_flight_space: Option<Space>,
+        owner_spaces: std::collections::BTreeSet<Space>,
+    ) -> Result<()> {
+        self.play_occupation_with_fee_impl(
+            id,
+            card_id,
+            chosen_option,
+            fee,
+            substitution_plan,
+            played_on_space,
+            false,
+            in_flight_space,
+            Some(owner_spaces),
         )
     }
 
@@ -1016,6 +1148,8 @@ impl Game {
             None,
             played_on_space,
             true,
+            None,
+            None,
         )
     }
 
@@ -1029,6 +1163,8 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         played_on_space: Option<Space>,
         replace_printed_cost: bool,
+        in_flight_space: Option<Space>,
+        owner_spaces: Option<std::collections::BTreeSet<Space>>,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
@@ -1105,6 +1241,17 @@ impl Game {
         // event dispatch; ordinary occupation plays retain their original path.
         if replace_printed_cost {
             self.pay_for_replacement_food_cost(id, card_id, remaining_fee)?;
+        } else if owner_spaces.is_some() || in_flight_space.is_some() {
+            self.pay_for_card_play_with_cost_option_and_in_flight(
+                id,
+                card_id,
+                crate::cards::CardKind::Occupation,
+                remaining_fee,
+                substitution_plan,
+                None,
+                in_flight_space,
+                owner_spaces.as_ref(),
+            )?;
         } else {
             self.pay_for_card_play(
                 id,
@@ -1164,12 +1311,28 @@ impl Game {
         };
         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
         self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases for the new card only. Detach the
+        // transient set before mutable card-play dispatch so no borrow of
+        // `PublicState` crosses that call. E131's overlay is never committed.
+        let mut placements = crate::model::owned_card_play_spaces(
+            &self.public.used_by_player,
+            &self.public.space_occupancy_ledger,
+            id,
+            card_id,
+            in_flight_space,
+        );
+        if let Some(space) = in_flight_space {
+            // B004's count already includes this worker above. This overlay
+            // only adds set visibility and preserves the existing accumulation
+            // and Paper Knife metadata.
+            placements = placements.with_in_flight_space(space);
+        }
+        let placements = placements.into_owned();
         // Occupations that declare `CardEffect::CardActionSpace` (C162 森林所有者)
         // open their typed space here: the improvement path registers such
         // spaces in `apply_post_play_engine_effects`, but occupation plays have
         // no post-play engine hook, so the declared space would never register.
         self.register_card_action_spaces(id, card_id);
-        // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
         crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
@@ -1182,13 +1345,7 @@ impl Game {
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
-            crate::model::owned_card_play_spaces(
-                &self.public.used_by_player,
-                &self.public.space_occupancy_ledger,
-                id,
-                card_id,
-                None,
-            ),
+            placements,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
@@ -1369,6 +1526,29 @@ impl Game {
         }
 
         Ok(())
+    }
+
+    fn apply_c140_substitute_bake_bread(&mut self, player: usize) -> Result<()> {
+        let option = crate::alt_action_access::legal_alternative_actions(
+            &self.public.players[player],
+            crate::alt_action_access::ActionSourceKind::MinorImprovement,
+        )
+        .into_iter()
+        .find(|option| {
+            option.card_id == "C140"
+                && option.replacement == crate::alt_action_access::ActionSourceKind::BakeBread
+        })
+        .ok_or("C140 substitute Bake Bread is not available")?;
+        self.apply_before_bake_gains_for(player)?;
+        let outcome = crate::alt_action_access::execute_alternative_action(
+            &mut self.public.players[player],
+            crate::alt_action_access::ActionSourceKind::MinorImprovement,
+            Some(option.rule_index),
+        )?;
+        match outcome {
+            crate::alt_action_access::AlternativeActionOutcome::BakedBread { .. } => Ok(()),
+            _ => Err("C140 substitute action did not bake bread".into()),
+        }
     }
 
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
@@ -1580,6 +1760,50 @@ impl Game {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player],
+            player: &mut self.public.players[player],
+            id: card_id,
+            kind,
+            context,
+            extra_food,
+            substitution_plan,
+            cost_option,
+            e123_stacks: Some(&mut self.public.card_stacks),
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pay_for_card_play_with_cost_option_and_in_flight(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        cost_option: Option<usize>,
+        in_flight_space: Option<Space>,
+        owner_spaces: Option<&std::collections::BTreeSet<Space>>,
+    ) -> Result<()> {
+        let mut worker_spaces =
+            owner_spaces.cloned().or_else(|| {
+                self.public.used_by_player.get(player).cloned().or_else(|| {
+                    in_flight_space.map(|space| std::collections::BTreeSet::from([space]))
+                })
+            });
+        if let (Some(spaces), Some(space)) = (worker_spaces.as_mut(), in_flight_space) {
+            spaces.insert(space);
+        }
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            worker_spaces.as_ref(),
         )
         .with_card_counters(self.public.card_accumulations.get(&player))
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
@@ -1890,6 +2114,12 @@ impl Game {
         if space == Space::PioneeringSpirit && !self.can_use_pioneering_spirit(id) {
             return Err("Pioneering Spirit (D023) is not available".into());
         }
+        if let Detail::BuyWithMode {
+            improvement, mode, ..
+        } = detail
+        {
+            self.take_d025_for_exchange(id, *improvement, *mode)?;
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Chapel
@@ -1994,6 +2224,9 @@ impl Game {
                 // legacy main-branch semantics accept the detail and rely on
                 // cards::play to reject plays when no set exists.
                 match detail {
+                    Detail::SubstituteBakeBread => {
+                        self.apply_c140_substitute_bake_bread(id)?;
+                    }
                     Detail::None => {
                         // B103: declining the Meeting Place (Minor-only) action.
                         self.apply_b103_decline(
@@ -2921,6 +3154,17 @@ impl Game {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
+                Detail::BakeWithSources { baking } => {
+                    if baking.is_empty() {
+                        return Err("must bake at least one grain".into());
+                    }
+                    self.apply_before_bake_gains_for(id)?;
+                    baking::bake_registered_sources(
+                        self.card_set.card_set(),
+                        &mut self.public.players[id],
+                        baking,
+                    )?;
+                }
                 _ => return Err("sow/bake details required".into()),
             },
             Space::Cultivation => {
@@ -2970,6 +3214,9 @@ impl Game {
                 }
             }
             Space::MajorImprovement => match detail {
+                Detail::SubstituteBakeBread => {
+                    self.apply_c140_substitute_bake_bread(id)?;
+                }
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                     if self.card_set.enabled() =>
@@ -3360,6 +3607,9 @@ impl Game {
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
+                Detail::SubstituteBakeBread => {
+                    self.apply_c140_substitute_bake_bread(id)?;
+                }
                 Detail::Renovate {
                     bonus_improvement,
                     instant_bake,

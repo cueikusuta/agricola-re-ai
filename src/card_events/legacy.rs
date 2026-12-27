@@ -241,6 +241,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
@@ -426,6 +427,10 @@ pub fn apply_on_play_effects_legacy(
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
             // mirroring the dispatcher handler and
             // `apply_on_play_effects_at_round` so the legacy play
@@ -491,6 +496,12 @@ pub fn apply_on_play_effects_legacy(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            // C092 秋の母: the per-harvest paid family growth is offered and
+            // answered through the returning-home machinery
+            // (`returning_home::harvest_start_optional_family_growth_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // D076 生活保護 (Social Benefits): this post-feeding relief gain
             // fires immediately after each harvest's feeding phase when the
             // owner has no food (`src/harvest.rs`), never while playing the

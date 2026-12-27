@@ -558,10 +558,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C094 厩掃除人 (Stable Cleaner): occupation, no cost, no prerequisite,
         // 0 printed points. Anytime free action (V10): Build Stables without
         // placing a person, 1 wood + 1 food per stable, up to 4 stables per
-        // use, on any legal stable site. The printed anytime timing across
-        // other players' turns and harvest phases remains unresolved
-        // (Issue #2677); only the owner's turn without a pending decision is
-        // open, before or after work. Spec: data/bga-card-specs/C094.json.
+        // use, on any legal stable site. The confirmed anytime ruling allows
+        // use outside the owner's turn, during harvest, and between rounds,
+        // but not while an action is being resolved; this engine currently
+        // offers only the owner's before/after-work windows without a pending
+        // decision. Spec: data/bga-card-specs/C094.json.
         card(
             "C094",
             occupation,
@@ -1797,7 +1798,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                 card_id: "C093".to_owned(),
                 pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
-                give_good: Good::Food,
+                give_good: Good::Stone,
                 give_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1876,7 +1877,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                     card_id: "C130".to_owned(),
-                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    pair: crate::accum_hetero_ops::SpacePair::GroveHollow,
                     give_good: Good::Reed,
                     give_amount: 2,
                 },
@@ -1889,7 +1890,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.
-        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`; the
+        // card is unplayable when that payment or growth is impossible.
         CardDefinition {
             use_limit: None,
             id: "C127".to_owned(),
@@ -1973,6 +1975,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 #[path = "band_c_tests.rs"]
 mod band_c_tests;
+
+#[cfg(test)]
+#[path = "band_c_c127_tests.rs"]
+mod band_c_c127_tests;
 
 #[cfg(test)]
 mod c154_high_count_tests {

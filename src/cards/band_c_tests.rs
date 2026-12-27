@@ -1540,10 +1540,10 @@ mod verified_band_c_tests {
         .unwrap();
         {
             let p = &mut game.public.players[0];
-            // Contract prerequisites: pasture_count == 1. Build legal fenced
-            // pastures on non-adjacent cells 10 and 12.
+            // Contract prerequisites: pasture_count == 1. Build legal,
+            // edge-connected fenced pastures on cells 10 and 11.
             p.farm[10].tile = Tile::Pasture { id: 0 };
-            p.farm[12].tile = Tile::Pasture { id: 1 };
+            p.farm[11].tile = Tile::Pasture { id: 1 };
             p.pastures.push(Pasture {
                 id: 0,
                 cells: vec![10],
@@ -1554,12 +1554,12 @@ mod verified_band_c_tests {
             // Contract case C007-flat setup: 1 sheep.
             p.pastures.push(Pasture {
                 id: 1,
-                cells: vec![12],
+                cells: vec![11],
                 animal: Some(Animal::Sheep),
                 quantity: 1,
             });
             let mut fences = crate::model::pasture_border(&[10]);
-            fences.extend(crate::model::pasture_border(&[12]));
+            fences.extend(crate::model::pasture_border(&[11]));
             p.fences = fences;
         }
         // Plain PlayMinor must fail closed for the choice card.
@@ -6614,6 +6614,24 @@ mod c094_stable_cleaner_tests {
             .expect("replay");
             assert_eq!(replayed.public, game.public);
             assert_eq!(replayed.integrity_hash(), game.integrity_hash());
+        }
+    }
+
+    #[test]
+    fn c130_uses_the_grove_hollow_pair() {
+        let definitions = crate::cards::verified_band_c_cards();
+        let definition = definitions
+            .iter()
+            .find(|card| card.id == "C130")
+            .expect("C130 is in the verified band C set");
+        match definition.effects.get(1) {
+            Some(crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                pair,
+                ..
+            }) => {
+                assert_eq!(*pair, crate::accum_hetero_ops::SpacePair::GroveHollow);
+            }
+            other => panic!("unexpected C130 effect: {other:?}"),
         }
     }
 }

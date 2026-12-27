@@ -1251,6 +1251,10 @@ pub enum RoundSpaceAction {
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
     },
+    /// Optional paid purchase of the reserved good at round start.
+    BuyPayload {
+        food_cost: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1771,6 +1775,98 @@ impl PublicState {
             })
             .unwrap_or(0)
     }
+
+    /// Count `good` in the personal supply plus every card-storage container
+    /// owned by `player` (bag, irretrievable bank, LIFO stack, unique types,
+    /// and heterogeneous pairs). D107 釣鐘鋳造師 uses this for 「レンガ全て」.
+    pub fn count_owned_good_including_card_storage(
+        &self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut total = self
+            .players
+            .get(player)
+            .map(|p| p.supply.get(good))
+            .unwrap_or(0);
+        if let Some(cards) = self.card_storage.get(&player) {
+            for state in cards.values() {
+                total = total.saturating_add(state.bag_count(good));
+                total = total.saturating_add(state.bank_count(good));
+                total = total.saturating_add(
+                    state
+                        .stack
+                        .iter()
+                        .filter(|item| matches!(item, CardStorageItem::Good(g) if *g == good))
+                        .count() as u32,
+                );
+                total = total.saturating_add(u32::from(
+                    state.unique_types.contains(&CardStorageItem::Good(good)),
+                ));
+                total = total.saturating_add(
+                    state
+                        .pairs
+                        .iter()
+                        .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                        .sum::<u32>(),
+                );
+            }
+        }
+        total
+    }
+
+    /// Discard every `good` from the personal supply and every card-storage
+    /// container owned by `player`, returning the total discarded count.
+    pub fn discard_all_owned_good_including_card_storage(
+        &mut self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut discarded: u32 = 0;
+        if let Some(p) = self.players.get_mut(player) {
+            let amount = p.supply.get(good);
+            if amount > 0 {
+                let _ = p.supply.pay(good, amount);
+                discarded = discarded.saturating_add(amount);
+            }
+        }
+        let remove_player = if let Some(cards) = self.card_storage.get_mut(&player) {
+            for state in cards.values_mut() {
+                discarded = discarded.saturating_add(state.take_all_bag(good));
+                let bank = state.bank_count(good);
+                if bank > 0 {
+                    let _ = state.discard_from_bank(good, bank);
+                    discarded = discarded.saturating_add(bank);
+                }
+                let before_stack = state.stack.len();
+                state
+                    .stack
+                    .retain(|item| *item != CardStorageItem::Good(good));
+                discarded = discarded
+                    .saturating_add((before_stack.saturating_sub(state.stack.len())) as u32);
+                if state.unique_types.remove(&CardStorageItem::Good(good)) {
+                    discarded = discarded.saturating_add(1);
+                }
+                let pair_hits = state
+                    .pairs
+                    .iter()
+                    .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                    .sum::<u32>();
+                state.pairs.retain(|(a, b)| *a != good && *b != good);
+                discarded = discarded.saturating_add(pair_hits);
+            }
+            cards.retain(|_, state| !state.is_empty_for_pruning());
+            cards.is_empty()
+        } else {
+            false
+        };
+        if remove_player {
+            self.card_storage.remove(&player);
+        }
+        discarded
+    }
 }
 
 impl PublicState {
@@ -1793,6 +1889,18 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // B023 最終章 lets its owner use round 14's action space before it is
+        // revealed; Game::available_spaces exposes that early option, so
+        // structural validation must accept the same use by an owner.
+        if card_set_enabled
+            && self.round < 14
+            && self
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "B023"))
+        {
+            available.insert(Space::FarmRedevelopment);
+        }
         available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
@@ -3102,6 +3210,28 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        // B140's work-phase receipt is not part of the legacy v5 hash,
+        // but determines a later end-of-work food reward. A player can
+        // learn B140 after placing goods in the same phase, so compare every
+        // seat whenever this effect is available, not only current owners.
+        if effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
+            )
+        }) && result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.work_phase_farmyard_goods_placed != actual.work_phase_farmyard_goods_placed
+            })
+        {
+            return Err(
+                "saved B140 farmyard placement receipt differs from logged action replay".into(),
+            );
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
@@ -3140,6 +3270,19 @@ impl Game {
         {
             return Err("saved field tile food cost differs from logged action replay".into());
         }
+        let animal_placement = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+                )
+            })
+        };
+        if (animal_placement(&result.pending) || animal_placement(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved animal placement offer differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3170,6 +3313,17 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "E097")
+            })
+        };
+        if (e097_offer(&result.pending) || e097_offer(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved E097 offer differs from logged action replay".into());
+        }
         let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
             pending
                 .as_ref()
@@ -3179,6 +3333,82 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        // A genuine Bake Bread grant may accept either physical or minor
+        // typed allocations. Never allow saved data to substitute its source
+        // or continuation, regardless of whether minor ovens are registered.
+        let bake_grant = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::GrantedAction {
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        ..
+                    }
+                ) || ((matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::BakeBread { .. }
+                ) || matches!(&decision.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B130"))
+                    && result.card_set.definitions.iter().any(|definition| {
+                        definition.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Passive {
+                                    rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                                }
+                            )
+                        })
+                    }))
+            })
+        };
+        if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved typed baking grant differs from logged action replay".into());
+        }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D159 offer differs from logged action replay".into());
+        }
+        let c080_purchase = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(&decision.kind, crate::pending::PendingKind::SpendResource {
+                    source_card, ..
+                } if source_card == "C080")
+            })
+        };
+        if (c080_purchase(&result.pending) || c080_purchase(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C080 purchase differs from logged action replay".into());
+        }
+        let references_c071 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id=="C071")
+            || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                if window.remaining_offers.iter().any(|offer| offer.offer.card_id=="C071"))
+        })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "C071")
+        {
+            return Err("saved external C071 sow offer is not allowed".into());
+        }
+        if (references_c071(&result) || references_c071(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
@@ -3452,6 +3682,7 @@ impl Game {
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
             p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
@@ -3589,6 +3820,59 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // A022 電報 / D022 労働許可証: an action-less Marker delivery is a
+            // person parked on the marked round from the general supply. When
+            // that round starts it becomes one extra placement for this round
+            // only; the round boundary rebuilds work_quota from family and
+            // clears temporary_workers, so the person returns to the supply.
+            for seat in 0..players {
+                let due_persons: Vec<String> = self.public.players[seat]
+                    .round_space_deliveries
+                    .get_mut(&self.public.round)
+                    .map(|entries| {
+                        let mut due = Vec::new();
+                        entries.retain(|delivery| {
+                            if delivery.action.is_none()
+                                && matches!(
+                                    &delivery.payload,
+                                    crate::model::RoundSpacePayload::Marker
+                                )
+                            {
+                                due.push(delivery.card_id.clone());
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        due
+                    })
+                    .unwrap_or_default();
+                if self.public.players[seat]
+                    .round_space_deliveries
+                    .get(&self.public.round)
+                    .is_some_and(|entries| entries.is_empty())
+                {
+                    self.public.players[seat]
+                        .round_space_deliveries
+                        .remove(&self.public.round);
+                }
+                for source_card in due_persons {
+                    if self.public.players[seat].family
+                        >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                    {
+                        continue;
+                    }
+                    if let Some(quota) = self.public.work_quota.get_mut(seat) {
+                        *quota = quota.saturating_add(1);
+                    }
+                    crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                        &mut self.public,
+                        seat,
+                        source_card,
+                        crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                    );
+                }
+            }
             // Drain automatic deliveries left by sources without a collection hook.
             for offset in 0..players {
                 let seat = (self.public.start_player + offset) % players;

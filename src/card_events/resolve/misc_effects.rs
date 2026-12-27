@@ -119,6 +119,7 @@ pub(super) fn resolve_misc_effects(
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
+        | CardEffect::ReturningHomeCurator
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
@@ -135,6 +136,9 @@ pub(super) fn resolve_misc_effects(
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
         // machinery, never by the generic dispatcher.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: scheduled and executed by the AfterReturningHome
+        // machinery, never by the generic dispatcher.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         // C097 種子研究者: both halves are owned by the returning-home
         // machinery (`returning_home::scheduled_gains` for the mandatory
         // 2 food and `seed_pair_free_occupation_effects` for the optional

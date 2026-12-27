@@ -129,7 +129,7 @@ mod tests {
         }
 
         let effect = &spec["effects"][0];
-        assert_eq!(effect["trigger"], "after_work_phase");
+        assert_eq!(effect["trigger"], "after_worker_space");
         assert_eq!(effect["optional"], true);
         // A round holds exactly one work phase, so the spec's per-round period
         // is the printed 「各労働フェイズに1回」.
