@@ -8165,7 +8165,7 @@ fn d027_real_web_before_renovation(source: crate::model::Improvement, final_work
         Config {
             players: 2,
             seed: 3046,
-            additional_action_space_enabled: false,
+            additional_action_space_enabled: true,
         },
         CardSet { definitions },
         hands,
