@@ -75,7 +75,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-28",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Occupation. Whenever the Fishing accumulation space is used (by any player), gain 1 bonus VP but must skip your next person placement that round (the skipped person can be placed later in the round). Triggers on opponent Fishing too. 2026-12-27 user-approved ruling: the bonus point is still paid even when the owner has no person left to place that round; the trigger pays unconditionally per Fishing use and matches this ruling. Live engine wiring: each Fishing trigger records a per-round skip debt on the owner; next_worker_or_round consumes it when clockwise rotation reaches the owner, advancing to the next seat without spending the skipped person's quota, and the debt resets at round start. Issue #3516 (2026-12-25): trigger scope confirmed as any player (BGA wiki p=2787, unofficial; BGA forum t=33519, unofficial)."
   }
 }
