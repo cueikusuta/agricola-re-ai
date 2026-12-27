@@ -88,6 +88,7 @@ fn play_e106_via_lessons(game: &mut Game) -> Transition {
 fn e106_paused_offer_and_mixed_sale_inside_the_family_cap() {
     let mut game = e106_game(106);
     seed_building(&mut game, 2, 1, 0, 1);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let transition = play_e106_via_lessons(&mut game);
     assert!(matches!(transition, Transition::Paused(_)));
     let pending = game.pending().expect("E106 sale decision must be paused");
@@ -124,7 +125,7 @@ fn e106_paused_offer_and_mixed_sale_inside_the_family_cap() {
     let player = &game.public.players[0];
     assert_eq!(player.supply.get(Good::Wood), 1);
     assert_eq!(player.supply.get(Good::Stone), 0);
-    assert_eq!(player.supply.get(Good::Food), 5);
+    assert_eq!(player.supply.get(Good::Food), food_before + 5);
     assert!(!game.has_pending(), "the sale closes the decision");
 }
 
@@ -134,6 +135,7 @@ fn e106_paused_offer_and_mixed_sale_inside_the_family_cap() {
 fn e106_refuses_a_sale_above_the_family_cap() {
     let mut game = e106_game(116);
     seed_building(&mut game, 2, 1, 0, 1);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let cap = game.public.players[0].family;
     assert_eq!(cap, 2);
     let _ = play_e106_via_lessons(&mut game);
@@ -144,7 +146,7 @@ fn e106_refuses_a_sale_above_the_family_cap() {
     let player = &game.public.players[0];
     assert_eq!(player.supply.get(Good::Wood), 2);
     assert_eq!(player.supply.get(Good::Clay), 1);
-    assert_eq!(player.supply.get(Good::Food), 0);
+    assert_eq!(player.supply.get(Good::Food), food_before);
     assert!(game.has_pending(), "the refused answer keeps the decision");
 }
 
@@ -154,10 +156,11 @@ fn e106_refuses_a_sale_above_the_family_cap() {
 fn e106_offers_nothing_without_building_resources() {
     let mut game = e106_game(126);
     seed_building(&mut game, 0, 0, 0, 0);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let transition = play_e106_via_lessons(&mut game);
     assert!(matches!(transition, Transition::Completed));
     assert!(!game.has_pending());
-    assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+    assert_eq!(game.public.players[0].supply.get(Good::Food), food_before);
 }
 
 /// An empty sale is the printed "may" declined: no conversion and no stock
@@ -166,6 +169,7 @@ fn e106_offers_nothing_without_building_resources() {
 fn e106_empty_sale_declines_and_is_the_headless_default() {
     let mut game = e106_game(136);
     seed_building(&mut game, 1, 0, 1, 0);
+    let food_before = game.public.players[0].supply.get(Good::Food);
     let _ = play_e106_via_lessons(&mut game);
     let pending = game.pending().expect("E106 sale decision must be paused");
     assert_eq!(
@@ -181,6 +185,6 @@ fn e106_empty_sale_declines_and_is_the_headless_default() {
     let player = &game.public.players[0];
     assert_eq!(player.supply.get(Good::Wood), 1);
     assert_eq!(player.supply.get(Good::Reed), 1);
-    assert_eq!(player.supply.get(Good::Food), 0);
+    assert_eq!(player.supply.get(Good::Food), food_before);
     assert!(!game.has_pending());
 }
