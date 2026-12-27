@@ -8139,7 +8139,7 @@ fn a048_real_web_r2() -> Game {
     let mut hands = vec![vec!["A048".into()], Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if kind == CardKind::Occupation && seat == 0 {
+            let count = if kind == CardKind::MinorImprovement && seat == 0 {
                 6
             } else {
                 7
@@ -8170,19 +8170,23 @@ fn a048_real_web_r2() -> Game {
         0,
     )
     .unwrap();
+    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
     a129_use_space(
         &mut game,
         0,
-        Space::Lessons,
-        Detail::PlayOccupation {
+        Space::MeetingPlace,
+        Detail::PlayMinor {
             card_id: "A048".into(),
         },
     );
-    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
-    a129_use_space(&mut game, 0, Space::Forest, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     assert_eq!(game.public.round, 2);
-    assert_eq!(game.public.players[0].supply.wood, 3);
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A048"));
     game
 }
 
@@ -8221,7 +8225,7 @@ fn a048_real_web_optional_wood_exchange_save_and_manual_harvest() {
         let offer = session.view()["decision"].clone();
         assert_eq!(offer["type"], "a048_wood_exchange");
         assert_eq!(offer["wood_deposited"], 3);
-        assert_eq!(offer["wood_after"], 6);
+        assert_eq!(offer["wood_after"], 5);
         assert_eq!(offer["optional"], true);
         if !final_worker {
             let saved = session.export_save().unwrap();
@@ -8249,7 +8253,7 @@ fn a048_real_web_optional_wood_exchange_save_and_manual_harvest() {
                     panic!("manual feeding expected");
                 };
                 let projected = work.preview(&branch.game, None).unwrap();
-                assert_eq!(projected.players[0].supply.wood, 6 - u32::from(exchange));
+                assert_eq!(projected.players[0].supply.wood, 5 - u32::from(exchange));
                 assert_eq!(
                     projected.players[0].supply.food,
                     before + 3 * u32::from(exchange)
@@ -8268,7 +8272,7 @@ fn a048_real_web_optional_wood_exchange_save_and_manual_harvest() {
             } else {
                 assert_eq!(
                     branch.game.public.players[0].supply.wood,
-                    6 - u32::from(exchange)
+                    5 - u32::from(exchange)
                 );
                 assert_eq!(
                     branch.game.public.players[0].supply.food,
@@ -8291,7 +8295,7 @@ fn a048_real_web_seven_plus_remains_mandatory_without_extra_choice() {
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
     assert_eq!(game.public.round, 3);
-    assert_eq!(game.public.players[0].supply.wood, 6);
+    assert_eq!(game.public.players[0].supply.wood, 5);
     let before = game.public.players[0].supply.food;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -8299,7 +8303,7 @@ fn a048_real_web_seven_plus_remains_mandatory_without_extra_choice() {
         .play(&json!({"space":Space::Forest,"detail":Detail::None}))
         .unwrap();
     assert!(session.view()["decision"].is_null());
-    assert_eq!(session.game.public.players[0].supply.wood, 8);
+    assert_eq!(session.game.public.players[0].supply.wood, 7);
     assert_eq!(session.game.public.players[0].supply.food, before + 3);
     let saved = session.export_save().unwrap();
     let mut replay = Session::new(session.game.config.clone()).unwrap();
