@@ -294,6 +294,12 @@ class ReportHonestyTests(unittest.TestCase):
                 # vocabulary; it is wired card-specifically in
                 # src/card_events (charcoal-burner hooks).
                 "C137",
+                # D053 茶屋 (#3982): the spec records the anytime skip-second-
+                # placement effect, while the implementation is wired by
+                # played-card id in src/engine/anytime.rs and src/engine/work.rs
+                # rather than as a CardEffect. This is deliberate and covered
+                # by the D053 scenario tests.
+                "D053",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
