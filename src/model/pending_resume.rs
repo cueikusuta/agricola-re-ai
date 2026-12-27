@@ -186,6 +186,27 @@ impl Game {
         )
     }
 
+    /// C093's optional paired-space placement precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_after_worker_optional(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional")
+                    && payload.get("action").and_then(|v| v.as_str())
+                        == Some("place_on_other_and_extra_worker"))
+        }) {
+            return Err("expected a paired accumulation placement".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop the real C147 market continuation before manual harvest.
     pub(crate) fn preview_resume_c147_animal(
         &mut self,
@@ -296,6 +317,25 @@ impl Game {
             return Err("Shelter requires a worker continuation".into());
         };
         let space = completion.action.space;
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve the actual C152 owner choice on a disposable final-work projection.
+    pub(crate) fn preview_resume_c152_interrupt(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::TravelingPlayers || !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution,PendingResolution::C152PuppeteerInterrupt { .. }) {
+            return Err("expected the recorded C152 interrupt".into());
+        }
         self.resume_pending_with_room_event(
             resolution,
             RoomEventSource::PostWorkBeforeHarvest(space),
