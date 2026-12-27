@@ -189,13 +189,13 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use super::card_definition;
+    use super::{card_definition, MinorBakingSlot};
     use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, default_registry,
         verified_band_a_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
         AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardSet,
-        CommitBoundary, PostPlayDestination,
+        CommitBoundary, PassiveRule, PostPlayDestination,
     };
     use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
     use crate::model::{Animal, Config, Game, Good, Improvement, Player, Space};
