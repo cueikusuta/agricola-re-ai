@@ -5973,16 +5973,24 @@ impl Session {
             }
             let effect = crate::returning_home::returning_home_effect(pending)
                 .ok_or("帰宅フェイズ選択を確認できません。")?;
-            let response = input.get("returning_home_response").cloned().unwrap_or(Value::Null);
+            let response = input
+                .get("returning_home_response")
+                .cloned()
+                .unwrap_or(Value::Null);
             let payload = match &effect.op {
-                ReturningHomeOp::Choice { options, allow_decline } => {
+                ReturningHomeOp::Choice {
+                    options,
+                    allow_decline,
+                } => {
                     if response.is_null() {
                         if !*allow_decline {
                             return Err("この選択は辞退できません。".into());
                         }
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
-                    } else if let Some(index) = response.as_u64().and_then(|n| usize::try_from(n).ok()) {
+                    } else if let Some(index) =
+                        response.as_u64().and_then(|n| usize::try_from(n).ok())
+                    {
                         if index >= options.len() {
                             return Err("選べない選択です。".into());
                         }
@@ -5996,7 +6004,9 @@ impl Session {
                     if response.is_null() {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
-                    } else if let Some(index) = response.as_u64().and_then(|n| usize::try_from(n).ok()) {
+                    } else if let Some(index) =
+                        response.as_u64().and_then(|n| usize::try_from(n).ok())
+                    {
                         if index >= choices.len() {
                             return Err("選べない職業です。".into());
                         }
@@ -6027,8 +6037,10 @@ impl Session {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
                     } else {
-                        let detail: crate::engine::Detail = serde_json::from_value(response.clone())
-                            .map_err(|_| "複製するスペースの詳細を選んでください。".to_string())?;
+                        let detail: crate::engine::Detail =
+                            serde_json::from_value(response.clone()).map_err(|_| {
+                                "複製するスペースの詳細を選んでください。".to_string()
+                            })?;
                         let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
                             .map_err(|e| e.to_string())?;
                         p["detail"] = serde_json::to_value(detail).map_err(|e| e.to_string())?;
@@ -6036,11 +6048,13 @@ impl Session {
                     }
                 }
                 ReturningHomeOp::OptionalPayment { .. } => {
-                    let accept = response
-                        .as_bool()
-                        .ok_or("支払うか、辞退してください。")?;
-                    serde_json::to_value(if accept { ReturningHomeResolution::Accept } else { ReturningHomeResolution::Decline })
-                        .map_err(|e| e.to_string())?
+                    let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
+                    serde_json::to_value(if accept {
+                        ReturningHomeResolution::Accept
+                    } else {
+                        ReturningHomeResolution::Decline
+                    })
+                    .map_err(|e| e.to_string())?
                 }
                 ReturningHomeOp::PaidFarmlandUse { .. }
                 | ReturningHomeOp::ApiarySowOneField { .. }
@@ -6054,7 +6068,8 @@ impl Session {
                 }
             };
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

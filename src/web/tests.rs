@@ -512,7 +512,12 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
     };
 
     fn session_with_op(op: ReturningHomeOp) -> (Session, u64) {
-        let mut session = Session::new(Config { players: 2, seed: 1, additional_action_space_enabled: false }).unwrap();
+        let mut session = Session::new(Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
         let effect = ScheduledHomeEffect {
             stage: ReturningHomeStage::RoundEnd,
             owner: 0,
@@ -552,7 +557,9 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
     assert_eq!(view["type"], "returning_home_decision");
     assert_eq!(view["op"]["op"], "relocate_archway_worker");
     assert_eq!(view["decision_id"], id);
-    assert!(session.resolve_decision(&json!({"decision_id": id + 1, "returning_home_response": null})).is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "returning_home_response": null}))
+        .is_err());
     session
         .resolve_decision(&json!({"decision_id": id, "returning_home_response": null}))
         .unwrap();
@@ -572,7 +579,9 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
     let view = session.view()["decision"].clone();
     assert_eq!(view["type"], "returning_home_decision");
     assert_eq!(view["op"]["op"], "choice");
-    assert!(session.resolve_decision(&json!({"decision_id": id, "returning_home_response": 9})).is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": 9}))
+        .is_err());
     session
         .resolve_decision(&json!({"decision_id": id, "returning_home_response": 0}))
         .unwrap();
