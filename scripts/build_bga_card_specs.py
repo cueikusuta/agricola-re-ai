@@ -2126,7 +2126,34 @@ CARDS = {
     },
     "C087": {
         "post": "played_area",
-        "effects": None,
+        "effects": [
+            {
+                "trigger": "anytime",
+                "conditions": [
+                    {"predicate": "has_stone_house", "params": {}},
+                    {"predicate": "room_count", "params": {"min": 4}},
+                ],
+                "steps": [
+                    {
+                        "operation": "build_room",
+                        "target": "owner",
+                        "params": {
+                            "amount": 1,
+                            "free": True,
+                            "counts_as_build_rooms_action": False,
+                            "source": "stone_room_on_card",
+                        },
+                    }
+                ],
+                "optional": True,
+                "frequency": "once_per_game",
+                "duration": "permanent",
+                "snapshot": "live_state",
+                "order": 0,
+                "decision_owner": "owner",
+                "notes": "On play the owner places 1 stone room on this card. While the owner has a stone house with at least 4 rooms, once per game at any time they may build that stored stone room for free on an orthogonally adjacent unused farmyard space.",
+            }
+        ],
         "checked_on": "2026-12-13",
         "extra_references": [
             {
@@ -2148,12 +2175,9 @@ CARDS = {
                 "note": "BGA bug #111642 (marked not a bug by developer): confirms both stone house and at least 4 rooms are required before placing the stored stone room",
             },
         ],
-        "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room and V10 anytime free-action window blockers.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "vocabulary/engine blocker (V07): storing a stone room tile on the card (add_to_card_storage with item_kind='stone_room') and consuming it into an orthogonally adjacent unused farmyard space is not yet registered/implemented in the active vocabulary",
-            "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
-        ],
+        "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Implemented in src/cards/per_card/c087.rs as CardEffect::Anytime with AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 4, stone_only: true } (OncePerGame, hard commit, own-turn before/after work windows), reusing the shared anytime foundation; tests cover C087-normal, C087-under-4-rooms-blocked and C087-once-only. The any-time window beyond the owner's own turn remains the shared V10 boundary tracked like D087.",
+        "status": "bga_checked",
+        "unresolved": [],
         "tests": [
             case("C087-normal", {"stone_room_on_card": 1, "house": "stone", "rooms": 4, "adjacent_unused_space": True, "stone": 0, "reed": 0, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"rooms_delta": 1, "stone_room_on_card": 0, "stone_delta": 0, "reed_delta": 0}, "effect_only", "With a stone house of at least 4 rooms and an orthogonally adjacent unused farmyard space, the owner can add the stored stone room at any time without paying building resources."),
             case("C087-under-4-rooms-blocked", {"stone_room_on_card": 1, "house": "stone", "rooms": 3, "adjacent_unused_space": True, "occupation_in_play": ["C087"]}, {"use_card_anytime": "C087"}, {"legal": False}, "legal_play", "Having a stone house with fewer than 4 rooms (or a non-stone house with 4+ rooms) does not unlock adding the stored stone room."),
@@ -6869,15 +6893,12 @@ CARDS["C087"].update({'checked_on': '2026-12-13',
           '(?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner '
           'lives in a stone house with 4 or more rooms, they may add that stone room at any time (once '
           'per game, optional) to an orthogonally adjacent unused farmyard space without paying '
-          'building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room '
-          'and V10 anytime free-action window blockers.',
- 'unresolved': ['vocabulary/engine blocker (V07): storing a stone room tile on the card '
-                "(add_to_card_storage with item_kind='stone_room') and consuming it into an "
-                'orthogonally adjacent unused farmyard space is not yet registered/implemented in the '
-                'active vocabulary',
-                "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo "
-                'boundary, deterministic replay hash) is not yet defined in the engine (same '
-                'fail-closed rule as A071/C018/C057)'],
+          'building resources. Implemented in src/cards/per_card/c087.rs as CardEffect::Anytime '
+          'with AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 4, stone_only: true } '
+          '(OncePerGame, hard commit, own-turn before/after work windows), reusing the shared anytime '
+          'foundation; tests cover C087-normal, C087-under-4-rooms-blocked and C087-once-only. The '
+          'any-time window beyond the owner own turn remains the shared V10 boundary tracked like D087.',
+ 'unresolved': [],
  'tests': [{'id': 'C087-normal',
             'scope': 'effect_only',
             'setup': {'occupation_in_play': ['C087'],
