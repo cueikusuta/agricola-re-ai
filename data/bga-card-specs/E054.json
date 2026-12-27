@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Core semantics confirmed via BGA wiki (?p=2699) and Compendium v4.1: applies to both minor and major improvements played/built after E054 (removed inaccurate improvement_played_from_hand condition); only building resources (wood/clay/reed/stone) in the printed cost qualify; improvements with no building resource in printed cost cannot trigger E054. Kept needs_resolution due to V02/V04 vocabulary gaps and Fireplace-upgrade edge case."
   }
 }

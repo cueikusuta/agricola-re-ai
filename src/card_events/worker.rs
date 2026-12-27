@@ -1690,6 +1690,93 @@ pub(super) fn handle_after_worker_optional_exchange(
     Ok(EffectResult::Resolved)
 }
 
+// C154 双子の研究者 (Twin Researcher): after the owner uses an accumulation
+// space, if at least one OTHER accumulation space for the same type of good
+// held exactly the same number of goods BEFORE this use's take, offer the
+// printed deal — pay `cost`, buy `points` bonus points (optional; declining
+// pays nothing). The pre-take count comes from the dispatch context's
+// `previous_accumulations` snapshot (the engine captures the public map
+// before `execute_work`; the resume path re-stamps it from
+// `PlacementSnapshot`), while sibling counts read the live public map:
+// sibling spaces are untouched by this action's own take. Every
+// precondition that cannot be proven from the dispatch context resolves as
+// a no-op instead of guessing: a missing pre-take snapshot, an empty
+// space, or no equal-count sibling.
+//
+// The offer rides the shared `after_worker_optional` Custom decision
+// (B017/B060/B063 pattern); confirmation applies payment + points in
+// [`apply_after_worker_optional_decision`].
+pub(super) fn handle_after_worker_accumulation_pair_buy_points(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    cost: (Good, u32),
+    points: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some((good, _)) = space.accumulation() else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Pre-take evidence is mandatory: without it the pair count cannot be
+    // judged, so the offer stays dormant rather than comparing post-take
+    // (possibly emptied) counts. The empty-pair exclusion follows the
+    // human decision of 2026-12-08: an all-zero pair never qualifies.
+    let Some(before) = ctx
+        .previous_accumulations
+        .and_then(|previous| previous.get(&space).copied())
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+    if before == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    // Human decision 2026-12-08: at least ONE other accumulation space of
+    // the same good held exactly `before` goods before this use — an equal
+    // three-way count qualifies as well. Counts come from the live public
+    // map: sibling spaces are untouched by this action's own take.
+    let Some(accumulations) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let has_equal_sibling = accumulations.iter().any(|(other, &count)| {
+        *other != space && other.accumulation().is_some_and(|(g, _)| g == good) && count == before
+    });
+    if !has_equal_sibling {
+        return Ok(EffectResult::Resolved);
+    }
+    // Offer the choice only when the cost is payable; a decline and an
+    // unpayable cost are indistinguishable on the board (nothing happens).
+    if ctx.player.supply.get(cost.0) < cost.1 {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            // The parameters ride in the kind payload: the phase scan
+            // overwrites `context` with its resume bookkeeping (C147
+            // keeps its parameters in the kind for the same reason).
+            payload: serde_json::json!({
+            "type": "after_worker_optional",
+            "card": card_id,
+            "space": space,
+            "action": "buy_bonus_point",
+            "cost_good": cost.0,
+            "cost_amount": cost.1,
+            "points": points,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 pub(super) fn handle_after_worker_optional_multi_exchange(
     ctx: &mut DispatchContext<'_>,
     space: &Space,
@@ -1883,7 +1970,14 @@ pub(super) fn handle_after_worker_space_add_crop_to_single_crop_type_fields(
     {
         return Ok(EffectResult::Resolved);
     }
-    crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    let placed = crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    // The existing field remains occupied, so the normal worker commit's
+    // occupied-field delta misses the extra physical crop. The helper reports
+    // only fields that actually received one token (including cap checks).
+    ctx.player.work_phase_farmyard_goods_placed = ctx
+        .player
+        .work_phase_farmyard_goods_placed
+        .saturating_add(placed.len() as u32);
     Ok(EffectResult::Resolved)
 }
 
@@ -2101,6 +2195,7 @@ pub(super) fn handle_after_worker_space_grant_renovation(
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
     crate::sow_hooks::valid_plow_sites_for_player(player)
 }
+
 /// Common handler for [`CardEffect::PlowField`] (`operation: plow_field`).
 /// Supports `OnPlay` (deterministic auto-plow at play time), `AfterWorkerSpaces`,
 /// and `AfterAccumulatedAnimalsAccommodated` (interactive `PendingKind::PlowFields`
@@ -2830,6 +2925,16 @@ pub(super) fn handle_after_worker_space_sow_one_field(
 /// crop in supply for sowing); with nothing performable the effect
 /// resolves without pausing, so the one-shot headless path declines the
 /// optional grant through `PendingKind::default_resolution`.
+///
+/// B131 装備品揃え (Equipper) reuses this handler for its printed grant
+/// (spec `grant_action: minor_improvement`, spaces Forest / Copse /
+/// Grove, `optional: true`, `counts_as_minor_improvement_action: false`):
+/// the decision opens only while the owner's hand holds a minor
+/// improvement playable at normal cost and prerequisites — the shared
+/// `major_or_minor_improvement_options` candidates filtered to their
+/// Minor entries, so a market major never qualifies for this non-action
+/// grant, and with no playable minor the effect resolves without pausing
+/// exactly as above.
 pub(super) fn handle_grant_action_after_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -2861,6 +2966,25 @@ pub(super) fn handle_grant_action_after_space(
                 )
             });
             has_empty_field && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0)
+        }
+        GrantedActionKind::PlayMinorImprovement => {
+            // B131 装備品揃え (Equipper): the owner may play 1 minor
+            // improvement from hand. The candidate list is the shared
+            // granted-minor filter A095's offer uses (payable normal cost,
+            // met prerequisites, no OnPlayChoiceGain channel), narrowed to
+            // the Minor entries: this printed grant never covers a market
+            // major, and with no playable minor the effect resolves
+            // without a decision exactly like the gates above.
+            let options = major_or_minor_improvement_options(
+                ctx.card_set,
+                ctx.player,
+                &ctx.cards.hands[ctx.card_owner],
+                ctx.improvement_market,
+                ctx.round,
+            );
+            options
+                .iter()
+                .any(|option| matches!(option, crate::pending::MajorOrMinorOption::Minor { .. }))
         }
         _ => false,
     };
@@ -3047,6 +3171,7 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     card_id: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
+    owner_used_spaces: Option<&std::collections::BTreeSet<Space>>,
 ) -> Result<EffectResult, String> {
     if trigger.event_kind != EventKind::WorkerPlaced {
         return Ok(EffectResult::Resolved);
@@ -3064,7 +3189,7 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         return handle_c028_teachers_desk_after_worker(ctx, space);
     }
     if card_id == "E131" {
-        return handle_e131_market_master_after_worker(ctx, space, trigger);
+        return handle_e131_market_master_after_worker(ctx, space, trigger, owner_used_spaces);
     }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
@@ -3134,6 +3259,7 @@ fn handle_e131_market_master_after_worker(
     ctx: &mut DispatchContext<'_>,
     space: Space,
     trigger: &PhaseTriggerData,
+    owner_used_spaces: Option<&std::collections::BTreeSet<Space>>,
 ) -> Result<EffectResult, String> {
     if !trigger.worker_is_last
         || !crate::space_use_extra_action_ops::is_e131_trigger_space(space, ctx.player_count)
@@ -3141,12 +3267,20 @@ fn handle_e131_market_master_after_worker(
         return Ok(EffectResult::Resolved);
     }
 
-    // Match the canonical payment context. The dispatch snapshot is global,
-    // so an offer can conservatively include a space used only by another
-    // seat; resolution re-checks the owner's own committed history and the
-    // snapshot rollback rejects an illegal choice without keeping payment.
+    // Match the canonical payment context using only the owner's history.
+    // Callers add the current worker only when it is in flight; legacy
+    // dispatchers have no snapshot and fail closed instead of using the
+    // round-global set.
+    let Some(owner_spaces) = owner_used_spaces else {
+        return Ok(EffectResult::Resolved);
+    };
+    // The trigger worker must be represented by a committed space or by the
+    // explicit in-flight overlay; never offer from an unrelated owner history.
+    if !owner_spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
     let play_context =
-        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(owner_spaces))
             .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
     let player: &crate::model::Player = ctx.player;
     let card_set: &crate::cards::CardSet = ctx.card_set;

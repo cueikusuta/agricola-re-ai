@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(spec["bga"]["eligibility"]["2"], "no");
         assert_eq!(spec["bga"]["eligibility"]["3"], "no");
         assert_eq!(spec["bga"]["eligibility"]["4"], "yes");
-        assert_eq!(spec["review"]["implementation_status"], "implemented");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("B152 tests JSON");
         let spec_ids: Vec<&str> = spec["review"]["test_case_ids"]
             .as_array()
