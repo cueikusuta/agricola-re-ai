@@ -287,7 +287,9 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
-                "A130", "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120",
+                # A130 left this list when the 2nd-person space reuse became a
+                # CardEffect::Passive (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound).
+                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
@@ -300,6 +302,14 @@ class ReportHonestyTests(unittest.TestCase):
                 # rather than as a CardEffect. This is deliberate and covered
                 # by the D053 scenario tests.
                 "D053",
+                # D129 材木の名手 (#3527): the accepted spec records the
+                # harvest_start discard-down-to-5 build choice effect, while
+                # the implementation is wired by played-card id through the
+                # harvest window in src/harvest.rs and
+                # src/harvest_window_and_adjacency.rs rather than as a
+                # CardEffect. The definition only carries its 3+ player
+                # prerequisite.
+                "D129",
                 # D130 日曜大工 (#3727): the accepted spec records the
                 # after_work_phase Build Rooms effect, while the implementation
                 # is wired by played-card id through src/cards/per_card/d130.rs

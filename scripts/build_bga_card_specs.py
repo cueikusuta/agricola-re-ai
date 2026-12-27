@@ -2376,11 +2376,13 @@ CARDS = {
                   "::d016_wooden_whey_bucket_cattle (BeforeWorkerSpace + "
                   "OptionalBuildStable, optional). The definition reaches the default "
                   "registry through the build.rs-collected per-card chain in "
-                  "verified_band_a_cards; like B092 it stays out of new games' deal pool "
-                  "until the live worker dispatch reads OptionalBuildStable. Unit tests in "
+                  "verified_band_a_cards. Live dispatch presents the optional stable offer "
+                  "via build_stable_before_space_offer and resolves it through "
+                  "PendingResolution::BuildStable; D016 is dealt in the 2-4 player pool. "
+                  "Unit tests in "
                   "the per-card file cover D016-sheep / D016-cattle / D016-not-triggered "
                   "through ActionTimingScenario."),
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
@@ -3734,7 +3736,8 @@ CARDS = {
                 "effects": [
                     effect("on_play",
                            [special("place_unplaced_person", amount=1, destination="work_phase", immediately=True)],
-                           notes="When played during the work phase, immediately place another unplaced person (counts as a consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."),
+                           optional=True,
+                           notes="When played during the work phase, the owner may immediately place another unplaced person (an immediate consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."),
                 ],
                 "extra_references": [
                     {
@@ -3750,7 +3753,7 @@ CARDS = {
                         "note": "PlayAgricola card DB noting Revised Edition work-phase restriction",
                     },
                 ],
-                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
+                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
                 "tests": [
                     case("C003-normal",
                          {"phase": "work", "unplaced_persons": 1, "persons": 3},
@@ -3779,8 +3782,8 @@ CARDS = {
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "play.prerequisites[0]: V02 proposed predicate has_unplaced_person (1 person yet to place) is not yet registered in the established vocabulary or engine.",
-                    "effects[0]: requires work-phase condition predicate and B5 consecutive-turn placement engine hook; additionally, English Revised text allows optional placement ('can') whereas Japanese BGA wiki reads mandatory ('する') — BGA runtime decline behavior is unconfirmed.",
+                    "play.prerequisites[0]: has_unplaced_person (owner still has an unplaced person) is not registered as a CardRequirement nor enforced by the engine; the play dispatcher also has no gate for it.",
+                    "effects[0]: the immediate extra placement is not wired into the game engine. CardEffect::OnPlayCarriageTrip is a no-op in dispatch and the registry keeps C003 out of dealt games while dormant; only the helper anytime_free_action_ops::apply_carriage_trip_on_play and its band_c_tests unit test exist. The consecutive-placement hook (immediate_extra_worker_player or the A094-style follow-up stage) is still missing, and the prerequisite must be evaluated after the current placement consumes its person.",
                 ],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
@@ -5252,15 +5255,11 @@ CARDS = {
     },
     "A130": {
         "post": "played_area",
-        "status": "blocked",
-        "unresolved": [
-            "effects[0].steps[0] (reuse_second_person_space): no existing CardEffect/PassiveRule vocabulary expresses once-per-round reuse of the owner 2nd-person space; the engine shared-space gates require another player as occupant, so it cannot be wired by a per-card definition alone; needs a new vocabulary variant plus engine wiring and a per-round used marker. Impact: A130 stays unimplemented (no fake effect) until that vocabulary task lands.",
-        ],
         "effects": [
             effect("passive", [special("reuse_second_person_space", once_per_round=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it. BLOCKED (Issue #3532): reuse_second_person_space has no existing CardEffect/PassiveRule vocabulary; the shared-space gates require another player as occupant. Recorded in unresolved_fields; needs a new variant plus engine wiring as a separate vocabulary task.",
+        "notes": "Once per round, when placing the 3rd-or-later person, the owner may reuse the action space where their own 2nd person of the round stands. Implemented in src/cards/per_card/a130.rs as CardEffect::Passive with PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound, read live by engine::a130_shared_space (2nd-person space from RoundPlacementHistory; a later own record on that space means the once-per-round reuse is spent; Meeting Place and virtual spaces excluded) and admitted by the shared-space gates. A130-normal / A130-twice are pinned by src/cards/per_card/a130.rs unit tests.",
         "tests": [
             case("A130-normal", {"people_placed": 3}, {"reuse": True},
                  {"reuse_allowed": True}),
@@ -5953,7 +5952,7 @@ CARDS = {
                    cond=[cond('other_player_uses', spaces=['reed_bank', 'western_quarry', 'eastern_quarry', 'sheep_market', 'pig_market'])],
                    optional=True, freq='every_use', dur='permanent', decision='owner'),
         ],
-        "notes": 'Printed text (BGA reference): another player uses an accumulation space that holds reed (reed_bank), stone (western_quarry / eastern_quarry), sheep (sheep_market) or pig (pig_market); the owner may give that player 1 of their food, and then gains 1 of the same item from the common stock. Animals are placed per the standard housing path (pastures, stables, pet, overflow discarded) — the animal never enters the supply. Spec JSON spaces corrected from forest/clay_pit/reed_bank/quarry to the printed set; item source corrected from actor to common stock. Not wired into live dispatch (helper-only definition, not dealt into pools).',
+        "notes": 'Printed text (BGA reference): another player uses an accumulation space that holds reed (reed_bank), stone (western_quarry / eastern_quarry), sheep (sheep_market) or pig (pig_market); the owner may give that player 1 of their food, and then gains 1 of the same item from the common stock. Animals are placed per the standard housing path (pastures, stables, pet, overflow discarded) — the animal never enters the supply. Spec JSON spaces corrected from forest/clay_pit/reed_bank/quarry to the printed set; item source corrected from actor to common stock. Live dispatch presents the optional offer via a156_buyer_offer and resolves it through the /api/decision a156_accept response.',
         "tests": [
             case('A156-normal', {'food': 1}, {'other_player_uses': 'reed_bank', 'give': True}, {'food_delta': -1, 'other_food_delta': 1, 'reed_delta': 1}),
             case('A156-stone', {'food': 1}, {'other_player_uses': 'western_quarry', 'give': True}, {'food_delta': -1, 'other_food_delta': 1, 'stone_delta': 1}),
@@ -6666,7 +6665,7 @@ CARDS = {
                 },
         "C053": {
             "post": "played_area",
-            "checked_on": "2026-12-13",
+            "checked_on": "2026-12-28",
             "extra_references": [
                 {
                     "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -6694,7 +6693,7 @@ CARDS = {
                        freq="every_use", dur="permanent",
                        notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
             ],
-            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。 Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. Status stays needs_resolution with the batching edges above held open; implementation_status in_progress.",
+            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Batching ruling approved by the user on 2026-12-27: conversions using a cooking improvement count the same turn as one batch, and all conversions during a harvest feeding phase count as one batch. Batches of 4+ goods grant floor(n/2) additional food (4 goods -> 2, 5 goods -> 2). Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. Same-turn aggregation (2026-12-28): cooking conversions within a work turn accumulate in Player.special_ops.c053_cooking_goods_this_turn and grant only the incremental pair bonus; the accumulator resets at turn and pre-harvest boundaries. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
             "tests": [
                 case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
                      {"bonus_food_delta": 1},
@@ -6706,16 +6705,16 @@ CARDS = {
                      {"bake_and_cook_simultaneous": {"grain": 1, "vegetable": 1}},
                      {"bonus_food_delta": 1},
                      notes="Compendium v4.1: baking bread and converting another good to food at the same time on a cooking improvement activates Gypsy's Crock."),
+                case("C053-same-turn-batch", {"food": 0, "sheep": 2, "cooking_improvement": "fireplace_2"},
+                     {"two_separate_cook_actions": {"goods_count_each": 1}},
+                     {"bonus_food_delta": 1},
+                     notes="Two separate single-good cooking uses in the same turn form one batch and grant 1 additional food."),
                 case("C053-timing-pending", {"food": 4}, {"cook": 2},
-                     {"review_status": "needs_resolution"},
-                     notes="Fail-closed: V01 after_cooking_conversion and simultaneous batch conversion predicate are not yet implemented."),
+                     {"review_status": "bga_checked"},
+                     notes="Review status synced to bga_checked after the 2026-12-27 batching ruling."),
             ],
-            "status": "needs_resolution",
-            "unresolved": [
-                "semantics.edge_case: whether conversions spread over two different cooking improvements, or over two separate engine actions in the same turn (e.g. bake 1 grain on the fireplace, then cook 1 vegetable as another free action), count as one simultaneous batch is not confirmed by a primary ruling; the Unofficial Compendium says using two improvements at the same time also activates the card, and BGA bug #168989 (circumstantial) reports related behaviour. Implemented fail-closed per single cooking-improvement use (candidate A in docs/rule-decisions.md); candidate B stays open.",
-                "semantics.edge_case: the per-pair reading for batches of 4+ goods (floor(n/2) additional food) follows the Unofficial Compendium and the printed 'each time 2 goods' wording, but no primary Lookout/BGA-developer ruling confirming >2-goods batches was found; 4 goods grant 2 and 5 goods grant 2 in the current wiring.",
-                "semantics.edge_case: the harvest feeding phase treats all goods converted through the cooking improvement during that feeding (fireplace-rate vegetables plus slaughtered animals) as one batch whose bonus joins the feeding yield; no primary ruling confirms feeding-phase batching as a single use.",
-            ],
+            "status": "bga_checked",
+            "unresolved": [],
         },
     }
 

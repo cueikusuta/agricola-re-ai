@@ -348,6 +348,7 @@ pub(super) fn handle_passive(
         // `passive_shared_space_allowed`; nothing to set on play.
         crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
         crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
+        crate::cards::PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {

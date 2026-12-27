@@ -382,6 +382,11 @@
       "tag": "after_renovation_restock_card"
     },
     {
+      "variant": "AfterRoomBuildDiscountedImprovementAction",
+      "phase": "after",
+      "tag": "after_room_build_discounted_improvement_action"
+    },
+    {
       "variant": "AfterRoomBuildGain",
       "phase": "after",
       "tag": "after_room_build_gain"
@@ -862,6 +867,11 @@
       "tag": "after_worker_space_optional_plow"
     },
     {
+      "variant": "AfterWorkerSpacePayFoodRepeatImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_pay_food_repeat_improvement_action"
+    },
+    {
       "variant": "AfterWorkerSpacePlaceAndBuildFences",
       "phase": "after",
       "tag": "after_worker_space_place_and_build_fences"
@@ -890,6 +900,11 @@
       "variant": "AfterWorkerSpacePlaceWoodPlayOccupation",
       "phase": "after",
       "tag": "after_worker_space_place_wood_play_occupation"
+    },
+    {
+      "variant": "AfterWorkerSpacePlayOccupationIfLessonsOccupied",
+      "phase": "after",
+      "tag": "after_worker_space_play_occupation_if_lessons_occupied"
     },
     {
       "variant": "AfterWorkerSpacePlowFields",
@@ -950,6 +965,11 @@
       "variant": "BeforeBakeBreadReplaceWithFreeOccupation",
       "phase": "interrupt",
       "tag": "before_bake_bread_replace_with_free_occupation"
+    },
+    {
+      "variant": "BeforeBakeBuildMajorImprovement",
+      "phase": "interrupt",
+      "tag": "before_bake_build_major_improvement"
     },
     {
       "variant": "BeforeBakeGainPerAccumulationWorker",
@@ -1245,6 +1265,11 @@
       "variant": "HarvestStartGainIfFields",
       "phase": "after",
       "tag": "harvest_start_gain_if_fields"
+    },
+    {
+      "variant": "HarvestStartOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "harvest_start_optional_family_growth"
     },
     {
       "variant": "HarvestStartTakeUnbuiltFencesAndBuild",
@@ -1680,6 +1705,11 @@
       "variant": "OnPlayReturnWorkerFromSpace",
       "phase": "before",
       "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayRunFieldPhaseOnlyOwner",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_only_owner"
     },
     {
       "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",

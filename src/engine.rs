@@ -112,6 +112,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::BakeWithSources { baking } => !baking.is_empty(),
+        Detail::SubstituteBakeBread => true,
         Detail::SowDetailed { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
@@ -987,6 +988,7 @@ impl Game {
                 // pair is pending, the 3rd person's space stays available
                 // to its owner even though it is already used.
                 || self.c150_shared_space(self.public.active_player) == Some(s)
+                || self.a130_shared_space(self.public.active_player) == Some(s)
                 || self.d024_second_placement_space(self.public.active_player) == Some(s))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
                 && crate::cards::per_card_generated::b138::can_use_space(
@@ -1209,13 +1211,17 @@ impl Game {
             // of a declared simultaneous pair.
             let d024_allows =
                 self.d024_second_placement_space(self.public.active_player) == Some(s);
+            // A130 ママっ子: once per round, the owner's own 2nd-person
+            // space re-opens for their 3rd-or-later person.
+            let a130_allows = self.a130_shared_space(self.public.active_player) == Some(s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
                 && !c129_allows
                 && !little_peasant_allows
                 && !occ_ignore_allows
-                && !d024_allows)
+                && !d024_allows
+                && !a130_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -1701,6 +1707,40 @@ impl Game {
                 .supply
                 .pay(crate::model::Good::Grain, 1);
         }
+    }
+
+    /// A130 ママっ子 (Mummy's Boy): once per round, while placing the owner's
+    /// 3rd-or-later person, the space occupied by the owner's own 2nd person
+    /// of the round may be used again. Derived from the per-round placement
+    /// history instead of a Player flag: the 2nd placement space is the
+    /// target, and a later record on the same space means the once-per-round
+    /// reuse is already spent. The Meeting Place stays excluded (one person
+    /// per round), matching the C150 reading of the shared-space gate.
+    pub(crate) fn a130_shared_space(&self, player: usize) -> Option<Space> {
+        if !self.player_has_passive(
+            player,
+            crate::cards::PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound,
+        ) {
+            return None;
+        }
+        if self.public.workers_placed.get(player).copied().unwrap_or(0) < 2 {
+            return None;
+        }
+        let history = &self.public.round_placement_history;
+        let space = history.player_nth_space(player, 2)?;
+        if space == Space::MeetingPlace || space.is_virtual_action_space() {
+            return None;
+        }
+        if !history.has_active_worker_on(player, space) {
+            return None;
+        }
+        let already_reused = history
+            .player_records(player)
+            .any(|record| record.player_ordinal >= 3 && record.space == space);
+        if already_reused {
+            return None;
+        }
+        Some(space)
     }
 
     fn field_doctor_growth_available(&self, p: &Player) -> bool {
@@ -2254,6 +2294,7 @@ impl Game {
         // printed trigger requires both uses 「同じ手番中に」).
         for p in &mut self.public.players {
             p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
+            p.special_ops.c053_cooking_goods_this_turn = 0;
         }
         Ok(())
     }
@@ -2269,8 +2310,9 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
-        // harvest-start free occupation are offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤, the D097 無心する学生
+        // harvest-start free occupation and the C092 秋の母 harvest-start
+        // paid family growth are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
@@ -2285,6 +2327,7 @@ impl Game {
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+            && crate::returning_home::harvest_start_optional_family_growth_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
             // every player count, so it must reach the offer window too.
             && crate::returning_home::seed_pair_free_occupation_effects(self).is_empty()
@@ -2510,6 +2553,9 @@ impl Game {
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
+                effects.extend(
+                    crate::returning_home::harvest_start_optional_family_growth_effects(self),
+                );
                 let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
                 effects.extend(seed_offers);
             }
@@ -2780,6 +2826,13 @@ impl Game {
             space,
         ) {
             return false;
+        }
+        // A130 ママっ子: the owner's own 2nd-person space of this round,
+        // reused once by their 3rd-or-later person. The occupant is the owner
+        // themselves, so this must stay ahead of the self-share rejection
+        // below; the shared common gates above still apply.
+        if self.a130_shared_space(player) == Some(space) {
+            return true;
         }
         if space == Space::ForestClayGap {
             return self.a162_bassinet_share_allowed(player);

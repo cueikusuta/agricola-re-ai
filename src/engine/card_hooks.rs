@@ -1328,13 +1328,15 @@ impl Game {
         // most once per round per owner; the cap lives in
         // `public.card_uses` (cleared at round start).
         if let PostWorkMode::Commit(_) = mode {
-            // The two printed Wish-for-Children spaces only; the
-            // engine-specific ModestFamilyGrowth (a 2-player extra action)
-            // is intentionally excluded, matching A026 Sleeping Corner.
+            // Family Growth from any source counts: the printed action
+            // spaces and a card effect that grew the family during this
+            // owner's second placement of the round. (The engine-specific
+            // ModestFamilyGrowth is a 2-player action, so it cannot coexist
+            // with this 4-player-only card.)
             let is_family_growth = matches!(
                 action.space,
                 Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
-            );
+            ) || self.public.players[player].family > previous.family;
             let worker_ordinal = self.public.workers_placed[player] + 1;
             let owns_d150 = self.public.players[player]
                 .played_cards
