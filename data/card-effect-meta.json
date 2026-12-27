@@ -257,6 +257,11 @@
       "tag": "after_occupation_build_stable_at_counts"
     },
     {
+      "variant": "AfterOccupationChooseGain",
+      "phase": "after",
+      "tag": "after_occupation_choose_gain"
+    },
+    {
       "variant": "AfterOccupationGain",
       "phase": "after",
       "tag": "after_occupation_gain"
@@ -490,6 +495,11 @@
       "variant": "AfterWorkerAccumulationCountGain",
       "phase": "after",
       "tag": "after_worker_accumulation_count_gain"
+    },
+    {
+      "variant": "AfterWorkerAccumulationPairBuyPoints",
+      "phase": "after",
+      "tag": "after_worker_accumulation_pair_buy_points"
     },
     {
       "variant": "AfterWorkerAnimalMarketAdjacentGain",

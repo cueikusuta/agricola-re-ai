@@ -11,6 +11,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '**/*.rs'
+  workflow_dispatch:
+    inputs:
+      apply_clippy_fixes:
+        description: 'Apply cargo clippy --fix and push a bot commit'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -78,6 +85,60 @@ jobs:
           git push origin "HEAD:${HEAD_REF}"
           if [ -z "$AUTOFIX_TOKEN" ]; then
             # Dispatch ci.yml once for the new head unless a run already exists.
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
+          fi
+
+  clippy-opt-in:
+    name: clippy autofix (opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.apply_clippy_fixes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
+      - name: Apply clippy fixes
+        shell: bash
+        run: |
+          cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "No clippy or formatting changes; nothing to push."
+            exit 0
+          fi
+          git diff --stat
+      - name: Commit and push clippy fixes
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            exit 0
+          fi
+          if git log -1 --format=%s | grep -q '^chore(clippy): apply clippy fixes'; then
+            echo "HEAD is already a clippy fix commit; nothing to do."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -u
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            git commit -m 'chore(clippy): apply clippy fixes'
+          else
+            git commit -m 'chore(clippy): apply clippy fixes [skip ci]'
+          fi
+          NEW_SHA=$(git rev-parse HEAD)
+          git push origin "HEAD:${HEAD_REF}"
+          if [ -z "$AUTOFIX_TOKEN" ]; then
             EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
               --limit 1 --json databaseId --jq 'length')
             if [ "$EXISTING" = "0" ]; then
