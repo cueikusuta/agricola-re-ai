@@ -148,6 +148,33 @@ impl Game {
         )
     }
 
+    /// E130's discounted improvement offer precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_e130_discounted(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::DiscountedImprovementAction { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::MajorOrMinorImprovementAction { .. }
+        ) {
+            return Err("expected the recorded E130 discounted improvement choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C016's immediate fencing decision precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c016_fences(
         &mut self,

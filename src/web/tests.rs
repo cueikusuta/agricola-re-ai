@@ -10443,6 +10443,106 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
     }
 }
 
+#[test]
+fn e130_web_live_offer_can_decline_or_buy_at_discount() {
+    use crate::engine::action_grant_tests::draft;
+    use crate::model::{Improvement, RoundCard, Tile};
+    fn e130_web_session() -> Session {
+        let mut game = draft("E130", 2);
+        let round_card = RoundCard::FamilyGrowthWithRoom;
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.clay = 2;
+        if !game.public.revealed.contains(&round_card) {
+            game.public.revealed.push(round_card);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
+        }
+        let config = game.config.clone();
+        let mut session = Session::new(config).unwrap();
+        session.game = game;
+        session
+            .play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation { card_id:"E130".into() }}))
+            .unwrap();
+        session
+            .play(&json!({"space":Space::Fishing,"detail":Detail::None}))
+            .unwrap();
+        assert_eq!(session.game.public.active_player, 0);
+        session
+    }
+    for accepted in [false, true] {
+        let mut session = e130_web_session();
+        session
+            .play(&json!({"space":Space::FamilyGrowthWithRoom,"detail":Detail::None}))
+            .unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "e130_discounted_improvement");
+        assert_eq!(offer["source_card"], "E130");
+        assert_eq!(offer["player"], 0);
+        assert_eq!(offer["cancellable"], false);
+        assert_eq!(offer["trigger_space"], "family_growth_with_room");
+        assert_eq!(offer["discount"], 1);
+        assert_eq!(offer["declinable"], true);
+        // The offer opens before the space's own family growth runs.
+        assert_eq!(session.game.public.players[0].family, 2);
+        let id = offer["decision_id"].as_u64().unwrap();
+        let fireplace = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|option| {
+                option["kind"] == "major"
+                    && option["improvement_id"] == Improvement::Fireplace2.id()
+            })
+            .expect("Fireplace2 must be offered at a discount");
+        assert_eq!(
+            offer["options"][fireplace]["cost"],
+            json!({"clay": 1}),
+            "2 clay - 1 in the chosen material"
+        );
+        let saved_before = session.export_save().unwrap();
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id+1,"option":fireplace}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"option":null,"extra":1}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+            .is_err());
+        assert_eq!(session.view()["decision"], offer);
+        assert_eq!(session.export_save().unwrap(), saved_before);
+        let answer = if accepted {
+            json!({"decision_id":id,"option":fireplace})
+        } else {
+            json!({"decision_id":id,"option":null})
+        };
+        session.resolve_decision(&answer).unwrap();
+        assert!(session.view()["decision"].is_null());
+        let owner = &session.game.public.players[0];
+        assert_eq!(
+            owner.improvements.contains(&Improvement::Fireplace2),
+            accepted
+        );
+        assert_eq!(owner.supply.clay, if accepted { 1 } else { 2 });
+        assert_eq!(owner.family, 3, "the space's own growth still runs");
+        // The fixture edits are baked into the recorded events' prestate
+        // hashes, so an organic save/load replay cannot reconstruct them
+        // (E130 per-card / B025 pattern). Assert the canonical save path:
+        // the stamped save JSON must deserialize to an identical state.
+        let saved = session.game.save_json().expect("E130 web fixture save");
+        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
+        assert_eq!(restored.state_hash(), session.game.state_hash());
+        assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
+        assert_eq!(restored.public, session.game.public);
+    }
+}
+
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     use crate::model::RoundCard;

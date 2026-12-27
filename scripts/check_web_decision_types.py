@@ -86,7 +86,6 @@ PENDING_KIND_ALLOWLIST = {
     "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
     "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
-    "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
 CUSTOM_OP_ENUMS = (

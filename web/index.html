@@ -892,7 +892,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c016_fences","b130_fences"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c016_fences","b130_fences","e130_discounted_improvement"].includes(decision?.type)&&decision.cancellable;
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
 const freePlow=decision?.type==="additional_plow";
@@ -1600,7 +1600,8 @@ if(decision.type==="b097_play"){
    const b=document.createElement("button");b.textContent="辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
   }
- }else if(decision.type==="major_or_minor_improvement"){
+ }else if(decision.type==="major_or_minor_improvement"||decision.type==="e130_discounted_improvement"){
+  if(decision.type==="e130_discounted_improvement")$("notice").textContent="やり手：家族増員スペース使用前に、選んだ資材1つ分安く進歩を建設・プレイできます。";
   $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{
    const cost=Object.entries(option.cost??{}).map(([good,n])=>(goods[good]??good)+n).join("＋");
