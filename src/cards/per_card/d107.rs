@@ -147,18 +147,12 @@ mod tests {
         );
         assert_eq!(options[1]["steps"][1]["operation"], "gain_points");
         assert_eq!(options[1]["steps"][1]["params"]["points"], 1);
-        // The on-card-storage scope of 「全て」 stays unresolved in the spec;
-        // this implementation reads the personal supply only and does not
-        // promote the review status.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let unresolved = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("unresolved_fields");
-        assert_eq!(unresolved.len(), 1);
-        assert!(unresolved[0]
-            .as_str()
-            .expect("unresolved entry")
-            .contains("STACK"));
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D107 contract");
         let contract: Vec<&str> = tests["cases"]
