@@ -1211,6 +1211,14 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,steam_plow});
    $("actions").append(b);
   }
+ }else if(decision.type==="curator"){
+  $("notice").textContent="後見人：食料1を支払ってボーナス1点を得ますか？";
+  for(const curator of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=curator?"食料1を支払う":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,curator});
+   $("actions").append(b);
+  }
  }else if(decision.type==="ale_benches"){
   $("notice").textContent="ビールベンチ：小麦1を払うと自分は1点、他のプレイヤーは食料1を得ます。";
   for(const ale_benches of [true,false]){
