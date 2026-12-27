@@ -4016,13 +4016,6 @@ impl Session {
                 {
                     json!({"type":"curator", "decision_id":pending.id})
                 },
-                PendingKind::C152PuppeteerInterrupt { source_card, actor_seat }
-                    if pending.player == 0 =>
-                {
-                    json!({"type":"c152_puppeteer_interrupt", "decision_id":pending.id,
-                           "source_card":source_card, "actor_seat":actor_seat,
-                           "options":c152_puppeteer_options(&self.game)})
-                },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
                 {
