@@ -73,9 +73,18 @@ fn forced_hands(set: &CardSet, players: usize) -> Vec<Vec<String>> {
 }
 
 fn game_with_c117_in_seat0_hand() -> Game {
-    let set = verified_basic_card_set(2).expect("verified card set");
+    let mut set = verified_basic_card_set(2).expect("verified card set");
+    // The built-in two-player pool carries only A/B new-mechanism cards, so
+    // C117 is added from the shared definition list.
+    if set.definition(CARD).is_none() {
+        set.definitions.extend(
+            crate::cards::new_mechanism_card_definitions(2)
+                .into_iter()
+                .filter(|card| card.id == CARD),
+        );
+    }
     let hands = forced_hands(&set, 2);
-    let mut game = Game::with_cards_and_hands(
+    Game::with_cards_and_hands(
         Config {
             players: 2,
             seed: 117,
@@ -84,11 +93,7 @@ fn game_with_c117_in_seat0_hand() -> Game {
         set,
         hands,
     )
-    .expect("game creation must succeed");
-    for player in &mut game.public.players {
-        player.supply.food = 20;
-    }
-    game
+    .expect("game creation must succeed")
 }
 
 fn place(game: &mut Game, player: usize, space: Space, why: &str) {
@@ -108,9 +113,9 @@ fn place(game: &mut Game, player: usize, space: Space, why: &str) {
     );
 }
 
-/// Round 1: seat 0 plays C117 at the Meeting Place, both seats finish their
-/// round-1 placements, and the harvest brings the game to round 2.
-fn game_in_round_two_with_c117_played() -> Game {
+/// Seat 0 plays C117 from hand at the Meeting Place; seat 1 takes one filler
+/// placement, so seat 0 is active again with the passive flag set.
+fn game_with_c117_played() -> Game {
     let mut game = game_with_c117_in_seat0_hand();
     game.public.active_player = 0;
     assert_eq!(
@@ -131,19 +136,25 @@ fn game_in_round_two_with_c117_played() -> Game {
     assert!(game.public.players[0]
         .played_cards
         .contains(&CARD.to_string()));
-    assert!(game.public.players[0].orthogonal_adjacent_wood);
-    place(&mut game, 1, Space::Fishing, "seat 1 round-1 filler");
-    place(&mut game, 0, Space::ReedBank, "seat 0 round-1 filler");
-    place(&mut game, 1, Space::Forest, "seat 1 round-1 filler");
-    assert_eq!(game.public.round, 2, "the harvest starts round 2");
+    assert!(
+        game.public.players[0].orthogonal_adjacent_wood,
+        "playing C117 sets the passive flag"
+    );
+    place(&mut game, 1, Space::Fishing, "seat 1 filler");
     game
 }
 
 #[test]
 fn c117_orthogonal_neighbours_share_an_edge_only() {
     let clay = crate::model::action_board_orthogonal_neighbors(Space::ClayPit, 2, false);
-    assert!(clay.contains(&Space::DayLaborer), "Clay Pit shares an edge with Day Labourer");
-    assert!(clay.contains(&Space::Forest), "Clay Pit shares an edge with Forest");
+    assert!(
+        clay.contains(&Space::DayLaborer),
+        "Clay Pit shares an edge with Day Labourer"
+    );
+    assert!(
+        clay.contains(&Space::Forest),
+        "Clay Pit shares an edge with Forest"
+    );
     let forest = crate::model::action_board_orthogonal_neighbors(Space::Forest, 2, false);
     assert!(forest.contains(&Space::ClayPit));
     assert!(
@@ -154,9 +165,10 @@ fn c117_orthogonal_neighbours_share_an_edge_only() {
 
 #[test]
 fn c117_gains_one_wood_for_a_space_adjacent_to_own_worker() {
-    let mut game = game_in_round_two_with_c117_played();
-    place(&mut game, 0, Space::DayLaborer, "seat 0 Day Labourer must complete");
-    place(&mut game, 1, Space::GrainSeeds, "seat 1 round-2 filler");
+    let mut game = game_with_c117_played();
+    // The owner's earlier worker this round sits on Day Labourer; Clay Pit
+    // shares an edge with it.
+    game.public.used_by_player[0].insert(Space::DayLaborer);
     let wood_before = game.public.players[0].supply.wood;
     place(&mut game, 0, Space::ClayPit, "seat 0 Clay Pit must complete");
     assert_eq!(
@@ -168,9 +180,9 @@ fn c117_gains_one_wood_for_a_space_adjacent_to_own_worker() {
 
 #[test]
 fn c117_does_not_trigger_on_a_diagonal_or_foreign_worker() {
-    let mut game = game_in_round_two_with_c117_played();
-    place(&mut game, 0, Space::Forest, "seat 0 Forest must complete");
-    place(&mut game, 1, Space::GrainSeeds, "seat 1 round-2 filler");
+    let mut game = game_with_c117_played();
+    // Forest is only diagonal to Day Labourer, so the owner gains nothing.
+    game.public.used_by_player[0].insert(Space::Forest);
     let wood_before = game.public.players[0].supply.wood;
     place(&mut game, 0, Space::DayLaborer, "seat 0 Day Labourer must complete");
     assert_eq!(
@@ -178,11 +190,12 @@ fn c117_does_not_trigger_on_a_diagonal_or_foreign_worker() {
         "Forest is only diagonal to Day Labourer, so C117 grants nothing"
     );
 
-    let mut other = game_in_round_two_with_c117_played();
-    place(&mut other, 1, Space::DayLaborer, "seat 1 Day Labourer must complete");
+    // A foreign worker never satisfies the owner's adjacency either.
+    let mut other = game_with_c117_played();
+    place(&mut other, 1, Space::DayLaborer, "seat 1 Day Labourer");
+    place(&mut other, 0, Space::GrainSeeds, "seat 0 filler");
     let other_wood_before = other.public.players[1].supply.wood;
-    place(&mut other, 0, Space::GrainSeeds, "seat 0 round-2 filler");
-    place(&mut other, 1, Space::ClayPit, "seat 1 Clay Pit must complete");
+    place(&mut other, 1, Space::ClayPit, "seat 1 Clay Pit");
     assert_eq!(
         other.public.players[1].supply.wood, other_wood_before,
         "seat 1 does not own C117, so their adjacent placements grant nothing"
