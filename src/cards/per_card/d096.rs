@@ -92,6 +92,7 @@ mod tests {
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space, Supply};
+    use crate::pending::PendingResolution;
 
     const CARD: &str = "D096";
     const SPEC: &str = include_str!(concat!(
