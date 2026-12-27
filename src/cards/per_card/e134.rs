@@ -244,6 +244,32 @@ mod tests {
         assert_eq!(stored(&game, 0), vec![CardStorageItem::Good(Good::Grain)]);
     }
     #[test]
+    fn e134_preview_keeps_a059_mandatory_exchange_before_storage() {
+        let mut game = any_game();
+        assert!(game.card_set.definition("A059").is_some());
+        game.cards.undealt.retain(|id| id != "A059");
+        game.public.players[0].played_cards.push("A059".into());
+        game.public.round = 4;
+        let owner = &mut game.public.players[0];
+        owner.supply.vegetable = 3;
+        owner.supply.food = 20;
+        owner.farm[6].tile = Tile::Field {
+            crop: Some(crate::model::Crop::Vegetable),
+            remaining: 1,
+        };
+        let mut feeding = vec![FeedingPlan::default(); game.public.players.len()];
+        feeding[0].e134_store_crop = Some(Good::Vegetable);
+        let mut preview = game.clone();
+        preview.harvest_fields_for_preview_with_plan(&feeding).unwrap();
+        assert_eq!(preview.public.players[0].supply.vegetable, 2);
+        assert_eq!(preview.public.players[0].supply.food, 26);
+        assert_eq!(stored(&preview, 0), vec![CardStorageItem::Good(Good::Vegetable)]);
+        run_harvest(&mut game, feeding).unwrap();
+        assert_eq!(game.public.players[0].supply.vegetable, 2);
+        assert_eq!(stored(&game, 0), stored(&preview, 0));
+    }
+
+    #[test]
     fn e134_real_r4_storage_requires_a_crop_from_this_field_phase() {
         use crate::engine::{Action, Detail, Plant};
         use crate::harvest::SimpleHarvestDetails;

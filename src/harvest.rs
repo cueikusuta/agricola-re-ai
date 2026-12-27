@@ -856,16 +856,17 @@ impl Game {
         } else {
             Vec::new()
         };
-        self.harvest_fields_with_plan(plans)?;
-        if has_a059 {
-            apply_a059_potato_ridger_after_fields(
-                &mut self.public.players,
-                &vegetable_receipts,
-                plans,
-                &self.card_set.definitions,
-            )?;
+        if !has_a059 {
+            return self.harvest_fields_with_plan(plans);
         }
-        Ok(())
+        let receipts = self.harvest_fields_with_plan_receipts(plans)?;
+        apply_a059_potato_ridger_after_fields(
+            &mut self.public.players,
+            &vegetable_receipts,
+            plans,
+            &self.card_set.definitions,
+        )?;
+        self.store_e134_crop_receipts(plans, &receipts)
     }
 
     /// Pre-field payments must see the same supply and standing crops in
