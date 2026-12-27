@@ -403,6 +403,22 @@ mod tests {
         let (first, second) = (cells[0], cells[1]);
         game.public.players[0].farm[first].stable = true;
         game.public.players[0].farm[second].stable = true;
+        // Cell 0 borders the house rooms, so a one-cell pasture there is
+        // rejected ("pasture may not touch house"); pick the first
+        // empty-farmyard pair whose cells do not touch the house.
+        let touches_house = |game: &Game, cell: usize| {
+            crate::model::neighbors(cell).iter().any(|&n| {
+                matches!(game.public.players[0].farm[n].tile, Tile::Room { .. })
+                    || matches!(game.public.players[0].farm[cell].tile, Tile::Room { .. })
+            })
+        };
+        let pair = (0..cells.len() - 1)
+            .map(|i| (cells[i], cells[i + 1]))
+            .find(|&(a, b)| !touches_house(&game, a) && !touches_house(&game, b))
+            .expect("a non-house-touching empty-farmyard pair exists");
+        let (first, second) = pair;
+        game.public.players[0].farm[first].stable = true;
+        game.public.players[0].farm[second].stable = true;
         // Fill the enhanced (first) stable with 3 sheep.
         acquire_into_stable(&mut game, Animal::Sheep, first);
         reopen_space(&mut game, Space::AnimalMarket);
