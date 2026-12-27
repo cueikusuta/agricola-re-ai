@@ -70,6 +70,13 @@ fn multi_type_role_table() -> BTreeMap<&'static str, Vec<CardRole>> {
         "D060",
         vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
     );
+    // A060 東洋かまど (Oriental Fireplace) prints 「小進歩または大進歩」 and
+    // is dealt/drafted as a Minor Improvement; it may count as one major
+    // improvement instead whenever that role is favourable.
+    table.insert(
+        "A060",
+        vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
+    );
     table
 }
 

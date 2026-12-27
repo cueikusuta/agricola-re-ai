@@ -4293,6 +4293,13 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C060 陶工の小窯 (Small Potter's Oven): immediately before each Bake
+    /// Bread action, the owner may build one of `options` from the major
+    /// improvement supply board at its normal cost. The nested Bake Bread
+    /// granted by the newly built oven does not re-trigger this effect.
+    BeforeBakeBuildMajorImprovement {
+        options: Vec<Improvement>,
+    },
     /// E088 柵作りの達人 (Master Fencer): once the owner lives in a stone
     /// house, at the start of each round the owner MAY pay wood to build
     /// fences, choosing one of `options` (printed, in order: pay 2 wood to
