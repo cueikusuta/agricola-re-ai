@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-26",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "規則意味論確定（Compendium v4.1 / BGA wiki ?p=2693 / BGA forum t=48901）: プレイ時に食料1を得る。職業コスト支払いごとに任意で建築資材（木/レンガ/葦/石）1つを食料2までの代わりとして支払える（1食料コストにも使用可・差額返還なし、1回の職業プレイにつき1資材まで）。実装: src/cards/per_card/e060.rs（CardEffect::OnPlayGain Food1 + PassiveRule::WorkingGloves）＋支払い接続（src/model/player_methods.rs の OccupationCost scope 比率処理、明示 CostSubstitutionPlan と自動不足補填の両対応）。2/3/4人eligibilityはunknownのまま。"
   }
 }
