@@ -387,7 +387,9 @@ fn a156_definition_is_dealt_for_four_players() {
     );
     for players in 2usize..=4 {
         assert_eq!(
-            card_set_for_game(players, true).definition("A156").is_some(),
+            card_set_for_game(players, true)
+                .definition("A156")
+                .is_some(),
             players == 4,
             "A156 deal eligibility at {players} players"
         );
