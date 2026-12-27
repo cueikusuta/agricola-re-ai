@@ -775,6 +775,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || b015_pasture_pending(p, 0)
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
@@ -1311,6 +1312,9 @@ fn preview_resume_post_work_sequence(
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
+    }
+    if game.pending().is_some_and(|p| b015_pasture_pending(p, 0)) {
+        return game.preview_resume_b015_pasture(choice, space);
     }
     if game
         .pending()
@@ -2265,6 +2269,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
     }
+    if b015_pasture_pending(decision, 0) {
+        return b015_pasture_view(game, decision, id, true);
+    }
     if decision.is_c147_d164_cattle_order() {
         let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
             return None;
@@ -2503,6 +2510,7 @@ impl Session {
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("b015_pasture") => b015_pasture_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
@@ -3098,6 +3106,66 @@ fn c016_fences(pending: &PendingDecision, player: usize) -> bool {
 fn c016_view(game: &Game, id: u64, cancellable: bool) -> Value {
     json!({"type":"c016_fences", "player":0, "source_card":"C016", "decision_id":id,
         "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
+}
+
+fn b015_pasture_pending(pending: &PendingDecision, player: usize) -> bool {
+    pending.player == player
+        && matches!(
+            &pending.kind,
+            PendingKind::AfterWorkerBuildPastureFromGainedWood { source_card, .. }
+                if source_card == "B015"
+        )
+}
+
+fn b015_pasture_view(game: &Game, pending: &PendingDecision, id: u64, cancellable: bool) -> Option<Value> {
+    let PendingKind::AfterWorkerBuildPastureFromGainedWood {
+        source_card,
+        trigger_space,
+        wood_budget,
+        free_fence_segments,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0
+        || !game
+            .public
+            .players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == source_card)
+    {
+        return None;
+    }
+    Some(json!({"type":"b015_pasture", "player":0, "source_card":source_card,
+        "decision_id":id, "cancellable":cancellable,
+        "trigger_space":serde_json::to_value(trigger_space).ok()?,
+        "wood_budget":wood_budget, "free_fence_segments":free_fence_segments,
+        "hints":Game::fence_hints_for_payer(&game.public.players[0])}))
+}
+
+fn b015_pasture_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|v| v.len() == 2) {
+        return Err("牧場を選ぶか、辞退してください。".into());
+    }
+    let value = input
+        .get("detail")
+        .ok_or("牧場を選ぶか、辞退してください。")?;
+    let detail = if value.is_null() {
+        None
+    } else {
+        let detail = serde_json::from_value::<Detail>(value.clone())
+            .map_err(|_| "柵を建てる牧場の指定が不正です。".to_string())?;
+        if !matches!(
+            detail,
+            Detail::Fence { .. } | Detail::FenceDetailed { .. }
+        ) {
+            return Err("柵を建てる牧場を指定してください。".into());
+        }
+        Some(detail)
+    };
+    Ok(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail })
 }
 
 fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -4474,6 +4542,8 @@ impl Session {
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
+                _ if b015_pasture_pending(pending, 0) =>
+                    b015_pasture_view(&self.game, pending, pending.id, false).unwrap_or(Value::Null),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c022_offer() =>
                 {
@@ -5228,7 +5298,7 @@ impl Session {
             return None;
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
-            if game.pending().is_some_and(|p| c016_fences(p, 0)))
+            if game.pending().is_some_and(|p| c016_fences(p, 0) || b015_pasture_pending(p, 0)))
         {
             return Some("畑の柵の選択と収穫を確定するか、手を取り消してから保存してください");
         }
@@ -5933,6 +6003,23 @@ impl Session {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("ペーパーナイフの抽選を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|p| b015_pasture_pending(p, 0)) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("工作台の牧場選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -7784,6 +7871,7 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
+            _ if b015_pasture_pending(pending, 0) => b015_pasture_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
