@@ -8129,7 +8129,6 @@ fn c071_actual_e058_skip_does_not_offer_sow_for_unrealized_births() {
     }
 }
 
-
 fn d093_real_web_before_second_r4_worker(start: usize) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::AnimalPlan;
