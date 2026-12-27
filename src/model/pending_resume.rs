@@ -1410,6 +1410,23 @@ impl Game {
             .collect()
     }
 
+    pub(crate) fn preview_resume_e097_work(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| Self::e097_work_offer(pending)
+            && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                if completion.action.space == space))
+        {
+            return Err("expected an ordinary Beneficiary work offer".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// E097 受益者 (Beneficiary): resolve the 3rd-occupation follow-up offer.
     /// The resolution payload names at most one occupation
     /// (`{"card_id": ..., "option": ...?}`) and at most one minor
