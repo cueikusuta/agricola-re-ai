@@ -1418,6 +1418,44 @@ impl Game {
             }
         }
 
+        // C003 馬車旅行 (Carriage Trip): offer the optional immediate extra
+        // placement when played during the work phase and the owner still
+        // has an unplaced person after the current placement. The current
+        // placement has not committed yet, so `workers_placed` is one short;
+        // requiring a strict gap below the quota means one person remains
+        // after the commit. The offer pauses through the post-work chain,
+        // and confirming grants the extra turn via
+        // `immediate_extra_worker_player`.
+        if self.pending.is_none()
+            && self.public.active_player == player
+            && self.public.work_quota.get(player).copied().unwrap_or(0)
+                > self
+                    .public
+                    .workers_placed
+                    .get(player)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1)
+            && card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, crate::cards::CardEffect::OnPlayCarriageTrip))
+        {
+            self.pending = Some(crate::pending::PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::Custom {
+                    source_card: "C003".to_owned(),
+                    payload: serde_json::json!({
+                        "type": "c003_extra_placement",
+                        "card": "C003",
+                    }),
+                },
+                String::new(),
+                serde_json::json!({"phase": "After", "card_index": 0, "effect_index": 0}),
+            ));
+        }
+
         // Register card-provided action spaces (A039, A162, D116, E161).
         self.register_card_action_spaces(player, card_id);
 

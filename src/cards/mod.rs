@@ -4309,6 +4309,12 @@ pub enum CardEffect {
     BeforeBakeBuildMajorImprovement {
         options: Vec<Improvement>,
     },
+    /// A081 Interim Storage releases all stored units of each listed good
+    /// together at the start of the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
+    },
 }
 
 impl CardEffect {

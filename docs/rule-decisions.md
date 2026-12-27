@@ -1466,7 +1466,8 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - **確定した解釈**:
   - **発動対象**: 柵で新たな農場スペースを1マス以上囲って牧場を作った（または広げた）直後に石材2を得る。既存牧場の内部仕切り（分割）、畑の耕作、部屋や厩の建設では発動しない（BGA バグ報告 `#149263`・`#157946` で開発者確認済み）。
   - **出典間の差異と確定方針**: Unofficial Compendium v4.1（英語版）には回数上限の記載がない一方、BGA アグリコラカード情報 wiki（`?p=3133`）および台帳は**「各労働フェイズに1回まで（once per work phase）」**の上限を記載している。2026-12-04 のプロジェクト方針（出典同士が食い違う場合は BGA 優先）に基づき、**各労働フェイズ1回まで**を確定解釈とする（一次出典による確定ではなくプロジェクト方針による確定として区別して記録）。
-- **残存ブロッカー（`needs_resolution` 維持）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装。
+- **残存ブロッカー（当時）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は当時 `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装だった。
+- **解消（2026-12-28）**: `frequency: "once_per_work_phase"` を確定語彙に昇格し、`src/card_events/conditions.rs` と `src/card_events/resolve/build_and_card_hooks.rs` で労働フェイズ1回の上限を記録・検証する実装を追加。`B124.json` は `bga_checked`/`tested`、台帳は `bga_checked`/`tested` へ昇格。
 - **出典**:
   - BGA アグリコラカード情報 wiki（B124）: https://agricola.cloudfree.jp/?p=3133
   - Agricola Revised Edition Unofficial Compendium v4.1（B124 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
