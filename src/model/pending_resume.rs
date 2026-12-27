@@ -1683,7 +1683,7 @@ impl Game {
                 give.push((good, count));
             }
         }
-        let cap = self.public.players[owner].family;
+        let cap = u32::from(self.public.players[owner].family);
         crate::on_play_immediate_ops::apply_emergency_seller_exchange(
             &mut self.public.players[owner].supply,
             cap,
