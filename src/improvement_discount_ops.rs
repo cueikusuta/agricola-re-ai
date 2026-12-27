@@ -171,6 +171,10 @@ pub fn d096_improvement_options(
         if card.kind != crate::cards::CardKind::MinorImprovement {
             continue;
         }
+        // A play-time choice (OnPlayChoiceGain) would normally require its
+        // own follow-up decision. The granted-action resolver here only pays
+        // for and plays the improvement, so such minors are left out instead
+        // of presenting an option that cannot complete in this pending path.
         if card
             .effects
             .iter()

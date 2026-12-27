@@ -478,4 +478,46 @@ mod tests {
             "only the owner gains the wood"
         );
     }
+
+    #[test]
+    fn d096_room_build_offer_is_visible_and_answerable_in_web() {
+        let mut game = game_with_d096_in_hand();
+        game.cards.hands[0].retain(|id| id != CARD);
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        game.public.players[0].supply.wood = 10;
+        game.public.players[0].supply.reed = 4;
+        game.public.active_player = 0;
+        let cell = game.detail_hints(Space::FarmExpansion).room_cells[0];
+        let crate::pending::Transition::Paused(pending) = game
+            .apply_with_decisions(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![cell],
+                    stables: vec![],
+                },
+            })
+            .expect("building a room succeeds")
+        else {
+            panic!("D096 must pause for the web offer");
+        };
+        let decision_id = pending.id;
+        let save: serde_json::Value =
+            serde_json::from_str(&game.save_json().expect("D096 save")).expect("save JSON");
+        let mut session = crate::web::Session::new(game.config.clone()).expect("web session");
+        session.import_save(&save).expect("import D096 save");
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "major_or_minor_improvement");
+        assert_eq!(decision["source_card"], CARD);
+        assert_eq!(decision["declinable"], true);
+        assert!(!decision["options"]
+            .as_array()
+            .expect("offered improvements")
+            .is_empty());
+        session
+            .resolve_decision(&serde_json::json!({
+                "decision_id": decision_id,
+                "option": null
+            }))
+            .expect("the web can decline the D096 offer");
+    }
 }

@@ -4028,6 +4028,18 @@ impl Session {
                         "declinable": declinable,
                     })
                 },
+                PendingKind::MajorOrMinorImprovementAction {
+                    source_card,
+                    options,
+                    declinable,
+                    ..
+                } if pending.player == 0 => json!({
+                    "type": "major_or_minor_improvement",
+                    "decision_id": pending.id,
+                    "source_card": source_card,
+                    "options": options,
+                    "declinable": declinable,
+                }),
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -7312,6 +7324,28 @@ impl Session {
                     input,
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
+            }
+            PendingKind::MajorOrMinorImprovementAction {
+                options,
+                declinable,
+                ..
+            } => {
+                check_construction_id(input, pending.id)?;
+                let option = match input.get("option") {
+                    Some(Value::Null) if *declinable => None,
+                    Some(value) => {
+                        let index = value
+                            .as_u64()
+                            .and_then(|n| usize::try_from(n).ok())
+                            .ok_or("進歩を選ぶか、辞退してください。")?;
+                        if options.get(index).is_none() {
+                            return Err("その進歩は選択できません。".into());
+                        }
+                        Some(index)
+                    }
+                    None => return Err("進歩を選ぶか、辞退してください。".into()),
+                };
+                PendingResolution::MajorOrMinorImprovementAction { option }
             }
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
