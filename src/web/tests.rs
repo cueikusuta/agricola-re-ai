@@ -13022,7 +13022,8 @@ fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
             hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
         }
     }
-    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
     game.public.players[0].supply.food = 1;
     game.public.players[0]
         .schedule_round_space_grant_action(
