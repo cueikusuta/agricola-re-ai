@@ -4325,6 +4325,33 @@ impl Game {
         next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
     ) -> Result<Transition> {
+        self.resume_before_work_stopping(
+            player,
+            stage,
+            next_owner,
+            next_card_index,
+            completion,
+            None,
+        )
+    }
+
+    /// Before-work resume that can stop as soon as the core placement is
+    /// committed (E130's Web final-worker pre-harvest staging). Mirrors the
+    /// PostWorkSequence contract of `resume_post_work`: with
+    /// `stop_before_harvest` set, the placement must finish the round's
+    /// harvest and the resume ends there (Completed) instead of generating
+    /// feeding/breeding and advancing. A further pause raised along the way
+    /// still returns Paused normally.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn resume_before_work_stopping(
+        &mut self,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        next_card_index: usize,
+        mut completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+    ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
         }
@@ -4442,6 +4469,13 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if let Some(expected_space) = stop_before_harvest {
+            if !will_harvest || completion.action.space != expected_space {
+                return Err("expected the specified final worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {

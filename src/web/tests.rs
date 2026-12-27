@@ -10545,6 +10545,115 @@ fn e130_web_live_offer_can_decline_or_buy_at_discount() {
     }
 }
 
+
+#[test]
+fn e130_web_final_worker_offer_stages_before_manual_harvest() {
+    use crate::engine::action_grant_tests::draft;
+    use crate::model::{Improvement, RoundCard, Tile};
+    fn e130_final_session() -> Session {
+        let mut game = draft("E130", 2);
+        let round_card = RoundCard::FamilyGrowthWithRoom;
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.clay = 2;
+        if !game.public.revealed.contains(&round_card) {
+            game.public.revealed.push(round_card);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
+        }
+        let config = game.config.clone();
+        let mut session = Session::new(config).unwrap();
+        session.game = game;
+        session
+            .play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation { card_id:"E130".into() }}))
+            .unwrap();
+        // Drive the round to its last placement by direct state setup:
+        // both seats one worker short of their quota in a harvest round.
+        {
+            let game = &mut session.game;
+            let quota = game.public.work_quota.clone();
+            let placed: Vec<u8> = quota.iter().map(|q| q.saturating_sub(1)).collect();
+            game.public.workers_placed = placed;
+            if !crate::model::HARVEST_ROUNDS.contains(&game.public.round) {
+                // Reveal up to the first harvest round boundary.
+                let target = *crate::model::HARVEST_ROUNDS.iter().next().unwrap();
+                while (game.public.round as usize) < target {
+                    if let Some(next) = game.hidden_round_deck.first().cloned() {
+                        game.hidden_round_deck.remove(0);
+                        game.public.revealed.push(next);
+                        game.public.round = game.public.revealed.len() as u8;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            // Make sure the wish-for-children space is still available.
+            game.public.used.retain(|s| *s != Space::FamilyGrowthWithRoom);
+            game.public.active_player = 0;
+            game.pending = None;
+        }
+        session
+    }
+    for accepted in [false, true] {
+        let mut session = e130_final_session();
+        let before_public = session.game.public.clone();
+        session
+            .play(&json!({"space":Space::FamilyGrowthWithRoom,"detail":Detail::None}))
+            .unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "e130_discounted_improvement");
+        assert_eq!(offer["cancellable"], true, "staged final-worker offer is cancellable");
+        assert!(session.export_save().is_err(), "save stays blocked while staged");
+        assert_eq!(session.game.public, before_public, "staging does not commit the placement");
+        let id = offer["decision_id"].as_u64().unwrap();
+        let fireplace = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|option| {
+                option["kind"] == "major"
+                    && option["improvement_id"] == Improvement::Fireplace2.id()
+            })
+            .expect("Fireplace2 must be offered at a discount");
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()}))
+            .is_err());
+        assert_eq!(session.view()["decision"], offer);
+        let answer = if accepted {
+            json!({"decision_id":id,"option":fireplace})
+        } else {
+            json!({"decision_id":id,"option":null})
+        };
+        session.resolve_decision(&answer).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("manual feeding must follow the E130 final-worker answer");
+        };
+        let preview = work.preview(&session.game, None).unwrap();
+        if accepted {
+            assert!(preview.players[0].improvements.contains(&Improvement::Fireplace2));
+            assert_eq!(preview.players[0].supply.clay, 1);
+        } else {
+            assert!(!preview.players[0].improvements.contains(&Improvement::Fireplace2));
+            assert_eq!(preview.players[0].supply.clay, 2);
+        }
+        assert_eq!(preview.players[0].family, 3, "family growth still runs after the offer");
+        assert_eq!(session.game.public, before_public, "preview projection must not commit");
+    }
+    // Whole-stage cancel returns to the pre-placement state.
+    let mut cancelled = e130_final_session();
+    let before_public = cancelled.game.public.clone();
+    cancelled
+        .play(&json!({"space":Space::FamilyGrowthWithRoom,"detail":Detail::None}))
+        .unwrap();
+    let id = cancelled.view()["decision"]["decision_id"].as_u64().unwrap();
+    cancelled
+        .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+        .unwrap();
+    assert_eq!(cancelled.game.public, before_public);
+    assert!(cancelled.pending.is_none());
+}
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     use crate::model::RoundCard;

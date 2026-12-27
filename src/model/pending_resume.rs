@@ -162,6 +162,10 @@ impl Game {
                 &pending.continuation,
                 crate::pending::Continuation::PostWork { completion, .. }
                     if completion.action.space == space
+            ) || matches!(
+                &pending.continuation,
+                crate::pending::Continuation::BeforeWork { completion, .. }
+                    if completion.action.space == space
             )
         }) || !matches!(
             &resolution,

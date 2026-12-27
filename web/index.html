@@ -1601,8 +1601,7 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
   }
  }else if(decision.type==="major_or_minor_improvement"||decision.type==="e130_discounted_improvement"){
-  if(decision.type==="e130_discounted_improvement")$("notice").textContent="やり手：家族増員スペース使用前に、選んだ資材1つ分安く進歩を建設・プレイできます。";
-  $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
+  $("notice").textContent=decision.type==="e130_discounted_improvement"?"やり手：家族増員スペース使用前に、選んだ資材1つ分安く進歩を建設・プレイできます。":cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{
    const cost=Object.entries(option.cost??{}).map(([good,n])=>(goods[good]??good)+n).join("＋");
    const b=document.createElement("button");b.textContent=cardLabel(option.card_id??option.improvement_id)+(cost?"："+cost:"");

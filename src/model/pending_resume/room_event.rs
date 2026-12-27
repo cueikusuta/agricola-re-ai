@@ -298,12 +298,17 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
+            } => match self.resume_before_work_stopping(
                 player,
                 stage,
                 next_owner,
                 next_card_index,
                 *completion,
+                match room_source {
+                    RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+                    RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+                    _ => None,
+                },
             ) {
                 Err(err) => {
                     *self = state_snapshot;
