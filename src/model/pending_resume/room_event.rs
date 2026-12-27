@@ -4,6 +4,172 @@
 use super::super::*;
 
 impl Game {
+    fn validate_continuation_space_availability(
+        &self,
+        continuation: &crate::pending::Continuation,
+        allow_occupied: bool,
+    ) -> Result<(), String> {
+        let check_space =
+            |player: usize, space: Space, space_applied: bool| -> Result<(), String> {
+                let available = self.available_spaces_for_resume();
+                let space_available = if space.is_card_action_space() {
+                    self.card_space_enterable_for_resume(space, player)
+                } else {
+                    available.contains(&space)
+                };
+                let occupied_reentry_allowed = allow_occupied
+                    && self.public.used.contains(&space)
+                    && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
+                if space_applied {
+                    if !self.public.used.contains(&space) {
+                        return Err(format!(
+                            "resume claims space {space:?} already applied, but it is not marked used"
+                        ));
+                    }
+                } else if !space_available
+                    && !occupied_reentry_allowed
+                    && !self.passive_shared_space_allowed(player, space)
+                {
+                    return Err(format!(
+                        "resume cannot use space {space:?}: not available at resume time"
+                    ));
+                }
+                Ok(())
+            };
+        match continuation {
+            crate::pending::Continuation::PostWork {
+                player,
+                completion,
+                resume,
+            } => {
+                let space = self
+                    .canonical_typed_action(&completion.action)?
+                    .map_or(completion.action.space, |action| action.space);
+                check_space(*player, space, resume.space_applied)
+            }
+            crate::pending::Continuation::BeforeWork {
+                player, completion, ..
+            }
+            | crate::pending::Continuation::AfterActionExecution { player, completion } => {
+                let space = self
+                    .canonical_typed_action(&completion.action)?
+                    .map_or(completion.action.space, |action| action.space);
+                check_space(*player, space, false)
+            }
+            crate::pending::Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied: nested_allow,
+            } => {
+                self.validate_continuation_space_availability(
+                    inner,
+                    allow_occupied || *nested_allow,
+                )?;
+                self.validate_continuation_space_availability(outer, allow_occupied)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn resume_nested_continuation(
+        &mut self,
+        inner: crate::pending::Continuation,
+        outer: crate::pending::Continuation,
+        allow_occupied: bool,
+        stop_before_harvest: Option<Space>,
+    ) -> Result<Transition, String> {
+        let inner_transition = match inner {
+            crate::pending::Continuation::None => Transition::Completed,
+            crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion,
+            } => self.resume_post_work_impl(
+                player,
+                resume,
+                *completion,
+                None,
+                false,
+                Some((&outer, allow_occupied)),
+            )?,
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                completion,
+            } => self.resume_before_work_impl(
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                *completion,
+                Some((&outer, allow_occupied)),
+            )?,
+            crate::pending::Continuation::AfterActionExecution { player, completion } => {
+                self.resume_after_action_execution(
+                    player,
+                    *completion,
+                    Some((&outer, allow_occupied)),
+                )?
+            }
+            crate::pending::Continuation::Nested {
+                inner: deep_inner,
+                outer: deep_outer,
+                allow_occupied: deep_allow,
+            } => {
+                let combined_outer = crate::pending::Continuation::Nested {
+                    inner: deep_outer,
+                    outer: Box::new(outer),
+                    allow_occupied,
+                };
+                return self.resume_nested_continuation(
+                    *deep_inner,
+                    combined_outer,
+                    allow_occupied || deep_allow,
+                    stop_before_harvest,
+                );
+            }
+            _ => return Err("unsupported nested continuation".into()),
+        };
+        if matches!(inner_transition, Transition::Paused(_)) {
+            return Ok(inner_transition);
+        }
+        match outer {
+            crate::pending::Continuation::None => Ok(self
+                .pending()
+                .map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })),
+            crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion,
+            } => self.resume_post_work(player, resume, *completion, stop_before_harvest, false),
+            crate::pending::Continuation::BeforeWork {
+                player,
+                stage,
+                next_owner,
+                next_card_index,
+                completion,
+            } => self.resume_before_work(player, stage, next_owner, next_card_index, *completion),
+            crate::pending::Continuation::AfterActionExecution { player, completion } => {
+                self.resume_after_action_execution(player, *completion, None)
+            }
+            crate::pending::Continuation::Nested {
+                inner: next_inner,
+                outer: next_outer,
+                allow_occupied: next_allow,
+            } => self.resume_nested_continuation(
+                *next_inner,
+                *next_outer,
+                next_allow,
+                stop_before_harvest,
+            ),
+            _ => Err("unsupported outer continuation".into()),
+        }
+    }
+
     pub(super) fn resume_pending_with_room_event(
         &mut self,
         resolution: PendingResolution,
@@ -39,8 +205,15 @@ impl Game {
                 .map(|td| td.site)
                 .unwrap_or(crate::registry::EventKind::WorkerPlaced);
             // Get execution context site from continuation (PostWork) or context
+            let effective_continuation = {
+                let mut cursor = &pending.continuation;
+                while let crate::pending::Continuation::Nested { inner, .. } = cursor {
+                    cursor = inner;
+                }
+                cursor
+            };
             let execution_site = if let crate::pending::Continuation::PostWork { resume, .. } =
-                &pending.continuation
+                effective_continuation
             {
                 match resume.step {
                     crate::pending::ChainStep::AfterHarvestBake => crate::registry::EventKind::Bake,
@@ -60,7 +233,7 @@ impl Game {
                     }
                 }
             } else if matches!(
-                &pending.continuation,
+                effective_continuation,
                 crate::pending::Continuation::FreeRenovation { .. }
             ) {
                 crate::registry::EventKind::ClayConstruction
@@ -94,51 +267,12 @@ impl Game {
         // used space: the consistency it claims (`used` membership) is
         // enforced instead of re-running the availability filter, which by
         // definition excludes the action's own used space.
-        if let crate::pending::Continuation::PostWork {
-            player,
-            completion,
-            resume,
-            ..
-        } = &pending.continuation
-        {
-            let space = self
-                .canonical_typed_action(&completion.action)?
-                .map_or(completion.action.space, |action| action.space);
-            let available = self.available_spaces_for_resume();
-            let space_available = if space.is_card_action_space() {
-                self.card_space_enterable_for_resume(space, *player)
-            } else {
-                available.contains(&space)
-            };
-            if resume.space_applied {
-                if !self.public.used.contains(&space) {
-                    return Err(format!(
-                        "resume claims space {space:?} already applied, but it is not marked used"
-                    ));
-                }
-            } else if !space_available && !self.passive_shared_space_allowed(*player, space) {
-                // A025/A026 shared entry: the target space is already in
-                // `used` (another player occupies it), so the availability
-                // filter cannot see it; the same passive gate the original
-                // apply used keeps the resume legal.
-                return Err(format!(
-                    "resume cannot use space {space:?}: not available at resume time"
-                ));
-            }
-        } else if let crate::pending::Continuation::BeforeWork {
-            player, completion, ..
-        } = &pending.continuation
-        {
-            let space = self
-                .canonical_typed_action(&completion.action)?
-                .map_or(completion.action.space, |action| action.space);
-            let available = self.available_spaces_for_resume();
-            if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
-                return Err(format!(
-                    "resume cannot use space {space:?}: not available at resume time"
-                ));
-            }
-        }
+        self.validate_continuation_space_availability(&pending.continuation, false)?;
+        let stop_before_harvest = match room_source {
+            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
+            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
+            _ => None,
+        };
         // P1-2 FIX: Atomicity - snapshot the ENTIRE game (including the still-
         // stored pending decision) before any fallible operation, so any Err
         // in the resume chain restores pending, state, and log completely.
@@ -168,8 +302,15 @@ impl Game {
                         }
                         child.context["ordered_effects"] = tail.clone();
                     } else {
+                        let effective = {
+                            let mut cursor = &pending.continuation;
+                            while let crate::pending::Continuation::Nested { inner, .. } = cursor {
+                                cursor = inner;
+                            }
+                            cursor
+                        };
                         if !matches!(
-                            pending.continuation,
+                            effective,
                             crate::pending::Continuation::PostWork { .. }
                                 | crate::pending::Continuation::FreeRenovation { .. }
                         ) {
@@ -322,7 +463,10 @@ impl Game {
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
                 if let Some(child) = self.pending.as_ref().filter(|decision| {
-                    decision.context.get("ordered_effects").is_some()
+                    matches!(
+                        decision.continuation,
+                        crate::pending::Continuation::Nested { .. }
+                    ) || decision.context.get("ordered_effects").is_some()
                         || crate::paper_knife::is_child(decision)
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
@@ -394,16 +538,61 @@ impl Game {
                         player,
                         resume,
                         completion,
-                        match room_source {
-                            RoomEventSource::GrainSequenceBeforeHarvest => Some(Space::GrainSeeds),
-                            RoomEventSource::PostWorkBeforeHarvest(space) => Some(space),
-                            _ => None,
-                        },
+                        stop_before_harvest,
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
                     ) {
                         Err(err) => {
                             // Restore all state on error
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
+                }
+            }
+            crate::pending::Continuation::AfterActionExecution { player, completion } => {
+                match self.resume_after_action_execution(player, *completion, None) {
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                    Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied,
+            } => {
+                if let Some(child) = self.pending.as_ref().filter(|decision| {
+                    decision.context.get("ordered_effects").is_some()
+                        || crate::paper_knife::is_child(decision)
+                        || decision.is_e167_dairy_offer()
+                        || decision.is_d096_improvement_offer()
+                        || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                }) {
+                    let mut child = child.clone();
+                    if matches!(child.continuation, crate::pending::Continuation::None) {
+                        child.continuation = crate::pending::Continuation::Nested {
+                            inner,
+                            outer,
+                            allow_occupied,
+                        };
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child.clone());
+                    }
+                    Transition::Paused(Box::new(child))
+                } else {
+                    match self.resume_nested_continuation(
+                        *inner,
+                        *outer,
+                        allow_occupied,
+                        stop_before_harvest,
+                    ) {
+                        Err(err) => {
                             *self = state_snapshot;
                             return Err(err);
                         }

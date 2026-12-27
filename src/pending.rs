@@ -203,6 +203,26 @@ pub enum Continuation {
     },
     /// Work-phase gains have settled. Start returning home after the room decision.
     AfterWorkPhaseRooms,
+    /// Execute `inner` to completion (which may itself pause across multiple
+    /// decisions, e.g. D151's extra placement running before-work, action
+    /// execution, and post-work), then resume `outer` without advancing the
+    /// turn in between. When `allow_occupied` is true, the inner action may
+    /// target an already-used space (excluding `TravelingPlayers` and an
+    /// occupied `MeetingPlace`).
+    Nested {
+        inner: Box<Continuation>,
+        outer: Box<Continuation>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        allow_occupied: bool,
+    },
+    /// Resume an action that paused inside `execute_growth_checked_worker`
+    /// (before its post-work chain started and before its placement committed).
+    /// Always carried inside `Continuation::Nested` for extra placements such
+    /// as D151 Spin Doctor.
+    AfterActionExecution {
+        player: usize,
+        completion: Box<WorkCompletion>,
+    },
 }
 
 /// The kind of decision pending.
@@ -1138,6 +1158,19 @@ pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> St
 }
 
 impl PendingDecision {
+    /// True for a D151 Spin Doctor optional extra-placement offer.
+    pub(crate) fn is_d151_extra_placement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if source_card == "D151"
+                && payload.get("action").and_then(serde_json::Value::as_str)
+                    == Some("d151_extra_placement_any_space")
+        )
+    }
+
     /// Exact native two-card market ordering, for either owner or CPU.
     pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
         matches!(&self.continuation, Continuation::PostWork { completion, .. }
