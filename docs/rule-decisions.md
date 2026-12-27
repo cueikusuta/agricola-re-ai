@@ -3171,3 +3171,12 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **仕様同期**: `data/bga-card-specs/C104.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約の第5使用ケースを `C104-fifth-use-begging-only` に更新した。
 - **実装ギャップ**: 現行エンジンはカード専用アクションスペース、物乞い付与、使用回数、10種品物からの別種選択を実装済みだが、5回目の使用を `UsesExhausted` で拒否する。5回目以降を物乞い1枚・品物0個で許可する変更は未実装であり、`implementation_status=in_progress` と `src/cards/per_card/c104.rs` のコメントで追跡する。
 - **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 D134 牡蠣食べ（Oyster Eater）— 人物残なし裁定の仕様同期と回帰テスト
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した「そのラウンドに配置できる人物が残っていない場合も Fishing 使用のボーナス点を得る」裁定を、仕様 JSON・契約・回帰テストへ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: 累積スペース「漁」が使用されるたび、所有者はボーナス1点を得る（他プレイヤーの使用を含む）。そのラウンドに所有者が配置できる人物を残していない場合も得点は支払われる。現行実装は Fishing 使用ごとに無条件で得点しており、この裁定と一致する。
+- **仕様同期**: `data/bga-card-specs/D134.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約に `D134-no-person-left-gain-point` を追加した。
+- **実装ギャップ**: 印刷された「そのラウンドの次の人物配置をスキップする」義務は、現行 work phase が `DeferredSkip` を参照しないため未配線である（D053 と同じギャップ）。得点半分は実装済みのため、`implementation_status=in_progress` と `src/cards/per_card/d134.rs` のコメントで追跡する。
+- **検証**: 追加した回帰テストが、所有者の配置枠を使い切った後に他プレイヤーが Fishing を使用しても所有者にボーナス1点が入ることを実エンジンで固定する。Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
