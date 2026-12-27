@@ -157,6 +157,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d159(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D159".into(),
+                effect_index: 1,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -229,7 +236,12 @@ impl Game {
                             }
                         }
                     }
+                    // D159's Exchange is enumerated only via can_declare_d159
+                    // above; the generic enumeration would bypass the buyout.
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                        if card_id == "D159" {
+                            continue;
+                        }
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
@@ -281,6 +293,23 @@ impl Game {
                                 card_id: card_id.clone(),
                                 effect_index,
                                 payload: AnytimePayload::Quantity(1),
+                            });
+                        }
+                    }
+                    // E022 ゲストルーム: offer the discard only while the card
+                    // still holds the food AND a person token is left in the
+                    // personal supply (`family < 5`, the E093/E125 bound).
+                    crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker {
+                        good,
+                        cost,
+                    } => {
+                        if self.card_counter_amount(player, card_id, *good) >= *cost
+                            && p.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                        {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
                             });
                         }
                     }
@@ -865,6 +894,18 @@ impl Game {
             .unwrap_or(0)
     }
 
+    /// Units of one `good` held on `card_id`'s own counter for `player`
+    /// (E022 ゲストルーム's stored food reads exactly this).
+    fn card_counter_amount(&self, player: usize, card_id: &str, good: Good) -> u32 {
+        self.public
+            .card_accumulations
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+            .and_then(|goods| goods.get(&good))
+            .copied()
+            .unwrap_or(0)
+    }
+
     /// Execute a free action with full transactional rollback and `Transition`
     /// reporting (`docs/vocab-design/anytime-free-actions.md` §6.3).
     pub fn apply_free_with_transition(
@@ -1217,6 +1258,95 @@ impl Game {
         Ok(())
     }
 
+    /// D159 葦売り (Reed Seller): declare the printed exchange. With no other
+    /// player able to pay the 2-food buyout, the 1 reed -> 3 food conversion
+    /// resolves immediately. Otherwise a Custom decision queue pauses the
+    /// free action: the owner is asked whether to offer the reed, each
+    /// other player who can pay is asked in clockwise order whether to
+    /// volunteer, and -- when several volunteer -- the owner chooses the
+    /// buyer (Compendium v4.1, secondary). Resolution lives in
+    /// `model::pending_resume::apply_d159_reed_seller` (E167 queue shape).
+    // D159 legality probe for legal_anytime_actions: the dedicated
+    // Simple declaration below (not the generic Exchange Quantity(1)
+    // enumeration, which would bypass the buyout queue).
+    pub(crate) fn can_declare_d159(&self, player: usize) -> bool {
+        self.current_action_window(player) != crate::engine::ActionWindow::Closed
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner.played_cards.iter().any(|c| c == "D159")
+                    && owner.supply.get(crate::model::Good::Reed) >= 1
+            })
+    }
+
+    pub(super) fn declare_d159(&mut self, player: usize) -> Result<()> {
+        if crate::engine::ActionWindow::Closed == self.current_action_window(player) {
+            return Err("D159 anytime window is closed for this player".into());
+        }
+        if player >= self.public.players.len()
+            || !self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|c| c == "D159")
+        {
+            return Err(format!("player {player} does not own played card D159"));
+        }
+        if self.public.players[player]
+            .supply
+            .get(crate::model::Good::Reed)
+            < 1
+        {
+            return Err("D159 requires 1 reed".into());
+        }
+        let n = self.public.players.len();
+        let candidates: Vec<usize> = (1..n)
+            .map(|step| (player + step) % n)
+            .filter(|&seat| {
+                self.public.players[seat]
+                    .supply
+                    .get(crate::model::Good::Food)
+                    >= 2
+            })
+            .collect();
+        if candidates.is_empty() {
+            let owner = &mut self.public.players[player];
+            owner.supply.pay(crate::model::Good::Reed, 1)?;
+            owner.supply.gain(crate::model::Good::Food, 3);
+            return Ok(());
+        }
+        let (next_player, rest) = candidates
+            .split_first()
+            .expect("candidates checked non-empty");
+        let context = serde_json::json!({
+            "type": "d159_reed_seller",
+            "phase": "offer_reed",
+            "owner": player,
+            "first_candidate": *next_player,
+            "remaining_players": rest,
+            "volunteers": [],
+        });
+        let mut child = PendingDecision::new(
+            self.next_decision_id,
+            player,
+            PendingKind::Custom {
+                source_card: "D159".to_owned(),
+                payload: serde_json::json!({
+                    "action": "offer_reed",
+                    "cost_reed": 1,
+                    "gain_food": 3,
+                    "buyout_food": 2,
+                }),
+            },
+            String::new(),
+            context.clone(),
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn execute_card_anytime(
         &mut self,
         id: usize,
@@ -1232,6 +1362,9 @@ impl Game {
         }
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
+        }
+        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d159(id);
         }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
@@ -1526,6 +1659,57 @@ impl Game {
                     .entry(*good)
                     .or_insert(0);
                 *entry = entry.checked_add(qty).ok_or("card counter overflow")?;
+            }
+            // E022 ゲストルーム (Guest Room): discard `cost` units of the stored
+            // `good` from this card's own counter and place one person from the
+            // personal supply in the current round. The grant keeps the E093 /
+            // E125 shape exactly — `work_quota += 1` plus a ReturnToSupply
+            // ledger entry — so the round boundary rebuilds the quota from
+            // `Player::family` and nothing has to be undone at the harvest.
+            crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker { good, cost } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("unexpected payload for a temporary worker placement".into());
+                }
+                if *cost == 0 {
+                    return Err("temporary worker cost must be positive".into());
+                }
+                let family = self.public.players[id].family;
+                let stored = self.card_counter_amount(id, card_id, *good);
+                if stored < *cost {
+                    return Err(format!("not enough {good:?} stored on {card_id}"));
+                }
+                if family >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS {
+                    return Err("no person left in the personal supply".into());
+                }
+                // Discard the stored units; the empty maps are pruned so the
+                // validators never see a zero-amount counter.
+                let mut empty_player = false;
+                if let Some(cards) = self.public.card_accumulations.get_mut(&id) {
+                    let goods = cards.entry(card_id.to_owned()).or_default();
+                    let entry = goods.entry(*good).or_insert(0);
+                    *entry = entry.saturating_sub(*cost);
+                    if *entry == 0 {
+                        goods.remove(good);
+                    }
+                    if goods.is_empty() {
+                        cards.remove(card_id);
+                    }
+                    empty_player = cards.is_empty();
+                }
+                if empty_player {
+                    self.public.card_accumulations.remove(&id);
+                }
+                // One round-only person: quota + 1 and the ledger entry the
+                // round boundary clears (E093/E125 `grant_*_extra_person`).
+                if let Some(quota) = self.public.work_quota.get_mut(id) {
+                    *quota = (*quota).saturating_add(1);
+                }
+                crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                    &mut self.public,
+                    id,
+                    card_id,
+                    crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                );
             }
             crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement { cost } => {
                 let imp = match payload {

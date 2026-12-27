@@ -201,8 +201,39 @@ impl Game {
         self.public
             .players
             .get(player_id)
-            .map(|p| crate::persistent_effects::effective_housing_capacity(p, self.public.round))
+            .map(|p| self.effective_housing_capacity_for(p))
             .unwrap_or(0)
+    }
+
+    /// D085 読書家 (Reader) live residence slots for `player`: 1 once the
+    /// owner has the threshold number of played occupations in front of
+    /// them (6 in a non-draft random-hand game, 7 in a draft-variant
+    /// game), else 0. Person capacity only — never a house room.
+    pub fn d085_residence_slots(&self, player: &Player) -> usize {
+        crate::housing_family_exceptions_ops::d085_reader_residence_slots_for_player(
+            player,
+            &self.card_set.definitions,
+            self.public.draft_variant_enabled,
+        ) as usize
+    }
+
+    /// Effective housing capacity for `player` in the current round: the
+    /// persistent-effects capacity (rooms and card housing modifiers) plus
+    /// the live D085 residence slot, which needs the game's card
+    /// definitions and selection mode and therefore lives at this level.
+    pub fn effective_housing_capacity_for(&self, player: &Player) -> usize {
+        crate::persistent_effects::effective_housing_capacity(player, self.public.round)
+            + self.d085_residence_slots(player)
+    }
+
+    /// Game-aware room-requiring family-growth check: the shared
+    /// persistent-effects gate plus the live D085 slot.
+    pub fn can_grow_family_with_room(&self, player: &Player) -> bool {
+        !crate::persistent_effects::is_action_prohibited(
+            player,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        ) && player.family < 5
+            && self.effective_housing_capacity_for(player) > usize::from(player.family)
     }
 
     /// Returns `true` if `player_id` is persistently prohibited from renovating
@@ -558,6 +589,13 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        // A094 怠惰な種まき (Lazy Sowman): a board Sow the owner replaced with a
+        // bake or a plow is a declined unconditional Sow, so the follow-up
+        // placement is owed at the end of this turn. Only the committing path
+        // records it — the harvest preview runs on a throwaway projection.
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            self.note_a094_board_declined_sow(player, action);
+        }
         self.dispatch_room_build_rewards(player, previous)?;
         if !previous.played_cards.iter().any(|id| id == "A003") {
             if let Some(card_index) = self.public.players[player]
@@ -654,6 +692,39 @@ impl Game {
                                 Transition::Paused(Box::new(decision)),
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
+                        }
+                        // E022 ゲストルーム (Guest Room): immediately after the
+                        // card is played the owner places any amount of food
+                        // from the supply on it. The amount is the owner's
+                        // choice, so the play pauses on a `ChooseGain` offer of
+                        // every amount 0..=supply (the E022 branch in
+                        // `pending_resume` moves the chosen food onto the card's
+                        // counter). Like E138/E148 this rides the post-work
+                        // AfterCardPlay scan because the play executor cannot
+                        // pause (Issue #268 R2-P0-2).
+                        if card_id == "E022" {
+                            if let Some(mut decision) =
+                                crate::card_events::e022_food_on_card_decision(
+                                    &self.public.players[player],
+                                    player,
+                                )
+                            {
+                                // `commit_pause_decision` derives the post-work
+                                // resume position from these context fields;
+                                // without them the resume scan would re-queue
+                                // the same offer after it is resolved.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                    "source_card": "E022",
+                                    "place_on_card": true,
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
                         }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
@@ -920,6 +991,24 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterMinorFromHand),
             ));
         }
+        // E054 密輸品: after a minor-improvement play, the owner may pay 1
+        // additional building resource of a type in that improvement's
+        // printed cost to gain 3 food. The decision rides the shared
+        // `SpendResource` carrier and pauses the same way E146's does.
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_pay_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -1069,6 +1158,32 @@ impl Game {
         )?;
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
+        }
+        // B085 作手 (Farm Hand, Issue #3608): when the owner uses the
+        // Build Stables action (Farm Expansion building at least one
+        // stable) with four field tiles standing in a 2x2, build one
+        // stable in the centre of the 2x2, once per game. The centre is
+        // not a farmyard cell, so the stable is represented off-cell:
+        // one personal-stock stable is consumed and the "B085"
+        // card-housing latch grants +1 person capacity with no animal
+        // capacity (see `per_card/b085.rs`). Deterministic fixed policy:
+        // the printed "may" builds whenever every condition holds.
+        {
+            let built_stable_this_action = action.space == Space::FarmExpansion
+                && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
+            if built_stable_this_action
+                && matches!(mode, PostWorkMode::Commit(_))
+                && self
+                    .public
+                    .players
+                    .get(player)
+                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
+            {
+                crate::cards::per_card_generated::b085::maybe_build_center_stable(
+                    &mut self.public.players[player],
+                    true,
+                );
+            }
         }
         if let Transition::Paused(mut offer) = result {
             crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
@@ -1227,6 +1342,51 @@ impl Game {
                     }
                 }
             }
+
+            // D094 恐妻家 (Henpecked Husband): each time the owner's 2nd
+            // worker placed this round performs a Build Rooms action,
+            // return the 1st worker placed this round home unless it is on
+            // MeetingPlace (VacateSpace — the space can be re-used the same
+            // round). The ledger card_text returns only the 1st person at
+            // action spaces other than Meeting Place ("unless it is on the
+            // Meeting Place"), confirmed by BGA's D094 entry and the Agricola
+            // compendium. At most once per round per owner; cap lives in
+            // public.card_uses (cleared at round start).
+            let is_build_room = action.space == Space::FarmExpansion;
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d094 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D094");
+            let cap_key = format!("D094:once_per_round:{player}");
+            if is_build_room
+                && worker_ordinal == 2
+                && owns_d094
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
@@ -1323,6 +1483,29 @@ impl Game {
                     Transition::Paused(Box::new(offer)),
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
+            }
+            // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
+            // (a field tile or a card that gives one) they may buy 1 stone for
+            // 1 food. The typed vocabulary has no paid field/plow trigger, so
+            // the per-card file owns the offer and this hook supplies only the
+            // plow count of this action (`c080::plowed_fields`). It stays the
+            // LAST FinishPlacement offer so every offer above keeps its
+            // existing priority.
+            {
+                use crate::cards::per_card_generated::c080;
+                let owner = &self.public.players[player];
+                if let Some(mut offer) = c080::plow_purchase_offer(owner, previous) {
+                    if !order_is_interactive {
+                        // Same FinishPlacement contract as the offers above:
+                        // the one-shot path records the printed decline.
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
             }
         }
         // Other-player action-space reactions (Issue #553): after all card

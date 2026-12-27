@@ -102,6 +102,7 @@ pub(super) fn resolve_effect(
             | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
             | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
             | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
             | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
             | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
@@ -131,6 +132,7 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayPlowUpTo { .. }
         | CardEffect::OnPlayGain { .. }
         | CardEffect::OnPlayGainBegging { .. }
+        | CardEffect::OnPlayBakeBread
         | CardEffect::OnPlayBuildMajorImprovement { .. }
         | CardEffect::OnPlayGainChoice { .. }
         | CardEffect::OnPlayGainPerStored { .. }
@@ -152,6 +154,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
+        | CardEffect::ReturningHomeRelocateArchwayWorker
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -196,6 +199,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -255,10 +259,12 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
         | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. }
         | CardEffect::AfterWorkerGainPerAnimal { .. }
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. }
         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
@@ -268,6 +274,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
@@ -303,6 +310,7 @@ pub(super) fn resolve_effect(
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
         // in `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }
@@ -328,7 +336,9 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfFamilyAndRooms { .. }
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
+        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
+        | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
         | CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundPlowFieldIfHouse { .. }
@@ -346,6 +356,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         | CardEffect::StartRoundGainFromCard { .. }
         | CardEffect::StartRoundCardChoice { .. } => resolve_start_round(
@@ -389,8 +400,10 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingBakeBread
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
+        | CardEffect::AfterSowGainPerVegetableField { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
         | CardEffect::AfterSowGainWithRoundAlternative { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
@@ -424,6 +437,7 @@ pub(super) fn resolve_effect(
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterOccupationChooseGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
@@ -514,6 +528,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
         | CardEffect::AfterImprovementGainPrintedCost
+        | CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. }
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -530,6 +545,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the per-harvest free occupation play is
@@ -539,8 +555,11 @@ pub(super) fn resolve_effect(
         // returning-home machinery (`scheduled_gains` + the fee-0
         // `seed_pair_free_occupation_effects` offer).
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
+        | CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+        | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
         | CardEffect::EndOfWorkPhaseGainPerAccumulationSpaceWithGood { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -565,6 +584,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnUnusedFarmSpaceGain { .. }
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
         | CardEffect::CardActionSpace { .. }

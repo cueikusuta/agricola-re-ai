@@ -11,7 +11,7 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
-fn is_false(v: &bool) -> bool {
+pub(super) fn is_false(v: &bool) -> bool {
     !*v
 }
 
@@ -544,6 +544,19 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and CardSet::content_hash
     /// stay identical.
     ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
+    /// E022 ゲストルーム (Guest Room): spend `cost` units of `good` held on this
+    /// card's own counter (`public.card_accumulations`, placed there at play by
+    /// the card's on-play food placement) to place one person from the owner's
+    /// personal supply in the current round. The grant is the V05 round-only
+    /// person model (`work_quota += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`, the E093 /
+    /// E125 shape): the family never grows, the guest is not fed at the harvest
+    /// and returns to the supply at the round boundary, and one use needs a
+    /// person token still in the supply (`family < 5`). The payload is
+    /// `AnytimePayload::Simple` (nothing else to choose). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -601,6 +614,8 @@ impl AnytimeActionKind {
             Self::ExchangeStoredDistinctForPoints { tiers } => {
                 tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
+            // E022 ゲストルーム: the discard of stored food must be a real cost.
+            Self::SpendCardCounterForTemporaryWorker { cost, .. } => *cost > 0,
             _ => true,
         }
     }
@@ -1457,6 +1472,20 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C037 人工丘の集落 (Dwelling Mound): the owner must pay `n` food for
+    /// each new field tile placed on their farm, and a placement they cannot
+    /// pay for is forbidden outright (the spec's
+    /// `data/bga-card-specs/C037.json` and the unofficial compendium ruling
+    /// "You must be able to pay the food cost before placing the field
+    /// tile"). Field *cards* are not field tiles and never pay. On play the
+    /// amount is latched into `Player::field_tile_food_cost_per_tile` (the
+    /// E017 `sow_yield_delta` pattern) because the placement primitives
+    /// (`engine::plow_at`, `Player::plow_field`,
+    /// `field_sow_occ_ops::place_single_field_with_event`, `available_field`)
+    /// receive only the player, never the card definitions. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    FieldTileFoodCost(u32),
     /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
     /// to use the action space your right neighbor just used. Read live from
     /// the played area by the engine shared-space gates; no Player state.
@@ -1466,6 +1495,18 @@ pub enum PassiveRule {
     BlockedFamilyGrowthUntilRound11 {
         until_round: u8,
     },
+    /// E060 Working Gloves: while in play, when paying an occupation cost
+    /// the owner may pay 1 chosen building resource in place of up to 2 food
+    /// (a 1-food cost also, no change; at most 1 building resource per play).
+    /// Registration copies OccupationCostSubstitution::e060_working_gloves().
+    /// Appended at enum tail for serde stability.
+    WorkingGloves,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched into
+    /// `Player::c089_stable_master`; the chosen stable is derived live from
+    /// board state (first unfenced stable holding a single type). Appended
+    /// at enum tail for serde stability.
+    OneUnfencedStableCapacity3,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1960,6 +2001,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -1975,6 +2026,19 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment whose house material is reduced by `amount`
+    /// (clay when the house is wooden, stone when it is clay), e.g., B128
+    /// Plumber's granted 「レンガ2または石材2安く」 renovation. Unlike
+    /// [`RenovateCost::DiscountOneBuildingResource`] the discount never falls
+    /// back to the reed: the printed text discounts only the building
+    /// material, so the reed stays at the normal amount and the material
+    /// saturates at zero (D081 precedent). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    MaterialDiscount {
+        /// Building resources removed from the house-material cost.
+        amount: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.

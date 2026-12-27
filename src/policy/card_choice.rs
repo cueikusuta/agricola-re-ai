@@ -217,7 +217,8 @@ fn card_priority(
                                                                 // enables one same-round re-placement; value it far
                                                                 // below a full placement, in the same spirit as the
                                                                 // sibling conditional arms.
-                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                                                                | CardEffect::ReturnFirstPersonOnSecondBuildRoom => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
                                                                 // D093 羊調査員: a paid once-per-work-phase recall
@@ -254,6 +255,19 @@ fn card_priority(
                                 // PerFoodCost but without food-cost scaling.
                                 | CardEffect::AfterOccupationGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
+                                }
+                                // E163 女パトロン: one mandatory building-resource
+                                // choice per later occupation play; value the best
+                                // printed option with C068 書棚's per-occupation shape.
+                                CardEffect::AfterOccupationChooseGain { options } => {
+                                    let best = options
+                                        .iter()
+                                        .map(|(good, amount)| {
+                                            card_good_value(*good) * i64::from(*amount)
+                                        })
+                                        .max()
+                                        .unwrap_or(0);
+                                    best * horizon
                                 }
                                 // E089 厩大工: free stable at 2nd/3rd/5th/7th occupation.
                                 CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
@@ -518,6 +532,15 @@ fn card_priority(
                     .max()
                     .unwrap_or(0)
                     / 2,
+                // E126 収税官: one printed choice per round while living in
+                // a stone house; value the best printed option, like the
+                // C103 exchange arm above.
+                CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                    .max()
+                    .unwrap_or(0)
+                    / 2,
                 CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
                     card_good_value(Good::Wood) * horizon / 2
                 }
@@ -581,20 +604,28 @@ fn card_priority(
                                 // shared bonus can also go to opponents; scored like
                                 // the owner-only end-game bonuses.
                                 CardEffect::AllPlayerEndGameBonus { .. } => 12,
-                                // C135/E136: highest unstarted-rounds resource tier;
-                                // only positive `fence_spaces` add free-pasture value.
+                                // C135/D135/D136/E136: highest unstarted-rounds resource tier;
+                                // E136's Build Fences action is valued separately from
+                                // free pasture spaces and still pays normal material costs.
                                 CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                                     good,
                                     thresholds,
                                     fence_spaces,
+                                    build_fences_action,
                                 } => {
                                     let top = thresholds
                                         .iter()
                                         .map(|(_, amount)| *amount)
                                         .max()
                                         .unwrap_or(0);
+                                    let action_value = if *build_fences_action {
+                                        horizon * 3
+                                    } else {
+                                        0
+                                    };
                                     card_good_value(*good) * i64::from(top)
                                         + horizon * 3 * i64::from(*fence_spaces)
+                                        + action_value
                                 }
                                 // A136 監督官: value the cumulative
                                 // unstarted-rounds tier from the shared
@@ -736,7 +767,8 @@ fn card_priority(
                                     horizon * 2
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+                                | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {
@@ -787,6 +819,9 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // C154: the optional point purchase is a
+                                // post-work decision, not a play-time gain.
+                                CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => 0,
                                 CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
                                     replaced_food,
                                     animals,
@@ -951,6 +986,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
                                     horizon * 5
                                 }
+                                // B128 配管工: an optional renovation that costs 2
+                                // fewer building resources after the Major Improvement
+                                // space; valued like the sibling granted actions, net of
+                                // the one resource discount the heuristic can price.
+                                CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {
+                                    horizon * 4
+                                }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
@@ -959,6 +1001,8 @@ fn card_priority(
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
+                                CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
                                 // count quarry uses or farm growth, so value one
@@ -1014,6 +1058,13 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // C048 農園: 1 food after each own turn that
+                                // uses a previously unused farmyard space;
+                                // valued at the printed grant discounted
+                                // for the turns that qualify.
+                                CardEffect::AfterTurnUnusedFarmSpaceGain { good, amount } => {
+                                    card_good_value(*good) * i64::from(*amount) * horizon / 2
+                                }
                                 // D027 再教育: an optional facility exchange
                                 // (Joinery→Pottery or Pottery→Basketry) —
                                 // valued like a granted workshop action.
@@ -1157,11 +1208,16 @@ fn card_priority(
                                 | CardEffect::StartRoundGainIfLessonsOccupants { good, amount, .. }
                                 | CardEffect::StartRoundGainIfAccumulationGrew { good, amount, .. }
                                 | CardEffect::StartRoundGainIfAccumulationAtLeast { good, amount, .. }
+                                | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { good, amount, .. }
                                 | CardEffect::StartRoundGainIfNoHarvestAndAnimals {
                                                                                                     good,
                                                                     amount,
                                                                     ..
                                                                 } => card_good_value(*good) * i64::from(*amount) * horizon,
+                                                                // C159 漁師の友人: the dynamic accumulation
+                                                                // difference is valued optimistically as one
+                                                                // printed good per remaining round.
+                                                                CardEffect::StartRoundGainAccumulationDifference { good, .. } => card_good_value(*good) * horizon,
                                                                 // A001/C002/E001: a free stable carries the same
                                                                                                 // ongoing value as a built one (~2 wood saved +
                                                                                                 // 2-animal capacity); E001's 3-stable "up to"
@@ -1174,6 +1230,10 @@ fn card_priority(
                                                                                                 CardEffect::OnPlayRenovate { cost, .. } => match cost {
                                                                                                     crate::cards::RenovateCost::FreeBuildingResources => 18,
                                                                                                     crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
+                                                                                                    // B128 配管工: losing 2 building
+                                                                                                    // resources sits between the free and
+                                                                                                    // the 1-resource discount.
+                                                                                                    crate::cards::RenovateCost::MaterialDiscount { .. } => 6,
                                                                                                     crate::cards::RenovateCost::Normal => 4,
                                                                                                 },
                                                                                                 // B-band ch01 remaining effects (B054/B117/B160)
@@ -1201,7 +1261,8 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
-                                CardEffect::AfterSowGainPerStable { good, amount, .. } => {
+                                CardEffect::AfterSowGainPerStable { good, amount, .. }
+                                | CardEffect::AfterSowGainPerVegetableField { good, amount, .. } => {
                                                                                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                                                                                 }
                                                                                                 // E079: one stone per sow action at a conditional half-weight;
@@ -1227,6 +1288,11 @@ fn card_priority(
                                                                                               amount,
                                                                                               ..
                                                                                           }
+                                | CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+                                                                                                                                    good: gain,
+                                                                                                                                    amount,
+                                                                                                                                    ..
+                                                                                                                                }
                                 | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
                                                                                                                                     good: gain,
                                                                                                                                     amount,
@@ -1247,6 +1313,7 @@ fn card_priority(
                                         / 2
                                 }
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
+                                CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
                                 // A035 水泳教室: bonus points per newborn
@@ -1281,6 +1348,13 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // E023 Apiary: the headless path declines the
+                                // optional sow, so it adds no value here.
+                                CardEffect::ReturningHomeApiarySowOneField => 0,
+                                // D051 Archway: the relocation offer is
+                                // declined on automatic/headless paths, so
+                                // this static projection adds no value.
+                                CardEffect::ReturningHomeRelocateArchwayWorker => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action
@@ -1293,6 +1367,11 @@ fn card_priority(
                                 CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied {
                                     ..
                                 } => 2 * horizon / 4,
+                                // E020: free plow when owner holds both seed spaces;
+                                // declined on automatic paths, so no simulated value.
+                                CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                                    ..
+                                } => 0,
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per
@@ -1582,6 +1661,12 @@ fn card_priority(
                                 // choice heuristic stays neutral.
                                 CardEffect::AfterImprovementGainPrintedCost => 0,
                                 CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
+                                // E054 密輸品 pays a building resource for food
+                                // only when the owner chooses; the choice
+                                // heuristic stays neutral.
+                                CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood {
+                                    ..
+                                } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()
                                     .map(|(good, amount)| {
@@ -1701,6 +1786,9 @@ fn card_priority(
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                // C022: the optional immediate move plus an
+                                // extra placement is a full work-turn value.
+                                CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => horizon * 6,
                                 CardEffect::LazybonesReserveStables { .. } => 6,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
@@ -1964,10 +2052,13 @@ impl CardChoiceDetails {
                     false,
                     shared_card_set,
                 )?;
-                return Some(Action {
-                    space,
-                    detail: card_play_detail(obs, space, card_id, true, fee)?,
-                });
+                // A preferred occupation whose automatic detail cannot be
+                // generated (e.g. round-space targets with no valid round)
+                // must not decline the whole space: fall through to the
+                // simple generator, which tries the first playable card.
+                if let Some(detail) = card_play_detail(obs, space, card_id, true, fee) {
+                    return Some(Action { space, detail });
+                }
             }
             Space::MeetingPlace => {
                 // D026 / E024 passive: a played AllowMajorViaMinor card lets the
@@ -1985,10 +2076,12 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        // As in the Lessons arm above, an ungeneratable
+                        // automatic detail falls through to the simple
+                        // generator instead of declining the space.
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }
@@ -2002,10 +2095,9 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }

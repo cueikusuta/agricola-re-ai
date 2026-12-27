@@ -916,6 +916,14 @@ pub struct Player {
     /// models feeding-requirement modifiers).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub feeding_discount_per_person: u32,
+    /// B140 農場労働者 (Farmyard Worker): goods newly placed on the owner's
+    /// farmyard by worker actions during the current work phase (crops sown
+    /// plus animals placed from supply; animal moves and card-local zones
+    /// excluded; see `Player::farmyard_goods_count`). Cleared at round start.
+    /// Zero-skipped so saves without B140 keep their JSON, and excluded from
+    /// `PlayerHashMaterialV5` (allowlisted in `data/player-model-allowlist.json`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_phase_farmyard_goods_placed: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -938,6 +946,17 @@ pub struct Player {
     /// E012 家畜の寝床: +1 animal per unfenced stable.
     #[serde(default)]
     pub unfenced_stable_bonus: u32,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched by
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
+    /// derived live from board state (see
+    /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
+    /// serialization so existing saves and the LOG_VERSION=5 state hash
+    /// stay byte-identical; deliberately absent from
+    /// `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c089_stable_master: bool,
     /// E012 家畜の寝床: +2 animals per pasture that contains a stable.
     #[serde(default)]
     pub pasture_with_stable_bonus: u32,
@@ -1047,6 +1066,17 @@ pub struct Player {
     /// Skipped when zero for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
     pub sow_yield_delta: i32,
+    /// C037 人工丘の集落 (Dwelling Mound): food that must be paid for each
+    /// new field tile placed on the farm, accumulated on play by
+    /// `PassiveRule::FieldTileFoodCost`. Zero-skipped so pre-C037 saves and
+    /// JSON stay byte-identical, and excluded from `PlayerHashMaterialV5`
+    /// (C3a: allowlisted in `data/player-model-allowlist.json` because the
+    /// placement primitives `engine::plow_at` / `Player::plow_field` /
+    /// `available_field` receive only the player and no typed extension slot
+    /// models a per-placement mandatory cost; the value is derived from
+    /// `played_cards`, like `sow_yield_delta`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub field_tile_food_cost_per_tile: u32,
     /// C108 居候 (Layabout) one-shot skip flag for the next harvest.
     /// Excluded from `PlayerHashMaterialV5` and skipped when unarmed for
     /// `LOG_VERSION=5` compatibility.
@@ -1408,7 +1438,30 @@ pub struct PublicState {
     /// stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consecutive_bonus_remaining: Vec<u8>,
+    /// Per-seat A094 怠惰な種まき (Lazy Sowman) follow-up placement stage
+    /// (engine/work.rs; `A094_STAGE_*` in engine.rs). Missing entries are
+    /// inactive, `1` means the owner declined an unconditional Sow on their
+    /// own turn and owes one follow-up placement at the end of that turn, and
+    /// `2` means the follow-up placement turn is open (every action space is
+    /// enterable, even an occupied one). Cleared at each round boundary and
+    /// when the follow-up placement commits. Skipped when empty so
+    /// pre-existing saves, the `initial_public_state` snapshot and the
+    /// `LOG_VERSION=5` `state_hash` stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub a094_followup_stage: Vec<u8>,
     pub additional_action_space_enabled: bool,
+    /// D085 読書家 (Reader): whether this game uses a draft variant for card
+    /// selection. The printed threshold is 6 played occupations in a
+    /// non-draft random-hand game but 7 when a draft variant is used
+    /// (BGA's simplified Keep 7 out of 10 counts as draft variant, BGA bug
+    /// #195340). Set at game construction from the selection mode
+    /// (`Game::with_cards_and_hands*` are drafted-hand entries and default
+    /// to `true`; `draft_game::start_game_from_draft` overrides it from the
+    /// `DraftMode`, where `Deal7` is the non-draft random deal). Excluded
+    /// from `PublicStateHashMaterialV5` so v5 state hashes stay identical;
+    /// `serde(default)` + skip-when-false keeps pre-D085 saves byte-identical.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub draft_variant_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
     /// player receives one food at which future round from a Well purchase.
@@ -1588,6 +1641,12 @@ impl PublicState {
         use crate::worker_placement_ops::seat_temporary_workers_remaining;
         let remaining = seat_temporary_workers_remaining(self, seat);
         u8::try_from(remaining).unwrap_or(u8::MAX)
+    }
+
+    /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `seat`
+    /// (`A094_STAGE_*` in engine.rs). Missing entries are inactive.
+    pub fn a094_stage(&self, seat: usize) -> u8 {
+        self.a094_followup_stage.get(seat).copied().unwrap_or(0)
     }
 
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
@@ -1947,12 +2006,15 @@ impl Game {
         let card_set = card_set.projected_for_players(config.players)?;
         card_set.validate(config.players)?;
         let cards = CardState::deal(&card_set, config.seed, config.players);
+        // A seed-based random deal is the non-draft random hand (D085
+        // threshold 6; BGA bug #195340).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             None,
             None,
+            false,
         )
     }
     /// Start a game from explicit, already-drafted hands instead of the random
@@ -1977,12 +2039,17 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands, so the draft-variant reading
+        // (D085 threshold 7) applies unless the draft bridge overrides it
+        // for a non-draft selection mode (`Deal7`, see
+        // `draft_game::start_game_from_draft`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             None,
+            true,
         )
     }
     /// Reuse a start player selected and announced *before* drafting. The
@@ -2005,12 +2072,14 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands (see `with_cards_and_hands`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             Some(start_player),
+            true,
         )
     }
 
@@ -2030,6 +2099,7 @@ impl Game {
         cards: CardState,
         initial_hands: Option<Vec<Vec<String>>>,
         initial_start_player_override: Option<usize>,
+        draft_variant_enabled: bool,
     ) -> Result<Self, String> {
         let round_seed = config.seed ^ 0x38DB_3BE3_DF45_3FAF;
         let action_seed = config.seed ^ 0x6A09_E667_F3BC_C909;
@@ -2077,7 +2147,9 @@ impl Game {
             workers_placed: vec![0; config.players],
             temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
+            a094_followup_stage: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
+            draft_variant_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
             card_uses: BTreeMap::new(),
@@ -2821,6 +2893,7 @@ impl Game {
                     cards,
                     Some(hands),
                     Some(starter),
+                    result.public.draft_variant_enabled,
                 )?
             }
             (Some(hands), None) => {
@@ -2834,6 +2907,7 @@ impl Game {
                     cards,
                     Some(hands),
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, None) => {
@@ -2845,6 +2919,7 @@ impl Game {
                     cards,
                     None,
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
@@ -2906,6 +2981,7 @@ impl Game {
                 matches!(
                     pending.continuation,
                     crate::pending::Continuation::ReturningHome(_)
+                        | crate::pending::Continuation::AfterWorkPhaseRooms
                 )
             })
         };
@@ -3001,6 +3077,15 @@ impl Game {
                 return Err("saved worker placements differ from logged action replay".into());
             }
         }
+        // The legacy state hash omits the card space registry. Collector's
+        // next reward depends on its persistent use count.
+        let saved_spaces = &result.public.card_action_spaces;
+        let replay_spaces = &replayed.public.card_action_spaces;
+        if saved_spaces.get("C104") != replay_spaces.get("C104")
+            || saved_spaces.space_for_card("C104") != replay_spaces.space_for_card("C104")
+        {
+            return Err("saved C104 space differs from logged action replay".into());
+        }
         if a162_played
             && !crate::card_action_space_ops::a162_replay_state_matches(
                 &result.public,
@@ -3034,6 +3119,26 @@ impl Game {
                 .any(|(saved, actual)| saved.sow_yield_delta != actual.sow_yield_delta)
         {
             return Err("saved sow yield differs from logged action replay".into());
+        }
+        let field_food_cost_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FieldTileFoodCost(..)
+                }
+            )
+        });
+        if field_food_cost_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| {
+                    saved.field_tile_food_cost_per_tile != actual.field_tile_food_cost_per_tile
+                })
+        {
+            return Err("saved field tile food cost differs from logged action replay".into());
         }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
@@ -3343,6 +3448,7 @@ impl Game {
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
+            p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
@@ -3373,6 +3479,9 @@ impl Game {
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
         self.public.temporary_workers.clear();
         self.public.consecutive_bonus_remaining = Vec::new();
+        // A094 怠惰な種まき's follow-up placement is a within-turn state, so a
+        // new round never inherits it.
+        self.public.a094_followup_stage = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.

@@ -187,6 +187,12 @@ pub enum CardSpaceEffect {
         reset_on_quarry_reveal: bool,
     },
     ChoiceExchange(Vec<CardSpaceExchangeOption>),
+    Collector {
+        uses: u8,
+    },
+    /// Grant the actor 1 of each building resource type already present in
+    /// their stock at resolution time (`E081`, Issue #3733).
+    OneEachPresentBuildingResource,
 }
 
 /// Runtime state of a single card-provided action space.
@@ -229,6 +235,7 @@ pub enum SpaceUseBlockReason {
         have: u32,
     },
     UnexpectedExchangeChoice,
+    UsesExhausted,
 }
 
 /// Outcome returned when a worker successfully uses a card action space.
@@ -243,6 +250,7 @@ pub struct CardSpaceUseOutcome {
     /// another player used the space (`C162`). Empty in every other case.
     pub owner_resources_gained: Vec<(Good, u32)>,
     pub bonus_points_gained: i32,
+    pub collector_mask: Option<u16>,
 }
 
 /// Outcome of a Quarry reveal event resetting eligible personal accumulation spaces.
@@ -479,6 +487,14 @@ impl CardActionSpaceRegistry {
         self.spaces.get(card_id)
     }
 
+    /// Clears the occupant of one registered card space (D051 Archway
+    /// relocation vacates Archway when its person moves elsewhere).
+    pub fn clear_occupied_by(&mut self, card_id: &str) {
+        if let Some(space) = self.spaces.get_mut(card_id) {
+            space.occupied_by = None;
+        }
+    }
+
     /// Refills all personal accumulation card spaces at the start of a round.
     pub fn refill_round_accumulations(&mut self) {
         for space in self.spaces.values_mut() {
@@ -524,6 +540,9 @@ impl CardActionSpaceRegistry {
         actor_seat: usize,
         board: &BoardOccupancySnapshot,
     ) -> Result<(), SpaceUseBlockReason> {
+        if matches!(space.effect, CardSpaceEffect::Collector { uses: 4.. }) {
+            return Err(SpaceUseBlockReason::UsesExhausted);
+        }
         if let Some(by_seat) = space.occupied_by {
             return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
         }
@@ -596,6 +615,11 @@ impl CardActionSpaceRegistry {
             .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
         Self::check_access(space, actor_seat, board)?;
 
+        if let CardSpaceEffect::Collector { uses } = space.effect {
+            let index = choice.unwrap_or_default();
+            let mask = crate::cards::per_card_generated::c104::selection(uses, index)?;
+            return Ok((actor_supply.clone(), Some(usize::from(mask))));
+        }
         if choice.is_some() && !matches!(space.effect, CardSpaceEffect::ChoiceExchange(_)) {
             return Err(SpaceUseBlockReason::UnexpectedExchangeChoice);
         }
@@ -715,13 +739,18 @@ impl CardActionSpaceRegistry {
         let mut owner_resources_gained = Vec::new();
         let mut bonus_points_gained = 0;
 
-        match &space.effect {
+        let mut collector_mask = None;
+        match &mut space.effect {
+            CardSpaceEffect::Collector { uses } => {
+                *uses += 1;
+                collector_mask = Some(selected.expect("validated collector selection") as u16);
+            }
             CardSpaceEffect::BonusPoints(pts) => {
                 bonus_points[actor_seat] += *pts;
                 bonus_points_gained = *pts;
             }
             CardSpaceEffect::FixedResources(grants) => {
-                for &(good, amount) in grants {
+                for &(good, amount) in grants.iter() {
                     add_good(&mut supplies[actor_seat], good, amount);
                     resources_gained.push((good, amount));
                 }
@@ -740,18 +769,18 @@ impl CardActionSpaceRegistry {
                 owner_share,
             } => {
                 if actor_seat == owner_seat {
-                    for &(good, amount) in owner_use {
+                    for &(good, amount) in owner_use.iter() {
                         add_good(&mut supplies[actor_seat], good, amount);
                         resources_gained.push((good, amount));
                     }
                 } else {
-                    for &(good, amount) in visitor_use {
+                    for &(good, amount) in visitor_use.iter() {
                         add_good(&mut supplies[actor_seat], good, amount);
                         resources_gained.push((good, amount));
                     }
                     // The owner's share comes from the general supply, not
                     // from the visitor's goods, so it never debits the actor.
-                    for &(good, amount) in owner_share {
+                    for &(good, amount) in owner_share.iter() {
                         add_good(&mut supplies[owner_seat], good, amount);
                         owner_resources_gained.push((good, amount));
                     }
@@ -765,6 +794,19 @@ impl CardActionSpaceRegistry {
                     resources_gained.push((*good, taken));
                 }
             }
+            CardSpaceEffect::OneEachPresentBuildingResource => {
+                // Snapshot the actor's stock before granting: only types
+                // already present (amount >= 1) yield one more, and the
+                // freshly granted unit never re-triggers its own type.
+                let present: Vec<Good> = [Good::Wood, Good::Clay, Good::Reed, Good::Stone]
+                    .into_iter()
+                    .filter(|good| supplies[actor_seat].get(*good) >= 1)
+                    .collect();
+                for good in present {
+                    add_good(&mut supplies[actor_seat], good, 1);
+                    resources_gained.push((good, 1));
+                }
+            }
         }
 
         Ok(CardSpaceUseOutcome {
@@ -775,6 +817,7 @@ impl CardActionSpaceRegistry {
             resources_gained,
             owner_resources_gained,
             bonus_points_gained,
+            collector_mask,
         })
     }
 

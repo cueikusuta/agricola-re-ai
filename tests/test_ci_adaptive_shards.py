@@ -77,6 +77,50 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
             self.assertEqual(lines["mode"], "sharded")
             self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
 
+    def test_job_page_must_match_reported_total(self):
+        jobs = [{"status": "completed"}] * 49 + [{"status": "queued"}]
+        for total in (49, 50, 51):
+            responses = [
+                {"workflow_runs": [{"id": 101}]},
+                {"workflow_runs": []},
+                {"total_count": total, "jobs": jobs},
+            ]
+            with self.subTest(total=total), mock.patch.object(
+                mod, "_github_get_json", side_effect=responses
+            ) as request:
+                if total == 50:
+                    self.assertEqual(mod.query_live_job_counts("o/r", "tok"), (0, 1))
+                else:
+                    with self.assertRaisesRegex(ValueError, f"run 101: received 50 of {total}"):
+                        mod.query_live_job_counts("o/r", "tok")
+                self.assertEqual(request.call_count, 3)
+
+    def test_invalid_run_lists_raise_before_job_queries(self):
+        empty = {"workflow_runs": []}
+        malformed = [None, {}, {"workflow_runs": None}, {"workflow_runs": {}}]
+        for run in (None, {}, {"id": True}, {"id": 0}, {"id": "123"}, {"id": 1.5}):
+            malformed.append({"workflow_runs": [run]})
+        for bad in malformed:
+            for pages in ([bad, empty], [empty, bad]):
+                with self.subTest(pages=pages), mock.patch.object(
+                    mod, "_github_get_json", side_effect=pages
+                ), self.assertRaises(ValueError):
+                    mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+
+    def test_empty_run_lists_are_idle(self):
+        with mock.patch.object(mod, "_github_get_json", return_value={"workflow_runs": []}) as get:
+            result = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual(result, (0, 0))
+        self.assertEqual(get.call_count, 2)
+
+    def test_run_seen_in_both_states_is_counted_once(self):
+        page = {"workflow_runs": [{"id": 101}]}
+        jobs = {"total_count": 1, "jobs": [{"status": "queued"}]}
+        with mock.patch.object(mod, "_github_get_json", side_effect=[page, page, jobs]) as get:
+            result = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual(result, (0, 1))
+        self.assertEqual(get.call_count, 3)
+
     def test_query_live_job_counts_ignores_zero_job_queued_runs(self):
         responses = {
             "https://api.example/repos/o/r/actions/runs?status=in_progress&per_page=50": {
@@ -86,6 +130,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 "workflow_runs": [{"id": 202}]
             },
             "https://api.example/repos/o/r/actions/runs/101/jobs?per_page=50": {
+                "total_count": 3,
                 "jobs": [
                     {"status": "in_progress"},
                     {"status": "in_progress"},
@@ -93,6 +138,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 ]
             },
             "https://api.example/repos/o/r/actions/runs/202/jobs?per_page=50": {
+                "total_count": 0,
                 "jobs": []
             },
         }
@@ -167,6 +213,31 @@ class ChooseBuildModeTests(unittest.TestCase):
     def test_respects_allow_split_false(self) -> None:
         mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split=False)
         self.assertEqual(mode, "single")
+
+    def test_plan_limits_with_idle_runners(self) -> None:
+        for jobs, cap, build, shards in [
+            ("", "  ", "split3", "4"),
+            ("20", "2", "split3", "2"),
+            ("bad", "4", "single", "1"),
+            ("0", "4", "single", "1"),
+            ("20", "bad", "split3", "1"),
+            ("20", "-1", "split3", "1"),
+        ]:
+            env = {
+                "GITHUB_REPOSITORY": "owner/repo",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": jobs,
+                "CI_MAX_SHARDS": cap,
+            }
+            with self.subTest(jobs=jobs, cap=cap), mock.patch.dict(
+                os.environ, env, clear=True
+            ), mock.patch.object(mod, "query_live_job_counts", return_value=(2, 0)), mock.patch.object(
+                mod, "_write_github_outputs"
+            ) as output:
+                self.assertEqual(mod.cmd_plan_build(), 0)
+                self.assertEqual(output.call_args.args[0]["build_mode"], build)
+                self.assertEqual(mod.cmd_plan(), 0)
+                self.assertEqual(output.call_args.args[0]["shards"], shards)
 
     def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

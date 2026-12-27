@@ -8,6 +8,11 @@ on:
   pull_request:
   merge_group:
   workflow_dispatch:
+    inputs:
+      data_specs_only:
+        description: 'Run only the data-specs test path (used for ledger-sync bot PRs)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,9 +28,9 @@ jobs:
     name: Detect changed files
     runs-on: ubuntu-24.04
     outputs:
-      rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
-      data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
-      runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      rust: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
+      data_specs: ${{ (steps.special.outputs.data_specs == 'true' || (github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true')) && 'true' || 'false' }}
+      runtime: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
@@ -105,6 +110,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - name: Check Web decision type wiring
+        run: |
+          python3 scripts/check_web_decision_types.py
+          python3 -m unittest discover -s tests -p test_web_decision_types.py -v
       # Official Ubuntu images already include rustfmt. Run it inside the clippy
       # job to avoid paying an extra runner queue wait for a ~8s check.
       - name: Check Rust formatting
@@ -147,11 +156,13 @@ jobs:
   # (rustfmt & clippy) to succeed. A formatting or clippy failure then ends the
   # run in ~40-90s instead of ~200-500s and skips ~7 job-min of test/benchmark
   # work that would be thrown away with the next push. lint is skipped when no
-  # Rust path changed, so the data-specs-only test path still runs.
+  # Rust path changed, so the data-specs-only test path still runs. A skipped
+  # dependency otherwise skips this job, so `always()` is required to honor the
+  # `needs.lint.result == 'skipped'` branch (data-only ledger-sync PRs).
   test:
     name: cargo test
     needs: [changes, lint]
-    if: ${{ (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
+    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6

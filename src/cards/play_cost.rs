@@ -1594,6 +1594,8 @@ fn prerequisites_met_in_context(
             // cards in front. Only a context built from the public state can
             // see the other seats; the boardless context reports `None` and
             // the window stays closed rather than guessing a table.
+            // B022: family-size cap, judged before cost payment.
+            CardRequirement::MaximumFamilyMembers(max) => player.family <= *max,
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,
@@ -1670,6 +1672,7 @@ pub(crate) fn play_in_context(
         extra_food,
         substitution_plan: None,
         cost_option: None,
+        e123_stacks: None,
     })?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
@@ -1692,6 +1695,7 @@ pub(crate) struct PlayValidatePayArgs<'a> {
     pub extra_food: u32,
     pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
     pub cost_option: Option<usize>,
+    pub e123_stacks: Option<&'a mut crate::card_stack::CardStackRegistry>,
 }
 
 /// Boardless low-level helper for card-effect fixtures.
@@ -1714,6 +1718,7 @@ pub(crate) fn play_validate_pay(
         extra_food,
         substitution_plan: None,
         cost_option: None,
+        e123_stacks: None,
     })
 }
 
@@ -1729,6 +1734,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         extra_food,
         substitution_plan,
         cost_option,
+        mut e123_stacks,
     } = args;
     let card = set.definition(id).ok_or("unknown card")?;
     // Play-channel gate. A MultiType card (D025 魔女の踊り場) is playable ONLY
@@ -1752,14 +1758,48 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                 return Err("play cost option index out of range".into());
             }
         }
-        player.supply = projected_card_supply(
-            &set.definitions,
-            card,
-            player,
-            extra_food,
-            context,
-            substitution_plan,
-        )?;
+        // E123 Resource Hoarder (minor-improvement plays only): the card's
+        // top goods pay into the already-discounted cost before the
+        // personal supply. `projected_card_supply` below would pay the
+        // whole cost from the personal supply, so for an E123 owner we pay
+        // here and skip that re-payment by crediting back the card-paid
+        // portion is unnecessary \u2014 instead we compute the residual after
+        // the stack payment and assign it directly.
+        let mut e123_handled = false;
+        let mut e123_supply = player.supply.clone();
+        if kind == CardKind::MinorImprovement {
+            if let Some(stacks) = e123_stacks.as_mut() {
+                if crate::cards::per_card_generated::e123::owns_e123(player) {
+                    let costs = payable_costs_with_plan(
+                        card,
+                        player,
+                        extra_food,
+                        Some(context.round()),
+                        substitution_plan,
+                    )?;
+                    let mut supply = player.supply.clone();
+                    e123_handled = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        stacks,
+                        player,
+                        &mut supply,
+                        &costs,
+                    )?;
+                    e123_supply = supply;
+                }
+            }
+        }
+        if e123_handled {
+            player.supply = e123_supply;
+        } else {
+            player.supply = projected_card_supply(
+                &set.definitions,
+                card,
+                player,
+                extra_food,
+                context,
+                substitution_plan,
+            )?;
+        }
         if card.id == "D082" {
             let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
             let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(

@@ -58,8 +58,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
     "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
-    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainWithRoundAlternative",
-    "AfterStableBuiltGainFood", "AfterStableOrdinalGain", "AfterTurnMultipleStablesGainAnimal", "AfterWorkPhaseGainIfResourceGreaterThan", "AfterWorkerAccumulationAtMostGrantImprovementAction", "AfterWorkerAccumulationCountGain",
+    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainPerVegetableField", "AfterSowGainWithRoundAlternative",
+    "AfterStableBuiltGainFood", "AfterStableOrdinalGain", "AfterTurnMultipleStablesGainAnimal", "AfterWorkPhaseGainIfResourceGreaterThan", "AfterWorkerAccumulationAtMostGrantImprovementAction", "AfterWorkerAccumulationCountGain", "AfterWorkerAccumulationPairBuyPoints",
     "AfterWorkerAnimalMarketAdjacentGain", "AfterWorkerBonusPoints", "AfterWorkerBuildRoomAndStableGainAnimalByHouse", "AfterWorkerChoiceGain", "AfterWorkerGain", "AfterWorkerGainAnimal",
     "AfterWorkerGainAnimalIfHomeEmpty", "AfterWorkerGainBundle", "AfterWorkerGainByOtherAccumulation", "AfterWorkerGainFromCard", "AfterWorkerGainIfAnimalAccumulationAtLeast", "AfterWorkerGainIfFencesAtLeastRound",
     "AfterWorkerGainIfOwnsAnimal", "AfterWorkerGainIfPreHarvestRevealedCard", "AfterWorkerGainIfRevealedInRounds", "AfterWorkerGainIfSameGoodAccumulationUsed", "AfterWorkerGainIfStockAtMost", "AfterWorkerGainIfUsed",
@@ -75,7 +75,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.
     "BeforePayOccupationCostOptionalExchange",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
-    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied",
+    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
     # E158 resolves in the work-phase-end dispatcher with a live accumulation
     # snapshot, never in the legacy on-play projection.
     "EndOfWorkPhaseGainPerAccumulationSpaceWithGood", "EndScoringGainVegetablesByCardSets",
@@ -93,10 +93,11 @@ UNHANDLED_ALLOWLIST = frozenset(
     "OnPlayPlaceFieldTilesOnCard", "OnPlayPlaceFoodOnChosenFutureRound", "OnPlayPlaceOnCard", "OnPlayPlaceOnRoundSpaces", "OnPlayPlowUpTo", "OnPlayReturnStablesForGood",
     "OnPlayScheduleNonWoodHouse", "OnPlaySiteManagerPurchase", "OpenAirFarmer", "OtherPlayerInterruptCard", "OtherPlayerReactionCard", "PendingProbe",
     "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeCopyEffect", "ReturningHomeGainIf",
-    # D150 fires in the live engine after the worker placement (same
-    # shape as D165); the legacy on-play projection has no round-placement
-    # state, so it stays unhandled by design.
+    # D150/D094 fire in the live engine after the worker placement; the
+    # legacy on-play projection has no round-placement state, so they stay
+    # unhandled by design.
     "ReturnFirstPersonOnSecondFamilyGrowth",
+    "ReturnFirstPersonOnSecondBuildRoom",
     "ReturningHomeGainPointsPerNewbornFromSpace", "RoundEndGainIfBoardWoodEmpty",
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",

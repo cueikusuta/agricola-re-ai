@@ -266,6 +266,20 @@ pub(super) fn resolve_after_worker(
             *cattle_food,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerDayLaborerChoice {
+            sheep_amount,
+            grain_amount,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_day_laborer_choice(
+            ctx,
+            card_id,
+            *sheep_amount,
+            *grain_amount,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }
@@ -315,6 +329,18 @@ pub(super) fn resolve_after_worker(
             *amount,
             trigger_data,
         )?,
+        // C154 双子の研究者: optional pay-1-food-for-1-point offer once a
+        // same-good accumulation sibling held an equal count before this
+        // use's take.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+            handle_after_worker_accumulation_pair_buy_points(
+                ctx,
+                card_id,
+                *cost,
+                *points,
+                trigger_data,
+            )?
+        }
         // C168 動物捕り
         CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
             space,
@@ -390,6 +416,17 @@ pub(super) fn resolve_after_worker(
         // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
+        // B128 配管工: grant an optional renovation that costs 2 fewer
+        // building resources after the printed space is used.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(
+                ctx,
+                card_id,
+                *space,
+                *discount,
+                trigger_data,
+            )?
         }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
