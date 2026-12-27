@@ -16,7 +16,7 @@
 - [ ] 正常系の Web テストがある（`src/web/tests.rs` の view と回答、または browser E2E）。
 - [ ] Web 対応を意図的に保留する場合のみ、`data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に Web 未対応と追跡先を記録し（C042・E097 の前例）、PR 本文にも明記する。記録のない未配線は P1（Web 対局が進行不能）として扱い、合格にしない。
 
-CI は `scripts/check_web_decision_types.py` で、Web 層が返す view type と `web/index.html` の分岐、engine 側の pending payload `type` と Web 提示層の参照、`PendingKind` enum のバリアントと `src/web.rs` 等の参照を突き合わせる。既知の未配線 type・バリアントはスクリプト内の allowlist に理由付きで固定している。新しい pending を追加するときは allowlist へ足すのを既定にせず、Web の提示・回答を実装する。やむを得ず保留する場合のみ spec の `review.unresolved_fields` に記録して allowlist 化し、P1 として未記録のまま合格にしない。
+CI は `scripts/check_web_decision_types.py` で、Web 層が返す view type と `web/index.html` の分岐、engine 側の pending payload `type` と Web 層（`src/web.rs` / `src/web/*.rs`）の参照、`PendingKind` enum のバリアントと Web 層の参照、Custom 内の op 列挙（`ReturningHomeOp` など）と Web 層の参照を突き合わせる。既知の未配線 type・バリアントはスクリプト内の allowlist に理由付きで固定している。新しい pending を追加するときは allowlist へ足すのを既定にせず、Web の提示・回答を実装する。やむを得ず保留する場合のみ spec の `review.unresolved_fields` に記録して allowlist 化し、P1 として未記録のまま合格にしない。
 
 ## GitHub 上の記録（判定証跡）
 

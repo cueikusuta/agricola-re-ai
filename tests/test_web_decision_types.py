@@ -90,6 +90,43 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         self.assertEqual(check.check_pending_payload_types(root), [])
 
+    def test_pending_payload_type_only_in_helper_is_reported(self):
+        root = self.make_tree(
+            "",
+            "",
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "helper_only_pending"});',
+                "src/returning_home.rs": 'fn helper() { let _ = "helper_only_pending"; }',
+            },
+        )
+        missing = check.check_pending_payload_types(root)
+        self.assertEqual([name for name, _ in missing], ["helper_only_pending"])
+
+    def test_new_custom_op_variant_without_web_reference_is_reported(self):
+        root = self.make_tree(
+            "",
+            "",
+            extra_files={
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp {\n        candidate_spaces: Vec<Space>,\n    },\n}\n',
+            },
+        )
+        missing = check.check_custom_op_variants(root)
+        self.assertEqual([name for name, _ in missing], ["ReturningHomeOp::NewOp"])
+
+    def test_custom_op_variant_referenced_in_web_layer_is_handled(self):
+        root = self.make_tree(
+            "fn f() { let _ = ReturningHomeOp::NewOp; }",
+            "",
+            extra_files={
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp,\n}\n',
+            },
+        )
+        self.assertEqual(check.check_custom_op_variants(root), [])
+
+    def test_current_repository_has_no_unhandled_custom_op_variants(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(check.check_custom_op_variants(root), [])
+
     def test_current_repository_has_no_unhandled_pending_kind_variants(self):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(check.check_pending_kind_variants(root), [])
@@ -115,6 +152,7 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         self.assertEqual(check.check_pending_kind_variants(root), [])
 
+
     def test_pending_kind_unit_variant_without_trailing_comma(self):
         root = self.make_tree(
             "",
@@ -131,7 +169,8 @@ class WebDecisionTypesTest(unittest.TestCase):
             '// PendingKind::NewVariant\n'
             '/* outer /* nested */ PendingKind::NewVariant */\n'
             'let a = "PendingKind::NewVariant";\n'
-            'let b = r#"PendingKind::NewVariant"#;\n',
+            'let b = r#"PendingKind::NewVariant"#;\n'
+            'match x { PendingKind :: Known => (), }\n',
             "",
             extra_files={
                 "src/pending.rs": 'pub enum PendingKind {\n'
@@ -139,7 +178,6 @@ class WebDecisionTypesTest(unittest.TestCase):
                 '    #[doc = "raw comment-like punctuation }"]\n'
                 '    Known,\n'
                 '    NewVariant,\n}\n',
-                "src/returning_home.rs": "match x { PendingKind :: Known => (), }\n",
             },
         )
         self.assertEqual(
@@ -175,6 +213,29 @@ class WebDecisionTypesTest(unittest.TestCase):
             check.check_pending_kind_variants(root),
             [("NewVariant", "src/pending.rs:5")],
         )
+
+
+    def test_custom_op_unit_variant_and_lexical_only_reference(self):
+        root = self.make_tree(
+            '// ReturningHomeOp::NewOp\n'
+            'let _ = "ReturningHomeOp::NewOp";',
+            "",
+            extra_files={
+                "src/returning_home.rs": "pub enum ReturningHomeOp {\n"
+                "    // unmatched punctuation: (\n"
+                "    Gain,\n"
+                "    NewOp\n}\n",
+            },
+        )
+        self.assertEqual(
+            check.check_custom_op_variants(root),
+            [("ReturningHomeOp::NewOp", "src/returning_home.rs:4")],
+        )
+
+    def test_missing_custom_op_enum_fails_closed(self):
+        root = self.make_tree("", "", extra_files={"src/returning_home.rs": ""})
+        with self.assertRaises(ValueError):
+            check.check_custom_op_variants(root)
 
 
 if __name__ == "__main__":

@@ -1124,6 +1124,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFeedingGain { .. } => {
             row(TriggerPhase::After, "harvest_feeding_gain", &[])
         }
+        CardEffect::HarvestFeedingBakeBread => {
+            row(TriggerPhase::After, "harvest_feeding_bake_bread", &[])
+        }
         CardEffect::HarvestFeedingOptionalExchange { .. } => row(
             TriggerPhase::After,
             "harvest_feeding_optional_exchange",
@@ -1350,6 +1353,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayGain { .. } => row(TriggerPhase::Before, "on_play_gain", &[CardPlayed]),
         CardEffect::OnPlayGainBegging { .. } => {
             row(TriggerPhase::Before, "on_play_gain_begging", &[CardPlayed])
+        }
+        CardEffect::OnPlayBakeBread => {
+            row(TriggerPhase::Before, "on_play_bake_bread", &[CardPlayed])
         }
         CardEffect::OnPlayGainAmountEqualRound { .. } => row(
             TriggerPhase::Before,
