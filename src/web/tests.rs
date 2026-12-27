@@ -505,6 +505,90 @@ fn d018_web_offers_farmland_before_the_manual_harvest() {
 }
 
 #[test]
+fn returning_home_generic_web_view_and_decline_round_trip() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+    use crate::returning_home::{
+        ReturningHomeContinuation, ReturningHomeOp, ReturningHomeStage, ScheduledHomeEffect,
+    };
+
+    fn session_with_op(op: ReturningHomeOp) -> (Session, u64) {
+        let mut session = Session::new(Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        let effect = ScheduledHomeEffect {
+            stage: ReturningHomeStage::RoundEnd,
+            owner: 0,
+            card_id: "D051".into(),
+            effect_order: 0,
+            max_per_round: Some(1),
+            worker_index: None,
+            op,
+        };
+        let pending = PendingDecision {
+            id: 424242,
+            player: 0,
+            kind: PendingKind::Custom {
+                source_card: "D051".into(),
+                payload: json!({"type": "returning_home_decision", "stage": "round_end", "card_id": "D051"}),
+            },
+            state_hash_before: session.game.state_hash(),
+            context: json!({"type": "returning_home_decision", "effect": effect}),
+            continuation: Continuation::ReturningHome(Box::new(ReturningHomeContinuation {
+                stage: ReturningHomeStage::RoundEnd,
+                pending_effects: vec![],
+                resume_round: session.game.public.round,
+                worker_index: None,
+                already_applied_count: 0,
+            })),
+        };
+        session.game.pending = Some(pending);
+        (session, 424242)
+    }
+
+    // Archway relocation: decline and accept are both answered through
+    // the generic returning_home_decision channel.
+    let (mut session, id) = session_with_op(ReturningHomeOp::RelocateArchwayWorker {
+        candidate_spaces: vec![Space::Fishing],
+    });
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "returning_home_decision");
+    assert_eq!(view["op"]["op"], "relocate_archway_worker");
+    assert_eq!(view["decision_id"], id);
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "returning_home_response": null}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": null}))
+        .unwrap();
+
+    // Choice op: an index answer is validated; decline requires allow_decline.
+    let (mut session, id) = session_with_op(ReturningHomeOp::Choice {
+        options: vec![crate::returning_home::ReturningHomeChoiceOption {
+            label: "gain".into(),
+            cost: Default::default(),
+            gain_goods: Default::default(),
+            gain_points: 1,
+            extra_action: None,
+            workerless_space: None,
+        }],
+        allow_decline: true,
+    });
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "returning_home_decision");
+    assert_eq!(view["op"]["op"], "choice");
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": 9}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": 0}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].bonus_points, 1);
+}
+
+#[test]
 fn a029_web_owner_choice_survives_round_end_and_save() {
     use crate::cards::{card_set_for_game, CardKind};
 

@@ -107,7 +107,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "",
             "",
             extra_files={
-                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp {\n        candidate_spaces: Vec<Space>,\n    },\n}\n',
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    NewOp {\n        candidate_spaces: Vec<Space>,\n    },\n}\n',
             },
         )
         missing = check.check_custom_op_variants(root)
@@ -118,7 +118,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "fn f() { let _ = ReturningHomeOp::NewOp; }",
             "",
             extra_files={
-                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp,\n}\n',
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    NewOp,\n}\n',
             },
         )
         self.assertEqual(check.check_custom_op_variants(root), [])
@@ -223,13 +223,13 @@ class WebDecisionTypesTest(unittest.TestCase):
             extra_files={
                 "src/returning_home.rs": "pub enum ReturningHomeOp {\n"
                 "    // unmatched punctuation: (\n"
-                "    Gain,\n"
+                ""
                 "    NewOp\n}\n",
             },
         )
         self.assertEqual(
             check.check_custom_op_variants(root),
-            [("ReturningHomeOp::NewOp", "src/returning_home.rs:4")],
+            [("ReturningHomeOp::NewOp", "src/returning_home.rs:3")],
         )
 
     def test_missing_custom_op_enum_fails_closed(self):
