@@ -2352,7 +2352,7 @@ pub(crate) fn dispatch_other_player_renovation(
                     {
                         award_other_player_gain(
                             &mut owner.supply,
-                        id,
+                            id,
                             good,
                             amount,
                             event_budget,
