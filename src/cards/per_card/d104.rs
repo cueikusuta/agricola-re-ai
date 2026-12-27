@@ -2,11 +2,11 @@
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
-use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet, PassiveRule, PostPlayDestination};
+use crate::cards::{CardDefinition, CardEffect, CardKind, PassiveRule, PostPlayDestination};
 use crate::model::Good;
+use std::collections::BTreeMap;
 
 /// Returns the CardDefinition for D104 耕作者 (Cultivator).
-
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -16,7 +16,7 @@ pub fn card_definition() -> CardDefinition {
         points: 0,
         effects: vec![
             CardEffect::Passive {
-                rule: PassiveRule::AfterFieldGained(
+                rule: PassiveRule::OwnFieldGain(
                     crate::field_sow_special_ops::AfterFieldGainedRule::new(
                         "D104",
                         BTreeMap::from([(Good::Wood, 1), (Good::Food, 1)]),
@@ -33,10 +33,10 @@ mod tests {
     use super::card_definition;
     use crate::field_sow_special_ops::AfterFieldGainedRule;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, play, CardEffect, CardKind, CardSet,
-        PassiveRule, PostPlayDestination,
+        all_per_card_definitions, CardEffect, CardKind, PassiveRule, PostPlayDestination,
     };
-    use crate::model::{Good, Player, Space};
+    use crate::model::Good;
+    use std::collections::BTreeMap;
 
     fn d104_rules() -> Vec<AfterFieldGainedRule> {
         card_definition()
@@ -44,7 +44,7 @@ mod tests {
             .iter()
             .map(|effect| match effect {
                 CardEffect::Passive {
-                    rule: PassiveRule::AfterFieldGained(rule),
+                    rule: PassiveRule::OwnFieldGain(rule),
                 } => rule.clone(),
                 other => panic!("D104 carries only after_field_gained passives, got {other:?}"),
             })
