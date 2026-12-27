@@ -16,7 +16,7 @@ use crate::other_player_interrupt_t3_ops::{
 // trigger; the scan nevertheless consumes every triggered reservation it
 // passes before returning the first placement decision.
 #[allow(clippy::too_many_arguments)]
-fn dispatch_e148_reserved_stable_trigger(
+pub(crate) fn dispatch_e148_reserved_stable_trigger(
     card_set: &CardSet,
     actor: usize,
     action_space: Space,

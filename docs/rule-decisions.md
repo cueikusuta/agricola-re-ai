@@ -3180,3 +3180,40 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **仕様同期**: `data/bga-card-specs/D134.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約に `D134-no-person-left-gain-point` を追加した。
 - **実装ギャップ**: 印刷された「そのラウンドの次の人物配置をスキップする」義務は、現行 work phase が `DeferredSkip` を参照しないため未配線である（D053 と同じギャップ）。得点半分は実装済みのため、`implementation_status=in_progress` と `src/cards/per_card/d134.rs` のコメントで追跡する。
 - **検証**: 追加した回帰テストが、所有者の配置枠を使い切った後に他プレイヤーが Fishing を使用しても所有者にボーナス1点が入ることを実エンジンで固定する。Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C053 三つ足やかん（Gypsy's Crock）— 同一ターンの変換バッチ実装
+
+2026-12-27 のユーザー承認済み裁定（同一ターンの調理変換を1バッチ、給餌フェイズを1バッチ、4品以上は `floor(n/2)`）に従い、残っていた同一ターンの実装ギャップを解消した。
+
+- **実装**: `Player.special_ops.c053_cooking_goods_this_turn` に同一ターンの調理変換品数を累積し、`apply_gypsy_crock_bonus` は累積前後の `floor(total/2)` の差分だけを付与する。これにより、2つの調理進歩や別アクションに分かれた変換も同じターンなら1バッチとして合算される。
+- **リセット**: ターン境界（`next_worker_or_round` の各分岐、`pending_resume/post_work` の継続ターン）とラウンド開始・収穫前（`prepare_pre_harvest`）で累積をclearする。給餌フェイズは従来どおり `gypsy_crock_feeding_bonus` が1バッチとして処理する。
+- **テスト**: `tests/c053_gypsy_crock.rs` に、1品ずつ2回別アクションで調理した場合も同一ターンなら合計2品として1食料のボーナスが付くことを追加した。
+- **同期**: 台帳と `data/bga-card-specs/C053.json` を `implementation_status=tested` にし、契約へ `C053-same-turn-batch` を追加した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C104 コレクター（Collector）— 5回目以降使用の実装
+
+2026-12-27 のユーザー承認済み暫定裁定（5回目以降は物乞い1枚・品物0個で使用可）に従い、C104 の実装ギャップを解消した。
+
+- **実装**: `c104::selection` は使用回数 4 以降で空マスク（品物0個）を返し、`CardActionSpaceRegistry::check_access` から `UsesExhausted` の拒否を削除した。`collect` は従来どおり物乞いを1枚加算するため、5回目以降も使用可能で品物は得ない。
+- **テスト**: 第5・第6使用が成功し、品物が増えず、物乞いだけが増えることを `src/cards/per_card/c104.rs` の実エンジンテストで固定した。選択関数は使用回数 4 以上でインデックス 0 のみ有効とする。
+- **同期**: `data/bga-card-specs/C104.json` は `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested`、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` にし、契約の第5使用ケースを実装済みへ更新した。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C042 激しい空腹（Ravenous Hunger）— 現行実装を受入同期
+
+C042 の spec と現行実装を確認した。追加配置・累積品の取得・印刷の追加品物1（家畜市場では動物1）・Web の対象スペース選択（Issue #3984）が実装・テスト済みであり、裁定上の未解決はない。
+
+- **受入**: `data/bga-card-specs/C042.json` を `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested` に、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` に同期した。
+- **既知の fidelity 境界**: 追加配置は pending resume 内で直接解決するため、他カードの after-worker トリガーは発火しない（C125 と同じ level-1 境界）。これは印刷テキストの曖昧さではなく既知の実装境界として spec notes に明記し、将来の共通パイプライン化の課題として残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C094 厩掃除人（Stable Cleaner）— 他者手番の anytime 窓を実装
+
+C094 の anytime 裁定のうち、他者手番での使用を実装した。収穫中・ラウンド間は pending decision 状態のため、共通の free-action 基盤を拡張するまで残す。
+
+- **実装**: `AnytimeWindowKind::OtherPlayerTurn` と `ActionWindow::OtherPlayerTurn { player }` を追加し、C094 の `allowed_windows` に加えた。`Game::anytime_window_for` は非アクティブな所有者が pending なしで C094 を宣言する場合だけ他者手番窓を返す。`legal_anytime_actions` と `CardAnytime` 実行はこのヘルパを使う。
+- **安全策**: `current_action_window` の既存の非アクティブ Closed 規則は変えず、特殊 anytime 宣言（D159 など）は他者手番で解放されない。同じカード定義では C094 のみが新窓を持つ。
+- **テスト**: 非アクティブな所有者が他者手番に厩1を建設でき、アクティブプレイヤーは対象外であることを `band_c_tests` に追加した。
+- **残課題**: 収穫中・ラウンド間の窓は pending decision 中に free action を拒否する現行 `apply_free` ガードのため未配線。`data/bga-card-specs/C094.json` の `unresolved_fields` に残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。

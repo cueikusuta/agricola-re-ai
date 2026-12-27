@@ -311,6 +311,7 @@ pub enum AnytimeWindowKind {
     HarvestFeeding,
     HarvestBeforeBreeding,
     RoundStartAfterSetup,
+    OtherPlayerTurn,
 }
 
 /// Frequency limit for a V10 [`AnytimeSpec`] effect.
@@ -1510,6 +1511,13 @@ pub enum PassiveRule {
     /// An immutable minor-card oven capability, read from the actual played
     /// card definition; never converted into a physical market piece.
     MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
+    /// A130 ママっ子 (Mummy's Boy): once per round, while placing the owner's
+    /// 3rd-or-later person, the space occupied by the owner's own 2nd person
+    /// of the round may be used again. Read live from the played area by the
+    /// engine shared-space gates (`engine::a130_shared_space`); the per-round
+    /// used marker is derived from `RoundPlacementHistory`, so no Player state
+    /// is stored. Appended at the enum tail for serde stability.
+    ReuseOwnSecondPersonSpaceOncePerRound,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

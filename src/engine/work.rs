@@ -465,6 +465,12 @@ impl Game {
                         )?;
                         return Ok(());
                     }
+                    Detail::SubstituteBakeBread
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        self.apply_c140_substitute_bake_bread(player)?;
+                        return Ok(());
+                    }
                     _ => return Err("detail does not match a granted action".into()),
                 };
                 if !options.contains(&required) {
@@ -580,6 +586,9 @@ impl Game {
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[current]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             return Ok(());
         }
 
@@ -604,6 +613,9 @@ impl Game {
             // printed 「同じ手番中に」 pair can never span two turns.
             self.public.players[next].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            self.public.players[next]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             // B024 投げ縄: when the owner's work turn starts, grant a
             // consecutive-placement bonus if they hold the card, have at
             // least two unplaced workers, and a livestock market space is
@@ -1516,6 +1528,36 @@ impl Game {
         Ok(())
     }
 
+    fn apply_c140_substitute_bake_bread(&mut self, player: usize) -> Result<()> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C140")
+        {
+            return Err("C140 is not in play".into());
+        }
+        let option = crate::alt_action_access::legal_alternative_actions(
+            &self.public.players[player],
+            crate::alt_action_access::ActionSourceKind::MinorImprovement,
+        )
+        .into_iter()
+        .find(|option| {
+            option.card_id == "C140"
+                && option.replacement == crate::alt_action_access::ActionSourceKind::BakeBread
+        })
+        .ok_or("C140 substitute Bake Bread is not available")?;
+        self.apply_before_bake_gains_for(player)?;
+        let outcome = crate::alt_action_access::execute_alternative_action(
+            &mut self.public.players[player],
+            crate::alt_action_access::ActionSourceKind::MinorImprovement,
+            Some(option.rule_index),
+        )?;
+        match outcome {
+            crate::alt_action_access::AlternativeActionOutcome::BakedBread { .. } => Ok(()),
+            _ => Err("C140 substitute action did not bake bread".into()),
+        }
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -1835,12 +1877,22 @@ impl Game {
                         | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::SubstituteBakeBread,
+                        ConstructionPayment::Renovation,
                     ) => (detail.as_ref(), &[][..], true, None),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
                         | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationTo { target, with_wood },
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::SubstituteBakeBread,
                         ConstructionPayment::RenovationTo { target, with_wood },
                     ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
@@ -2189,6 +2241,9 @@ impl Game {
                 // legacy main-branch semantics accept the detail and rely on
                 // cards::play to reject plays when no set exists.
                 match detail {
+                    Detail::SubstituteBakeBread => {
+                        self.apply_c140_substitute_bake_bread(id)?;
+                    }
                     Detail::None => {
                         // B103: declining the Meeting Place (Minor-only) action.
                         self.apply_b103_decline(
@@ -3176,6 +3231,9 @@ impl Game {
                 }
             }
             Space::MajorImprovement => match detail {
+                Detail::SubstituteBakeBread => {
+                    self.apply_c140_substitute_bake_bread(id)?;
+                }
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                     if self.card_set.enabled() =>
@@ -3566,6 +3624,16 @@ impl Game {
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
+                Detail::SubstituteBakeBread => {
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
+                    self.apply_c140_substitute_bake_bread(id)?;
+                }
                 Detail::Renovate {
                     bonus_improvement,
                     instant_bake,

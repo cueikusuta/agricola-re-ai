@@ -294,11 +294,13 @@ fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
         // D094 恐妻家は部屋の建設（Build Rooms / FarmExpansion）がトリガー。
         matches!(placement.space, Space::FarmExpansion)
     } else {
-        // D150 信仰深い配偶者は家族を増やす（Family Growth）がトリガー。
-        matches!(
-            placement.space,
-            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
-        )
+        // D150 信仰深い配偶者は家族増員がトリガー。発生源はアクション
+        // スペースでもカード効果でもよい（2026-12-27 裁定）。
+        post.public
+            .players
+            .get(actor)
+            .zip(pre.public.players.get(actor))
+            .is_some_and(|(after, before)| after.family > before.family)
     };
     if !valid_space {
         return Verdict::Fail("invalid placement for D150".into());
