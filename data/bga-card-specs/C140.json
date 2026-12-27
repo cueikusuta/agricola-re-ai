@@ -99,7 +99,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "in_progress",
-    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. Issue #3984 connects the substitution to the live engine: Detail::SubstituteBakeBread is accepted on MeetingPlace, MajorImprovement, HouseRedevelopment, and round-space granted Minor Improvement actions, executes the Bake Bread action through the existing alternative-action rule, and leaves declining to play the normal Minor Improvement action. The Web action UI does not yet expose the substitute detail; that remains a separate UI wiring gap."
+    "implementation_status": "tested",
+    "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. Issue #3984 connects the substitution to the live engine: Detail::SubstituteBakeBread is accepted on MeetingPlace, MajorImprovement and round-space granted Minor Improvement actions, executes the Bake Bread action through the existing alternative-action rule, and leaves declining to play the normal Minor Improvement action. On HouseRedevelopment the mandatory renovation and its payment still resolve first, then the follow-up Minor Improvement action is replaced by Bake Bread. The Web action UI does not yet expose the substitute detail; that remains a separate UI wiring gap."
   }
 }

@@ -2438,19 +2438,16 @@ fn execute_sorted_queue(
                 if !can_afford(&game.public.players[effect.owner], cost) {
                     continue;
                 }
-                // D010 コウノトリの巣: never pause for a family-growth
-                // payment when an earlier effect in the same queue has
-                // already filled the last empty room; the acceptance path
-                // would otherwise fail in `apply_extra_action`.
-                if matches!(
-                    extra_action,
-                    Some(ExtraHomeAction::FamilyGrowth {
-                        requires_room: true
-                    })
-                ) && game.public.players[effect.owner].rooms()
-                    <= game.public.players[effect.owner].family as usize
-                {
-                    continue;
+                // Never offer a paid growth that the exact application
+                // cannot execute: family cap or an empty-room requirement,
+                // including earlier growth in the same returning-home queue.
+                if let Some(ExtraHomeAction::FamilyGrowth { requires_room }) = extra_action {
+                    let player = &game.public.players[effect.owner];
+                    if player.family >= 5
+                        || (*requires_room && player.rooms() <= player.family as usize)
+                    {
+                        continue;
+                    }
                 }
                 let remaining = effects[idx + 1..].to_vec();
                 let decision = build_returning_home_pending(
