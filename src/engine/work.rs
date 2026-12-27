@@ -1529,6 +1529,13 @@ impl Game {
     }
 
     fn apply_c140_substitute_bake_bread(&mut self, player: usize) -> Result<()> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "C140")
+        {
+            return Err("C140 is not in play".into());
+        }
         let option = crate::alt_action_access::legal_alternative_actions(
             &self.public.players[player],
             crate::alt_action_access::ActionSourceKind::MinorImprovement,
@@ -1870,12 +1877,22 @@ impl Game {
                         | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::SubstituteBakeBread,
+                        ConstructionPayment::Renovation,
                     ) => (detail.as_ref(), &[][..], true, None),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
                         | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
+                        ConstructionPayment::RenovationTo { target, with_wood },
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::SubstituteBakeBread,
                         ConstructionPayment::RenovationTo { target, with_wood },
                     ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
@@ -3608,6 +3625,13 @@ impl Game {
             },
             Space::HouseRedevelopment => match detail {
                 Detail::SubstituteBakeBread => {
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     self.apply_c140_substitute_bake_bread(id)?;
                 }
                 Detail::Renovate {
