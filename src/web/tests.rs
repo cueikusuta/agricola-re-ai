@@ -8179,11 +8179,11 @@ fn e146_real_web_r4_before_improvement(final_worker: bool) -> Game {
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 0, Space::ClayPit, Detail::None);
     a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
-    a129_use_space(&mut game, 0, Space::ResourceMarket, Detail::None);
+    a129_use_space(&mut game, 0, Space::GrainSeeds, Detail::None);
     a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 1, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 0, Space::ResourceMarket, Detail::None);
+    a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
     a129_use_space(
         &mut game,
         1,
