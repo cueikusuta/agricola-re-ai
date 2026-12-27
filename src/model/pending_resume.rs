@@ -2443,10 +2443,16 @@ impl Game {
         if !accept {
             return Ok(());
         }
-        let PendingKind::Custom { source_card, payload } = &pending.kind else {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &pending.kind
+        else {
             return Err("A156 offer is not a custom decision".into());
         };
-        if source_card != "A156" || payload.get("type").and_then(|v| v.as_str()) != Some("a156_buyer") {
+        if source_card != "A156"
+            || payload.get("type").and_then(|v| v.as_str()) != Some("a156_buyer")
+        {
             return Err("A156 offer is not a buyer decision".into());
         }
         let actor = payload
@@ -2487,11 +2493,7 @@ impl Game {
             (&mut right[0], &mut left[actor])
         };
         crate::other_player_interrupt_t3_ops::a156_buy_from_space(
-            owner_slot,
-            actor_slot,
-            actor,
-            owner_seat,
-            space,
+            owner_slot, actor_slot, actor, owner_seat, space,
         )?;
         Ok(())
     }

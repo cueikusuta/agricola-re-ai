@@ -1850,8 +1850,7 @@ fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if source_card != "A156" || payload.get("type").and_then(Value::as_str) != Some("a156_buyer") {
         return None;
     }
-    let space: crate::model::Space =
-        serde_json::from_value(payload.get("space")?.clone()).ok()?;
+    let space: crate::model::Space = serde_json::from_value(payload.get("space")?.clone()).ok()?;
     Some(json!({
         "type": "a156_buyer",
         "decision_id": id,
