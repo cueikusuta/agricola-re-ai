@@ -6,7 +6,7 @@ import scripts.check_web_decision_types as check
 
 
 class WebDecisionTypesTest(unittest.TestCase):
-    def make_tree(self, web_rs, index_html, paid_plow_rs=""):
+    def make_tree(self, web_rs, index_html, paid_plow_rs="", extra_files=None):
         temp = tempfile.TemporaryDirectory()
         root = Path(temp.name)
         (root / "src/web").mkdir(parents=True)
@@ -15,12 +15,17 @@ class WebDecisionTypesTest(unittest.TestCase):
         (root / "web/index.html").write_text(index_html, encoding="utf-8")
         if paid_plow_rs:
             (root / "src/web/paid_plow.rs").write_text(paid_plow_rs, encoding="utf-8")
+        for rel, content in (extra_files or {}).items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
         self.addCleanup(temp.cleanup)
         return root
 
     def test_current_repository_has_no_unhandled_types(self):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(check.check(root), [])
+        self.assertEqual(check.check_pending_payload_types(root), [])
 
     def test_unhandled_emitted_type_is_reported(self):
         root = self.make_tree(
@@ -56,6 +61,34 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         missing = [name for name, _ in check.check(root)]
         self.assertEqual(missing, ["additional_plow", "paid_plow"])
+
+    def test_new_pending_payload_type_without_web_reference_is_reported(self):
+        root = self.make_tree(
+            "",
+            'else if(decision.type==="known"){}',
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "new_custom_pending"});',
+            },
+        )
+        missing = check.check_pending_payload_types(root)
+        self.assertEqual([name for name, _ in missing], ["new_custom_pending"])
+
+    def test_pending_payload_type_referenced_in_web_helper_is_handled(self):
+        root = self.make_tree(
+            'fn is_offer() { pending.context["type"] == "new_custom_pending" }',
+            "",
+        )
+        self.assertEqual(check.check_pending_payload_types(root), [])
+
+    def test_allowlisted_pending_payload_type_is_ignored(self):
+        root = self.make_tree(
+            "",
+            "",
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "optional_family_growth_after_room"});',
+            },
+        )
+        self.assertEqual(check.check_pending_payload_types(root), [])
 
 
 if __name__ == "__main__":
