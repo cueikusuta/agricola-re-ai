@@ -4927,6 +4927,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // C150 Parrot Breeder: shared-space gate read live by engine.
                 PassiveRule::ReuseRightNeighborLastSpace => {}
+                // A130 ママっ子: shared-space gate read live by engine
+                // (`engine::a130_shared_space`); nothing to set on play.
+                PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
