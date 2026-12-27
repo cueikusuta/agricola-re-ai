@@ -120,21 +120,21 @@ mod tests {
     /// independent of the round's pile size.
     fn seed_two_pastures(game: &mut Game) {
         let owner = &mut game.public.players[0];
-        owner.farm[3].tile = Tile::Pasture { id: 0 };
-        owner.farm[9].tile = Tile::Pasture { id: 1 };
+        owner.farm[2].tile = Tile::Pasture { id: 0 };
+        owner.farm[3].tile = Tile::Pasture { id: 1 };
         owner.pastures.push(Pasture {
             id: 0,
-            cells: vec![3],
+            cells: vec![2],
             animal: None,
             quantity: 0,
         });
         owner.pastures.push(Pasture {
             id: 1,
-            cells: vec![9],
+            cells: vec![3],
             animal: None,
             quantity: 0,
         });
-        for cell in [3usize, 9usize] {
+        for cell in [2usize, 3usize] {
             owner.fences.extend(crate::model::cell_edges(cell));
         }
     }
