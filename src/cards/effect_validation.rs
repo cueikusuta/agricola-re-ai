@@ -248,6 +248,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterClayConstructionGain { amount, .. }
                         | CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | CardEffect::AfterRoomBuildGain { amount, .. }
+                        | CardEffect::AfterRoomBuildDiscountedImprovementAction { .. }
                         | CardEffect::StockProtectorFencing { wood: amount }
                         | CardEffect::AfterHarvestBakeGain { amount }
                         | CardEffect::OnPlayGainPerCount { amount, .. }
