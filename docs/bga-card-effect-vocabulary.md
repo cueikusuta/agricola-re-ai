@@ -1038,3 +1038,8 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 実装は `src/cards/per_card/d051.rs`（Issue #3724）: `CardSpaceEffect::FixedResources` の全員用スペース `Space::Archway`（使用で食料1）と、`ReturningHomeStart` の `ReturningHomeOp::RelocateArchwayWorker`（未占有スペースへの移動とその1回実行、辞退可、headless は辞退）で構成する。
 - 順序の裁定（`docs/rule-decisions.md` 2026-12-28）: 移動先の実行は作業フェイズ終了処理の後なので、アーチ道経由で出した D130 の作業フェイズ終了トリガーはそのラウンドに発火しない。現行の「作業フェイズ終了 → 帰宅開始」の順序をそのまま正とする。
 - テスト: `d051_archway_use_grants_food_and_occupies_until_round_reset`、`d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker` ほか9件。
+
+## 2026-12-28追補：C003 馬車旅行 — 任意の即時追加配置（裁定の反映、エンジン接続は保留）
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 効果の人物配置は英語 Revised の can を採って任意とする（日本語 BGA wiki の必須読みとは相違）。spec の `effects[0].optional` を true に更新した。
+- 現状: `CardEffect::OnPlayCarriageTrip` は dispatch で no-op、レジストリの dormant 一覧に載っており対戦では配られない。実装は `anytime_free_action_ops::apply_carriage_trip_on_play` のヘルプと `band_c_tests` の1テストのみで、前提 `has_unplaced_person` の登録と即時追加配置のフック（`immediate_extra_worker_player` か A094 型のフォローアップ段階）は未接続のため `needs_resolution`・`implementation_status: in_progress` を維持する。
