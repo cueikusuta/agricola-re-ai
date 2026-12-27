@@ -300,6 +300,11 @@ class ReportHonestyTests(unittest.TestCase):
                 # rather than as a CardEffect. This is deliberate and covered
                 # by the D053 scenario tests.
                 "D053",
+                # D130 日曜大工 (#3727): the accepted spec records the
+                # after_work_phase Build Rooms effect, while the implementation
+                # is wired by played-card id through src/cards/per_card/d130.rs
+                # and the work-phase-end dispatch rather than as a CardEffect.
+                "D130",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )

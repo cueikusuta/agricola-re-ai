@@ -132,6 +132,7 @@ impl RegisteredCard {
         if self.kind == crate::cards::CardKind::MultiType
             && self.external_id != "D060"
             && self.external_id != "D059"
+            && self.external_id != "A060"
         {
             return true;
         }
@@ -144,12 +145,14 @@ impl RegisteredCard {
             // The typed oven capability and allocation kernel exist, but the
             // ordinary work/granted on-play routes are not yet complete.
             // Keep these definitions catalog-visible and out of normal deals.
-            if matches!(
-                effect,
-                Passive {
-                    rule: crate::cards::PassiveRule::MinorBakingSlot(_)
-                }
-            ) {
+            if self.external_id != "A060"
+                && matches!(
+                    effect,
+                    Passive {
+                        rule: crate::cards::PassiveRule::MinorBakingSlot(_)
+                    }
+                )
+            {
                 return true;
             }
             if let Passive {
@@ -165,6 +168,16 @@ impl RegisteredCard {
                 // -> `PendingKind::DiscountedImprovementAction`), so this rule
                 // shape is wired even though it is not the Sweep income.
                 if let ActionTimingEffect::GrantDiscountedImprovement { .. } = &rule.effect {
+                    return false;
+                }
+                // D119 森の労役者: the gain-or-exchange offer is opened from
+                // live before-work dispatch (`before_space_exchange`).
+                if self.external_id == "D119"
+                    && matches!(
+                        &rule.effect,
+                        ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                    )
+                {
                     return false;
                 }
                 // Only Sweep has a live placement-income path for this timing rule.
@@ -227,7 +240,8 @@ impl RegisteredCard {
     fn deal_kind(&self) -> CardKind {
         // D060 大製陶所 and D059 掘り土窯 carry a minor card back in the deal
         // pool while keeping their printed multi-type role.
-        if matches!(self.external_id.as_str(), "D060" | "D059") && self.kind == CardKind::MultiType
+        if matches!(self.external_id.as_str(), "D060" | "D059" | "A060")
+            && self.kind == CardKind::MultiType
         {
             CardKind::MinorImprovement
         } else {

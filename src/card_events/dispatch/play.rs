@@ -687,6 +687,45 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ctx.improvement_market.push(owned.remove(index));
     }
 
+    // A060 東洋かまど (Oriental Fireplace) returns one Fireplace or Cooking
+    // Hearth to its designated major-improvement supply board space after the
+    // Replace prerequisite has seen it. The spec `play.cost_expr` lists all
+    // four hearths; the first matching improvement in the owner's list is
+    // returned when several are owned (player selection is still a known gap).
+    if new_card_id == "A060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2
+                        | crate::model::Improvement::Fireplace3
+                        | crate::model::Improvement::Hearth4
+                        | crate::model::Improvement::Hearth5
+                )
+            })
+            .ok_or("A060 requires a Fireplace or Cooking Hearth to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
+    // C060 陶工の小窯 (Small Potter's Oven) returns the Clay Oven or Stone
+    // Oven it upgraded from to the major-improvement supply board, after the
+    // HasImprovementAnyOf prerequisite has seen it.
+    if new_card_id == "C060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::ClayOven | crate::model::Improvement::StoneOven
+                )
+            })
+            .ok_or("C060 requires an Oven to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
     if let Transition::Paused(_) = resolve_phase_for_card(
         &mut ctx,

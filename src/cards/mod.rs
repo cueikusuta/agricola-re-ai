@@ -4293,6 +4293,13 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         food_cost: u32,
     },
+    /// C060 陶工の小窯 (Small Potter's Oven): immediately before each Bake
+    /// Bread action, the owner may build one of `options` from the major
+    /// improvement supply board at its normal cost. The nested Bake Bread
+    /// granted by the newly built oven does not re-trigger this effect.
+    BeforeBakeBuildMajorImprovement {
+        options: Vec<Improvement>,
+    },
     /// C025 Steam Machine (Issue #3454): during the work phase, if the
     /// owner's LAST action space used this round is an accumulation space,
     /// immediately afterwards grant the owner an additional (optional)

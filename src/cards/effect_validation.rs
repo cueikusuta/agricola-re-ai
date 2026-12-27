@@ -943,6 +943,9 @@ pub(crate) fn has_invalid_card_structure(
                         // the neutral unit like other non-resource effects
                         // (0 would fail the sanity range below).
                         CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // C060 陶工の小窯: the before-bake build is priced at
+                        // its printed major-improvement cost by the engine.
+                        CardEffect::BeforeBakeBuildMajorImprovement { .. } => 1,
                         // E054 密輸品: the food gain is fixed; the paid
                         // building resource is chosen from the triggering
                         // improvement's printed cost at trigger time.

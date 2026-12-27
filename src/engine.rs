@@ -3954,7 +3954,13 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
-                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some())
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if payload["type"] == "before_worker_gain_or_exchange"
+                        )))
             {
                 return Ok(step);
             }
@@ -4015,6 +4021,16 @@ impl Game {
             return false;
         }
         let me = &self.public.players[player];
+        if me.played_cards.iter().any(|id| id == "C060")
+            && [Improvement::ClayOven, Improvement::StoneOven]
+                .into_iter()
+                .any(|oven| {
+                    self.public.improvement_market.contains(&oven)
+                        && crate::engine::payable_major_cost(me, oven).is_some()
+                })
+        {
+            return true;
+        }
         let has_bake_imp = me.improvements.iter().any(|i| {
             matches!(
                 i,
