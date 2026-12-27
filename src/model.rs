@@ -3162,6 +3162,19 @@ impl Game {
         {
             return Err("saved field tile food cost differs from logged action replay".into());
         }
+        let animal_placement = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+                )
+            })
+        };
+        if (animal_placement(&result.pending) || animal_placement(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved animal placement offer differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3192,6 +3205,17 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "E097")
+            })
+        };
+        if (e097_offer(&result.pending) || e097_offer(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved E097 offer differs from logged action replay".into());
+        }
         let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
             pending
                 .as_ref()
@@ -3201,6 +3225,62 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        // A genuine Bake Bread grant may accept either physical or minor
+        // typed allocations. Never allow saved data to substitute its source
+        // or continuation, regardless of whether minor ovens are registered.
+        let bake_grant = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::GrantedAction {
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        ..
+                    }
+                ) || ((matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::BakeBread { .. }
+                ) || matches!(&decision.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B130"))
+                    && result.card_set.definitions.iter().any(|definition| {
+                        definition.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Passive {
+                                    rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                                }
+                            )
+                        })
+                    }))
+            })
+        };
+        if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved typed baking grant differs from logged action replay".into());
+        }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D159 offer differs from logged action replay".into());
+        }
+        let c080_purchase = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(&decision.kind, crate::pending::PendingKind::SpendResource {
+                    source_card, ..
+                } if source_card == "C080")
+            })
+        };
+        if (c080_purchase(&result.pending) || c080_purchase(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C080 purchase differs from logged action replay".into());
         }
         let references_c071 = |game: &Game| {
             game.pending().is_some_and(|pending| {

@@ -1224,22 +1224,7 @@ pub(super) fn handle_after_worker_gain_per_baking_improvement(
     if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    let bakers = ctx
-        .player
-        .improvements
-        .iter()
-        .filter(|i| {
-            matches!(
-                i,
-                crate::model::Improvement::Fireplace2
-                    | crate::model::Improvement::Fireplace3
-                    | crate::model::Improvement::Hearth4
-                    | crate::model::Improvement::Hearth5
-                    | crate::model::Improvement::ClayOven
-                    | crate::model::Improvement::StoneOven
-            )
-        })
-        .count() as u32;
+    let bakers = crate::baking_capability::owned_baking_count(ctx.card_set, ctx.player);
     let total = bakers.saturating_mul(amount);
     if total == 0 {
         return Ok(EffectResult::Resolved);
@@ -2525,23 +2510,14 @@ pub(super) fn handle_after_worker_space_bake_bread(
         return Ok(EffectResult::Resolved);
     }
 
-    // Gate on the shared `can_bake_bread` helper (engine::baking::can_bake):
-    // grain > 0 AND at least one baking improvement. This is the single
-    // baking predicate shared with the generic grant-action path
-    // (`action_timing_ops.rs::GrantedTimingAction::BakeBread` ->
-    // `bake_bread_max`); do not re-implement the improvement list inline.
-    if !crate::engine::can_bake_bread(ctx.player) {
+    // Held registered minor ovens may satisfy the existing A024 grant. Keep
+    // physical-only behavior and the existing optional-hook boundary intact.
+    if !crate::engine::can_bake_bread(ctx.player)
+        && !crate::baking_capability::can_open_typed_bake_grant(ctx.card_set, ctx.player)
+    {
         return Ok(EffectResult::Resolved);
     }
 
-    // NOTE (design): the shared baking gate is not a spec condition. It is
-    // kept as a guard on pending creation: a Bake Bread decision is only
-    // meaningful when the player can actually bake. Creating a pending when
-    // nothing can be baked would force a meaningless decision, and the
-    // resolution would have nothing to apply. The actual bake (grain -> food)
-    // is performed by the typed `BakeBread` resolution in
-    // `Game::apply_pending_resolution`, which uses the same shared
-    // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
         source_card: source_card.to_owned(),
         trigger_space: space,
@@ -2835,6 +2811,64 @@ pub(super) fn handle_after_worker_space_optional_improvement_action(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// C096 商人 (Merchant): after the owner takes the Major-or-Minor (MajorImprovement)
+// or Minor-only (MeetingPlace) improvement action, may pay 1 food at resolution
+// to take the same action a second time (spec steps spend_resource+grant_action,
+// optional, every_use). MeetingPlace freely offers no majors, so its repeat is
+// minor-only, mirroring the D102 scope refusal. No payable candidate (after the
+// food fee) or no pause permission resolves silently (A023/E141 precedent).
+pub(super) fn handle_after_worker_space_pay_food_repeat_improvement_action(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(crate::model::Good::Food) < food_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    // Offer the repeat against the supply remaining after the repeat fee, so
+    // paying the fee cannot strand an unaffordable improvement.
+    let mut after_fee = ctx.player.clone();
+    after_fee.supply.pay(crate::model::Good::Food, food_cost)?;
+    let mut options = major_or_minor_improvement_options(
+        ctx.card_set,
+        &after_fee,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.improvement_market,
+        ctx.round,
+    );
+    if space == Space::MeetingPlace {
+        options.retain(|o| matches!(o, crate::pending::MajorOrMinorOption::Minor { .. }));
+    }
+    if options.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::MajorOrMinorImprovementAction {
+        source_card: card_id.to_string(),
+        options,
+        trigger_space: space,
+        declinable: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "food_cost": food_cost }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A115 森林官 (Chief Forester): after the owner uses one of `spaces` (printed:
 // a wood accumulation space — Forest / Copse / Grove), grant ONE additional
 // "Sow" action limited to exactly one field (spec `grant_action { sow,
@@ -2954,7 +2988,9 @@ pub(super) fn handle_grant_action_after_space(
         return Ok(EffectResult::Resolved);
     }
     let can_perform = match action {
-        GrantedActionKind::BakeBread => crate::engine::can_bake_bread(ctx.player),
+        GrantedActionKind::BakeBread => {
+            crate::engine::can_bake_registered(ctx.card_set, ctx.player)
+        }
         GrantedActionKind::Sow => {
             let has_empty_field = ctx.player.farm.iter().any(|cell| {
                 matches!(

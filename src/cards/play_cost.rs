@@ -1474,7 +1474,8 @@ fn prerequisites_met_in_context(
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::MinimumMajorImprovements(min) => {
-                player.improvements.len() >= usize::from(*min)
+                crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+                    >= u32::from(*min)
             }
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),

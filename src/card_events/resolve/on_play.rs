@@ -323,6 +323,7 @@ pub(super) fn resolve_on_play(
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => EffectResult::Resolved,
         // C135/D135/D136/E136: highest unstarted-rounds tier grants the resource and
         // then resolves its configured free-pasture or normal-cost fence effect.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
@@ -621,7 +622,10 @@ pub(super) fn resolve_on_play(
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
-            let major_count = ctx.player.improvements.len() as u32;
+            let major_count = crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            );
             let grant = tiers
                 .iter()
                 .filter(|(min_majors, _)| major_count >= *min_majors)
