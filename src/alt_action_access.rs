@@ -1087,7 +1087,9 @@ mod tests {
             additional_action_space_enabled: false,
         });
         let seat = game.public.active_player;
-        game.public.players[seat].played_cards.push("C140".to_owned());
+        game.public.players[seat]
+            .played_cards
+            .push("C140".to_owned());
         game.public.players[seat]
             .improvements
             .push(Improvement::Fireplace2);
