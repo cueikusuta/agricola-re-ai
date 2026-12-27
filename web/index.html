@@ -1795,8 +1795,9 @@ function sourceAllocationFields(hints){
  const box=document.createElement("fieldset");box.id="typedBakingFields";
  const legend=document.createElement("legend");legend.textContent="使う窯と小麦の数";box.append(legend);
  for(const [index,hint] of hints.entries()){
+  const minorNames={iron_oven:"鉄窯",simple_oven:"簡易窯",oriental_fireplace:"東洋かまど"};
   const name=hint.source.major?improvements[hint.source.major]||hint.source.major:
-    (hint.source.minor==="iron_oven"?"鉄窯":"簡易窯");
+    (minorNames[hint.source.minor]||hint.source.minor);
   const el=add(name+"：小麦1 → 食料"+hint.food_per_grain,"typedBake"+index,"number",0,
     hint.max_grain===4294967295?"上限なし":"最大"+hint.max_grain+"枚");
   el.min="0";el.max=String(hint.max_grain);el.step="1";
