@@ -1740,6 +1740,13 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="c003_extra_placement"){
+  $("notice").textContent="馬車旅行：未配置の人物をすぐに1人配置しますか？";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"配置する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else $("notice").textContent="追加のカード選択を完了してください。現在のWeb操作ではこの選択を扱えません。";
  return;
 }

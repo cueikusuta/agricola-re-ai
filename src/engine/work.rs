@@ -1757,6 +1757,13 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         cost_option: Option<usize>,
     ) -> Result<()> {
+        let unplaced_people = self
+            .public
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0));
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -1765,7 +1772,8 @@ impl Game {
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
             &self.card_set.definitions,
             &self.public.players,
-        )));
+        )))
+        .with_unplaced_people(Some(unplaced_people));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -1801,6 +1809,13 @@ impl Game {
         if let (Some(spaces), Some(space)) = (worker_spaces.as_mut(), in_flight_space) {
             spaces.insert(space);
         }
+        let unplaced_people = self
+            .public
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0));
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             worker_spaces.as_ref(),
@@ -1809,7 +1824,8 @@ impl Game {
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
             &self.card_set.definitions,
             &self.public.players,
-        )));
+        )))
+        .with_unplaced_people(Some(unplaced_people));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],

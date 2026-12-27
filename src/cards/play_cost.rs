@@ -1202,6 +1202,10 @@ pub(crate) struct CardPlayContext<'a> {
     /// contexts, which carry no other seats' played areas, so
     /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
     max_cards_in_front: Option<u32>,
+    /// C003 馬車旅行's prerequisite: the owner's remaining unplaced people
+    /// (`work_quota - workers_placed`) at play time. `None` on boardless
+    /// contexts, so [`CardRequirement::HasUnplacedPerson`] fails closed there.
+    unplaced_people: Option<u8>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -1219,6 +1223,7 @@ impl<'a> CardPlayContext<'a> {
             player_count: None,
             card_counters: None,
             max_cards_in_front: None,
+            unplaced_people: None,
         }
     }
 
@@ -1228,10 +1233,17 @@ impl<'a> CardPlayContext<'a> {
         seat: usize,
     ) -> Self {
         let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
+        let unplaced_people = public
+            .work_quota
+            .get(seat)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0));
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),
             max_cards_in_front: Some(max_cards_in_front),
+            unplaced_people: Some(unplaced_people),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
     }
@@ -1250,6 +1262,11 @@ impl<'a> CardPlayContext<'a> {
     /// fails closed.
     pub(crate) fn with_max_cards_in_front(mut self, max_cards_in_front: Option<u32>) -> Self {
         self.max_cards_in_front = max_cards_in_front;
+        self
+    }
+
+    pub(crate) fn with_unplaced_people(mut self, unplaced_people: Option<u8>) -> Self {
+        self.unplaced_people = unplaced_people;
         self
     }
 
@@ -1646,6 +1663,10 @@ fn prerequisite_rules_met_in_context(
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,
             },
+            // C003 馬車旅行: the owner needs at least one unplaced person.
+            // The play validator receives the public quota/placed counts; a
+            // boardless context carries neither and fails closed.
+            CardRequirement::HasUnplacedPerson => context.unplaced_people.is_some_and(|n| n >= 1),
         }
     })
 }

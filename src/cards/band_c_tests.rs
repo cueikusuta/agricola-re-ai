@@ -3191,7 +3191,15 @@ mod verified_band_c_tests {
         assert!(def.cost.is_empty());
         assert_eq!(def.points, 0);
         assert_eq!(def.post_play, PostPlayDestination::LeftNeighborHand);
-        assert_eq!(def.effects, vec![CardEffect::OnPlayCarriageTrip]);
+        assert_eq!(
+            def.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ]
+        );
     }
 
     #[test]
@@ -6639,6 +6647,123 @@ mod c094_stable_cleaner_tests {
                 assert_eq!(*pair, crate::accum_hetero_ops::SpacePair::GroveHollow);
             }
             other => panic!("unexpected C130 effect: {other:?}"),
+        }
+    }
+
+    mod c003_engine_tests {
+        use crate::engine::action_grant_tests::draft;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Space};
+        use crate::pending::{PendingResolution, Transition};
+        use serde_json::json;
+
+        const CARD: &str = "C003";
+
+        fn opening(family: u8) -> Game {
+            let mut game = draft(CARD, 2);
+            let pos = game.cards.hands[0]
+                .iter()
+                .position(|id| id == CARD)
+                .expect("draft deals C003 to seat 0");
+            game.cards.hands[0].swap(0, pos);
+            game.public.players[0].family = family;
+            game.public.work_quota[0] = family;
+            game
+        }
+
+        fn until_active(game: &mut Game, seat: usize) {
+            while game.public.active_player != seat {
+                let space = game
+                    .legal_spaces()
+                    .into_iter()
+                    .next()
+                    .expect("some filler space stays legal");
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+
+        fn play_c003(game: &mut Game) -> Transition {
+            game.apply_with_decisions(Action {
+                space: Space::MinorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            })
+            .unwrap()
+        }
+
+        #[test]
+        fn c003_confirm_grants_extra_placement_and_passes_left() {
+            let mut game = opening(3);
+            until_active(&mut game, 0);
+            let transition = play_c003(&mut game);
+            let Transition::Paused(offer) = transition else {
+                panic!("C003 should offer its optional extra placement");
+            };
+            assert!(offer.is_c003_offer());
+            assert_eq!(
+                offer.headless_default_resolution(),
+                Some(PendingResolution::Custom {
+                    payload: json!({"confirmed": false}),
+                })
+            );
+            let transition = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"confirmed": true}),
+                })
+                .unwrap();
+            assert!(matches!(transition, Transition::Completed));
+            assert_eq!(game.public.active_player, 0, "same player places again");
+            assert_eq!(game.immediate_extra_worker_player, None);
+            assert_eq!(game.public.workers_placed[0], 1);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+            assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
+        }
+
+        #[test]
+        fn c003_decline_changes_nothing_and_passes_left() {
+            let mut game = opening(3);
+            until_active(&mut game, 0);
+            let transition = play_c003(&mut game);
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": false}),
+            })
+            .unwrap();
+            assert_eq!(game.immediate_extra_worker_player, None);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+        }
+
+        #[test]
+        fn c003_no_offer_when_no_person_remains_after_placement() {
+            let mut game = opening(2);
+            until_active(&mut game, 0);
+            game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+            let transition = play_c003(&mut game);
+            assert!(
+                !matches!(transition, Transition::Paused(_)),
+                "no extra placement is offered without another unplaced person"
+            );
+            assert_eq!(game.immediate_extra_worker_player, None);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+        }
+
+        #[test]
+        fn c003_is_not_playable_without_unplaced_person() {
+            let mut game = opening(2);
+            until_active(&mut game, 0);
+            game.public.workers_placed[0] = game.public.work_quota[0];
+            let result = game.apply_with_decisions(Action {
+                space: Space::MinorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            });
+            assert!(result.is_err(), "C003 requires an unplaced person");
         }
     }
 }

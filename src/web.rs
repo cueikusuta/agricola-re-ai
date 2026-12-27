@@ -2756,6 +2756,15 @@ impl Session {
                     payload: json!({"confirmed": confirmed}),
                 }
             }
+            Some("c003_extra_placement") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("馬車旅行の追加配置を受諾するか辞退してください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
+            }
             Some("a168_d092_growth") => {
                 let confirmed = input["confirmed"]
                     .as_bool()
@@ -4487,6 +4496,16 @@ impl Session {
                         "source_card": "C022",
                         "player": 0,
                         "from_space": from_space,
+                    })
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.is_c003_offer() =>
+                {
+                    json!({
+                        "type": "c003_extra_placement",
+                        "decision_id": pending.id,
+                        "source_card": "C003",
+                        "player": 0,
                     })
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
