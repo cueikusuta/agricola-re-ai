@@ -287,13 +287,19 @@ class ReportHonestyTests(unittest.TestCase):
             [
                 # A037 left this list in #2732: its optional renovation exchange is now wired.
                 "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
-                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
+                "A130", "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
                 # vocabulary; it is wired card-specifically in
                 # src/card_events (charcoal-burner hooks).
                 "C137",
+                # D053 茶屋 (#3982): the spec records the anytime skip-second-
+                # placement effect, while the implementation is wired by
+                # played-card id in src/engine/anytime.rs and src/engine/work.rs
+                # rather than as a CardEffect. This is deliberate and covered
+                # by the D053 scenario tests.
+                "D053",
                 "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )

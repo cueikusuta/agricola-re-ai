@@ -73,17 +73,14 @@
     "notes": "Stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: round_lte predicate needs implementation",
-      "effects[0].steps[0].operation: round 14 action space reveal mechanic needs formalization"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B023-early-reveal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "Cost: free. Prereq: play by round 13. 0 points. Effect: reveal round 14 action space card early. The reveal mechanic (reveal_round_space_early, operation: other, round 14) is NOT wired in the engine yet and remains unresolved (U7 in docs/vocab-design/future-round-deliveries.md; docs/unimplemented-vocabulary-inventory-2026-12-09.md). The Rust definition carries only the play prerequisite (rounds 1-13); it grants no effect. Do NOT mark bga_checked until the reveal is wired."
+    "implementation_status": "tested",
+    "notes": "Cost: free. Prereq: play by round 13. 0 points. Effect: reveal the round 14 action space card early and use it privately until it is placed on the board. Implementation (2026-12-27): `Game::space_pool` adds `Space::FarmRedevelopment` for the B023 owner during rounds 1-13 while the card remains in the owner's played area; the normal round 14 reveal then makes the card public for every player. The prerequisite is enforced by `CardRequirement::RoundIn(1..=13)`. Tests: tests/b023_final_scenario.rs and the B023 per-card tests."
   }
 }

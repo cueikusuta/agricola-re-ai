@@ -12,16 +12,11 @@
 //
 // Cost: none, 0 printed points (ledger row B023; eligible 2/3/4 players = yes).
 //
-// Honest status: the printed effect is NOT implemented. `reveal_round_space_early`
-// (operation: other, round 14) has no engine vocabulary in this repository yet - it is
-// one of the open "other" operations tracked by
-// docs/unimplemented-vocabulary-inventory-2026-12-09.md and deliberately separated as
-// U7 in docs/vocab-design/future-round-deliveries.md (separate foundation PR, never
-// mixed into the V09 round-space delivery ledger). What is registered here is only
-// the play constraint: the card may not be played in round 14. Playing it grants
-// nothing. The spec JSON keeps `review.status: needs_resolution` and lists the
-// unresolved fields; do not mark it verified, do not flip the ledger status, and
-// do not invent a fake grant effect.
+// Implementation status: `Game::space_pool` grants the owner access to
+// `Space::FarmRedevelopment` while the round-14 card is still private (rounds
+// 1-13), and `start_round` later reveals the same card to every player in round
+// 14. The prerequisite is the only `CardEffect` this card needs; the reveal is
+// derived from the card remaining in the owner's played area.
 
 use crate::cards::{
     CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination, RoundFilter,
@@ -29,8 +24,8 @@ use crate::cards::{
 
 /// Returns the CardDefinition for B023 最終章 (Final Scenario).
 ///
-/// Prerequisite-only: rounds 1-13. No printed effect is registered (see the module
-/// doc above for the unresolved-effect status).
+/// Prerequisite: rounds 1-13. The round-14 reveal is implemented by the engine's
+/// private action-space availability (see the module comments above).
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -68,13 +63,13 @@ mod tests {
         assert_eq!(definition.points, 0);
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
 
-        // Honest status: the printed round-14 reveal effect is unresolved and must
-        // not be disguised as a grant marker. The registered definition carries the
-        // prerequisite only.
+        // The round-14 reveal is implemented by the engine's private action-space
+        // availability rather than a CardEffect, so the definition carries the
+        // prerequisite only and must not be disguised as a fake grant marker.
         assert_eq!(
             definition.effects.len(),
             1,
-            "B023 should carry only the prerequisite effect (the reveal is unwired)"
+            "B023 should carry only the prerequisite effect"
         );
         match &definition.effects[0] {
             CardEffect::Prerequisite {
