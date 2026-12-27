@@ -532,6 +532,33 @@ impl Game {
         Ok(())
     }
 
+    /// D134 牡蠣食べ (Oyster Eater) consumes one pending skip when the owner
+    /// would take their next work turn, then continues the clockwise search.
+    /// The skipped person is not spent and remains available later this round.
+    fn next_active_player_with_skips(&mut self, current: usize) -> usize {
+        let n = self.public.players.len();
+        let mut cursor = current;
+        loop {
+            let next = expected_active_player(
+                cursor,
+                &self.public.workers_placed,
+                &self.public.work_quota,
+            );
+            if next >= n {
+                return n;
+            }
+            let skips = &mut self.public.players[next]
+                .special_ops
+                .d134_skip_next_placements;
+            if *skips > 0 {
+                *skips -= 1;
+                cursor = next;
+                continue;
+            }
+            return next;
+        }
+    }
+
     pub(crate) fn next_worker_or_round(
         &mut self,
         feeding: Option<&[FeedingPlan]>,
@@ -600,11 +627,7 @@ impl Game {
                 return Ok(());
             }
         }
-        let next = expected_active_player(
-            self.public.active_player,
-            &self.public.workers_placed,
-            &self.public.work_quota,
-        );
+        let next = self.next_active_player_with_skips(self.public.active_player);
         if next < n {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
