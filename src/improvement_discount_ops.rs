@@ -22,6 +22,15 @@
 use crate::model::{Good, Supply};
 use std::collections::BTreeMap;
 
+/// Official Appendix §5 defines resources as the four building resources
+/// plus grain and vegetables; food and animals are not resources.
+fn is_discountable_resource(good: Good) -> bool {
+    matches!(
+        good,
+        Good::Wood | Good::Clay | Good::Reed | Good::Stone | Good::Grain | Good::Vegetable
+    )
+}
+
 /// Every distinct final bundle `base` reaches by removing `discount` of one
 /// good it contains, paired with the good that carries the reduction.
 ///
@@ -39,7 +48,7 @@ pub fn discounted_cost_options(
         return out;
     }
     for (&good, &amount) in base {
-        if amount == 0 {
+        if amount == 0 || !is_discountable_resource(good) {
             continue;
         }
         let mut cost = base.clone();
@@ -67,10 +76,15 @@ pub fn offered_costs(base: &BTreeMap<Good, u32>, discount: u32) -> Vec<BTreeMap<
     if base.is_empty() {
         return vec![base.clone()];
     }
-    discounted_cost_options(base, discount)
+    let discounted: Vec<_> = discounted_cost_options(base, discount)
         .into_iter()
         .map(|(_, cost)| cost)
-        .collect()
+        .collect();
+    if discounted.is_empty() {
+        vec![base.clone()]
+    } else {
+        discounted
+    }
 }
 
 /// Which material carries the reduction that turned `base` into `offered`.
@@ -85,7 +99,7 @@ pub fn discount_material(
     offered: &BTreeMap<Good, u32>,
     discount: u32,
 ) -> Option<Option<Good>> {
-    if base.is_empty() {
+    if base.is_empty() || discounted_cost_options(base, discount).is_empty() {
         return (offered == base).then_some(None);
     }
     discount_good_for(base, offered, discount).map(Some)
@@ -164,16 +178,15 @@ mod tests {
         let base = bundle(&[(Good::Wood, 1)]);
         assert!(discounted_cost_options(&base, 0).is_empty());
         assert!(discounted_cost_options(&bundle(&[]), 1).is_empty());
-        // Crops and food are not special-cased: the unresolved scope of
-        // 「選んだ資材」 (data/bga-card-specs/E130.json
-        // review.unresolved_fields) leaves every `Good` reachable.
+        // Official Appendix §5 resources are building resources plus grain
+        // and vegetables; food is not a resource and never carries the
+        // reduction. A food-only cost can still be offered at full cost.
         let crops = bundle(&[(Good::Grain, 1), (Good::Food, 2)]);
         let options = discounted_cost_options(&crops, 1);
-        assert_eq!(options.len(), 2);
-        let grain_off = bundle(&[(Good::Food, 2)]);
-        let food_off = bundle(&[(Good::Grain, 1), (Good::Food, 1)]);
-        assert!(options.contains(&(Good::Grain, grain_off)));
-        assert!(options.contains(&(Good::Food, food_off)));
+        assert_eq!(options, vec![(Good::Grain, bundle(&[(Good::Food, 2)]))]);
+        let food_only = bundle(&[(Good::Food, 2)]);
+        assert_eq!(offered_costs(&food_only, 1), vec![food_only.clone()]);
+        assert_eq!(discount_material(&food_only, &food_only, 1), Some(None));
     }
 
     #[test]

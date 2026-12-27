@@ -2193,7 +2193,8 @@ pub enum CardEffect {
         plow_fields: u32,
     },
     /// C093 / C130: after using either space of `pair`, optionally place `give_amount` of
-    /// `give_good` onto the other space and immediately place another worker.
+    /// `give_good` from the general supply onto the other space and immediately place
+    /// another worker.
     AfterWorkerSpacePlaceOnOtherAndExtraWorker {
         card_id: String,
         pair: crate::accum_hetero_ops::SpacePair,
@@ -2215,6 +2216,14 @@ pub enum CardEffect {
         space: Space,
         give_good: Good,
         give_amount: u32,
+    },
+    /// C131 Private Teacher: after using `space` (GrainSeeds) while any
+    /// Lessons space is occupied by any player, optionally pay `food_cost`
+    /// food to play 1 occupation from hand.
+    AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+        card_id: String,
+        space: Space,
+        food_cost: u32,
     },
     /// A082 労働証明書: after using any action space, optionally take 1 building material
     /// from 1 building-material accumulation space with at least `min_on_space` materials.
