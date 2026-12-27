@@ -2376,11 +2376,13 @@ CARDS = {
                   "::d016_wooden_whey_bucket_cattle (BeforeWorkerSpace + "
                   "OptionalBuildStable, optional). The definition reaches the default "
                   "registry through the build.rs-collected per-card chain in "
-                  "verified_band_a_cards; like B092 it stays out of new games' deal pool "
-                  "until the live worker dispatch reads OptionalBuildStable. Unit tests in "
+                  "verified_band_a_cards. Live dispatch presents the optional stable offer "
+                  "via build_stable_before_space_offer and resolves it through "
+                  "PendingResolution::BuildStable; D016 is dealt in the 2-4 player pool. "
+                  "Unit tests in "
                   "the per-card file cover D016-sheep / D016-cattle / D016-not-triggered "
                   "through ActionTimingScenario."),
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
@@ -5954,7 +5956,7 @@ CARDS = {
                    cond=[cond('other_player_uses', spaces=['reed_bank', 'western_quarry', 'eastern_quarry', 'sheep_market', 'pig_market'])],
                    optional=True, freq='every_use', dur='permanent', decision='owner'),
         ],
-        "notes": 'Printed text (BGA reference): another player uses an accumulation space that holds reed (reed_bank), stone (western_quarry / eastern_quarry), sheep (sheep_market) or pig (pig_market); the owner may give that player 1 of their food, and then gains 1 of the same item from the common stock. Animals are placed per the standard housing path (pastures, stables, pet, overflow discarded) — the animal never enters the supply. Spec JSON spaces corrected from forest/clay_pit/reed_bank/quarry to the printed set; item source corrected from actor to common stock. Not wired into live dispatch (helper-only definition, not dealt into pools).',
+        "notes": 'Printed text (BGA reference): another player uses an accumulation space that holds reed (reed_bank), stone (western_quarry / eastern_quarry), sheep (sheep_market) or pig (pig_market); the owner may give that player 1 of their food, and then gains 1 of the same item from the common stock. Animals are placed per the standard housing path (pastures, stables, pet, overflow discarded) — the animal never enters the supply. Spec JSON spaces corrected from forest/clay_pit/reed_bank/quarry to the printed set; item source corrected from actor to common stock. Live dispatch presents the optional offer via a156_buyer_offer and resolves it through the /api/decision a156_accept response.',
         "tests": [
             case('A156-normal', {'food': 1}, {'other_player_uses': 'reed_bank', 'give': True}, {'food_delta': -1, 'other_food_delta': 1, 'reed_delta': 1}),
             case('A156-stone', {'food': 1}, {'other_player_uses': 'western_quarry', 'give': True}, {'food_delta': -1, 'other_food_delta': 1, 'stone_delta': 1}),
