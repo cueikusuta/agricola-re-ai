@@ -54,6 +54,15 @@ fn counter_set() -> CardSet {
     definitions.push(CardDefinition {
         post_play: PostPlayDestination::PlayedArea,
         use_limit: None,
+        id: "FILLER_OCC_2".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+    });
+    definitions.push(CardDefinition {
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
         id: "FILLER_MINOR".into(),
         kind: CardKind::MinorImprovement,
         cost: vec![],
@@ -2192,7 +2201,9 @@ fn b055_definition_matches_the_printed_card_and_precondition() {
 
 #[test]
 fn b055_on_play_places_three_food_on_the_card() {
-    let mut c = counter_ctx(&[]);
+    // B055 prints a two-occupation prerequisite; satisfy it so the play
+    // dispatch reaches the on-play counter effect.
+    let mut c = counter_ctx(&["FILLER_OCC", "FILLER_OCC_2"]);
     let food_before = c.players[0].supply.food;
     play_card(&mut c, "B055");
     assert_eq!(
