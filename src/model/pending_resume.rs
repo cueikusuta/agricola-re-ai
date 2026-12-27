@@ -1965,6 +1965,12 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<(), String> {
+        // Issue #2697: the generic nested hand-card play resolves through
+        // its dedicated helper before the big kind/resolution match, so the
+        // new vocabulary arm never disturbs the existing arms.
+        if matches!(pending.kind, PendingKind::PlayOneHandCard { .. }) {
+            return self.apply_play_one_hand_card(pending, resolution);
+        }
         match (&pending.kind, resolution) {
             (
                 PendingKind::BeforeWorkerExchange {
@@ -5744,6 +5750,140 @@ impl Game {
         .map_err(|error| format!("D093 could not return the person home: {error}"))?;
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
+        Ok(())
+    }
+
+    /// Issue #2697: resolve the generic nested hand-card play. The chosen
+    /// entry is re-resolved by its stable hand card ID and played through
+    /// the canonical occupation / minor-improvement play paths, so payment,
+    /// zone move and on-play dispatch can never disagree with an ordinary
+    /// hand play. Every step runs against a snapshot and commits only when
+    /// all steps succeeded, so a rejected play never keeps a half-applied
+    /// grant (the B028 / A131 precedent). A nested decision the played card
+    /// raises is refused atomically: the caller restores the snapshot, and
+    /// the decision itself stays in place for a retry.
+    fn apply_play_one_hand_card(
+        &mut self,
+        pending: &PendingDecision,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let (options, declinable) = match &pending.kind {
+            PendingKind::PlayOneHandCard {
+                options, declinable, ..
+            } => (options, *declinable),
+            _ => return Err("hand-card play requires a PlayOneHandCard decision".into()),
+        };
+        let PendingResolution::PlayOneHandCard { option } = resolution else {
+            return Err("hand-card play requires a PlayOneHandCard resolution".into());
+        };
+        let Some(position) = option else {
+            if !declinable {
+                return Err("this hand-card play must be taken, not declined".into());
+            }
+            // Declined: the printed optional changes nothing.
+            return Ok(());
+        };
+        let candidate = options
+            .get(*position)
+            .ok_or("invalid hand-card play index")?;
+        let player_idx = pending.player;
+        let original = self.clone();
+        let result = (|| -> Result<(), String> {
+            match candidate {
+                crate::pending::HandPlayOption::Occupation {
+                    card_id,
+                    extra_food_cost,
+                } => {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        card_id,
+                        None,
+                        *extra_food_cost,
+                        None,
+                        None,
+                    )?;
+                }
+                crate::pending::HandPlayOption::Minor { card_id } => {
+                    // A minor improvement is a hand card, played through the
+                    // same chain as every grant: validate + pay its normal
+                    // printed cost, move hand -> played, then dispatch its
+                    // own on-play phases as a non-improvement-action play
+                    // (the B131 `execute_granted_action` precedent), so A109's
+                    // action gate never sees the nested play.
+                    crate::cards::play_validate_pay(
+                        &self.card_set,
+                        &mut self.cards.hands[player_idx],
+                        &mut self.public.players[player_idx],
+                        card_id,
+                        crate::cards::CardKind::MinorImprovement,
+                        self.public.round,
+                        0,
+                    )?;
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::play_from_hand(&mut ctx, player_idx, card_id)
+                        .map_err(|e| e.to_string())?;
+                    self.load_played_card_stacks(player_idx, card_id);
+                    crate::card_events::dispatch_play_with_accumulations_and_space(
+                        &self.card_set,
+                        player_idx,
+                        card_id,
+                        0,
+                        &mut self.cards,
+                        &mut self.public.players,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        self.public.round,
+                        crate::model::owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            player_idx,
+                            card_id,
+                            None,
+                        ),
+                        &mut self.event_budget,
+                        &mut self.public.card_uses,
+                        &self.card_use_limits,
+                        &mut self.pending,
+                        false, // not a Major-or-Minor Improvement action
+                        None,
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
+                    )?;
+                    let num_players = self.public.players.len();
+                    let card_set = self.card_set.clone();
+                    let mut ctx = crate::card_zones::CardMoveCtx {
+                        cards: &mut self.cards,
+                        players: &mut self.public.players,
+                        improvement_market: &mut self.public.improvement_market,
+                    };
+                    crate::card_zones::handle_post_play_destination(
+                        &mut ctx,
+                        &card_set,
+                        player_idx,
+                        card_id,
+                        num_players,
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+            }
+            // A nested decision the played card raised (its own on-play
+            // choice) is not supported here; the snapshot rollback makes
+            // the refusal atomic (the A131 precedent).
+            if self.pending.is_some() {
+                return Err("nested decision from the hand-card play is not supported".into());
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            *self = original;
+            return result;
+        }
         Ok(())
     }
 }

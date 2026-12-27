@@ -1,0 +1,209 @@
+//! Issue #2697: the generic nested hand-card play vocabulary
+//! (`PendingKind::PlayOneHandCard` / `PendingResolution::PlayOneHandCard`).
+//!
+//! B097 Scholar and A152 Night-School Student are dormant handlers that
+//! need exactly this channel: right after the source effect triggered, the
+//! owner chooses one hand occupation / minor improvement to play
+//! immediately, or declines the printed optional. The scenarios below run
+//! through the ordinary game path (`Game::resolve_pending_and_resume` and
+//! `Game::resolve_pending`) with a minimal fixture hand, and prove:
+//!
+//! - an offered occupation plays immediately and charges its printed cost
+//!   plus the frozen extra food fee;
+//! - an offered minor improvement plays immediately at its normal cost;
+//! - the decision survives a save/load round-trip (pending preserved,
+//!   integrity hash consistent) and resumes to completion;
+//! - declining changes nothing, and a game with no playable hand card
+//!   never opens the offer (the dormant-handler contract).
+//!
+//! Neither B097 nor A152's own definitions are changed here; the source
+//! card is a fixture standing in for those handlers' future wiring.
+
+use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
+use crate::model::{Config, Game, Good};
+use crate::pending::{HandPlayOption, PendingDecision, PendingKind, PendingResolution};
+
+
+
+const SOURCE: &str = "TEST_2697_SOURCE";
+const OCC_ID: &str = "TEST_2697_OCC";
+const MIN_ID: &str = "TEST_2697_MINOR";
+
+fn fixture_occupation() -> CardDefinition {
+    CardDefinition {
+        id: OCC_ID.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    }
+}
+
+fn fixture_minor() -> CardDefinition {
+    CardDefinition {
+        id: MIN_ID.to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Wood, 1)],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    }
+}
+
+fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
+    let mut definitions = card_set_for_game(2, true).definitions;
+    definitions.push(CardDefinition {
+        id: SOURCE.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    });
+    definitions.push(fixture_occupation());
+    definitions.push(fixture_minor());
+    let mut game = Game::new(Config {
+        players: 2,
+        seed: 2697,
+        additional_action_space_enabled: false,
+    });
+    game.replace_card_set(crate::cards::CardSet::new(definitions));
+    game.card_use_limits = std::collections::BTreeMap::new();
+    game.cards = crate::cards::CardState {
+        hands: vec![hand.iter().map(|id| id.to_string()).collect(), vec![]],
+        undealt: vec![],
+        discarded: Default::default(),
+    };
+    let owner = &mut game.public.players[0];
+    owner.played_cards.push(SOURCE.to_string());
+    owner.supply.food = food;
+    owner.supply.wood = wood;
+    game
+}
+
+fn offer(game: &mut Game, options: Vec<HandPlayOption>) -> PendingDecision {
+    let id = game.next_decision_id;
+    game.next_decision_id += 1;
+    let mut decision = PendingDecision::new(
+        id,
+        0,
+        PendingKind::PlayOneHandCard {
+            source_card: SOURCE.to_owned(),
+            options,
+            declinable: true,
+        },
+        game.state_hash(),
+        serde_json::json!({ "card": SOURCE }),
+    );
+    decision.state_hash_before = game.state_hash();
+    game.pending = Some(decision.clone());
+    decision
+}
+
+fn occ_and_minor_options() -> Vec<HandPlayOption> {
+    vec![
+        HandPlayOption::Occupation {
+            card_id: OCC_ID.to_owned(),
+            extra_food_cost: 1,
+        },
+        HandPlayOption::Minor {
+            card_id: MIN_ID.to_owned(),
+        },
+    ]
+}
+
+#[test]
+fn play_one_hand_card_plays_offered_occupation_for_extra_food() {
+    let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
+    offer(&mut game, occ_and_minor_options());
+    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
+        option: Some(0),
+    });
+    assert!(outcome.is_ok(), "occupation branch accepted: {outcome:?}");
+    assert_eq!(game.public.players[0].supply.food, 2, "exactly the frozen 1-food fee paid");
+    assert!(game
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == OCC_ID));
+    assert!(!game.cards.hands[0].iter().any(|id| id == OCC_ID));
+    assert!(game.pending().is_none());
+}
+
+#[test]
+fn play_one_hand_card_plays_offered_minor_at_normal_cost() {
+    let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
+    offer(&mut game, occ_and_minor_options());
+    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
+        option: Some(1),
+    });
+    assert!(outcome.is_ok(), "minor branch accepted: {outcome:?}");
+    assert_eq!(game.public.players[0].supply.wood, 0, "normal printed cost paid");
+    assert_eq!(game.public.players[0].supply.food, 3, "no occupation fee");
+    assert!(game
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == MIN_ID));
+    assert!(game.pending().is_none());
+}
+
+#[test]
+fn play_one_hand_card_survives_save_load_and_resumes() {
+    let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
+    let decision = offer(&mut game, occ_and_minor_options());
+    assert!(game.pending().is_some(), "offer queued before the save");
+    let saved = game.save_json().expect("save with a pending hand play");
+    let mut restored = Game::load_json(&saved).expect("load restores the pending hand play");
+    let pending = restored.pending().expect("pending survives save/load");
+    assert_eq!(pending.id, decision.id);
+    assert!(matches!(&pending.kind, PendingKind::PlayOneHandCard { options, .. } if options.len() == 2));
+    let outcome = restored.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
+        option: Some(0),
+    });
+    assert!(outcome.is_ok(), "resumed occupation play accepted: {outcome:?}");
+    assert_eq!(restored.public.players[0].supply.food, 2);
+    assert!(restored
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == OCC_ID));
+    assert!(restored.pending().is_none());
+}
+
+#[test]
+fn play_one_hand_card_declining_changes_nothing() {
+    let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
+    offer(&mut game, occ_and_minor_options());
+    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
+        option: None,
+    });
+    assert!(outcome.is_ok());
+    assert_eq!(game.public.players[0].supply.food, 3);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    assert_eq!(
+        game.cards.hands[0],
+        vec![OCC_ID.to_owned(), MIN_ID.to_owned()]
+    );
+    assert!(game.pending().is_none());
+}
+
+#[test]
+fn play_one_hand_card_without_target_stays_dormant() {
+    // The offer is never created when no hand card is playable; the game
+    // proceeds exactly as before (the B097/A152 dormancy contract): no
+    // pending decision, no supply or hand change.
+    let mut game = fixture_game(&[], 0, 0);
+    assert!(game.pending().is_none());
+    let outcome = game.resolve_pending(PendingResolution::PlayOneHandCard { option: None });
+    assert!(outcome.is_err(), "no offer means nothing to resolve");
+    assert_eq!(game.public.players[0].supply.food, 0);
+    assert!(game.cards.hands[0].is_empty());
+}

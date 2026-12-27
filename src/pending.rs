@@ -744,6 +744,26 @@ pub enum PendingKind {
         /// mandatory sibling can reuse the kind without guessing.
         declinable: bool,
     },
+    /// Issue #2697: play exactly one card from the owner's hand, right after
+    /// the source effect triggered. The generic nested-play vocabulary behind
+    /// the round-start / returning-home dormant handlers (B097 Scholar,
+    /// A152 Night-School Student): `options` freezes every hand occupation /
+    /// minor improvement playable at offer time, each named by its stable hand
+    /// card ID, so a stale decision can never play a different card. An
+    /// occupation offer charges its `extra_food_cost` occupation fee on top of
+    /// the printed cost; a minor improvement offer charges its normal printed
+    /// cost (`extra_food_cost == 0`). Resolving with `None` declines when
+    /// `declinable` (the printed optional); with no playable hand card the
+    /// offer is never created. Appended at the enum tail so pre-#2697 saves
+    /// keep loading.
+    PlayOneHandCard {
+        /// Source card ID that opened this decision (e.g. `"B097"`).
+        source_card: String,
+        /// Hand cards offered in offer order.
+        options: Vec<HandPlayOption>,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -811,6 +831,22 @@ pub enum MajorOrMinorOption {
     Minor {
         card_id: String,
         cost: BTreeMap<Good, u32>,
+    },
+}
+
+/// One candidate of a [`PendingKind::PlayOneHandCard`] (Issue #2697): a hand
+/// card the owner may play immediately, named by its stable hand card ID.
+/// `extra_food_cost` is the occupation fee charged on top of the printed cost
+/// (B097 pays 1 food per occupation); minor improvements carry 0.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HandPlayOption {
+    Occupation {
+        card_id: String,
+        extra_food_cost: u32,
+    },
+    Minor {
+        card_id: String,
     },
 }
 
@@ -1084,6 +1120,13 @@ pub enum PendingResolution {
     WorkPhaseRoomsManual {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
+    },
+    /// Resolution for [`PendingKind::PlayOneHandCard`] (Issue #2697): the
+    /// chosen position in the offered `options` list, or `None` to decline
+    /// (legal only when the decision is declinable).
+    PlayOneHandCard {
+        /// `None` declines; `Some(i)` plays the offered hand card at `i`.
+        option: Option<usize>,
     },
 }
 
@@ -1667,6 +1710,13 @@ impl PendingDecision {
         )
     }
 
+    /// Issue #2697: the generic nested hand-card play offer. Any source card
+    /// may open it; the decision belongs to the offer's owner and carries the
+    /// frozen hand-card options.
+    pub(crate) fn is_play_one_hand_card_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::PlayOneHandCard { .. })
+    }
+
     /// A committed grant belongs to the actor of its real work continuation.
     pub(crate) fn is_a149_room_grant(&self) -> bool {
         self.is_a149_room_offer()
@@ -2148,7 +2198,24 @@ impl PendingKind {
             }),
             Self::WorkPhaseEndOptionalAction { .. } => {
                 Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
-            }
+            },
+            // Issue #2697: the printed nested play is DECLINED on the
+            // one-shot headless path (the B028/E115/B016 precedent), so
+            // simulations never spend resources or play a hand card without
+            // a decision. The decline travels as a real `pending_resolution`
+            // event, so replay stays exact. A mandatory sibling
+            // (`declinable: false`) takes the first legal offer instead.
+            Self::PlayOneHandCard {
+                options,
+                declinable,
+                ..
+            } => Some(PendingResolution::PlayOneHandCard {
+                option: if *declinable || options.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                },
+            }),
             // New pending kinds must explicitly decide whether a headless default is safe.
             Self::ChooseGain { .. }
             | Self::ChoosePayment { .. }
@@ -2885,6 +2952,23 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { .. },
                 PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
+            // Issue #2697: the chosen hand card must be one this decision
+            // offered. Each offered entry names its hand card by stable ID,
+            // so a stale position can never play a different card; declining
+            // is legal only when the decision is declinable.
+            (
+                PendingKind::PlayOneHandCard {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::PlayOneHandCard { option },
+            ) => match option {
+                None if *declinable => Ok(()),
+                None => Err("this hand-card play must be taken, not declined".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid hand-card play index".into()),
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

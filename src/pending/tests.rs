@@ -1803,6 +1803,71 @@ fn work_phase_end_optional_action_roundtrip() {
 }
 
 #[test]
+fn play_one_hand_card_roundtrip_and_validation() {
+    let decision = PendingDecision::new(
+        42,
+        1,
+        PendingKind::PlayOneHandCard {
+            source_card: "B097".into(),
+            options: vec![
+                HandPlayOption::Occupation {
+                    card_id: "OCC".into(),
+                    extra_food_cost: 1,
+                },
+                HandPlayOption::Minor {
+                    card_id: "MIN".into(),
+                },
+            ],
+            declinable: true,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    let json = serde_json::to_string(&decision).unwrap();
+    let restored: PendingDecision = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, decision);
+    restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: Some(1) })
+        .unwrap();
+    restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: None })
+        .unwrap();
+    // An out-of-range position and a wrong-kind resolution must be refused.
+    assert!(restored
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: Some(2) })
+        .is_err());
+    assert!(restored
+        .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
+        .is_err());
+    // Headless default declines the printed optional; a mandatory sibling
+    // takes the first legal offer.
+    assert_eq!(
+        restored.kind.default_resolution().unwrap(),
+        PendingResolution::PlayOneHandCard { option: None }
+    );
+    let mandatory = PendingDecision::new(
+        43,
+        1,
+        PendingKind::PlayOneHandCard {
+            source_card: "TEST".into(),
+            options: vec![HandPlayOption::Minor {
+                card_id: "MIN".into(),
+            }],
+            declinable: false,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    assert_eq!(
+        mandatory.kind.default_resolution().unwrap(),
+        PendingResolution::PlayOneHandCard { option: Some(0) }
+    );
+    assert!(mandatory
+        .validate_resolution(&PendingResolution::PlayOneHandCard { option: None })
+        .is_err());
+}
+
+#[test]
 fn optional_protocol_defaults_and_c126_opt_out() {
     use serde_json::json;
     for (card, protocol) in [
