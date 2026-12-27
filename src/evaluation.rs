@@ -417,7 +417,9 @@ fn fence(
             for &cell in group {
                 if let Some(species) = p.farm[cell].stable_animal {
                     animal = Some(species);
-                    quantity = quantity.checked_add(1)?.checked_add(p.farm[cell].stable_extra)?;
+                    quantity = quantity
+                        .checked_add(1)?
+                        .checked_add(p.farm[cell].stable_extra)?;
                 }
             }
             (animal, quantity)
@@ -1499,9 +1501,16 @@ mod projection_tests {
         let mut game = (1..=128)
             .find_map(|seed| {
                 let g = Game::with_cards_and_hands_with_start_player(
-                    Config { players: 3, seed, additional_action_space_enabled: false },
-                    set.clone(), hands.clone(), 0,
-                ).unwrap();
+                    Config {
+                        players: 3,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
                 [RoundCard::GrainUtilization, RoundCard::SheepMarket]
                     .into_iter()
                     .all(|card| {
@@ -1523,64 +1532,121 @@ mod projection_tests {
             work(g, 1, Space::Grove, Detail::None);
             work(g, 2, Space::Hollow, Detail::None);
         };
-        round(&mut game, (Space::Farmland, Detail::Plow { cell: 2 }), (Space::GrainSeeds, Detail::None));
-        round(&mut game, (Space::Forest, Detail::None), (Space::DayLaborer, Detail::None));
-        round(&mut game, (Space::GrainUtilization, Detail::Sow {
-            plantings: vec![Plant {cell:2,crop:Crop::Grain,extra:false}], bake:0
-        }), (Space::Forest, Detail::None));
+        round(
+            &mut game,
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+            (Space::GrainSeeds, Detail::None),
+        );
+        round(
+            &mut game,
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+        );
         for bedding in [false, true] {
             let mut branch = game.clone();
-            round(&mut branch, (Space::MeetingPlace, if bedding {
-                Detail::PlayMinor { card_id:"E012".into() }
-            } else { Detail::None }), (Space::DayLaborer, Detail::None));
+            round(
+                &mut branch,
+                (
+                    Space::MeetingPlace,
+                    if bedding {
+                        Detail::PlayMinor {
+                            card_id: "E012".into(),
+                        }
+                    } else {
+                        Detail::None
+                    },
+                ),
+                (Space::DayLaborer, Detail::None),
+            );
             assert_eq!(branch.public.round, 5);
             let sheep = branch.public.animal_accumulations[&Space::SheepMarket];
             assert!(sheep >= 3);
-            work(&mut branch,0,Space::FarmExpansion,Detail::Build{rooms:vec![],stables:vec![3,4]});
-            work(&mut branch,1,Space::Fishing,Detail::None);
-            work(&mut branch,2,Space::ClayPit,Detail::None);
-            let mut plan=AnimalPlan::discard_all(Animal::Sheep,sheep-3);
-            plan.to_stables=vec![3,3];
-            plan.pet=true;
-            let market=Action{space:Space::SheepMarket,detail:Detail::Animals(plan)};
-            let obs=branch.observation(0).unwrap();
-            let projected=project_action(&obs,&market);
+            work(
+                &mut branch,
+                0,
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![3, 4],
+                },
+            );
+            work(&mut branch, 1, Space::Fishing, Detail::None);
+            work(&mut branch, 2, Space::ClayPit, Detail::None);
+            let mut plan = AnimalPlan::discard_all(Animal::Sheep, sheep - 3);
+            plan.to_stables = vec![3, 3];
+            plan.pet = true;
+            let market = Action {
+                space: Space::SheepMarket,
+                detail: Detail::Animals(plan),
+            };
+            let obs = branch.observation(0).unwrap();
+            let projected = project_action(&obs, &market);
             if !bedding {
                 assert!(projected.is_none());
-                let before=branch.save_json().unwrap();
+                let before = branch.save_json().unwrap();
                 assert!(branch.apply(market).is_err());
-                assert_eq!(branch.save_json().unwrap(),before);
+                assert_eq!(branch.save_json().unwrap(), before);
                 continue;
             }
-            let projected=projected.unwrap().player;
+            let projected = projected.unwrap().player;
             branch.apply(market).unwrap();
-            let actual=&branch.public.players[0];
-            assert_eq!(projected.farm[3],actual.farm[3]);
-            assert_eq!(projected.animal_count(Animal::Sheep),actual.animal_count(Animal::Sheep));
-            assert_eq!(actual.farm[3].stable_extra,1);
-            work(&mut branch,1,Space::Grove,Detail::None);
-            work(&mut branch,2,Space::Hollow,Detail::None);
-            assert_eq!(branch.public.round,6);
-            work(&mut branch,0,Space::Forest,Detail::None);
-            work(&mut branch,1,Space::Fishing,Detail::None);
-            work(&mut branch,2,Space::ClayPit,Detail::None);
-            let obs=branch.observation(0).unwrap();
+            let actual = &branch.public.players[0];
+            assert_eq!(projected.farm[3], actual.farm[3]);
+            assert_eq!(
+                projected.animal_count(Animal::Sheep),
+                actual.animal_count(Animal::Sheep)
+            );
+            assert_eq!(actual.farm[3].stable_extra, 1);
+            work(&mut branch, 1, Space::Grove, Detail::None);
+            work(&mut branch, 2, Space::Hollow, Detail::None);
+            assert_eq!(branch.public.round, 6);
+            work(&mut branch, 0, Space::Forest, Detail::None);
+            work(&mut branch, 1, Space::Fishing, Detail::None);
+            work(&mut branch, 2, Space::ClayPit, Detail::None);
+            let obs = branch.observation(0).unwrap();
             for detail in [
-                Detail::Fence { pastures:vec![vec![3]] },
-                Detail::FenceDetailed { pastures:vec![vec![3]], occupancy:vec![PastureOccupancy {
-                    animal:Some(Animal::Sheep), quantity:2
-                }] },
+                Detail::Fence {
+                    pastures: vec![vec![3]],
+                },
+                Detail::FenceDetailed {
+                    pastures: vec![vec![3]],
+                    occupancy: vec![PastureOccupancy {
+                        animal: Some(Animal::Sheep),
+                        quantity: 2,
+                    }],
+                },
             ] {
-                let fence=Action{space:Space::Fencing,detail};
-                let projected=project_action(&obs,&fence).unwrap().player;
-                let mut executed=branch.clone();
+                let fence = Action {
+                    space: Space::Fencing,
+                    detail,
+                };
+                let projected = project_action(&obs, &fence).unwrap().player;
+                let mut executed = branch.clone();
                 executed.apply(fence).unwrap();
-                let actual=&executed.public.players[0];
-                assert_eq!(projected.farm[3],actual.farm[3]);
-                assert_eq!(projected.pastures,actual.pastures);
-                assert_eq!(projected.animal_count(Animal::Sheep),3);
-                assert_eq!(projected.animal_count(Animal::Sheep),actual.animal_count(Animal::Sheep));
-                assert_eq!(projected.supply.wood,actual.supply.wood);
+                let actual = &executed.public.players[0];
+                assert_eq!(projected.farm[3], actual.farm[3]);
+                assert_eq!(projected.pastures, actual.pastures);
+                assert_eq!(projected.animal_count(Animal::Sheep), 3);
+                assert_eq!(
+                    projected.animal_count(Animal::Sheep),
+                    actual.animal_count(Animal::Sheep)
+                );
+                assert_eq!(projected.supply.wood, actual.supply.wood);
             }
         }
     }
