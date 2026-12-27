@@ -1462,7 +1462,10 @@ fn cpu_c080_default(game: &Game, pending: &PendingDecision) -> Option<PendingRes
 // after-bake exchange is never taken automatically for a CPU seat.
 fn cpu_after_bake_bread_exchange_default(pending: &PendingDecision) -> Option<PendingResolution> {
     (pending.player != 0
-        && matches!(&pending.kind, PendingKind::AfterBakeBreadOptionalExchange { .. }))
+        && matches!(
+            &pending.kind,
+            PendingKind::AfterBakeBreadOptionalExchange { .. }
+        ))
     .then(|| pending.headless_default_resolution())
     .flatten()
 }
@@ -2524,8 +2527,9 @@ impl Session {
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
-            Some("after_bake_bread_optional_exchange") =>
-                after_bake_bread_exchange_answer(input, *id)?,
+            Some("after_bake_bread_optional_exchange") => {
+                after_bake_bread_exchange_answer(input, *id)?
+            }
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
@@ -5341,7 +5345,9 @@ impl Session {
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| after_bake_bread_exchange_pending(p, 0)))
         {
-            return Some("パン焼き後の交換選択と収穫を確定するか、手を取り消してから保存してください。");
+            return Some(
+                "パン焼き後の交換選択と収穫を確定するか、手を取り消してから保存してください。",
+            );
         }
         if matches!(self.pending, Some(PendingHarvest::A073Sow { .. })) {
             return Some("農業用肥料の選択と収穫を確定してから保存してください。");
@@ -7915,8 +7921,9 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
-            _ if after_bake_bread_exchange_pending(pending, 0) =>
-                after_bake_bread_exchange_answer(input, pending.id)?,
+            _ if after_bake_bread_exchange_pending(pending, 0) => {
+                after_bake_bread_exchange_answer(input, pending.id)?
+            }
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?

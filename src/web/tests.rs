@@ -7412,9 +7412,8 @@ fn a030_web_session() -> Session {
         seed: 0xA030,
         additional_action_space_enabled: false,
     };
-    let mut game =
-        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
-            .expect("game setup");
+    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+        .expect("game setup");
     game.public.players[0].played_cards.push("A030".into());
     game.public.players[0]
         .improvements
@@ -7447,7 +7446,9 @@ fn a030_web_after_bake_exchange_offer_can_confirm_or_decline() {
         assert!(session
             .resolve_decision(&json!({"decision_id":id+1,"confirmed":true}))
             .is_err());
-        assert!(session.resolve_decision(&json!({"decision_id":id})).is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id}))
+            .is_err());
         assert!(session
             .resolve_decision(&json!({"decision_id":id,"confirmed":true,"extra":1}))
             .is_err());
