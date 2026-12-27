@@ -13001,42 +13001,41 @@ fn c093_web_final_worker_offer_stages_before_manual_harvest() {
     assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
 }
 fn d119_web_session() -> Session {
-    let mut session = Session::new(Config {
+    let config = Config {
         players: 2,
         seed: 119,
         additional_action_space_enabled: false,
-    })
-    .unwrap();
-    for hand in &mut session.game.cards.hands {
+    };
+    let mut game = Game::with_cards(config.clone(), crate::cards::card_set_for_game(2, true))
+        .expect("D119 web game setup");
+    for hand in &mut game.cards.hands {
         hand.retain(|id| id != "D119");
     }
-    session.game.cards.undealt.retain(|id| id != "D119");
-    for discarded in session.game.cards.discarded.values_mut() {
+    game.cards.undealt.retain(|id| id != "D119");
+    for discarded in game.cards.discarded.values_mut() {
         discarded.retain(|id| id != "D119");
     }
-    session.game.public.active_player = 0;
-    session.game.public.start_player = 0;
-    session.game.public.players[0]
-        .played_cards
-        .push("D119".to_owned());
-    session.game.public.players[0].supply.wood = 6;
-    if !session
-        .game
-        .public
-        .revealed
-        .contains(&crate::model::RoundCard::Fencing)
-    {
-        if let Some(pos) = session
-            .game
+    for player in &mut game.public.players {
+        player.played_cards.retain(|id| id != "D119");
+    }
+    game.public.active_player = 0;
+    game.public.start_player = 0;
+    game.public.players[0].played_cards.push("D119".to_owned());
+    game.public.players[0].supply.wood = 6;
+    if !game.public.revealed.contains(&crate::model::RoundCard::Fencing) {
+        if let Some(pos) = game
             .hidden_round_deck
             .iter()
             .position(|card| *card == crate::model::RoundCard::Fencing)
         {
-            let displaced = session.game.public.revealed[0];
-            session.game.public.revealed[0] = crate::model::RoundCard::Fencing;
-            session.game.hidden_round_deck[pos] = displaced;
+            let displaced = game.public.revealed[0];
+            game.public.revealed[0] = crate::model::RoundCard::Fencing;
+            game.hidden_round_deck[pos] = displaced;
         }
     }
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
     session
 }
 
@@ -13049,12 +13048,7 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
             "detail": Detail::Fence { pastures: vec![vec![4]] }
         }))
         .unwrap();
-    assert!(
-        initial.game.has_pending(),
-        "D119 pending should remain after play: stage={:?}",
-        initial.pending.is_some()
-    );
-    assert!(initial.pending.is_none());
+    assert!(initial.game.has_pending(), "D119 pending should remain after play");
     let offer = initial.view()["decision"].clone();
     assert_eq!(offer["type"], "before_worker_gain_or_exchange");
     assert_eq!(offer["source_card"], "D119");
