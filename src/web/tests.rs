@@ -10545,7 +10545,6 @@ fn e130_web_live_offer_can_decline_or_buy_at_discount() {
     }
 }
 
-
 #[test]
 fn e130_web_final_worker_offer_stages_before_manual_harvest() {
     use crate::engine::action_grant_tests::draft;
@@ -10590,7 +10589,9 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
                 }
             }
             // Make sure the wish-for-children space is still available.
-            game.public.used.retain(|s| *s != Space::FamilyGrowthWithRoom);
+            game.public
+                .used
+                .retain(|s| *s != Space::FamilyGrowthWithRoom);
             game.public.active_player = 0;
             game.pending = None;
         }
@@ -10604,9 +10605,18 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
             .unwrap();
         let offer = session.view()["decision"].clone();
         assert_eq!(offer["type"], "e130_discounted_improvement");
-        assert_eq!(offer["cancellable"], true, "staged final-worker offer is cancellable");
-        assert!(session.export_save().is_err(), "save stays blocked while staged");
-        assert_eq!(session.game.public, before_public, "staging does not commit the placement");
+        assert_eq!(
+            offer["cancellable"], true,
+            "staged final-worker offer is cancellable"
+        );
+        assert!(
+            session.export_save().is_err(),
+            "save stays blocked while staged"
+        );
+        assert_eq!(
+            session.game.public, before_public,
+            "staging does not commit the placement"
+        );
         let id = offer["decision_id"].as_u64().unwrap();
         let fireplace = offer["options"]
             .as_array()
@@ -10618,7 +10628,9 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
             })
             .expect("Fireplace2 must be offered at a discount");
         assert!(session
-            .resolve_decision(&json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()}))
+            .resolve_decision(
+                &json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()})
+            )
             .is_err());
         assert_eq!(session.view()["decision"], offer);
         let answer = if accepted {
@@ -10632,14 +10644,24 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
         };
         let preview = work.preview(&session.game, None).unwrap();
         if accepted {
-            assert!(preview.players[0].improvements.contains(&Improvement::Fireplace2));
+            assert!(preview.players[0]
+                .improvements
+                .contains(&Improvement::Fireplace2));
             assert_eq!(preview.players[0].supply.clay, 1);
         } else {
-            assert!(!preview.players[0].improvements.contains(&Improvement::Fireplace2));
+            assert!(!preview.players[0]
+                .improvements
+                .contains(&Improvement::Fireplace2));
             assert_eq!(preview.players[0].supply.clay, 2);
         }
-        assert_eq!(preview.players[0].family, 3, "family growth still runs after the offer");
-        assert_eq!(session.game.public, before_public, "preview projection must not commit");
+        assert_eq!(
+            preview.players[0].family, 3,
+            "family growth still runs after the offer"
+        );
+        assert_eq!(
+            session.game.public, before_public,
+            "preview projection must not commit"
+        );
     }
     // Whole-stage cancel returns to the pre-placement state.
     let mut cancelled = e130_final_session();
@@ -10647,7 +10669,9 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
     cancelled
         .play(&json!({"space":Space::FamilyGrowthWithRoom,"detail":Detail::None}))
         .unwrap();
-    let id = cancelled.view()["decision"]["decision_id"].as_u64().unwrap();
+    let id = cancelled.view()["decision"]["decision_id"]
+        .as_u64()
+        .unwrap();
     cancelled
         .resolve_decision(&json!({"decision_id":id,"cancel":true}))
         .unwrap();

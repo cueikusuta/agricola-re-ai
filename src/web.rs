@@ -5330,7 +5330,9 @@ impl Session {
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| e130_discounted_pending(p, 0)))
         {
-            return Some("やり手の割引進歩の選択と収穫を確定するか、手を取り消してから保存してください");
+            return Some(
+                "やり手の割引進歩の選択と収穫を確定するか、手を取り消してから保存してください",
+            );
         }
         if matches!(&self.pending, Some(PendingHarvest::PostWorkSequence { game, .. })
             if game.pending().is_some_and(|p| c016_fences(p, 0)))
