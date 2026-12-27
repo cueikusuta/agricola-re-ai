@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: 1 reed. Prereq: at most 1 occupation. Effect: After each harvest's feeding phase, if player has 0 food, gain 1 wood and 1 clay."
   }
 }

@@ -675,6 +675,15 @@ pub enum AnytimePayload {
     PlaceGoodOnCard {
         good: Good,
     },
+    /// Multi-species farm-animal exchange: one payment location per payment
+    /// unit, aligned with `payments` in configuration order (a payment of
+    /// 2 sheep contributes two entries), plus the destination for the
+    /// received animals. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payment_locations: Vec<AnimalLocation>,
+        receive_destination: AnimalLocation,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {

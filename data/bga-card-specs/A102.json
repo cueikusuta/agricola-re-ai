@@ -118,7 +118,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Piles 8 goods bottom-to-top (diagram list) on the card; any time the owner may pay 1 food to buy the top good."
   }
 }

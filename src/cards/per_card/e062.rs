@@ -682,7 +682,7 @@ mod tests {
             review["status"], "needs_resolution",
             "E062 stays needs_resolution while V01/V02/V05 are open"
         );
-        assert_eq!(review["implementation_status"], "not_started");
+        assert_eq!(review["implementation_status"], "in_progress");
         let unresolved = string_array(&review["unresolved_fields"]);
         assert_eq!(unresolved.len(), 3, "V01, V02 and V05 stay recorded");
         let v01 = unresolved.iter().any(|entry| entry.starts_with("V01"));

@@ -1,6 +1,9 @@
-## 関連 Issue
+## 対象カード・関連 Issue
+Card: <対象カードID（例: E126。バッチは複数IDを列挙）>
 Closes #<Issue番号>
-<!-- 置換する場合のみ、別行に Supersedes #旧PR番号 と置換理由を記載。 -->
+Supersedes #<旧PR番号（置換する場合のみ。該当なしは行ごと削除）>
+<!-- 置換時は理由を次行に記載し、元PRに atelier:superseded ラベルを付ける。 -->
+- [ ] 同一 Issue・同一カードID の open PR を確認した（重複があれば新規起票せず既存 PR へ追記、置換なら Supersedes を記載）
 
 ## 実装内容
 - 

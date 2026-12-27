@@ -550,7 +550,18 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
             amount: 1,
         },
     ];
+    // A037 (#2732) gained its optional renovation exchange and entered the
+    // 2p pool; the goldens predate that effect. Clear it on the legacy side
+    // only (same pattern as A042/A077/A121/A122 above) so the historical
+    // sampler fixtures keep matching.
+    let bucksaw = legacy_set
+        .definitions
+        .iter_mut()
+        .find(|c| c.id == "A037")
+        .unwrap();
+    bucksaw.effects.clear();
     let original = game_with_set(legacy_set);
+
     assert_ne!(
         original.card_set.content_hash(),
         current.card_set.content_hash()

@@ -1,5 +1,4 @@
 //! Unit tests extracted from `src/cards/band_d.rs`.
-
 #[cfg(test)]
 mod verified_band_d_tests {
     use super::super::super::*;
@@ -4851,6 +4850,310 @@ mod verified_band_d_tests {
             card.effects.is_empty(),
             "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
         );
+    }
+
+    // ---- D138 Pet Lover (Issue #2262, successors of PRs #1613/#2163) ----
+    // Contract: data/bga-card-tests/D138.json (sheep/boar/cattle exact-one
+    // gain, optional decline, not-triggered on 2). Ledger card_text
+    // (data/bga-card-base-ledger.csv D138): when using an accumulation space
+    // with exactly 1 animal, leave it there and instead gain 1 animal of the
+    // same kind from the common supply, plus 3 food and 1 grain.
+
+    fn d138_three_player_game() -> Game {
+        use crate::cards::card_set_for_game;
+        let set = card_set_for_game(3, true);
+        assert!(set.definition("D138").is_some(), "D138 in 3p pool");
+        let config = Config {
+            players: 3,
+            seed: 0xD138,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("valid D138 game");
+        // with_cards draws the start player from the seed; seat 0 must be
+        // the active player here or the market action runs for another seat
+        // and D138 (owned by seat 0) never triggers.
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        // Keep the card partition valid: D138 starts in exactly one zone.
+        game.cards.hands.iter_mut().for_each(|hand| {
+            hand.retain(|id| id != "D138");
+        });
+        game.cards.undealt.retain(|id| id != "D138");
+        game.public.players[0].played_cards.push("D138".to_string());
+        for round_card in [
+            crate::model::RoundCard::SheepMarket,
+            crate::model::RoundCard::PigMarket,
+            crate::model::RoundCard::CattleMarket,
+        ] {
+            if !game.public.revealed.contains(&round_card) {
+                game.public.revealed.push(round_card);
+            }
+        }
+        game
+    }
+
+    fn d138_pet_plan(animal: crate::model::Animal) -> serde_json::Value {
+        serde_json::to_value(crate::engine::AnimalPlan {
+            animal,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: true,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        })
+        .expect("AnimalPlan serializes")
+    }
+
+    #[test]
+    fn d138_definition_free_occupation_minimum_three_players() {
+        let binding = set();
+        let card = binding.definition("D138").expect("D138 registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerAnimalSpaceLeaveOne { spaces, gain_food: 3, gain_grain: 1, .. }
+            if spaces == &vec![Space::SheepMarket, Space::PigMarket, Space::CattleMarket]
+        )));
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(crate::cards::card_set_for_game(3, true)
+            .definition("D138")
+            .is_some());
+        assert!(crate::cards::card_set_for_game(4, true)
+            .definition("D138")
+            .is_some());
+        assert!(crate::cards::card_set_for_game(2, true)
+            .definition("D138")
+            .is_none());
+    }
+
+    #[test]
+    fn d138_exact_one_sheep_accept_leaves_sheep_and_gains_matching_animal_food_grain() {
+        use crate::model::Animal;
+        let mut game = d138_three_player_game();
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
+        let (food0, grain0, sheep0) = (
+            game.public.players[0].supply.food,
+            game.public.players[0].supply.grain,
+            game.public.players[0].animal_count(Animal::Sheep),
+        );
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::SheepMarket,
+                detail: crate::engine::Detail::Animals(crate::engine::AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        let decision = match t {
+            crate::pending::Transition::Paused(d) => d,
+            crate::pending::Transition::Completed => panic!("D138 must offer choice"),
+        };
+        assert_eq!(decision.player, 0);
+        let done = game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "plan": d138_pet_plan(Animal::Sheep)}),
+        }).unwrap();
+        assert!(matches!(done, crate::pending::Transition::Completed));
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food0 + 3);
+        assert_eq!(p.supply.grain, grain0 + 1);
+        assert_eq!(p.animal_count(Animal::Sheep), sheep0 + 1);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::SheepMarket),
+            Some(&1)
+        );
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d138_exact_one_boar_accept_leaves_boar_and_gains_matching_animal_food_grain() {
+        use crate::model::Animal;
+        let mut game = d138_three_player_game();
+        game.public.animal_accumulations.insert(Space::PigMarket, 1);
+        let (food0, grain0, boar0) = (
+            game.public.players[0].supply.food,
+            game.public.players[0].supply.grain,
+            game.public.players[0].animal_count(Animal::Boar),
+        );
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::PigMarket,
+                detail: crate::engine::Detail::Animals(crate::engine::AnimalPlan {
+                    animal: Animal::Boar,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        let decision = match t {
+            crate::pending::Transition::Paused(d) => d,
+            crate::pending::Transition::Completed => panic!("D138 must offer choice"),
+        };
+        assert_eq!(decision.player, 0);
+        let done = game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "plan": d138_pet_plan(Animal::Boar)}),
+        }).unwrap();
+        assert!(matches!(done, crate::pending::Transition::Completed));
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food0 + 3);
+        assert_eq!(p.supply.grain, grain0 + 1);
+        assert_eq!(p.animal_count(Animal::Boar), boar0 + 1);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::PigMarket),
+            Some(&1)
+        );
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d138_exact_one_cattle_accept_leaves_cattle_and_gains_matching_animal_food_grain() {
+        use crate::model::Animal;
+        let mut game = d138_three_player_game();
+        game.public
+            .animal_accumulations
+            .insert(Space::CattleMarket, 1);
+        let (food0, grain0, cattle0) = (
+            game.public.players[0].supply.food,
+            game.public.players[0].supply.grain,
+            game.public.players[0].animal_count(Animal::Cattle),
+        );
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::CattleMarket,
+                detail: crate::engine::Detail::Animals(crate::engine::AnimalPlan {
+                    animal: Animal::Cattle,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        let decision = match t {
+            crate::pending::Transition::Paused(d) => d,
+            crate::pending::Transition::Completed => panic!("D138 must offer choice"),
+        };
+        assert_eq!(decision.player, 0);
+        let done = game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "plan": d138_pet_plan(Animal::Cattle)}),
+        }).unwrap();
+        assert!(matches!(done, crate::pending::Transition::Completed));
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food0 + 3);
+        assert_eq!(p.supply.grain, grain0 + 1);
+        assert_eq!(p.animal_count(Animal::Cattle), cattle0 + 1);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::CattleMarket),
+            Some(&1)
+        );
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d138_optional_decline_takes_animal_normally_without_food_grain() {
+        use crate::model::Animal;
+        let mut game = d138_three_player_game();
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
+        let (food0, grain0, sheep0) = (
+            game.public.players[0].supply.food,
+            game.public.players[0].supply.grain,
+            game.public.players[0].animal_count(Animal::Sheep),
+        );
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::SheepMarket,
+                detail: crate::engine::Detail::Animals(crate::engine::AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        assert!(matches!(t, crate::pending::Transition::Paused(_)));
+        let done = game
+            .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
+            })
+            .unwrap();
+        assert!(matches!(done, crate::pending::Transition::Completed));
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food0);
+        assert_eq!(p.supply.grain, grain0);
+        assert_eq!(p.animal_count(Animal::Sheep), sheep0 + 1);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::SheepMarket),
+            None
+        );
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d138_two_animals_do_not_trigger_and_take_normally() {
+        use crate::model::Animal;
+        let mut game = d138_three_player_game();
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 2);
+        let (food0, grain0, sheep0) = (
+            game.public.players[0].supply.food,
+            game.public.players[0].supply.grain,
+            game.public.players[0].animal_count(Animal::Sheep),
+        );
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::SheepMarket,
+                detail: crate::engine::Detail::Animals(crate::engine::AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 1,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        assert!(
+            matches!(t, crate::pending::Transition::Completed),
+            "no D138 offer on 2 animals"
+        );
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food0);
+        assert_eq!(p.supply.grain, grain0);
+        assert_eq!(p.animal_count(Animal::Sheep), sheep0 + 1);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::SheepMarket),
+            None
+        );
+        assert!(!game.has_pending());
     }
 
     /// Dealing must keep every implemented card in exactly one zone. MultiType

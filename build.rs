@@ -33,10 +33,7 @@ fn main() {
             if path.extension().is_some_and(|ext| ext == "rs") {
                 if let Some(file_name) = path.file_stem() {
                     if let Some(name_str) = file_name.to_str() {
-                        // Skip module files like mod.rs
-                        if name_str != "mod" {
-                            card_files.push(name_str.to_string());
-                        }
+                        card_files.push(name_str.to_owned());
                     }
                 }
             }
@@ -45,6 +42,13 @@ fn main() {
 
     // Sort for deterministic output
     card_files.sort();
+    let mut stems = std::collections::BTreeMap::new();
+    for name_str in &card_files {
+        if let Some(previous) = stems.insert(name_str.to_lowercase(), name_str) {
+            panic!("case-insensitive filename collision in src/cards/per_card: {previous}.rs and {name_str}.rs");
+        }
+    }
+    card_files.retain(|name| name != "mod");
 
     // Generate the module code
     let mut generated = String::new();

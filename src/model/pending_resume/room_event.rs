@@ -190,14 +190,15 @@ impl Game {
             }
         };
         let transition = match continuation {
-            crate::pending::Continuation::None
-                if crate::returning_home::is_night_school_harvest(&pending) =>
-            {
+            // A resolution may queue a follow-up decision (Night-School
+            // harvest plans; D159's volunteer queue). With no work
+            // continuation to finish, a queued child still suspends the
+            // caller, so report Paused rather than Completed.
+            crate::pending::Continuation::None => {
                 self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
                 })
             }
-            crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
@@ -352,6 +353,17 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // B152 駆け出し画家: same commit rewrite onto the chosen
+                    // empty target space (Small Theater / Lessons), so Day
+                    // Laborer is vacated exactly once.
+                    if pending.is_junior_artist_offer() {
+                        if let Err(error) =
+                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
+                        {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     // C022 籠椅子: a confirmed follow-up moves the first
                     // person placed this work phase onto the card (or arms
                     // the after-commit marker when the playing person is
@@ -395,12 +407,33 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::AfterWorkPhaseRooms => {
+                let manual = matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. });
+                if let Err(err) = self.resume_after_work_phase_rooms(manual) {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                self.pending().map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })
+            }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
+                let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
                 // D097 無心する学生 and C097 種子研究者 answer the same fee-0
                 // free-occupation op, so one predicate covers both.
                 let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
+                // D102 厩の見本作り: an accepted return-stable choice opens the
+                // granted minor-only improvement decision under this same
+                // RoundEnd continuation; declining (or no payable minor)
+                // falls through to the ordinary RoundEnd resume below.
+                let d102_return = crate::returning_home::is_d102_return_stable_offer(&pending);
+                let d102_accepted = d102_return
+                    && matches!(
+                        &resolution,
+                        PendingResolution::Custom { payload } if payload["action"] == "choose_option"
+                    );
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -487,6 +520,45 @@ impl Game {
                     // breeds, round advance) before the decision counts as
                     // resolved. A second pause in the remaining queue returns
                     // Paused here and re-enters this arm on its own resolution.
+                    // D102 厩の見本作り: the stable has already been returned and
+                    // the printed goods granted by `apply_returning_home_resolution`
+                    // (which ran before this continuation arm). The printed
+                    // Minor Improvement action is now offered as a
+                    // minor-only child decision carrying THIS continuation,
+                    // so the RoundEnd tail finishes only after the owner
+                    // answers it. No payable minor means the grant has no
+                    // candidate and the queue resumes normally (A095
+                    // precedent). `declinable: true` because the printed
+                    // action is an offer the owner may decline (e.g. no
+                    // minor they wish to pay for); the options list never
+                    // contains a market major.
+                    if d102_accepted {
+                        let options = crate::returning_home::d102_minor_improvement_options(
+                            self,
+                            pending.player,
+                        );
+                        if !options.is_empty() {
+                            let id = self.next_decision_id;
+                            self.next_decision_id =
+                                id.checked_add(1).ok_or("decision ID overflow")?;
+                            let mut child = PendingDecision::new(
+                                id,
+                                pending.player,
+                                PendingKind::MajorOrMinorImprovementAction {
+                                    source_card: "D102".to_owned(),
+                                    options,
+                                    trigger_space: Space::MajorImprovement,
+                                    declinable: true,
+                                },
+                                self.state_hash(),
+                                serde_json::json!({ "card": "D102", "space": Space::MajorImprovement }),
+                            );
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
+                    }
                     let round_end_resume =
                         cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
                     let transition =
@@ -499,7 +571,15 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || free_occ || paper_maker || follow_up)
+                    let archway = crate::returning_home::is_archway_offer(&pending);
+                    if (copy
+                        || archway
+                        || night_school
+                        || farmland
+                        || apiary
+                        || free_occ
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -513,7 +593,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || free_occ || copy)
+                            if !(night_school || farmland || apiary || free_occ || copy || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

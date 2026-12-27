@@ -31,6 +31,30 @@ pub fn d085_reader_residence_slots(played_occupations: u32, draft_variant: bool)
     u32::from(played_occupations >= threshold)
 }
 
+/// Live-state residence slots granted by D085 (Reader / 読書家) for `player`
+/// in a game whose card definitions are `definitions`.
+///
+/// The slot exists only while D085 itself is in the owner's played area and
+/// the owner's played occupations (kind-checked against `definitions`, D085
+/// included) reach the threshold from [`d085_reader_residence_slots`] —
+/// 6 in a non-draft random-hand game, 7 in a draft-variant game (draft
+/// variant includes BGA's simplified Keep 7 out of 10; BGA bug #195340).
+/// This is person capacity only: it never adds a physical room tile, so
+/// `Player::rooms()` (scoring, renovation cost, room-count conditions) is
+/// unaffected. The check is re-read from live state at every capacity
+/// query, matching the printed 「並び次第」 (as soon as … are lined up).
+pub fn d085_reader_residence_slots_for_player(
+    player: &crate::model::Player,
+    definitions: &[crate::cards::CardDefinition],
+    draft_variant: bool,
+) -> u32 {
+    if !player.played_cards.iter().any(|id| id == "D085") {
+        return 0;
+    }
+    let played_occupations = crate::card_animal_hold::occupation_count(player, definitions) as u32;
+    d085_reader_residence_slots(played_occupations, draft_variant)
+}
+
 /// Printed victory points for E030 (Child's Toy / 子供のおもちゃ).
 pub const E030_PRINTED_POINTS: i32 = 2;
 /// Number of adults the printed 「ちょうど大人2人」 prerequisite requires when

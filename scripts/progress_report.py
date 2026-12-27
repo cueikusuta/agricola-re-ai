@@ -45,6 +45,7 @@ SUPERSEDES = re.compile(
 PR_KINDS = ("active", "ci_fix", "changes_requested", "draft", "hold",
             "replacement_found", "needs_decision")
 FAILING_CHECKS = {"FAILURE", "TIMED_OUT", "STARTUP_FAILURE"}
+MERGE_STATES_KNOWN = {"CLEAN", "DIRTY", "BLOCKED", "UNSTABLE", "BEHIND", "HAS_HOOKS", "DRAFT"}
 
 ISSUE_KINDS = ("has_open_pr", "ready", "in_progress", "needs_spec",
                "needs_decision", "failed", "hold", "external", "unlabeled", "other")
@@ -55,6 +56,45 @@ CARD_STATUSES = ("not_started", "in_progress", "implemented", "tested")
 def gh_json(*args):
     output = subprocess.check_output(["gh", *args], cwd=ROOT)
     return json.loads(output or b"null")
+
+
+def merge_state_is_known(pr):
+    return (pr.get("mergeStateStatus") or "").upper() in MERGE_STATES_KNOWN
+
+
+def refresh_merge_states(open_prs, batch=50):
+    """Re-read UNKNOWN mergeStateStatus values through GraphQL; returns how many resolved."""
+    unknown = [int(pr["number"]) for pr in open_prs if not merge_state_is_known(pr)]
+    if not unknown:
+        return 0
+    try:
+        repo = (gh_json("repo", "view", "--json", "nameWithOwner") or {}).get("nameWithOwner") or ""
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return 0
+    if "/" not in repo:
+        return 0
+    owner, name = repo.split("/", 1)
+    by_number = {int(pr["number"]): pr for pr in open_prs}
+    resolved = 0
+    for start in range(0, len(unknown), batch):
+        chunk = unknown[start:start + batch]
+        fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ number mergeStateStatus }}"
+                          for n in chunk)
+        query = f'query {{ repository(owner: "{owner}", name: "{name}") {{ {fields} }} }}'
+        try:
+            data = gh_json("api", "graphql", "-f", f"query={query}")
+        except (subprocess.CalledProcessError, OSError, ValueError):
+            break
+        repository = ((data or {}).get("data") or {}).get("repository") or {}
+        for node in repository.values():
+            if not isinstance(node, dict):
+                continue
+            state = (node.get("mergeStateStatus") or "").upper()
+            pr = by_number.get(int(node.get("number") or 0))
+            if pr is not None and state in MERGE_STATES_KNOWN:
+                pr["mergeStateStatus"] = state
+                resolved += 1
+    return resolved
 
 
 def parse_time(text):
@@ -111,6 +151,7 @@ def classify_pull_requests(open_prs):
     dirty = Counter(int(pr["number"]) for pr in open_prs
                     if (pr.get("mergeStateStatus") or "").upper() == "DIRTY")
     dirty_by_kind = Counter(kinds[number] for number in dirty if number in kinds)
+    unknown_merge = sum(1 for pr in open_prs if not merge_state_is_known(pr))
     actionable = counts["active"] + counts["ci_fix"] + counts["changes_requested"]
     return {
         "total": len(open_prs),
@@ -118,6 +159,7 @@ def classify_pull_requests(open_prs):
         "actionable": actionable,
         "dirty_total": len(dirty),
         "dirty_by_kind": {kind: dirty_by_kind.get(kind, 0) for kind in PR_KINDS},
+        "merge_state_unknown": unknown_merge,
         "rebuild": sum("atelier:rebuild" in label_names(pr) for pr in open_prs),
         "superseded": {str(target): sorted(by) for target, by in sorted(superseded_by.items())},
         "numbers": {kind: sorted((n for n, k in kinds.items() if k == kind), reverse=True)
@@ -311,6 +353,7 @@ def collect(since, until, failure_samples=10):
     open_prs = gh_json("pr", "list", "--state", "open", "--limit", "500", "--json",
                        "number,title,isDraft,mergeStateStatus,labels,createdAt,updatedAt,"
                        "reviewDecision,statusCheckRollup,body")
+    refresh_merge_states(open_prs)
     merged = gh_json("pr", "list", "--state", "merged",
                      "--search", f"merged:{since}..{until}", "--limit", "2000",
                      "--json", "number,title,createdAt,mergedAt,headRefName")
@@ -436,7 +479,13 @@ def render_markdown(report):
     add(f"| **合計** | **{prs['total']}** | **{prs['dirty_total']}** |")
     add("")
     add(f"- 要対応（active + CI修正 + changes_requested）: {prs['actionable']} 件")
-    add(f"- 競合（mergeStateStatus=DIRTY）: {prs['dirty_total']} 件")
+    unknown_merge = prs.get("merge_state_unknown", 0)
+    if unknown_merge:
+        add(f"- 競合（mergeStateStatus=DIRTY）: {prs['dirty_total']} 件"
+            f"（**計測不能: mergeStateStatus が UNKNOWN の PR が {unknown_merge} 件。"
+            "DIRTY は過小の可能性**）")
+    else:
+        add(f"- 競合（mergeStateStatus=DIRTY）: {prs['dirty_total']} 件")
     add(f"- atelier:rebuild 付き: {prs['rebuild']} 件")
     if prs["superseded"]:
         links = ", ".join(f"#{target}←{'/'.join('#' + str(n) for n in by)}"
@@ -444,6 +493,9 @@ def render_markdown(report):
         add(f"- 後継PR参照（Supersedes/Replaces）: {links}")
     add(f"- 注意: 分類は ラベル・reviewDecision・check結論・本文の Supersedes から機械判定した近似。"
         "旧 Hermes 分類とは境界が異なる。")
+    if unknown_merge:
+        add(f"- **注意: mergeStateStatus が UNKNOWN の PR が {unknown_merge} 件あるため、"
+            "DIRTY 列の数値は計測不能（過小）です。**")
     add("")
 
     flow = report["flow"]

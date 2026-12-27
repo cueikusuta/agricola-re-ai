@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI primary & secondary source verification (Lookout 2016 Rules/Appendix, Compendium v4.1, AgricolaDB, BGA wiki, BGA #165015)",
     "checked_on": "2026-12-25",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via base ledger card_text, Lookout 2016 Official Rules/Appendix (1st party), Compendium v4.1, AgricolaDB D124, BGA wiki (?p=2797), and BGA bug #165015 (fixed 2026-03-04): free occupation, 0 VP, played_area; anytime place 1 distinct personal-supply good (wood, clay, reed, stone, grain, vegetable, food; food counts as a good) onto this card (irretrievable via V07 PublicState::card_storage unique_types, excluded from supply, scoring, and tiebreak) to gain 1 stone, rejecting duplicate good types. Implemented in src/cards/per_card/d124.rs using V10 Anytime (OwnTurnBeforeWork/OwnTurnAfterWork, Unlimited, HardCommitImmediate) and AnytimeActionKind::PlaceUniqueGoodOnCardForGain, with unit tests covering all three contract cases, atomic rollback, overflow, scoring exclusion, save/load/replay, and E124/E144 non-interaction. Kept review.status=needs_resolution, effects=null (fail-closed), and implementation_status=not_started (in lockstep with base ledger row D124) due to open direct-BGA questions on farmyard animal eligibility and stone self-placement plus shared V10 off-turn/harvest window boundary."
   }
 }

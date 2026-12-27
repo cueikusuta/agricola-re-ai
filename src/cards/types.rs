@@ -91,6 +91,9 @@ pub struct SpendResourceOption {
     pub gain_animals: Vec<(Animal, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
+    /// Unbuilt fence pieces paid from the owner supply through the shared fences_paid ledger (C054). 0 for every other card; skipped while 0 so existing serialized bytes are unchanged.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub fence_cost: u32,
 }
 
 /// Concrete evaluated spend-resource option carried inside
@@ -110,6 +113,9 @@ pub struct ResolvedSpendOption {
     pub gain_animals: Vec<(Animal, u32)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
+    /// Concrete unbuilt fence pieces paid from the owner supply (C054).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub fence_cost: u32,
 }
 
 impl SpendResourceOption {
@@ -141,6 +147,7 @@ impl SpendResourceOption {
             gain_animal,
             gain_animals,
             gain_points: self.gain_points,
+            fence_cost: self.fence_cost,
         }
     }
 }
@@ -151,9 +158,10 @@ impl ResolvedSpendOption {
         for &(good, amount) in &self.costs {
             *needed.entry(good).or_insert(0) += amount;
         }
-        needed
-            .into_iter()
-            .all(|(good, amount)| player.supply.get(good) >= amount)
+        self.fence_cost <= player.fence_materials_remaining()
+            && needed
+                .into_iter()
+                .all(|(good, amount)| player.supply.get(good) >= amount)
     }
 }
 
@@ -161,9 +169,23 @@ impl ResolvedSpendOption {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlayCostAtom {
-    Good { good: Good, amount: u32 },
-    Animal { animal: Animal, amount: u32 },
-    ReturnStable { amount: u32 },
+    Good {
+        good: Good,
+        amount: u32,
+    },
+    Animal {
+        animal: Animal,
+        amount: u32,
+    },
+    ReturnStable {
+        amount: u32,
+    },
+    /// Return unbuilt stables from the owner personal supply (C054
+    /// printed cost). Distinct from ReturnStable, which returns a built
+    /// farm stable.
+    ReturnSupplyStable {
+        amount: u32,
+    },
 }
 
 /// Inclusive round band for [`PlayCostExpr::ByRound`].
@@ -190,6 +212,7 @@ pub struct ResolvedPlayCostOption {
     pub goods: std::collections::BTreeMap<Good, u32>,
     pub animals: std::collections::BTreeMap<Animal, u32>,
     pub return_stables: u32,
+    pub return_supply_stables: u32,
 }
 
 /// End-game scoring rules evaluated for ALL players (owner and opponents)
@@ -502,6 +525,38 @@ pub enum AnytimeActionKind {
         allowed_goods: Vec<Good>,
         gain: Vec<(Good, u32)>,
     },
+    /// Multi-species farm-animal exchange: pay each entry of `payments` (for
+    /// example 1 sheep plus 1 boar) and receive `receive_amount` of
+    /// `receive_animal` (for example 1 cattle). Payment locations and the
+    /// receive destination are fixed by the payload
+    /// (see `AnytimePayload::MultiAnimalExchange`), never by raw counts.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payments: Vec<(Animal, u32)>,
+        receive_animal: Animal,
+        receive_amount: u32,
+    },
+    /// E134 Omnifarmer: once per game, exchange one stored item of each
+    /// distinct type held on this card's own storage stack for bonus points
+    /// given by tiers (distinct_count, points; printed 2/3/4/5 -> 3/5/7/9).
+    /// The payload is AnytimePayload::Simple. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and CardSet::content_hash
+    /// stay identical.
+    ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
+    /// E022 ゲストルーム (Guest Room): spend `cost` units of `good` held on this
+    /// card's own counter (`public.card_accumulations`, placed there at play by
+    /// the card's on-play food placement) to place one person from the owner's
+    /// personal supply in the current round. The grant is the V05 round-only
+    /// person model (`work_quota += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`, the E093 /
+    /// E125 shape): the family never grows, the guest is not fed at the harvest
+    /// and returns to the supply at the round boundary, and one use needs a
+    /// person token still in the supply (`family < 5`). The payload is
+    /// `AnytimePayload::Simple` (nothing else to choose). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -547,6 +602,20 @@ impl AnytimeActionKind {
                     && !gain.is_empty()
                     && gain.iter().all(|&(_, amount)| amount > 0)
             }
+            Self::MultiAnimalExchange {
+                payments,
+                receive_amount,
+                ..
+            } => {
+                !payments.is_empty()
+                    && *receive_amount > 0
+                    && payments.iter().all(|&(_, amount)| amount > 0)
+            }
+            Self::ExchangeStoredDistinctForPoints { tiers } => {
+                tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
+            }
+            // E022 ゲストルーム: the discard of stored food must be a real cost.
+            Self::SpendCardCounterForTemporaryWorker { cost, .. } => *cost > 0,
             _ => true,
         }
     }
@@ -1403,6 +1472,35 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C037 人工丘の集落 (Dwelling Mound): the owner must pay `n` food for
+    /// each new field tile placed on their farm, and a placement they cannot
+    /// pay for is forbidden outright (the spec's
+    /// `data/bga-card-specs/C037.json` and the unofficial compendium ruling
+    /// "You must be able to pay the food cost before placing the field
+    /// tile"). Field *cards* are not field tiles and never pay. On play the
+    /// amount is latched into `Player::field_tile_food_cost_per_tile` (the
+    /// E017 `sow_yield_delta` pattern) because the placement primitives
+    /// (`engine::plow_at`, `Player::plow_field`,
+    /// `field_sow_occ_ops::place_single_field_with_event`, `available_field`)
+    /// receive only the player, never the card definitions. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    FieldTileFoodCost(u32),
+    /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
+    /// to use the action space your right neighbor just used. Read live from
+    /// the played area by the engine shared-space gates; no Player state.
+    /// Appended at the enum tail for serde stability.
+    ReuseRightNeighborLastSpace,
+    /// E155 Visionary: family growth blocked through `until_round` unless all others grew (family > 2). Read live from played definitions. Appended at tail for serde stability.
+    BlockedFamilyGrowthUntilRound11 {
+        until_round: u8,
+    },
+    /// E060 Working Gloves: while in play, when paying an occupation cost
+    /// the owner may pay 1 chosen building resource in place of up to 2 food
+    /// (a 1-food cost also, no change; at most 1 building resource per play).
+    /// Registration copies OccupationCostSubstitution::e060_working_gloves().
+    /// Appended at enum tail for serde stability.
+    WorkingGloves,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1897,6 +1995,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -1912,6 +2020,19 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment whose house material is reduced by `amount`
+    /// (clay when the house is wooden, stone when it is clay), e.g., B128
+    /// Plumber's granted 「レンガ2または石材2安く」 renovation. Unlike
+    /// [`RenovateCost::DiscountOneBuildingResource`] the discount never falls
+    /// back to the reed: the printed text discounts only the building
+    /// material, so the reed stays at the normal amount and the material
+    /// saturates at zero (D081 precedent). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    MaterialDiscount {
+        /// Building resources removed from the house-material cost.
+        amount: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
@@ -2144,6 +2265,13 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
+    /// E154 辺境伯 (Margrave), scoring half: while the holder lives in a stone
+    /// house, 1 bonus point per player (any seat) living in a wood or clay
+    /// house. Computed cross-player in `scoring::compute_cross_player_end_game_bonuses`;
+    /// the single-player projection cannot see other seats and returns 0.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    StoneHouseWoodClayOpponents,
     /// C134 牛の王子 (Prince of the Ox): at end-game scoring, 1 bonus point per
     /// farm space (including rooms) that has at least 1 cattle in its stable.
     /// "Farm space with cattle" is a cell where `stable_animal == Some(Animal::Cattle)`.

@@ -266,6 +266,20 @@ pub(super) fn resolve_after_worker(
             *cattle_food,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerDayLaborerChoice {
+            sheep_amount,
+            grain_amount,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_day_laborer_choice(
+            ctx,
+            card_id,
+            *sheep_amount,
+            *grain_amount,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }
@@ -313,6 +327,21 @@ pub(super) fn resolve_after_worker(
             *pay_amount,
             animal,
             *amount,
+            trigger_data,
+        )?,
+        // C168 動物捕り
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+            space,
+            replaced_food,
+            animals,
+            food_per_remaining_harvest,
+        } => handle_after_worker_day_laborer_replace_food_with_animals(
+            ctx,
+            card_id,
+            space,
+            *replaced_food,
+            animals,
+            *food_per_remaining_harvest,
             trigger_data,
         )?,
         CardEffect::AfterWorkerOptionalMultiExchange {
@@ -375,6 +404,17 @@ pub(super) fn resolve_after_worker(
         // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
+        // B128 配管工: grant an optional renovation that costs 2 fewer
+        // building resources after the printed space is used.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(
+                ctx,
+                card_id,
+                *space,
+                *discount,
+                trigger_data,
+            )?
         }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
@@ -543,6 +583,7 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.

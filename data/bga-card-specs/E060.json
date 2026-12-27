@@ -106,18 +106,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects (V01 + V04 vocabulary/engine blockers): 規則意味論は確定済み（プレイ時に食料1獲得、職業コスト支払いごとに最大1回・食料2までを任意建築資材1で代用可能、食料1コストの代用も可・お釣りなし）。未解決は V01（before_pay_occupation_cost トリガー）および V04（比率付き substitute_cost とプレイヤー選択支払い計画API）のエンジン未実装のみ。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E060-on-play",
       "E060-cost-sub",
       "E060-cost-sub-one-food"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki / BGA forum t=48901）: プレイ時に食料1を得る。職業コスト支払いごとに任意で建築資材（木/レンガ/葦/石）1つを食料2までの代わりとして支払える（1食料コストにも使用可・差額返還なし、1回の職業プレイにつき1資材まで）。残課題は V01（before_pay_occupation_cost）および V04（substitute_cost 支払い選択API）の基盤不足のみ。"
+    "checked_on": "2026-12-26",
+    "implementation_status": "in_progress",
+    "notes": "規則意味論確定（Compendium v4.1 / BGA wiki ?p=2693 / BGA forum t=48901）: プレイ時に食料1を得る。職業コスト支払いごとに任意で建築資材（木/レンガ/葦/石）1つを食料2までの代わりとして支払える（1食料コストにも使用可・差額返還なし、1回の職業プレイにつき1資材まで）。実装: src/cards/per_card/e060.rs（CardEffect::OnPlayGain Food1 + PassiveRule::WorkingGloves）＋支払い接続（src/model/player_methods.rs の OccupationCost scope 比率処理、明示 CostSubstitutionPlan と自動不足補填の両対応）。2/3/4人eligibilityはunknownのまま。"
   }
 }

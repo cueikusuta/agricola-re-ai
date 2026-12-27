@@ -1681,7 +1681,7 @@ CARDS = {
     # ledger (agricola.cloudfree.jp) and reduced to the documented effect vocabulary.
     "C071": {
         "post": "played_area",
-        "checked_on": "2026-12-13",
+        "checked_on": "2026-12-26",
         "extra_references": [
             {
                 "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -1690,14 +1690,22 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 C071 entry: in the breeding phase of each harvest, getting newborn animals of at least two types grants an immediate Sow action; newborns must be accommodated to count (no cooking during breeding phase)",
             },
         ],
-        "effects": None,
-        "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki): Cost free, 0 VP, no prerequisite. In the breeding phase of each harvest, if you receive newborn animals of at least 2 distinct types (sheep/boar/cattle) — which requires being able to accommodate them without cooking during breeding — you immediately get an optional standard Sow action (correction to earlier note: the Sow action executes immediately in that breeding phase, not deferred to the following harvest; in Round 14 it still legally sows grain/vegetables onto empty fields for final scoring). Remains needs_resolution due to unimplemented V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: V01 'harvest_breeding_phase' is proposal-only and not yet implemented in core vocabulary/engine",
-            "effects[0].conditions: V02 'animal_types_bred_at_least' (n=2, counting only newborn animal types actually accommodated during breeding) is proposal-only and not yet implemented in core vocabulary/engine",
-            "effects[0].steps: engine lacks an interactive Sow action window during the harvest breeding phase (including Round 14 final harvest)",
+        "effects": [
+            effect(
+                "harvest_breeding_phase",
+                [action("sow", timing="immediately_in_breeding_phase")],
+                cond=[cond("animal_types_bred_at_least", n=2, at_least_types=2, counting_only="accommodated_newborns")],
+                optional=True,
+                freq="once_per_breeding_phase",
+                dur="instant",
+                snap="after_event",
+                decision="owner",
+                notes="At least two distinct livestock types actually accommodated (kept) as newborns in this breeding phase grant an immediate optional standard Sow action. Newborns returned to supply because nothing can accommodate them do not count; no cooking during breeding. In Round 14 the Sow still plants for final scoring.",
+            ),
         ],
+        "notes": "Effect: in the breeding phase of each harvest, if newborns of at least 2 distinct animal types are accommodated (kept), the owner immediately gets an optional standard Sow action. Cost free, 0 VP, no prerequisite, played area. Rulings (docs/rule-decisions md sec.4): Sow executes immediately in that breeding phase (not deferred); legal in Round 14 final harvest for scoring; only accommodated newborns count (no cooking during breeding). Sources: ledger card_text (primary transcription), unofficial Compendium v4.1 and BGA wiki (secondary, agree). Implementation: src/cards/per_card/c071.rs (effects: []) with harvest offer in src/harvest.rs and apply_c071_sow_offer. Eligibility 2/3/4 yes.",
+        "status": "bga_checked",
+        "unresolved": [],
         "tests": [
             case("C071-normal",
                  {"sheep": 2, "boar": 2, "accommodated_newborn_types": 2, "empty_fields": 1, "grain": 1},
@@ -1715,8 +1723,8 @@ CARDS = {
                  {"sow_action_granted": False},
                  notes="Compendium v4.1: if the second animal type's newborn cannot be accommodated, you do not receive it and Slurry does not trigger."),
             case("C071-timing-pending", {}, {"play": "C071"},
-                 {"review_status": "needs_resolution"},
-                 notes="Fail-closed: V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window are not yet implemented."),
+                 {"sow_action_granted": True},
+                 notes="Implemented (Issue #3365): the breeding-phase Sow window opens when at least two distinct newborn types are accommodated; the owner may accept (sow an offered planting) or decline. See c071_two_kept_types_grant_and_resolve_the_sow."),
         ],
     },
     "C072": {
@@ -2896,12 +2904,12 @@ CARDS = {
     },
     "E022": {
         "post": "played_area",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-26",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[1].trigger (V10): usable once per round during the work phase (including the round played); old round_end trigger is a placeholder approximation pending V10 anytime/round_purchase_window",
-            "effects[0..1] (V07): card-local food storage and consumption (place_food_on_card / take_from_card_storage) is not yet engine-implemented",
-            "effects[1].steps[1] (V05): temporary guest-worker placement from personal supply (requires family_size < 5, returns to supply in Returning Home without feeding) is not yet engine-implemented"
+            "effects[1] timing (V10): the printed 'once per round' names no window; the engine offers the use on the owner's own turn (before/after work) only. Whether it may also be used outside the owner's turn or after the work phase ends is not settled by the printed text; the round the card is played is covered (BGA forum p=256451, platform-official).",
+            "effects[1].steps[1] person lifecycle (V05): the guest is the E093/E125 round-only person (work_quota + 1 plus a ReturnToSupply temporary-worker ledger entry, family < 5). The printed return at the returning-home phase and the guest's exemption from harvest feeding follow docs/rule-decisions.md 2026-12-24/25; the BGA game-help feeding note for extra workers is not reconciled with that ruling.",
+            "effects[0] stored food (V07): food placed on the card is held in public.card_accumulations and is never available for family feeding; the printed text does not say what happens to food left on the card at game end, so the engine keeps it (no scoring, no return)."
         ],
         "extra_references": [
             {
@@ -2913,13 +2921,15 @@ CARDS = {
         ],
         "effects": [
             effect("on_play", [special("place_food_on_card", any_amount=True)],
-                   optional=True, decision="owner"),
-            effect("round_end", [spend("food", 1, source="card"),
-                                 action("place_person")],
+                   optional=True, decision="owner",
+                   notes="On play the owner immediately places any amount of food from the supply (including 0) on this card. Implemented as the post-work AfterCardPlay ChooseGain offer (one option per amount 0..=supply) whose answer moves the food from the supply onto the card's own counter."),
+            effect("anytime", [spend("food", 1, source="card"),
+                               action("place_person")],
                    optional=True, freq="once_per_round", dur="permanent", order=1,
-                   decision="owner"),
+                   decision="owner",
+                   notes="Once per round, including the round the card is played (BGA forum p=256451), the owner may discard 1 food from this card to place one person from the personal supply in that round. Implemented as V10 Anytime (OwnTurnBeforeWork/OwnTurnAfterWork) with AnytimeActionKind::SpendCardCounterForTemporaryWorker; the person is the E093/E125 round-only guest (work_quota + 1 plus a ReturnToSupply ledger entry, family < 5)."),
         ],
-        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP. Semantics clarified via Compendium v4.1, BGA wiki (?p=2731), and BGA forum (p=256451): on play, place any amount of food from supply onto card; once per round (including the round played), discard 1 food from card to place a person from personal supply (family_size < 5; returns to supply in Returning Home without feeding). Kept needs_resolution pending V10 (work-phase activation window), V07 (card food storage), and V05 (guest-worker lifecycle).",
+        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP, played area. Half 1 is the on-play ChooseGain food placement (src/card_events::e022_food_on_card_decision, queued from engine::card_hooks and model::pending_resume::post_work, resolved in model::pending_resume into public.card_accumulations). Half 2 is the V10 Anytime tail variant AnytimeActionKind::SpendCardCounterForTemporaryWorker executed in engine/anytime.rs (discard 1 stored food -> work_quota + 1 plus a ReturnToSupply temporary worker). Sources: printed text, Revised Edition Compendium v4.1 (unofficial), BGA card wiki https://agricola.cloudfree.jp/?p=2731 (unofficial, updated 2024-10-10), BGA forum https://sl.boardgamearena.com/forum/viewtopic.php?p=256451 (platform-official) and the official BGA game help ban list. Spec-only gap: the BGA help list bans E022 in ranked play; the engine still deals it like other ban:strong cards.",
         "tests": [
             case("E022-normal", {"food": 4}, {"play": "E022", "place": 4},
                  {"food_on_card": 4, "food_delta": -4}),
@@ -3186,7 +3196,7 @@ CARDS = {
     "E039": {
         "post": "played_area",
         "effects": [
-            effect("harvest_start",
+            effect("harvest_feeding",
                    [choice(options=[{"kind": "exchange",
                                      "give": [{"good": "clay", "amount": 1}],
                                      "receive": [{"good": "food", "amount": 2}]},
@@ -3195,7 +3205,7 @@ CARDS = {
                    optional=True, freq="every_harvest", dur="permanent",
                    decision="owner"),
         ],
-        "notes": "Each harvest: may turn 1 clay into 2 food or 1 bonus point.",
+        "notes": "解釈確定（台帳card_textとBGA wikiカードページ https://agricola.cloudfree.jp/?p=2714（非公式ファンwiki、2024-10-10最終更新）を照合）: 各収穫の食料供給フェイズに、レンガちょうど1を食料2かボーナス1点のどちらか一方に換えることができる（任意）。回数は収穫ごとに1回で、食料2／ボーナス1点／見送りの単一選択とし、同一収穫内での繰り返しは不可。レンガが無い場合は交換不成立（部分交換なし）。サブフェイズは印刷文「各収穫時に」が無指定のため、同一文言のE153石の彫刻家で確定した食料供給フェイズ解釈（得た食料を同一収穫の食料供給に使える）を踏襲し、triggerを harvest_feeding とする。実装は既存のFeedingExchangeOption（2つの選択肢）とFeedingPlan::e039_paintbrushで表現し、新規語彙は追加しない。実行は threshold_and_cache_ops::apply_e039_paintbrush_harvest を harvest::execute_harvest_feeding_exchanges から呼ぶ。定義は src/cards/per_card/e039.rs。",
         "tests": [
             case("E039-food", {"clay": 1}, {"run_harvest": True, "choose": "food"},
                  {"clay_delta": -1, "food_delta": 2}),

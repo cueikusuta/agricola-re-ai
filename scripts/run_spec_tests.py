@@ -1,4 +1,10 @@
-"""Select Cargo integration tests that reference the card spec directory."""
+"""Select Cargo integration tests that reference the card spec directory.
+
+Also runs the Rust library unit tests: per-card unit tests read
+data/bga-card-specs/*.json directly (e.g. implementation_status), so a
+data-specs-only change must also run them or the PR CI can pass while
+main's `cargo test (unit)` fails.
+"""
 
 import os
 from pathlib import Path
@@ -21,10 +27,18 @@ def test_args(tests: Path) -> list[str]:
     return args
 
 
+def lib_args() -> list[str]:
+    return ["--lib"]
+
+
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Push and use GitHub Actions for Rust tests.")
-    command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
-               *test_args(Path("tests"))]
-    print("Running", command, flush=True)
-    subprocess.run(command, check=True)
+    integration = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
+                   *test_args(Path("tests"))]
+    print("Running", integration, flush=True)
+    subprocess.run(integration, check=True)
+    lib = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
+           *lib_args()]
+    print("Running", lib, flush=True)
+    subprocess.run(lib, check=True)

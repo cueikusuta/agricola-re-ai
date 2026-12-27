@@ -68,7 +68,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2601 / BGA #177741）: 各ラウンド開始時（round_start、任意・1回）、個人ストックから食料1を4人戦累積スペース「小劇場（Traveling Players）」上に置くことで、手札の小進歩1枚を通常コスト（および前提条件）を支払って直接プレイできる。BGA #177741 により文字通りの「Minor Improvement」アクション付与ではないため、小進歩アクション置換系カード（C140 Packaging Artist 等）とは連動しない。残課題は V03/G-06・直接プレイ語彙・round_start 決定チャネルの語彙・基盤不足のみ。"
   }
 }
