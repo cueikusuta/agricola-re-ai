@@ -737,7 +737,9 @@ mod tests {
         let set = CardSet { definitions };
         let mut player = Player::new(0, 2);
         player.played_cards = vec![CARD.to_owned(), "B133".to_owned(), "OCC_TEST".to_owned()];
-        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 0);
+        // B133 is itself a minor improvement, so the set counts one minor
+        // (B133) plus the dual D060: the bonus is capped by the one occupation.
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
         player.improvements.push(Improvement::Pottery);
         assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
     }
