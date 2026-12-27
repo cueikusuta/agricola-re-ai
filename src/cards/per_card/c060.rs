@@ -298,7 +298,9 @@ mod tests {
 
     #[test]
     fn c060_unlocks_grain_utilization_without_any_baking_improvement() {
-        let game = before_bake_game();
+        let mut game = before_bake_game();
+        game.public.players[0].supply.clay = 3;
+        game.public.players[0].supply.stone = 1;
         assert!(game
             .public
             .players[0]
