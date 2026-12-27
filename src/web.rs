@@ -1110,7 +1110,10 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
-    if game.pending().is_some_and(|p| p.is_d093_return_placed_person_home_offer()) {
+    if game
+        .pending()
+        .is_some_and(|p| p.is_d093_return_placed_person_home_offer())
+    {
         return game.preview_resume_d093_return(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -1250,10 +1253,16 @@ fn d093_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
-fn d093_answer(input: &Value, pending: &PendingDecision, id: u64) -> Result<PendingResolution, String> {
+fn d093_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     let offer = d093_offer(pending, id).ok_or("現在の人物帰宅の選択ではありません。")?;
-    let space = input.get("return_space").ok_or("人物を選ぶか、辞退してください。")?;
+    let space = input
+        .get("return_space")
+        .ok_or("人物を選ぶか、辞退してください。")?;
     if !space.is_null() {
         let choice: Space = serde_json::from_value(space.clone())
             .map_err(|_| "提示されたアクションスペースを選んでください。")?;
@@ -1263,7 +1272,9 @@ fn d093_answer(input: &Value, pending: &PendingDecision, id: u64) -> Result<Pend
             return Err("その人物は帰宅できません。".into());
         }
     }
-    Ok(PendingResolution::Custom { payload: json!({"space":space}) })
+    Ok(PendingResolution::Custom {
+        payload: json!({"space":space}),
+    })
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
@@ -4101,7 +4112,10 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection.pending().is_some_and(|p| d093_offer(p, p.id).is_some()) {
+        if projection
+            .pending()
+            .is_some_and(|p| d093_offer(p, p.id).is_some())
+        {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {

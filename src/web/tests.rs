@@ -6833,7 +6833,10 @@ fn d093_real_web_before_second_r4_worker(start: usize) -> Game {
                 start,
             )
             .unwrap();
-            game.public.revealed.contains(&RoundCard::SheepMarket).then_some(game)
+            game.public
+                .revealed
+                .contains(&RoundCard::SheepMarket)
+                .then_some(game)
         })
         .unwrap();
     let work = |game: &mut Game, seat, space, detail| {
@@ -6887,7 +6890,11 @@ fn d093_real_web_before_second_r4_worker(start: usize) -> Game {
     work(
         &mut game,
         1,
-        if start == 1 { Space::ClayPit } else { Space::Forest },
+        if start == 1 {
+            Space::ClayPit
+        } else {
+            Space::Forest
+        },
         Detail::None,
     );
     game
@@ -6912,7 +6919,9 @@ fn d093_real_web_nonfinal_live_offer_survives_native_save() {
     replay.import_save(&saved).unwrap();
     assert_eq!(replay.view()["decision"], offer);
     replay
-        .resolve_decision(&json!({"decision_id":offer["decision_id"],"return_space":Space::SheepMarket}))
+        .resolve_decision(
+            &json!({"decision_id":offer["decision_id"],"return_space":Space::SheepMarket}),
+        )
         .unwrap();
     assert_eq!(replay.game.public.round, 4);
     assert_eq!(replay.game.public.active_player, 0);
