@@ -2113,3 +2113,206 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
     assert_eq!(loaded.public, state);
     assert_eq!(replay.public, state);
 }
+
+// ---------------- B055 整備保証 (Maintenance Premium) ----------------
+
+#[test]
+fn b055_definition_matches_the_printed_card_and_precondition() {
+    use crate::cards::{can_play, CardDefinition, CardSet};
+    use crate::model::{Player, Space};
+
+    let definition = verified_band_b_counter_cards()
+        .into_iter()
+        .find(|card| card.id == "B055")
+        .expect("B055 must be defined in the band-b counter pool");
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert!(definition.cost.is_empty(), "B055 has no play cost");
+    assert_eq!(definition.points, 0);
+    assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: crate::cards::CardRequirement::MinimumOccupations(2)
+        }
+    )));
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::OnPlayPlaceOnCard {
+            good: Good::Food,
+            amount: 3
+        }
+    )));
+    for space in [Space::Forest, Space::Copse, Space::Grove] {
+        assert!(definition.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterWorkerGainFromCard {
+                space: s,
+                good: Good::Food,
+                amount: 1
+            } if *s == space
+        )));
+    }
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterRenovationRestockCard {
+            good: Good::Food,
+            refill_to: 3
+        }
+    )));
+
+    let mut definitions = vec![definition.clone()];
+    for index in 0..2 {
+        definitions.push(CardDefinition {
+            use_limit: None,
+            id: format!("B055_TEST_OCC_{index}"),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    let set = CardSet { definitions };
+    let mut player = Player::new(0, 0);
+    assert!(
+        !can_play(&set, &definition, &player, 1, 0),
+        "B055 needs two occupations already played"
+    );
+    player.played_cards.push("B055_TEST_OCC_0".into());
+    assert!(
+        !can_play(&set, &definition, &player, 1, 0),
+        "one played occupation is not enough"
+    );
+    player.played_cards.push("B055_TEST_OCC_1".into());
+    assert!(
+        can_play(&set, &definition, &player, 1, 0),
+        "two occupations satisfy the printed prerequisite"
+    );
+}
+
+#[test]
+fn b055_on_play_places_three_food_on_the_card() {
+    let mut c = counter_ctx(&[]);
+    let food_before = c.players[0].supply.food;
+    play_card(&mut c, "B055");
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        3,
+        "on play the card takes 3 food from the general supply"
+    );
+    assert_eq!(
+        c.players[0].supply.food, food_before,
+        "the owner's own food is untouched"
+    );
+}
+
+#[test]
+fn b055_wood_spaces_take_one_food_per_use_and_stop_at_zero() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 3);
+
+    for (index, space) in [Space::Forest, Space::Copse, Space::Grove]
+        .into_iter()
+        .enumerate()
+    {
+        let before = c.players[0].supply.food;
+        worker_action(&mut c, space, None, 1);
+        assert_eq!(
+            counter_of(&c, "B055", Good::Food),
+            2 - index as u32,
+            "each wood accumulation use takes 1 food off the card"
+        );
+        assert_eq!(
+            c.players[0].supply.food,
+            before + 1,
+            "the taken food belongs to the owner"
+        );
+    }
+
+    let before = c.players[0].supply.food;
+    worker_action(&mut c, Space::Forest, None, 1);
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        0,
+        "an empty card never goes negative"
+    );
+    assert_eq!(
+        c.players[0].supply.food, before,
+        "an empty card yields no food"
+    );
+}
+
+#[test]
+fn b055_non_wood_space_does_not_take_food() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 3);
+    let before = c.players[0].supply.food;
+    worker_action(&mut c, Space::ClayPit, None, 1);
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        3,
+        "clay pit is not a wood accumulation space"
+    );
+    assert_eq!(c.players[0].supply.food, before);
+}
+
+fn b055_renovate(c: &mut CounterCtx) {
+    let set = counter_set();
+    let previous = c.players[0].clone();
+    c.players[0].house = crate::model::House::Clay;
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut pending = None;
+    let mut card_uses_game = BTreeMap::new();
+    dispatch_after_clay_construction_with_accumulations(
+        &set,
+        0,
+        &previous,
+        None,
+        &mut c.cards,
+        &mut c.players,
+        &mut c.public.card_accumulations,
+        &mut market,
+        &mut delayed_well,
+        1,
+        &std::collections::BTreeSet::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &mut card_uses_game,
+        &c.limits,
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "B055 never asks for a decision");
+}
+
+#[test]
+fn b055_renovation_restocks_to_three_from_any_stock() {
+    for (before, after) in [(0, 3), (1, 3), (3, 3)] {
+        let mut c = counter_ctx(&["B055"]);
+        seed_counter(&mut c, "B055", Good::Food, before);
+        let owner_food = c.players[0].supply.food;
+        b055_renovate(&mut c);
+        assert_eq!(
+            counter_of(&c, "B055", Good::Food),
+            after,
+            "renovation tops the card up to 3, never more"
+        );
+        assert_eq!(
+            c.players[0].supply.food, owner_food,
+            "restocking comes from the general supply, not the owner"
+        );
+    }
+}
+
+#[test]
+fn b055_exhausted_then_renovate_refills_the_card() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 1);
+    worker_action(&mut c, Space::Forest, None, 1);
+    assert_eq!(counter_of(&c, "B055", Good::Food), 0);
+    assert_eq!(c.players[0].supply.food, 1);
+    b055_renovate(&mut c);
+    assert_eq!(counter_of(&c, "B055", Good::Food), 3);
+}

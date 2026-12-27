@@ -3089,6 +3089,19 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
         game.public.players[0].supply.stone, 3,
         "D081 rewarded the ordinary first renovation"
     );
+    // B055 requires two occupations. Seat 0 has played D111; promote one
+    // more dealt occupation so the MeetingPlace minor play is legal.
+    let extra_occupation = game.cards.hands[0]
+        .iter()
+        .position(|id| {
+            id != "D111"
+                && cards
+                    .definition(id)
+                    .is_some_and(|card| card.kind == CardKind::Occupation)
+        })
+        .map(|index| game.cards.hands[0].remove(index))
+        .expect("seat 0 must still hold a second occupation");
+    game.public.players[0].played_cards.push(extra_occupation);
     work(
         &mut game,
         0,
