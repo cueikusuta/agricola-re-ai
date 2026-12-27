@@ -121,6 +121,87 @@ pub fn discount_good_for(
         .map(|(good, _)| good)
 }
 
+/// D096 家具調達人 (Furnisher): the cost of an offered improvement with
+/// `discount` removed from its wood cost. Improvements that do not cost wood
+/// are left unchanged (the Compendium ruling keeps them eligible).
+pub fn d096_wood_discounted_cost(
+    base: &BTreeMap<Good, u32>,
+    discount: u32,
+) -> BTreeMap<Good, u32> {
+    let mut cost = base.clone();
+    if let Some(wood) = cost.get_mut(&Good::Wood) {
+        *wood = wood.saturating_sub(discount);
+        if *wood == 0 {
+            cost.remove(&Good::Wood);
+        }
+    }
+    cost
+}
+
+/// D096 家具調達人 (Furnisher): Major improvements from the market and the
+/// owner's hand Minor improvements, each with the wood-only reduction applied
+/// and filtered to the ones the owner can pay right now.
+pub fn d096_improvement_options(
+    card_set: &crate::cards::CardSet,
+    player: &crate::model::Player,
+    hand: &[String],
+    improvement_market: &[crate::model::Improvement],
+    round: u8,
+    discount: u32,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
+    for improvement in improvement_market.iter().copied() {
+        let base: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
+            .into_iter()
+            .filter(|(_, amount)| *amount > 0)
+            .collect();
+        let cost = d096_wood_discounted_cost(&base, discount);
+        if !can_afford(&player.supply, &cost) {
+            continue;
+        }
+        let option = crate::pending::MajorOrMinorOption::Major {
+            improvement_id: improvement.id().to_string(),
+            cost,
+        };
+        if !options.contains(&option) {
+            options.push(option);
+        }
+    }
+    for card_id in hand {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(card_set, card, player, round, 0) {
+            continue;
+        }
+        let Some(base) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        let cost = d096_wood_discounted_cost(&base, discount);
+        if !can_afford(&player.supply, &cost) {
+            continue;
+        }
+        let option = crate::pending::MajorOrMinorOption::Minor {
+            card_id: card_id.clone(),
+            cost,
+        };
+        if !options.contains(&option) {
+            options.push(option);
+        }
+    }
+    options
+}
+
 /// Whether `supply` holds every good listed in `cost`.
 pub fn can_afford(supply: &Supply, cost: &BTreeMap<Good, u32>) -> bool {
     cost.iter()
