@@ -148,19 +148,25 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
     workflow runs waiting on concurrency groups or manual approvals can sit in
     `status=queued` with zero queued jobs (`jobs=[]`) even when runners are idle.
     """
-    in_prog_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=in_progress&per_page=50",
-        token,
-    ).get("workflow_runs", [])
-    queued_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=queued&per_page=50",
-        token,
-    ).get("workflow_runs", [])
+    def fetch_runs(status: str) -> list[int]:
+        data = _github_get_json(
+            f"{api_base}/repos/{repo}/actions/runs?status={status}&per_page=50",
+            token,
+        )
+        runs = data.get("workflow_runs") if isinstance(data, dict) else None
+        if not isinstance(runs, list):
+            raise ValueError(f"invalid workflow_runs for {status}")
+        ids = []
+        for run in runs:
+            rid = run.get("id") if isinstance(run, dict) else None
+            if type(rid) is not int or rid <= 0:
+                raise ValueError(f"invalid workflow run ID for {status}")
+            ids.append(rid)
+        return ids
 
     seen: set[int] = set()
     run_ids: list[int] = []
-    for run in in_prog_runs + queued_runs:
-        rid = int(run["id"])
+    for rid in fetch_runs("in_progress") + fetch_runs("queued"):
         if rid not in seen:
             seen.add(rid)
             run_ids.append(rid)
@@ -174,9 +180,14 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
             f"{api_base}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=50",
             token,
         )
+        # Keep the request budget fixed. A partial page can hide busy runners.
+        jobs = data["jobs"]
+        total = data["total_count"]
+        if len(jobs) != total:
+            raise ValueError(f"run {run_id}: received {len(jobs)} of {total} jobs")
         ip = 0
         q = 0
-        for job in data.get("jobs", []):
+        for job in jobs:
             st = job.get("status")
             if st == "in_progress":
                 ip += 1

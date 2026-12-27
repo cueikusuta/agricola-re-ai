@@ -3314,6 +3314,18 @@ pub enum CardEffect {
     AfterWorkerSpaceGrantSowOnSpace {
         space: Space,
     },
+    /// B128 配管工 (Plumber): each time the owner uses the printed action
+    /// space, grant a discounted renovation through the shared card-triggered
+    /// renovation decision (`RenovateCost::MaterialDiscount`). The discount
+    /// covers that one offer only, never a permanent modifier. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerSpaceGrantRenovation {
+        /// Action space whose use grants the discounted renovation.
+        space: Space,
+        /// Building-resource discount applied to the granted renovation.
+        discount: u32,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -4086,6 +4098,20 @@ pub enum CardEffect {
     /// saved-game bytes and CardSet::content_hash stay byte-identical for
     /// unaffected cards.
     ReturningHomeApiarySowOneField,
+    /// C157 資源分析者 (Resource Analyzer): before each round starts, if the
+    /// owner has strictly more than every other player of at least `min_kinds`
+    /// building-resource kinds (wood, clay, reed, stone), gain `amount` of
+    /// `good` from the general supply (printed: 建築資材2種類以上が他の全ての
+    /// プレイヤーより多ければ食料1を得る). Judged at the round-start dispatch
+    /// against every seat's public supply; a kind counts only when the owner
+    /// exceeds ALL other seats (ties disqualify the kind). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainIfMoreBuildingResourcesThanAll {
+        min_kinds: u32,
+        good: Good,
+        amount: u32,
+    },
     /// C048 農園 (Farmstead): after each of the owner's own turns in which
     /// at least one previously unused farmyard space became used — a room
     /// or field tile placed, a stable built, or a cell fenced into a
@@ -4126,6 +4152,23 @@ pub enum CardEffect {
     EndOfWorkPhaseGainIfFarmyardGoodPlaced {
         good: Good,
         amount: u32,
+    },
+    /// E054 密輸品 (Contraband): each time the owner plays a minor improvement
+    /// from hand or builds a major improvement (including the Fireplace-to-
+    /// Cooking-Hearth exchange), the owner may pay 1 additional building
+    /// resource (wood/clay/reed/stone) of a type listed in that improvement's
+    /// PRINTED cost to gain `food` food. The offered resources are derived at
+    /// trigger time from the printed cost, so the variant carries only the
+    /// food amount; the decision rides the shared
+    /// [`crate::pending::PendingKind::SpendResource`] carrier (one option per
+    /// qualifying building resource, each paying 1 for `food`). Wiring mirrors
+    /// E146 転売人: the minor-play hook in `engine::apply_post_work_card_effects`
+    /// (plus its `AfterMinorFromHand` resume path) and the `EventKind::
+    /// ClayConstruction` After scan for major builds. Appended at the enum tail
+    /// so existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterImprovementPayPrintedCostBuildingResourceForFood {
+        food: u32,
     },
 }
 
@@ -4410,7 +4453,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
-            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            | CardEffect::StartRoundGainAccumulationDifference { .. }
+            | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -5092,7 +5136,10 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
             // These offers resolve on worker placement, never when played.
             CardEffect::AfterWorkerSpaceOptionalPlow { .. }
-            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+            // B128 配管工's granted renovation resolves on worker placement,
+            // never when played, so the on-play projection applies nothing here.
+            | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by

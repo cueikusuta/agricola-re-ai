@@ -1995,6 +1995,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -2010,6 +2020,19 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment whose house material is reduced by `amount`
+    /// (clay when the house is wooden, stone when it is clay), e.g., B128
+    /// Plumber's granted 「レンガ2または石材2安く」 renovation. Unlike
+    /// [`RenovateCost::DiscountOneBuildingResource`] the discount never falls
+    /// back to the reed: the printed text discounts only the building
+    /// material, so the reed stays at the normal amount and the material
+    /// saturates at zero (D081 precedent). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    MaterialDiscount {
+        /// Building resources removed from the house-material cost.
+        amount: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.
