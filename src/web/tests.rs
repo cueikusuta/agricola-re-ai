@@ -6811,11 +6811,12 @@ fn d133_d155_real_four_player_feeding_choices_use_shared_payment_and_replay() {
     use crate::cards::{card_set_for_game, CardKind};
 
     let mut set = card_set_for_game(4, true);
-    set.definitions.sort_by_key(|definition| match definition.id.as_str() {
-        "D133" => 0,
-        "D155" => 1,
-        _ => 2,
-    });
+    set.definitions
+        .sort_by_key(|definition| match definition.id.as_str() {
+            "D133" => 0,
+            "D155" => 1,
+            _ => 2,
+        });
     let mut hands = vec![Vec::new(); 4];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);

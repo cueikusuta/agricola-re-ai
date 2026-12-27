@@ -2987,12 +2987,15 @@ impl Session {
             Value::Null
         };
         let feeding_hints_for_owner = |owner: &crate::model::Player| {
-            let mut hints = serde_json::to_value(crate::hints::feeding_hints(owner))
-                .unwrap_or(Value::Null);
+            let mut hints =
+                serde_json::to_value(crate::hints::feeding_hints(owner)).unwrap_or(Value::Null);
             let mut choices = Vec::new();
             let mut quote = owner.clone();
             if !owner.c108_next_harvest_skip.armed
-                && owner.played_cards.iter().any(|id| matches!(id.as_str(), "D133" | "D155"))
+                && owner
+                    .played_cards
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "D133" | "D155"))
             {
                 crate::harvest::apply_automatic_feeding_gains(
                     &mut quote,
