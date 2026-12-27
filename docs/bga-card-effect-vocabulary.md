@@ -121,7 +121,7 @@
 `person_on_accumulation_space` `hand_occupation_count` `remaining_rounds` `fence`
 `vegetable_taken_from_field` `sheep` `boar` `cattle` `completed_harvest`
 `grain_in_supply` `unused_farmyard_space` `sown_field` `stone_in_supply`
-`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house`
+`column_with_room` `wood_on_card` `unused_spaces_adjacent_to_house` `farm_spaces_with_cattle`
 
 - `unused_spaces_adjacent_to_house`（D033）は、縦横いずれかで部屋に接する未使用区画の数。複数の部屋に接する区画も1つとし、斜めのみの隣接、厩、畑、牧場は数えない。通常の未使用区画の減点は別に計算する。
 
@@ -997,4 +997,11 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `target: acting_player` は 2026-12-17 追補の受領者表に登録済み（D139 / E160）。E160 の実装は `CardEffect::OtherPlayerReactionCard { kind: E160KelpGatherer }`（`src/cards/band_e.rs`）で、反応規則は `other_player_reactions::e160_kelp_gatherer_rules` が持つ。他プレイヤーが `fishing` を使うたび、その行動者に食料1、所有者に野菜1を付与する。
 - テスト: `other_player_reactions` の `e160_kelp_gatherer_grants_food_to_actor_and_vegetable_to_owner` と `e160_grants_reward_to_acting_player_not_card_owner`。
 - 出典は非公式 BGA wiki（?p=2593）の照合のみで、公式 Lookout の検証はしていない（spec の `review.checked_by` に記録済み）。
+
+
+## 2026-12-27追補：C134 牛の王子 — 牛が置かれた農場スペース数
+
+### 追加したカウント源
+- `farm_spaces_with_cattle`: 牛を1頭以上置いている農場スペース（15区画、部屋を含む）の数。スペースごとに最大1点で、`gain_points` の `points_per_space: 1` と対になる。C134 牛の王子で使用。
+- 実装: `ScoreBonusRule::CattleOnFarmSpaceWithCattle`（`src/cards/scoring.rs`）が `stable_animal == Some(Animal::Cattle)` の区画を数え、`crate::scoring_and_pair_ops::score_c134_cattle_prince` が区画ごとの頭数から上限1点で合計する。ルール解釈は `docs/rule-decisions.md` に記録済み。
 
