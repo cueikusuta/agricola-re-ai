@@ -1800,7 +1800,7 @@ fn c152_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> 
         }
     }
     Some(json!({"type":"c152_puppeteer_interrupt","decision_id":id,
-        "actor":actor_seat,"cost_food":1,"options":choices}))
+        "source_card":"C152","actor":actor_seat,"actor_seat":actor_seat,"cost_food":1,"options":choices}))
 }
 fn c152_answer(
     game: &Game,
@@ -3917,6 +3917,15 @@ impl Session {
                     let choice = pending
                         .headless_default_resolution()
                         .ok_or("missing A029 default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
+                if pending.player != 0
+                    && matches!(pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing C152 Puppeteer default")?;
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
@@ -7375,6 +7384,20 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
+            // Single canonical answer path (choice_index), shared with the
+            // post-work sequence and the view above. The legacy
+            // `puppeteer_occupation` field is rejected here: it skipped the
+            // exact-shape / offered-index checks in c152_answer, so an
+            // answer without that field (or with a stale payload) declined.
+            let answer = c152_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;

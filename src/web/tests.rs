@@ -13074,6 +13074,125 @@ fn c093_web_final_worker_offer_stages_before_manual_harvest() {
         .unwrap();
     assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
 }
+
+#[test]
+fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
+    use crate::cards::CardKind;
+    use crate::model::Good;
+    use crate::pending::Transition;
+
+    // 4-player game: seat 0 holds C152 and plays it, seat 1 uses
+    // Traveling Players, which pauses with the C152 interrupt for seat 0.
+    let set = crate::cards::card_set_for_game(4, true);
+    let mut occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::Occupation && c.id != "C152")
+        .map(|c| c.id.clone())
+        .collect();
+    let mut minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|c| c.kind == CardKind::MinorImprovement)
+        .map(|c| c.id.clone())
+        .collect();
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(); 4];
+    hands[0].push("C152".to_owned());
+    hands[0].extend(occupations.drain(..6));
+    for hand in hands.iter_mut().skip(1) {
+        hand.extend(occupations.drain(..7));
+    }
+    for hand in &mut hands {
+        hand.extend(minors.drain(..7));
+    }
+    let config = Config {
+        players: 4,
+        seed: 3270,
+        additional_action_space_enabled: false,
+    };
+    let mut session = Session {
+        game: Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands, 0)
+            .unwrap(),
+        mcts: false,
+        budget: 8,
+        pending: None,
+        draft: None,
+        clock_match_id: next_clock_match_id(),
+        clock: crate::game_clock::GameClock::from_preset(
+            2,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )
+        .unwrap(),
+    };
+    session
+        .game
+        .apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C152".into(),
+            },
+        })
+        .unwrap();
+    session.game.public.players[0].supply.set(Good::Food, 2);
+    // Add every cost-free occupation so the accept branch has a playable card.
+    for c in &set.definitions {
+        if c.kind == CardKind::Occupation && c.id != "C152" && c.cost.is_empty() {
+            session.game.cards.hands[0].push(c.id.clone());
+        }
+    }
+    let transition = session
+        .game
+        .apply_with_decisions(Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let pending = session.game.pending().expect("C152 interrupt pending");
+    assert_eq!(pending.player, 0);
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c152_puppeteer_interrupt");
+    assert_eq!(decision["source_card"], "C152");
+    assert_eq!(decision["actor_seat"], 1);
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert_eq!(id, pending.id);
+    // Canonical offer shape (choice_index): each option is an object with
+    // card_id + detail + hint. index 0 is a playable free occupation.
+    let options = decision["options"].as_array().expect("offer options");
+    assert!(!options.is_empty(), "a free occupation must be offered");
+    let free_occ = options[0]["card_id"].as_str().unwrap().to_owned();
+
+    // Stale decision_id is rejected without mutating the session.
+    let saved = session.export_save().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "choice_index": null}))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+
+    // Decline closes the interrupt for free.
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "choice_index": null}))
+        .unwrap();
+    assert!(declined.game.pending().is_none());
+    assert_eq!(declined.game.public.players[0].supply.food, 2);
+
+    // Accept transfers 1 food to the actor and plays the occupation free.
+    let food0 = session.game.public.players[0].supply.food;
+    let food1 = session.game.public.players[1].supply.food;
+    session
+        .resolve_decision(&json!({"decision_id": id, "choice_index": 0}))
+        .unwrap();
+    assert!(session.game.pending().is_none());
+    assert_eq!(session.game.public.players[0].supply.food, food0 - 1);
+    assert!(session.game.public.players[1].supply.food > food1);
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|c| c == &free_occ));
+}
 fn d119_web_session() -> Session {
     let config = Config {
         players: 2,
