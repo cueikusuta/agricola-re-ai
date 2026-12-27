@@ -573,7 +573,13 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || apiary || free_occ || copy || archway || straw_hat)
+                            if !(night_school
+                                || farmland
+                                || apiary
+                                || free_occ
+                                || copy
+                                || archway
+                                || straw_hat)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

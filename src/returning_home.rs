@@ -2417,8 +2417,8 @@ fn execute_sorted_queue(
                     if let ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } =
                         &effect.op
                     {
-                        payload["candidate_spaces"] =
-                            serde_json::to_value(candidate_spaces).unwrap_or(serde_json::Value::Null);
+                        payload["candidate_spaces"] = serde_json::to_value(candidate_spaces)
+                            .unwrap_or(serde_json::Value::Null);
                     }
                 }
                 game.pending = Some(decision.clone());
@@ -2638,7 +2638,10 @@ pub fn apply_returning_home_resolution(
                 .increment_stage_use(&effect.card_id, effect.stage);
             Ok(())
         }
-        (ReturningHomeOp::RelocateFarmlandWorkerOrFood { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::RelocateFarmlandWorkerOrFood { .. },
+            ReturningHomeResolution::Decline,
+        ) => Ok(()),
         (
             ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces },
             ReturningHomeResolution::Accept,
