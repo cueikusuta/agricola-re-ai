@@ -10577,7 +10577,7 @@ fn e130_web_final_worker_offer_stages_before_manual_harvest() {
             game.public.workers_placed = placed;
             if !crate::model::HARVEST_ROUNDS.contains(&game.public.round) {
                 // Reveal up to the first harvest round boundary.
-                let target = *crate::model::HARVEST_ROUNDS.iter().next().unwrap();
+                let target = crate::model::HARVEST_ROUNDS[0];
                 while game.public.round < target {
                     if let Some(next) = game.hidden_round_deck.first().cloned() {
                         game.hidden_round_deck.remove(0);
