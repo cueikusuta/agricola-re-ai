@@ -109,6 +109,7 @@ VARIANT_FAMILIES = (
     ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
     ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
+    ("AfterWorkerOptionalBuyBuildingResource", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
     ("StartRound", "round_start"),
@@ -240,8 +241,25 @@ ENGINE_WIRED_EFFECTS = {
         "play-cost cooking and cooking-improvement baking "
         "(src/engine/anytime.rs; src/engine/animals.rs; "
         "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
-        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "harvest feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
+    "C080": (
+        "c080::plow_purchase_offer opens the printed optional 1-food/1-stone "
+        "purchase at the post-work FinishPlacement window of the owner's "
+        "action that plows, counted by c080::plowed_fields (new field tiles "
+        "plus new virtual card fields) and answered through "
+        "PendingKind::SpendResource (src/cards/per_card/c080.rs; "
+        "src/engine/card_hooks.rs apply_post_work_card_effects). The current "
+        "scope covers plows inside the owner's work action; the round-start "
+        "paid plows (A090/D091) are recorded as a remaining gap in the file."
+    ),
+    "C051": (
+        "c051::collect_toll_before_using runs at the Fishing worker placement "
+        "(src/engine/work.rs) and the night placement (src/engine.rs), "
+        "c051::can_use_space gates availability and sharing (src/engine.rs), and "
+        "c051::return_home_refill places the 2 food at the start of the returning "
+        "home stages (src/engine.rs; src/cards/per_card/c051.rs tests)"
     ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
@@ -250,6 +268,15 @@ ENGINE_WIRED_EFFECTS = {
         "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
         "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
         "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
+    ),
+    "D085": (
+        "Game::d085_residence_slots reads the live played-occupation count "
+        "(6, or 7 in a draft-variant game) through "
+        "housing_family_exceptions_ops::d085_reader_residence_slots_for_player, "
+        "and Game::can_grow_family_with_room / grow_with_extra_capacity spend "
+        "the slot on room-requiring family growth without changing "
+        "Player::rooms() (src/engine/card_hooks.rs; src/engine.rs; "
+        "src/cards/per_card/d085.rs)"
     ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "
@@ -296,11 +323,34 @@ ENGINE_WIRED_EFFECTS = {
         "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
         "e073_* tests)"
     ),
+    "E058": (
+        "the owner's skip-field-and-breeding-for-food choice rides "
+        "FeedingPlan::e058_skip_field_and_breeding, validated in the "
+        "field-phase loop (played card check) and applied via "
+        "apply_e058_harvest_choice, which grants exactly 1 food and skips "
+        "the field and breeding phases while the feeding phase still runs "
+        "(src/harvest.rs; src/field_crop_batch4_ops.rs; "
+        "src/cards/per_card/e058.rs e058_* tests)"
+    ),
     "E092": (
         "Game::can_grow_on_room_space admits the room-less growth through "
         "field_doctor_allows, and execute_growth_checked_worker spends the "
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
+    ),
+    "E090": (
+        "the harvest breeding plan's BreedingPlan::e090_plows is validated "
+        "(played card, at least 2 newborns, food, at most one per harvest) and "
+        "paid in BreedingPlan::apply, which plows through plow_at "
+        "(src/breeding.rs; src/engine.rs; e090 tests in src/cards/per_card/e090.rs)"
+    ),
+    "E151": (
+        "Game::delivery_nurse_growth_available admits the once-per-game "
+        "no-room Wish for Children exception only when ordinary growth is "
+        "unavailable because effective housing is full, and "
+        "execute_growth_checked_worker spends its card_uses_game entry before "
+        "the per-action no-room execution path (src/engine.rs; "
+        "src/engine/work.rs; e151_* tests in src/cards/per_card/e151.rs)"
     ),
     "E093": (
         "Game::grant_e093_extra_person adds one round-only person to the "
@@ -311,6 +361,17 @@ ENGINE_WIRED_EFFECTS = {
         "return to the supply (src/engine/work.rs; src/model.rs start_round; "
         "e093_extra_person_acts_then_returns_to_the_supply in "
         "src/cards/per_card/e093.rs)"
+    ),
+    "E125": (
+        "OnPlayChoiceGain over the four building resources, applied in "
+        "play_occupation_with_fee_impl (the mandatory choice travels as "
+        "PlayOccupationChoice, like B113/B141), and "
+        "Game::grant_e125_extra_person adds one round-only person to the "
+        "owner's work quota in the played round, recorded as ReturnToSupply "
+        "in PublicState::temporary_workers; the round boundary rebuilds the "
+        "quota from Player::family and clears that ledger, so the grant "
+        "never repeats in later rounds (src/engine/work.rs; "
+        "src/model.rs start_round; src/cards/per_card/E125.rs)"
     ),
     "E133": (
         "run_harvest_from_stage applies each owner's BreedingPlan and then "
@@ -345,6 +406,11 @@ SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
         "data/bga-card-specs/D025.json review.unresolved_fields keeps "
         "play.printed_points null pending the official printed card "
         "(BGG #2592254 errata confirms 0 VP; ledger row carries unknown)"
+    ),
+    "D159": (
+        "data/bga-card-specs/D159.json review.unresolved_fields keeps "
+        "play.printed_points null pending the official printed card "
+        "(secondary sources confirm 0 VP; ledger row carries unknown)"
     ),
 }
 # Calls that only forward an expression; expanding them as card builders would

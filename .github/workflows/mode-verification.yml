@@ -23,6 +23,11 @@ on:
       - '!src/web.rs'
       - '!src/web/**'
       - '!src/draft*.rs'
+      # Cardless verification cannot change from card definitions or card
+      # effect handlers; card-only changes stay covered by the PR CI.
+      - '!src/cards/**'
+      - '!src/card_events/**'
+      - '!src/card_events.rs'
       - '!src/bin/**'
       - 'src/bin/mode_verify.rs'
       - 'scripts/mode_verify_summary.py'

@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF および Compendium v4.1 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど（Fireplace のみ、調理場不可）を返却してプレイ（追加資源コストなし、3VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時不可）。2026-12-25 (Issue #3443): いつでも変換4本と印刷得点を src/cards/per_card/d059.rs に実装し、返却コストは前提 HasImprovementAnyOf(かまど2/かまど3) として所有を要求、パン焼き変換は施設フック未定義のため未実装のまま記録。残課題は V08 返却実行・multi_type のエンジン表現・V04 パン焼き施設フック、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

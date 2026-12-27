@@ -64,7 +64,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19): immediately after the returning-home phase, pay 2 wood and 1 food to use the Farmland action space without placing a person. 2/3/4-player eligibility per ledger and BGA page. The once-per-round reading is the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14) and PR #1205 (Compendium v4.1 pp. 28-29, BGA bug #198495); the BGA card page itself does not state the frequency explicitly. effects stays null pending V01/V05 vocabulary and engine support; status stays needs_resolution. Test IDs retained because tests/ is out of scope for this issue."
   }
 }

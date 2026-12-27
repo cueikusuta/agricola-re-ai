@@ -67,6 +67,7 @@ pub(crate) use animal_bonuses::{
     build_choose_animal_double_decision,
 };
 pub(crate) use dispatch::dispatch_clay_construction_phases;
+pub(crate) use dispatch::trigger_charcoal_burner_for_major;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
@@ -267,32 +268,54 @@ pub(crate) fn dispatch_work_phase_owner_usage(
     uses: &mut BTreeMap<String, u32>,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
+    // Board-wide occupancy: the D142 predicate needs the other space to be
+    // unoccupied by ANY player, not merely unused by the owner.
+    let board_used: BTreeSet<Space> = used_by_player
+        .iter()
+        .flat_map(|spaces| spaces.iter().copied())
+        .collect();
     for (player, used) in players.iter_mut().zip(used_by_player) {
-        for id in &player.played_cards {
+        for id in &player.played_cards.clone() {
             let Some(card) = set.definition(id) else {
                 continue;
             };
-            for effect in &card.effects {
-                let CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
-                    spaces,
-                    good,
-                    amount,
-                } = effect
-                else {
-                    continue;
+            for effect in &card.effects.clone() {
+                let (good, amount, qualifies) = match effect {
+                    CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces {
+                        spaces,
+                        good,
+                        amount,
+                    } => (
+                        *good,
+                        *amount,
+                        !spaces.is_empty() && spaces.iter().all(|s| used.contains(s)),
+                    ),
+                    CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone {
+                        spaces,
+                        good,
+                        amount,
+                    } => {
+                        // Exactly one of the two spaces is occupied by the
+                        // owner and the other is unoccupied by anyone.
+                        let qualifies = spaces.len() == 2
+                            && ((used.contains(&spaces[0]) && !board_used.contains(&spaces[1]))
+                                || (used.contains(&spaces[1]) && !board_used.contains(&spaces[0])));
+                        (*good, *amount, qualifies)
+                    }
+                    _ => continue,
                 };
-                if spaces.is_empty() || !spaces.iter().all(|space| used.contains(space)) {
+                if !qualifies {
                     continue;
                 }
                 let result = player
                     .supply
-                    .get(*good)
-                    .checked_add(*amount)
+                    .get(good)
+                    .checked_add(amount)
                     .ok_or("resource overflow")?;
                 consume_budget(budget)?;
                 let limit = limits.get(id).copied().unwrap_or(u32::MAX);
                 check_card_use(uses, id, EventKind::WorkPhaseEnd, limit)?;
-                player.supply.set(*good, result);
+                player.supply.set(good, result);
             }
         }
     }
@@ -1504,6 +1527,8 @@ mod b041_hauberg_scenario_tests;
 // on each of the next 4 round spaces, collected at those rounds' starts), the
 // no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
 #[cfg(test)]
+mod b097_scholar_scenario_tests;
+#[cfg(test)]
 mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
@@ -1744,4 +1769,246 @@ fn handle_after_improvement_printed_cost_gain(
         }
     }
     Ok(EffectResult::Resolved)
+}
+
+/// E054 密輸品 (Contraband): the building resources listed in a printed
+/// improvement cost that the owner can still pay 1 of. An empty result means
+/// the optional offer cannot be made (the printed cost has no building
+/// resource, or the owner holds none of the qualifying kinds).
+pub(crate) fn e054_payable_building_resources(
+    owner: &Player,
+    printed_cost: &[(Good, u32)],
+) -> Vec<Good> {
+    let mut out = Vec::new();
+    for (good, amount) in printed_cost {
+        if *amount == 0
+            || !matches!(*good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
+            || owner.supply.get(*good) < 1
+            || out.contains(good)
+        {
+            continue;
+        }
+        out.push(*good);
+    }
+    out
+}
+
+/// E054 密輸品: locate the owner's E054 copy and its printed food amount.
+/// `skip_last` excludes the card that just entered play (the trigger is
+/// "after this card", so the new copy never fires its own effect).
+fn e054_source(
+    played_cards: &[String],
+    skip_last: bool,
+    card_set: &CardSet,
+) -> Option<(String, u32)> {
+    let scan = if skip_last {
+        &played_cards[..played_cards.len().saturating_sub(1)]
+    } else {
+        played_cards
+    };
+    scan.iter().find_map(|id| {
+        let card = card_set.definition(id)?;
+        let food = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { food } => {
+                Some(*food)
+            }
+            _ => None,
+        })?;
+        Some((id.clone(), food))
+    })
+}
+
+/// E054 密輸品: build the optional pay-1-building-resource-for-food decision
+/// after an improvement play or build. `skip_last` excludes the card that
+/// just entered play (minor plays only; major builds have no card in
+/// `played_cards`). Returns `Ok(None)` when the owner has no E054 in play or
+/// no qualifying building resource.
+pub(crate) fn build_after_improvement_pay_printed_cost_pending(
+    owner: &Player,
+    card_set: &CardSet,
+    player: usize,
+    round: u8,
+    improvement: &str,
+    printed_cost: &[(Good, u32)],
+    skip_last: bool,
+) -> Result<Option<PendingDecision>, String> {
+    let Some((source_card, food)) = e054_source(&owner.played_cards, skip_last, card_set) else {
+        return Ok(None);
+    };
+    let options = e054_payable_building_resources(owner, printed_cost);
+    if options.is_empty() {
+        return Ok(None);
+    }
+    let resolved: Vec<crate::cards::ResolvedSpendOption> = options
+        .iter()
+        .map(|good| crate::cards::ResolvedSpendOption {
+            costs: vec![(*good, 1)],
+            gain_goods: vec![(Good::Food, food)],
+            gain_animal: None,
+            gain_animals: vec![],
+            gain_points: 0,
+            fence_cost: 0,
+        })
+        .collect();
+    let context = serde_json::json!({
+        "type": "after_improvement_pay_printed_cost_building_resource",
+        "card": source_card,
+        "owner": player,
+        "round": round,
+        "improvement": improvement,
+        "card_index": owner.played_cards.len(),
+        "effect_index": 0,
+        "phase": "Interrupt",
+    });
+    let kind = crate::pending::PendingKind::SpendResource {
+        source_card,
+        options: resolved,
+        optional: true,
+    };
+    Ok(Some(PendingDecision::new(
+        0, // decision id and state hash are stamped on commit
+        player,
+        kind,
+        String::new(),
+        context,
+    )))
+}
+
+/// E054 密輸品: chain cursor the minor-play offer parks on.
+///
+/// The value cannot be a real `effect_index`, so the `AfterMinorFromHand`
+/// resume step can tell the two situations apart:
+/// - the E054 offer itself paused (cursor carries this sentinel) -> the offer
+///   was already made for this play, so the resume must NOT make it again.
+///   E054 has no use limit, so without this marker a resolved offer would
+///   re-offer forever.
+/// - an earlier offer (E146, the plow scan) paused first, so the fresh hook
+///   never reached E054 -> the resume must still offer it.
+pub(crate) const E054_OFFER_CURSOR_EFFECT_INDEX: usize = usize::MAX;
+
+/// E054 密輸品: offer the pay-1-building-resource-for-food decision for a
+/// worker action's detail, if that detail is a minor-improvement play.
+/// Shared by the engine's fresh post-work hook and the `AfterMinorFromHand`
+/// resume path (a play that paused on its own on-play decision never reaches
+/// the fresh hook).
+pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
+    detail: &crate::engine::Detail,
+    players: &mut [Player],
+    player: usize,
+    card_set: &CardSet,
+    round: u8,
+) -> Result<Option<PendingDecision>, String> {
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    let new_card_id = match detail {
+        crate::engine::Detail::PlayMinor { card_id }
+        | crate::engine::Detail::PlayMinorChoice { card_id, .. }
+        | crate::engine::Detail::PlayMinorRoundSpaceOrder { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithRoundSpaces { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithPlow { card_id, .. }
+        | crate::engine::Detail::GrowWithMinor { card_id } => card_id.as_str(),
+        _ => return Ok(None),
+    };
+    let definition = card_set.definition(new_card_id);
+    if !definition.is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement) {
+        return Ok(None);
+    }
+    // The printed text names the cost the improvement is DEFINED with, so the
+    // judgment uses the printed cost (definition cost plus the most expensive
+    // `PlayCost` branch), never what the owner actually paid — the same
+    // printed-cost reading as D080 レンガハンマー
+    // (`cards::printed_minor_improvement_cost`).
+    let cost = definition
+        .map(|card| crate::cards::printed_minor_improvement_cost(card, round))
+        .unwrap_or_default();
+    let mut decision = build_after_improvement_pay_printed_cost_pending(
+        &players[player],
+        card_set,
+        player,
+        round,
+        new_card_id,
+        &cost,
+        true,
+    )?;
+    // Park the offer on the E054 sentinel cursor so the resume step can tell
+    // "already offered for this play" from "an earlier pause delayed it".
+    if let Some(dec) = decision.as_mut() {
+        if let Some(context) = dec.context.as_object_mut() {
+            context.insert(
+                "effect_index".to_owned(),
+                serde_json::json!(E054_OFFER_CURSOR_EFFECT_INDEX),
+            );
+        }
+    }
+    Ok(decision)
+}
+
+/// E054 密輸品 generic-scan handler: after a major improvement build, offer
+/// the owner the pay-1-building-resource-for-food decision. When a pause is
+/// not permitted the optional offer declines (the shared `SpendResource`
+/// headless convention), so nothing is paid or gained.
+fn handle_after_improvement_pay_printed_cost_building_resource_for_food(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(improvement) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    let cost = improvement.cost();
+    if ctx.pause_permitted {
+        let decision = build_after_improvement_pay_printed_cost_pending(
+            ctx.player,
+            ctx.card_set,
+            player,
+            ctx.round,
+            improvement.id(),
+            &cost,
+            false,
+        )?;
+        return Ok(match decision {
+            Some(decision) => EffectResult::Pending(Box::new(decision)),
+            None => EffectResult::Resolved,
+        });
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// E022 ゲストルーム (Guest Room): the on-play "immediately place any amount of
+/// food from your supply on this card" offer.
+///
+/// The amount is the owner's choice, so the post-work `AfterCardPlay` scans
+/// queue a `PendingKind::ChooseGain` whose options are every amount
+/// `0..=supply` as `(food, n)`; resolving it moves exactly that many food from
+/// the supply onto the card's own counter (`public.card_accumulations`) instead
+/// of gaining them (the E022 branch in `model::pending_resume`). The offer is
+/// skipped when the owner holds no food, because "place 0" would then be the
+/// only legal answer.
+pub(crate) fn e022_food_on_card_decision(
+    player: &crate::model::Player,
+    owner: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let available = player.supply.get(crate::model::Good::Food);
+    if available == 0 {
+        return None;
+    }
+    let options = (0..=available)
+        .map(|amount| crate::pending::GainOption {
+            good: crate::model::Good::Food,
+            amount,
+        })
+        .collect();
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::ChooseGain {
+            source_card: "E022".to_owned(),
+            options,
+        },
+        state_hash_before: String::new(),
+        context: serde_json::json!({ "source_card": "E022", "place_on_card": true }),
+        continuation: crate::pending::Continuation::None,
+    })
 }

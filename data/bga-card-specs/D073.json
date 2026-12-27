@@ -121,7 +121,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: 1 wood. Prereq: >=1 occupation. 1 VP. After using Fishing, may buy 1 grain for 1 food OR 1 vegetable for 3 food. Verified against Compendium v4.1."
   }
 }

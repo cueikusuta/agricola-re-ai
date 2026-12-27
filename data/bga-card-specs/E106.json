@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "On play, may immediately turn up to family-size building resources into food: wood/clay to 2 food each, reed/stone to 3 food each. Stays in played area. Player-count eligibility and the shared-cap, player-selected exchange plan remain unresolved; this non-Rust-only replacement includes no Rust engine or executable tests."
   }
 }

@@ -121,6 +121,10 @@ pub struct RoundPlacementHistory {
     /// Workers currently hosted on played cards (e.g. D103) this round.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_hosted_workers: Vec<CardHostedWorker>,
+    /// Off-board placements still counted in workers_placed after returning
+    /// home. Keep them through harvest and final scoring, until start_round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) returned_card_workers: Vec<CardHostedWorker>,
     /// Seat whose placement explicitly kept its work turn open (B094).
     /// Lives in public state so search positions retain the same action window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -135,6 +139,7 @@ impl RoundPlacementHistory {
         self.records.is_empty()
             && self.blocked_after_retrieval.is_empty()
             && self.card_hosted_workers.is_empty()
+            && self.returned_card_workers.is_empty()
             && self.retained_work_turn_for.is_none()
     }
 
@@ -143,6 +148,7 @@ impl RoundPlacementHistory {
         self.records.clear();
         self.blocked_after_retrieval.clear();
         self.card_hosted_workers.clear();
+        self.returned_card_workers.clear();
         self.retained_work_turn_for = None;
     }
 
@@ -672,7 +678,15 @@ pub fn place_worker_on_card(
 /// draining `public.round_placement_history.card_hosted_workers` and returning
 /// the list of returned workers in placement order.
 pub fn return_card_hosted_workers(public: &mut PublicState) -> Vec<CardHostedWorker> {
-    std::mem::take(&mut public.round_placement_history.card_hosted_workers)
+    let history = &mut public.round_placement_history;
+    let returned = std::mem::take(&mut history.card_hosted_workers);
+    history.returned_card_workers.extend(
+        returned
+            .iter()
+            .filter(|w| w.card_id != "TEMPORARY_SUPPLY")
+            .cloned(),
+    );
+    returned
 }
 
 #[cfg(test)]

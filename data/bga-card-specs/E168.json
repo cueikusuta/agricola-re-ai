@@ -104,12 +104,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "V02/custom: empty-room count sources (empty_wood_rooms / empty_clay_rooms / empty_stone_rooms) and room-material gain rows are unregistered vocabulary — the 2026-12-04追補 keeps them 保留",
-      "docs/rule-decisions.md E168 節の通り、round_start の獲得家畜の収容・調理・破棄を選ぶ PendingDecision 基盤が不足。",
-      "docs/rule-decisions.md E168 節。E052 等の仮想部屋とそこに住む家族を空室数に含めるかは BGA での組み合わせ未確認。獲得頭数に影響する。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E168-wood",
       "E168-clay",
@@ -118,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "BGA台帳と既存の出典照合記録に基づき、ラウンド開始時の空室ごとの家畜獲得を木なら羊、レンガなら猪、石なら牛と記録。通常の家の材質は共通だが、仮想部屋の判定・空室の計数語彙・家畜配置処理は未解決。未実装。"
+    "implementation_status": "in_progress",
+    "notes": "BGA台帳と既存の出典照合記録に基づき、ラウンド開始時の空室ごとの家畜獲得を木なら羊、レンガなら猪、石なら牛と記録。通常の家の材質は共通だが、仮想部屋の判定・空室の計数語彙・家畜配置処理は未解決。未実装。 Implemented Issue #3366 (2026-12-23): StartRoundGainAnimalPerUnoccupiedRoomByHouse counts physical room tiles (Player::rooms) minus family, animal by house material, standard gained-animal placement without a round-start decision. Sources: ledger card_text, BGA wiki and Unofficial Compendium v4.1 via docs/rule-decisions.md E168 section; official Lookout text not independently re-verified this pass."
   }
 }

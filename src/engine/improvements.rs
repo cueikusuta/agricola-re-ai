@@ -59,17 +59,21 @@ pub(super) fn major_cost_with_cards(
     i: Improvement,
     via_minor: bool,
 ) -> Result<Vec<(Good, u32)>> {
-    let base = if via_minor {
-        match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)? {
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
-                return Ok(override_cost);
-            }
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
-            None => i.cost(),
+    // E109 Braid Maker: the Basketry override (1 reed + 1 stone) is the
+    // printed alternative cost of building the workshop, so it prices the
+    // improvement on both the Minor and the Major Improvement action
+    // (spec contract E109-basketry-via-major-action). The override is
+    // still consulted only when some played card sets one; cards with a
+    // None override keep the printed cost on the major action as before.
+    let base = match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)?
+    {
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
+            return Ok(override_cost);
         }
-    } else {
-        i.cost()
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
+        None => i.cost(),
     };
+    let _ = via_minor;
     let scoped_discounts = crate::cards::scoped_major_discounts_for_defs(defs, &p.played_cards, i);
     let after_scoped = if scoped_discounts.is_empty() {
         base
@@ -112,6 +116,17 @@ fn payable_major_cost_with_plan(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<BTreeMap<Good, u32>> {
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
+}
+
+#[allow(dead_code)]
+pub(crate) fn major_improvement_cost_on_space_for_e123(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    major_improvement_cost_on_space(defs, p, i, via_minor, active_space)
 }
 
 pub(crate) fn major_improvement_cost_on_space(
@@ -265,6 +280,9 @@ impl Game {
             &mut self.public.players,
             &item.cost(),
         )?;
+        // C137 炭焼き: a baking major build is a 「建設」 event for every
+        // seat holding the card; the builder's own seat fires too.
+        crate::card_events::trigger_charcoal_burner_for_major(&mut self.public.players, item)?;
         Ok(())
     }
 }
@@ -360,6 +378,9 @@ pub(crate) fn buy_major_for_on_play(
         &mut game.public.players,
         &item.cost(),
     )?;
+    // C137 炭焼き: a baking major build is a 「建設」 event for every
+    // seat holding the card; the builder's own seat fires too.
+    crate::card_events::trigger_charcoal_burner_for_major(&mut game.public.players, item)?;
     Ok(exchanged)
 }
 
@@ -372,7 +393,7 @@ pub(super) fn buy_improvement(
     item: Improvement,
     options: PurchaseArgs<'_>,
 ) -> Result<()> {
-    buy_improvement_on_space(
+    buy_improvement_with_e123_stack(
         p,
         market,
         delayed_well,
@@ -381,11 +402,12 @@ pub(super) fn buy_improvement(
         item,
         options,
         None,
+        &mut Default::default(),
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn buy_improvement_on_space(
+pub(super) fn buy_improvement_with_e123_stack(
     p: &mut Player,
     market: &mut Vec<Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
@@ -394,6 +416,57 @@ pub(super) fn buy_improvement_on_space(
     item: Improvement,
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn buy_improvement_on_space_with_e123_stack(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buy_improvement_impl(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
@@ -430,16 +503,69 @@ pub(super) fn buy_improvement_on_space(
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
         let costs = if exchange.is_none() {
-            let costs = payable_major_cost_with_plan_on_space(
+            let resolved = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
                 item,
                 via_minor,
                 substitution_plan,
                 active_space,
-            )?;
-            for (good, n) in &costs {
-                supply.pay(*good, *n)?;
+            );
+            let mut stack_paid = false;
+            let costs = match resolved {
+                Ok(costs) => costs,
+                Err(err) => {
+                    // E123 Resource Hoarder: the stack may cover the shortfall
+                    // the personal supply cannot. Recompute the discounted
+                    // base costs and let the stack test try them atomically;
+                    // only when it cannot pay in full does the original
+                    // substitution error stand.
+                    let base = major_improvement_cost_on_space(
+                        card_defs,
+                        &credit,
+                        item,
+                        via_minor,
+                        active_space,
+                    )?;
+                    let paid = base
+                        .iter()
+                        .filter(|(_, n)| **n > 0)
+                        .map(|(g, n)| (*g, *n))
+                        .collect::<std::collections::BTreeMap<_, _>>();
+                    let mut trial_supply = supply.clone();
+                    if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        e123_stacks,
+                        p,
+                        &mut trial_supply,
+                        &paid,
+                    )
+                    .map_err(|e: String| e)?
+                    {
+                        supply = trial_supply;
+                        stack_paid = true;
+                    } else {
+                        return Err(err);
+                    }
+                    paid
+                }
+            };
+            // E123 Resource Hoarder: popped top goods pay into the
+            // already-discounted cost first; the remainder comes from the
+            // personal supply. `try_pay_with_e123` is a no-op (returns
+            // false) for owners without the card or a live stack.
+            if !stack_paid {
+                let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                    e123_stacks,
+                    p,
+                    &mut supply,
+                    &costs,
+                )
+                .map_err(|e: String| e)?;
+                if !paid_from_card {
+                    for (good, n) in &costs {
+                        supply.pay(*good, *n)?;
+                    }
+                }
             }
             costs
         } else {

@@ -33,6 +33,7 @@ pub(super) fn resolve_on_play(
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainBegging { amount } => handle_on_play_gain_begging(ctx, *amount)?,
+        CardEffect::OnPlayBakeBread => EffectResult::Resolved,
         // A027 窯置き場: the granted fixed-cost build from the improvement
         // market; no market entry / unpayable cost is a clean no-op.
         CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
@@ -167,6 +168,28 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { card_id, spaces } => {
+            handle_after_worker_space_extra_accumulation_placement(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
+        }
+        CardEffect::AfterWorkerSpacePlacePersonOnCardForResources {
+            card_id,
+            spaces,
+            food_cost,
+        } => handle_after_worker_space_place_person_on_card_for_resources(
+            ctx,
+            card_id,
+            spaces,
+            *food_cost,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { card_id, spaces } => {
+            handle_after_worker_space_extra_placement_any_space(ctx, card_id, spaces, trigger_data)?
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences {
             card_id,
             spaces,
@@ -300,18 +323,20 @@ pub(super) fn resolve_on_play(
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
-        // C135/E136: highest unstarted-rounds tier grants the resource and,
-        // when configured, free pasture fences.
+        // C135/D135/D136/E136: highest unstarted-rounds tier grants the resource and
+        // then resolves its configured free-pasture or normal-cost fence effect.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
             good,
             thresholds,
             fence_spaces,
+            build_fences_action,
         } => handle_on_play_unstarted_rounds_wood_and_fence(
             ctx,
             player,
             good,
             thresholds,
             *fence_spaces,
+            *build_fences_action,
         )?,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
             EffectResult::Resolved
@@ -456,6 +481,11 @@ pub(super) fn resolve_on_play(
         }
         CardEffect::OnPlayReturnWorkerFromSpace { .. } => {
             // Engine play arm executes worker return against PublicState.used_by_player.
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+            // Engine play arm offers the optional move against
+            // `round_placement_history` (apply_post_play_engine_effects).
             EffectResult::Resolved
         }
         CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
@@ -626,6 +656,11 @@ pub(super) fn resolve_on_play(
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
+        // E097: the follow-up offer is created by `dispatch_play`'s dedicated
+        // E097 branch after the Before phase (the play executor cannot pause
+        // inside Before, Issue #268 R2-P0-2). The generic Before scan must
+        // never queue a second decision.
+        CardEffect::OnPlayBeneficiaryPlay => EffectResult::Resolved,
         _ => {
             return Err(format!(
                 "internal error: unexpected effect routed to resolve_on_play: {effect:?}"
