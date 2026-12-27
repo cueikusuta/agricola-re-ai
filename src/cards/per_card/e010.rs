@@ -125,7 +125,19 @@ mod tests {
         game.cards.undealt.retain(|id| id != CARD);
         game.public.start_player = 0;
         game.public.active_player = 0;
+        // `Game::validate` requires revealed.len() == round and
+        // revealed + hidden partition of the 14 round cards. Reveal by
+        // popping the hidden deck exactly like `start_round` does, so the
+        // stage-order prefix and the partition stay exact.
+        // A fresh game already revealed round 1 via its first
+        // `start_round`, so only rounds 2.. need further reveals.
+        while (game.public.revealed.len() as u8) < round {
+            let card = game.hidden_round_deck.pop().expect("round cards available");
+            game.public.revealed.push(card);
+        }
         game.public.round = round;
+        assert_eq!(game.public.revealed.len(), usize::from(round), "revealed count matches round");
+        assert_eq!(game.public.revealed.len() + game.hidden_round_deck.len(), 14, "round deck partition stays exact");
         if played { game.public.players[0].played_cards.push(CARD.to_owned()); }
         game
     }
@@ -165,9 +177,14 @@ mod tests {
         assert!(!candidates.is_empty(), "free spaces are offered");
         assert_eq!(game.pending().unwrap().player, 0);
         let food_before = game.public.players[0].supply.get(Good::Food);
+        // Fishing pays its whole accumulation pile (seeded here because
+        // this fixture jumps straight to round 3 without `start_round`).
+        game.public.accumulations.insert(Space::Fishing, 2);
+        let fishing_pile = game.public.accumulations.get(&Space::Fishing).copied().unwrap_or(0);
+        assert_eq!(fishing_pile, 2, "seeded Fishing pile is present before resolving");
         game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "accept", "space": Space::Fishing}) }).unwrap();
         assert!(!game.has_pending());
-        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before + 1, "E010-move: the moved person takes the Fishing action");
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_before + fishing_pile, "E010-move: the moved person takes the Fishing action and collects its pile");
     }
 
     #[test]
