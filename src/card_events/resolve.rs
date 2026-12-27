@@ -182,6 +182,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }

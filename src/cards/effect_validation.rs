@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+                        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
