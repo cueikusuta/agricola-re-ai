@@ -3207,3 +3207,13 @@ C042 の spec と現行実装を確認した。追加配置・累積品の取得
 - **受入**: `data/bga-card-specs/C042.json` を `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested` に、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` に同期した。
 - **既知の fidelity 境界**: 追加配置は pending resume 内で直接解決するため、他カードの after-worker トリガーは発火しない（C125 と同じ level-1 境界）。これは印刷テキストの曖昧さではなく既知の実装境界として spec notes に明記し、将来の共通パイプライン化の課題として残す。
 - **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C094 厩掃除人（Stable Cleaner）— 他者手番の anytime 窓を実装
+
+C094 の anytime 裁定のうち、他者手番での使用を実装した。収穫中・ラウンド間は pending decision 状態のため、共通の free-action 基盤を拡張するまで残す。
+
+- **実装**: `AnytimeWindowKind::OtherPlayerTurn` と `ActionWindow::OtherPlayerTurn { player }` を追加し、C094 の `allowed_windows` に加えた。`Game::anytime_window_for` は非アクティブな所有者が pending なしで C094 を宣言する場合だけ他者手番窓を返す。`legal_anytime_actions` と `CardAnytime` 実行はこのヘルパを使う。
+- **安全策**: `current_action_window` の既存の非アクティブ Closed 規則は変えず、特殊 anytime 宣言（D159 など）は他者手番で解放されない。同じカード定義では C094 のみが新窓を持つ。
+- **テスト**: 非アクティブな所有者が他者手番に厩1を建設でき、アクティブプレイヤーは対象外であることを `band_c_tests` に追加した。
+- **残課題**: 収穫中・ラウンド間の窓は pending decision 中に free action を拒否する現行 `apply_free` ガードのため未配線。`data/bga-card-specs/C094.json` の `unresolved_fields` に残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。

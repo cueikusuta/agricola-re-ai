@@ -6074,8 +6074,9 @@ mod c070_lettuce_patch_tests {
 /// C094 厩掃除人 (Stable Cleaner): anytime Build Stables without a person,
 /// 1 wood + 1 food per stable on legal stable sites, with atomic rejection
 /// of illegal locations, insufficient payment, and the 4-stable farm limit.
-/// Both own-turn windows and the stable-build effects of other cards are
-/// exercised; other-turn/harvest windows stay unresolved pending Issue #2677.
+/// Both own-turn windows, the other-player-turn window, and the stable-build
+/// effects of other cards are exercised; harvest/inter-round windows stay
+/// unresolved pending Issue #2677.
 #[cfg(test)]
 mod c094_stable_cleaner_tests {
     use crate::cards::{
@@ -6138,6 +6139,7 @@ mod c094_stable_cleaner_tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
@@ -6153,6 +6155,24 @@ mod c094_stable_cleaner_tests {
             }
             other => panic!("C094 effect must be Anytime, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn c094_can_build_on_another_players_turn() {
+        let mut game = game_with_c094();
+        game.public.active_player = 1;
+        let p = &mut game.public.players[0];
+        p.farm[14].tile = Tile::Empty;
+        p.supply.set(Good::Wood, 1);
+        p.supply.set(Good::Food, 1);
+        let action = build_action(1, &[14]);
+        assert_eq!(game.current_action_window(0), ActionWindow::Closed);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        assert!(game.legal_anytime_actions(1).is_empty());
+        game.apply_free(0, action)
+            .expect("C094 should be usable on another player's turn");
+        assert!(game.public.players[0].farm[14].stable);
+        assert_eq!(game.public.active_player, 1);
     }
 
     #[test]

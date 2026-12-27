@@ -596,6 +596,7 @@ pub enum ActionWindow {
     RoundStartAfterSetup,
     FeedingPhase { player: usize },
     RoundBoundary { player: usize },
+    OtherPlayerTurn { player: usize },
     Closed,
 }
 
@@ -618,6 +619,9 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
+            ) | (
+                Self::OtherPlayerTurn { .. },
+                crate::cards::AnytimeWindowKind::OtherPlayerTurn
             ),
         )
     }
