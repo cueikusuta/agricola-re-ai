@@ -1008,7 +1008,8 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     }
     // E125/B022 play is a legitimate mid-round quota change (see
     // `extra_person_quota_grant_delta`).
-    if post.public.work_quota != pre.public.work_quota && !extra_person_quota_grant_delta(pre, post, actor)
+    if post.public.work_quota != pre.public.work_quota
+        && !extra_person_quota_grant_delta(pre, post, actor)
     {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
