@@ -3162,6 +3162,19 @@ impl Game {
         {
             return Err("saved field tile food cost differs from logged action replay".into());
         }
+        let animal_placement = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+                )
+            })
+        };
+        if (animal_placement(&result.pending) || animal_placement(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved animal placement offer differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3201,6 +3214,18 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        let c080_purchase = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(&decision.kind, crate::pending::PendingKind::SpendResource {
+                    source_card, ..
+                } if source_card == "C080")
+            })
+        };
+        if (c080_purchase(&result.pending) || c080_purchase(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C080 purchase differs from logged action replay".into());
         }
         let references_c071 = |game: &Game| {
             game.pending().is_some_and(|pending| {
