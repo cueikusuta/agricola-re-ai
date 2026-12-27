@@ -93,10 +93,12 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     for seat_hand in &mut game.cards.hands {
         displaced.append(seat_hand);
     }
-    game.cards.undealt.retain(|id| !moved.contains(id));
+    // SOURCE also ends up in `played_cards` below, so it must occupy
+    // exactly that one zone afterwards (not undealt, not a displaced hand).
+    game.cards.undealt.retain(|id| !moved.contains(id) && id != SOURCE);
     game.cards
         .undealt
-        .extend(displaced.into_iter().filter(|id| !moved.contains(id)));
+        .extend(displaced.into_iter().filter(|id| !moved.contains(id) && id != SOURCE));
     game.cards.hands[0] = moved;
     let owner = &mut game.public.players[0];
     owner.played_cards.push(SOURCE.to_string());
