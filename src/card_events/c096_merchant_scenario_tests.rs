@@ -1,7 +1,8 @@
 //! C096 scenario tests through real Game::apply paths (Issue #3720).
 use crate::cards::per_card_generated::c096::card_definition;
 use crate::cards::{
-    verified_basic_card_set, CardDefinition, CardKind, CardSet, PostPlayDestination,
+    card_set_for_game, verified_band_c_cards, verified_basic_card_set, CardDefinition,
+    CardKind, CardSet, PostPlayDestination,
 };
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, RoundCard, Space};
@@ -248,9 +249,29 @@ fn c096_unplayed_owner_never_triggers() {
 }
 #[test]
 fn c096_card_definition_is_registered() {
-    let set = verified_basic_card_set(2).expect("base");
+    // C096 is a C-deck occupation reachable through verified_band_c_cards
+    // (its C-prefixed per-card chain) and the default registry deal pool;
+    // eligible at 2/3/4 players per spec/ledger, but kept out of the
+    // built-in A/B two-player basic preset.
+    assert_eq!(
+        verified_band_c_cards()
+            .iter()
+            .filter(|c| c.id == "C096")
+            .count(),
+        1,
+        "C096 chained into verified_band_c_cards exactly once"
+    );
+    for players in [2usize, 3, 4] {
+        assert!(
+            card_set_for_game(players, true).definition("C096").is_some(),
+            "C096 dealt at {players} players"
+        );
+    }
     assert!(
-        set.definitions.iter().any(|c| c.id == "C096"),
-        "C096 available via normal registration"
+        verified_basic_card_set(2)
+            .expect("two-player base set")
+            .definition("C096")
+            .is_none(),
+        "C096 stays out of the A/B basic preset"
     );
 }

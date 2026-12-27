@@ -21,7 +21,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, verified_band_a_cards, CardEffect, CardKind, PostPlayDestination};
+    use crate::cards::{all_per_card_definitions, card_set_for_game, verified_band_c_cards, CardEffect, CardKind, PostPlayDestination};
     const ID: &str = "C096";
     const SPEC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/bga-card-specs/C096.json"));
     const CONTRACT: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/bga-card-tests/C096.json"));
@@ -53,7 +53,7 @@ mod tests {
     fn c096_is_collected_and_dealt() {
         assert_eq!(all_per_card_definitions().iter().filter(|c| c.id == ID).count(), 1);
         assert_eq!(all_per_card_definitions().iter().find(|c| c.id == ID), Some(&card_definition()));
-        assert!(verified_band_a_cards().iter().any(|c| c.id == ID));
+        assert!(verified_band_c_cards().iter().any(|c| c.id == ID));
         for players in 2..=4 {
             assert!(card_set_for_game(players, true).definition(ID).is_some(), "C096 dealt at {players}");
         }
