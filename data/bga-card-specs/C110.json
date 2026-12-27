@@ -45,7 +45,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_feeding",
+      "trigger": "after_field_phase",
       "conditions": [],
       "steps": [
         {
@@ -94,17 +94,15 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Resolved timing is strictly after the field phase of each harvest and before the feeding phase (so newly harvested grain is eligible and gained 3 food can be used to feed the family), at most once per harvest ('exactly 1 grain'). Approximated with trigger='harvest_feeding' per C054 precedent until V01 after_field_phase is registered and implemented."
+      "notes": "Resolved timing is strictly after the field phase of each harvest and before the feeding phase (so newly harvested grain is eligible and gained 3 food can be used to feed the family), at most once per harvest ('exactly 1 grain'). Implemented through SpendResourceTrigger::HarvestFieldPhase, which runs in this exact window."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary/engine blocker (V01): 'after_field_phase' trigger (between harvest field phase and feeding phase) is only in the V01 draft proposal and not yet registered/implemented in the active engine (same blocker as C054); currently approximated as harvest_feeding"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C110-normal",
       "C110-edge",
@@ -113,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via Compendium v4.1 (p.34) and BGA wiki (?p=2979): after the field phase of each harvest (before feeding), optionally convert exactly 1 grain from the player's supply (including grain just harvested in that field phase) into either 3 food (usable in that harvest's feeding phase) or 1 bonus point, at most once per harvest. Kept needs_resolution solely due to V01 after_field_phase trigger not yet being registered/implemented in the active engine (approximated as harvest_feeding per C054 precedent)."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via Compendium v4.1 (p.34) and BGA wiki (?p=2979): after the field phase of each harvest (before feeding), optionally convert exactly 1 grain from the player's supply (including grain just harvested in that field phase) into either 3 food (usable in that harvest's feeding phase) or 1 bonus point, at most once per harvest. Implemented in src/cards/per_card/c110.rs with SpendResourceTrigger::HarvestFieldPhase."
   }
 }

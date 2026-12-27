@@ -29,12 +29,14 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cards::{CardKind, CardSet};
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet};
 use crate::model::{Animal, Crop, Good, House, Improvement, Player, Tile};
 
 const FARM_ROWS: usize = 3;
 const FARM_COLS: usize = 5;
 const HARVEST_ROUNDS: [u8; 6] = [4, 7, 9, 11, 13, 14];
+pub(crate) const C127_NOT_EXECUTABLE: &str =
+    "C127 needs one food per unstarted round and fewer than five family members";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -350,13 +352,36 @@ pub fn apply_c095_basket_weaver(player: &mut Player, market: &mut Vec<Improvemen
     true
 }
 
+/// Whether `C127` 愛人 can resolve: the family may still grow and `food` covers
+/// every unstarted round.
+fn can_apply_c127_lover(family: u8, food: u32, round: u8) -> bool {
+    family < 5 && food >= unstarted_rounds(round)
+}
+
+/// Whether `card`'s mandatory immediate effect can resolve with the `food` left
+/// after its play fee. Both halves of `C127` 愛人 are mandatory, so an owner who
+/// cannot pay or cannot grow may not play the card at all.
+pub(crate) fn mandatory_on_play_executable(
+    card: &CardDefinition,
+    family: u8,
+    food: u32,
+    round: u8,
+) -> bool {
+    card.effects.iter().all(|effect| {
+        let CardEffect::OnPlayImmediateAction { kind } = effect else {
+            return true;
+        };
+        *kind != ImmediateOnPlayKind::C127LoverFamilyGrowth
+            || can_apply_c127_lover(family, food, round)
+    })
+}
+
 /// `C127` 愛人: pay `unstarted_rounds(round)` food to grow family without room.
 pub fn apply_c127_lover(player: &mut Player, round: u8) -> bool {
-    if player.family >= 5 {
+    if !can_apply_c127_lover(player.family, player.supply.get(Good::Food), round) {
         return false;
     }
-    let food_cost = unstarted_rounds(round);
-    if !try_pay(player, &[(Good::Food, food_cost)]) {
+    if !try_pay(player, &[(Good::Food, unstarted_rounds(round))]) {
         return false;
     }
     player.family += 1;
@@ -593,7 +618,10 @@ pub fn resolve_immediate_on_play(
             }
         }
         ImmediateOnPlayKind::C127LoverFamilyGrowth => {
-            apply_c127_lover(player, round);
+            // Legality rejects this earlier; never keep the card for nothing.
+            if !apply_c127_lover(player, round) {
+                return Err(C127_NOT_EXECUTABLE.into());
+            }
         }
         ImmediateOnPlayKind::C165GameCatcher => {
             if !apply_c165_game_catcher(player, card_set, round)? {

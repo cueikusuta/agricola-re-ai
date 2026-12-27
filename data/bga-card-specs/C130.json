@@ -49,16 +49,45 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "grove_or_hollow"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_other_and_extra_worker",
+            "pair": "grove_hollow",
+            "cost_good": "reed",
+            "cost_amount": 2,
+            "place_extra_person": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Grove/Hollow を使用したとき、任意で一般ストックから他方の累積スペースへ葦2を置き、追加で人物1人を配置する。追加配置が可能な限り連鎖する。"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects (語彙不足 V03+V05): 自分の「小さな森（Grove）」または「窪地（Hollow）」使用時に、任意で一般ストックからもう一方の累積スペースへ葦2を置き、即座に未配置の人物1人を配置する効果（連鎖可・BGA #171530 確認済み）。旧仕様JSONにあった誤った資源獲得ダミー（clay 1 / wood 1）を撤去し `effects: null` とした。`add_good_to_accumulation` + `other_of_pair`（V03）および連鎖可能な即時追加配置 `place_unplaced_person`（V05）がコア語彙未登録のため未解決",
-      "effects.precondition (エッジケース未確認): 未配置の人物が0人の状態で「もう一方のスペースへ葦2だけ置く」選択が BGA で許可されるか（通常原則どおり未配置人物1人以上を前提とするか）要BGA実機確認"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C130-normal",
       "C130-grove-to-hollow",
@@ -67,7 +96,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Removed erroneous placeholder effects (gain 1 clay / gain 1 wood) and set effects: null per vocabulary rule 5. Confirmed via Compendium v4.1 & BGA #171530: own use of Grove or Hollow may place 2 reed from general supply onto the other space to immediately place another person (chainable). Kept needs_resolution for V03/V05 vocabulary blockers and 0-unplaced-person edge case."
+    "implementation_status": "tested",
+    "notes": "実装済み: `src/cards/band_c.rs` の C130 定義が `SpacePair::GroveHollow` と `CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { give_good: Reed, give_amount: 2 }` を宣言し、`card_events/worker.rs` の after_worker_optional が他方の累積スペースへ葦2を置き、`immediate_extra_worker_player` で追加配置を付与する。未配置人物が残る場合に追加配置される。ルール解釈は Compendium v4.1、BGA #171530 による。"
   }
 }

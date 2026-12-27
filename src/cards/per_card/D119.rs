@@ -14,10 +14,11 @@
 // optional, so a decline changes nothing and nothing is paid.
 //
 // Spaces: the revised board's spaces with those actions are Fencing (柵の
-// 建設), Farm Expansion (部屋の建設) and Farm Redevelopment (柵の建設 +
-// 部屋の建設) — the same three the spec records in
-// data/bga-card-specs/D119.json `conditions[0].params.spaces`
-// (`fencing` / `farm_expansion` / `farm_redevelopment`).
+// 建設), Farm Expansion (部屋の建設), Farm Redevelopment (柵の建設 +
+// 部屋の建設) and the D127 Hardworking Man space (部屋の建設) — the four the
+// spec records in data/bga-card-specs/D119.json
+// `conditions[0].params.spaces` (`fencing` / `farm_expansion` /
+// `farm_redevelopment` / `hardworking_man`).
 //
 // Vocabulary: the either/or offer is one new tail-appended timing effect,
 // `ActionTimingEffect::OptionalGainOrOneForOneExchange` in
@@ -29,18 +30,12 @@
 // shared `apply_timing_rule_effect` refuses to pick a branch on the owner's
 // behalf instead of silently approximating the printed text.
 //
-// Wiring status (honest, fail closed): like B092 / D016 / B120, the
-// `PassiveRule::ActionTiming` rule is not yet read by the live worker
-// dispatch (`before_space_exchange` reads only `OptionalExchangeGood`), so
-// `RegisteredCard::has_unwired_gameplay_effect` keeps D119 out of new games'
-// deal pool until that wiring lands. The definition still reaches the default
-// registry through the build.rs-collected per-card chain in
-// `verified_band_a_cards`, and the offer demonstrably works through the shared
-// `ActionTimingScenario` harness below and in src/action_timing_ops.rs.
-// data/bga-card-specs/D119.json therefore keeps `review.status`
-// `needs_resolution` and its `unresolved_fields`; the entry records that the
-// missing pieces are the live before-worker decision window and the V13
-// card action-space matching (e.g. D127 稼ぎ頭).
+// Wiring: the live before-worker dispatch (`before_space_exchange`) opens a
+// `before_worker_gain_or_exchange` custom pending decision and the owner's
+// answer resolves it through `apply_gain_or_exchange_choice`. The card-hosted
+// D127 Hardworking Man space (Build Rooms) is included in the space list, and the card is
+// dealt into new games again. `data/bga-card-specs/D119.json` records the
+// resolved rule and `tested` status.
 //
 // Card-granted actions: the rule is keyed on the action space, so a
 // fencing / room-building action handed out by a card (B093 親友, B087 小屋
@@ -84,7 +79,9 @@ mod tests {
         all_per_card_definitions, can_play, card_set_for_game, play, CardEffect, CardKind, CardSet,
         PassiveRule, PostPlayDestination,
     };
-    use crate::model::{Good, Player, Space};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, RoundCard, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
 
     const ID: &str = "D119";
 
@@ -100,7 +97,12 @@ mod tests {
 
     /// The spaces the printed card names, in spec order.
     fn barter_spaces() -> Vec<Space> {
-        vec![Space::Fencing, Space::FarmExpansion, Space::FarmRedevelopment]
+        vec![
+            Space::Fencing,
+            Space::FarmExpansion,
+            Space::FarmRedevelopment,
+            Space::HardworkingMan,
+        ]
     }
 
     /// The single timing rule carried by the definition.
@@ -178,22 +180,19 @@ mod tests {
         assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
-        // The spec stays unresolved: the live before-worker decision window
-        // and V13 card action spaces are still missing, so the review must not
-        // claim the card is done.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert!(
-            !spec["review"]["unresolved_fields"]
-                .as_array()
-                .expect("unresolved fields")
-                .is_empty(),
-            "the missing live wiring stays recorded"
-        );
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "before_worker_space");
         assert_eq!(
             effect["conditions"][0]["params"]["spaces"],
-            serde_json::json!(["fencing", "farm_expansion", "farm_redevelopment"])
+            serde_json::json!([
+                "fencing",
+                "farm_expansion",
+                "farm_redevelopment",
+                "hardworking_man"
+            ])
         );
         assert_eq!(effect["optional"], true);
         assert_eq!(effect["frequency"], "every_use");
@@ -255,11 +254,8 @@ mod tests {
         assert_eq!(collected[0], card_definition());
     }
 
-    /// Like B092 / D016 / B120, the timing rule is not read by the live
-    /// worker dispatch yet, so the card is registered but kept out of the deal
-    /// pool (`has_unwired_gameplay_effect`).
     #[test]
-    fn d119_is_registered_but_not_dealt_until_its_rule_is_wired() {
+    fn d119_is_registered_and_dealt_after_its_rule_is_wired() {
         let registry = crate::registry::build_default_registry().expect("default registry builds");
         assert!(
             registry.get_by_external(ID).is_some(),
@@ -267,8 +263,8 @@ mod tests {
         );
         for players in 2..=4 {
             assert!(
-                card_set_for_game(players, true).definition(ID).is_none(),
-                "D119 would do nothing in a real {players}-player game yet"
+                card_set_for_game(players, true).definition(ID).is_some(),
+                "D119 must join the {players}-player deal pool"
             );
         }
     }
@@ -401,8 +397,7 @@ mod tests {
             Space::Forest,
             Space::MeetingPlace,
             Space::GrainUtilization,
-            // Card-hosted action spaces: none of them carries Build Fences or
-            // Build Rooms, so the offer stays silent.
+            // Card-hosted action spaces without Build Fences / Build Rooms.
             Space::Chapel,
             Space::Archway,
         ] {
@@ -471,5 +466,86 @@ mod tests {
         .expect("the legacy play must succeed");
         assert!(hand.is_empty());
         assert_eq!(player.played_cards, vec![ID.to_owned()]);
+    }
+
+    fn live_game(wood: u32) -> Game {
+        let set = card_set_for_game(2, true);
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 119,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != ID);
+        }
+        game.cards.undealt.retain(|id| id != ID);
+        for discarded in game.cards.discarded.values_mut() {
+            discarded.retain(|id| id != ID);
+        }
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        game.public.players[0].played_cards.push(ID.to_owned());
+        game.public.players[0].supply.wood = wood;
+        if !game.public.revealed.contains(&RoundCard::Fencing) {
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::Fencing)
+            {
+                let displaced = game.public.revealed[0];
+                game.public.revealed[0] = RoundCard::Fencing;
+                game.hidden_round_deck[pos] = displaced;
+            }
+        }
+        game
+    }
+
+    fn fencing_action() -> Action {
+        Action {
+            space: Space::Fencing,
+            detail: Detail::Fence {
+                pastures: vec![vec![4]],
+            },
+        }
+    }
+
+    #[test]
+    fn d119_live_offer_resolves_the_owner_exchange_choice_before_fencing() {
+        let mut game = live_game(5);
+        let transition = game
+            .apply_with_decisions(fencing_action())
+            .expect("D119 opens before Fencing");
+        let Transition::Paused(pending) = transition else {
+            panic!("the live before-worker offer must pause");
+        };
+        assert_eq!(pending.player, 0);
+        assert!(matches!(
+            &pending.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == ID && payload["type"] == "before_worker_gain_or_exchange"
+        ));
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({
+                "type": "before_worker_gain_or_exchange",
+                "choice": {"exchange": {"count": 1}}
+            }),
+        })
+        .expect("the exchange choice resolves");
+        assert_eq!(game.public.players[0].supply.reed, 1);
+        assert!(game.public.used.contains(&Space::Fencing));
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn d119_headless_apply_defaults_to_the_two_wood_gain() {
+        let mut game = live_game(2);
+        game.apply(fencing_action())
+            .expect("the default gain makes Fencing affordable");
+        assert!(!game.has_pending());
+        assert!(game.public.used.contains(&Space::Fencing));
     }
 }

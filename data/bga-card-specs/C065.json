@@ -40,8 +40,22 @@
     "cost_expr": {
       "type": "one_of",
       "options": [
-        { "type": "item", "item": { "kind": "good", "good": "wood", "amount": 3 } },
-        { "type": "item", "item": { "kind": "good", "good": "clay", "amount": 3 } }
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 3
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 3
+          }
+        }
       ]
     }
   },
@@ -84,8 +98,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: the wiki shows the alternative cost 3 木/3 レンガ (3 wood OR 3 clay); a choice cost has no established encoding — modeled as alternative_cost_notes with cost=null",
-      "effects: V09 fixed_remaining placement for rounds 8/10/12 is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
+      "play.cost: the ledger lists the base cost as unknown and only the alternative cost 3 木/3 レンガ (3 wood OR 3 clay); the implementation models the OR branch with OnPlayPayAlternativeCost as B046 does, but no base resource cost is stated in any checked source, so review stays needs_resolution (same as B046)"
     ],
     "test_case_ids": [
       "C065-normal",
@@ -93,8 +106,8 @@
       "C065-last"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain."
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain. Implemented in src/cards/per_card/c065.rs with existing vocabulary: the printed OR cost 3 wood / 3 clay rides OnPlayPayAlternativeCost (B046 pattern); the placement rides OnPlayPlaceOnRoundSpaces with RoundSpaceTargets::Absolute([8,10,12]) (B078 pattern), which keeps only rounds after the play round; StartRoundCollectOwnRoundSpace pays the grain at each round start. Sources: printed card_text in data/bga-card-base-ledger.csv and the third-party ja BGA wiki (agricola.cloudfree.jp ?p=3024). bga_checked is not claimed while the base cost is unresolved (fail-closed rule)."
   }
 }

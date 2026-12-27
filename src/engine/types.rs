@@ -177,6 +177,9 @@ pub enum PurchaseMode {
     Auto,
     Pay,
     Exchange(Improvement),
+    /// D025 魔女の踊り場 counts as a no-effect Fireplace and may be returned
+    /// instead of a real Fireplace when building a Cooking Hearth.
+    ExchangeD025,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BakeAllocation {
@@ -365,6 +368,11 @@ pub enum Detail {
     CardActionSpaceChoice {
         option: usize,
     },
+    /// Explicit bake-only action using physical and/or registered minor oven
+    /// slots. Appended to preserve every old detail's encoding.
+    BakeWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
 }
 
 impl Detail {
@@ -403,6 +411,17 @@ pub enum ConstructionPayment {
     /// B150 move (the printed once-per-turn cap). Appended at the enum tail
     /// so existing serialized payments stay unchanged.
     B150MoveToOther {
+        second: Box<Action>,
+    },
+    /// C023 雇用契約 (Job Contract): use Day Laborer, then use the adjacent
+    /// Lessons space with the same person (only while Lessons is still
+    /// unoccupied); both spaces then count as occupied while the person
+    /// itself stays on Day Laborer (`DualSpaceKeepOccupied`). The wrapper
+    /// rides the same two-space commit path as `B150MoveToOther` (A129);
+    /// `second` is a plain action whose space must be Lessons and whose
+    /// detail must not itself carry a C023 wrapper. Appended at the enum
+    /// tail so existing serialized payments stay unchanged.
+    JobContractUseLessons {
         second: Box<Action>,
     },
 }
@@ -553,6 +572,13 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// Eat grain or vegetables directly at the printed one food per crop,
+    /// even when a cooking improvement is available. Distinct from using
+    /// the improvement in ConvertCrop; no cooking-card triggers apply.
+    ConvertRawCrop {
+        good: Good,
+        quantity: u32,
+    },
 }
 
 /// Hard per-turn cap on free actions to prevent infinite replay/search loops
@@ -663,6 +689,15 @@ pub enum AnytimePayload {
     /// `CardSet::content_hash` stay identical.
     PlaceGoodOnCard {
         good: Good,
+    },
+    /// Multi-species farm-animal exchange: one payment location per payment
+    /// unit, aligned with `payments` in configuration order (a payment of
+    /// 2 sheep contributes two entries), plus the destination for the
+    /// received animals. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    MultiAnimalExchange {
+        payment_locations: Vec<AnimalLocation>,
+        receive_destination: AnimalLocation,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

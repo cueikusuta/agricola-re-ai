@@ -500,7 +500,12 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
-        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::MajorImprovements => {
+            crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            )
+        }
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
@@ -622,6 +627,11 @@ pub(super) fn handle_on_play_build_stable(
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     for _ in 0..amount {
+        // Optional paid builds (C089: 1 wood) resolve as a no-op when the
+        // owner cannot pay; the play itself still succeeds.
+        if p.supply.get(crate::model::Good::Wood) < wood_cost {
+            break;
+        }
         let Some(cell) = crate::engine::free_stable_site_candidates(p, scope)
             .into_iter()
             .next()
@@ -659,20 +669,20 @@ pub(super) fn handle_on_play_build_pasture(
     Ok(EffectResult::Resolved)
 }
 
-/// C135/E136 shared unstarted-rounds table: on play, grant the highest
-/// resource tier and optionally free pasture fences. `unstarted_rounds = 14 -
+/// C135/D135/D136/E136 shared unstarted-rounds table: on play, grant the highest
+/// resource tier and its configured fence effect. `unstarted_rounds = 14 -
 /// current_round` (the current round has already started, so it is not
 /// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
 /// the unstarted count fires (non-cumulative; below all thresholds nothing is
-/// granted). The triggered tier grants its wood and `fence_spaces` free
-/// pasture fences via the same B002 小牧場 mechanism as
-/// `handle_on_play_build_pasture`.
+/// granted). E136's `build_fences_action` then runs one standard-cost Build
+/// Fences action; legacy `fence_spaces` entries use the B002 free-pasture path.
 pub(super) fn handle_on_play_unstarted_rounds_wood_and_fence(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
     good: &Good,
     thresholds: &[(u8, u32)],
     fence_spaces: u8,
+    build_fences_action: bool,
 ) -> Result<EffectResult, String> {
     let unstarted_rounds = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
     let amount = thresholds
@@ -689,14 +699,18 @@ pub(super) fn handle_on_play_unstarted_rounds_wood_and_fence(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
-        for _ in 0..fence_spaces {
-            let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
-                .into_iter()
-                .next()
-            else {
-                break;
-            };
-            crate::engine::build_free_single_cell_pasture(p, cell)?;
+        if build_fences_action {
+            crate::cards::grant_on_play_build_fences(p);
+        } else {
+            for _ in 0..fence_spaces {
+                let Some(cell) = crate::engine::free_single_cell_pasture_candidates(p)
+                    .into_iter()
+                    .next()
+                else {
+                    break;
+                };
+                crate::engine::build_free_single_cell_pasture(p, cell)?;
+            }
         }
     }
     Ok(EffectResult::Resolved)
@@ -719,6 +733,25 @@ pub(super) fn handle_on_play_draw_play_or_pass_occupation(
     num_players: usize,
 ) -> Result<EffectResult, String> {
     handle_moonshine(ctx, food_cost, num_players, MoonshineDecision::Auto)
+}
+
+// Auto plays the drawn occupation only when the owner can pay the fee and then
+// whatever the occupation itself demands (C127 愛人); otherwise it is passed.
+fn moonshine_play_affordable(
+    card: &crate::cards::CardDefinition,
+    payer: &Player,
+    food_cost: u32,
+    round: u8,
+) -> bool {
+    let Some(food) = payer.supply.food.checked_sub(food_cost) else {
+        return false;
+    };
+    crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        food,
+        round,
+    )
 }
 
 // Moonshine resolution shared by the dispatcher path (Auto) and the spec
@@ -766,7 +799,8 @@ pub fn handle_moonshine(
             }
             Err(error) => return Err(error.into()),
             Ok(payer)
-                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+                if matches!(decision, MoonshineDecision::Auto)
+                    && !moonshine_play_affordable(card, &payer, food_cost, ctx.round) =>
             {
                 None
             }

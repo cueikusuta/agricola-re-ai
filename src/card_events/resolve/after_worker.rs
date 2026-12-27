@@ -11,18 +11,31 @@ pub(super) fn resolve_after_worker(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     _player_count: usize,
-    _all_players: &[Player],
+    all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
+    // E131 needs the acting owner's own history, not the round-global set.
+    // Other after-worker handlers do not consume this snapshot field.
+    let owner_used_spaces = all_players
+        .get(ctx.card_owner)
+        .map(|owner| &owner.work_phase_used_spaces);
     // Read before the match: the handler arms re-borrow ctx mutably, so a
     // copy of the round number is needed for round-conditioned effects.
     let round_now = ctx.round;
 
     Ok(match effect {
         CardEffect::AfterWorkerSpaceAddUnderCrop => {
-            ctx.player
+            let placed = ctx
+                .player
                 .under_crop_overlay
                 .apply_a113_on_lesson(&ctx.player.farm);
+            // Each returned cell is an actual new vegetable placed beneath
+            // standing grain on a physical farm field. The occupied-field
+            // count at ordinary work commit cannot see a second crop layer.
+            ctx.player.work_phase_farmyard_goods_placed = ctx
+                .player
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed.len() as u32);
             EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainIfRevealedInRounds {
@@ -266,6 +279,20 @@ pub(super) fn resolve_after_worker(
             *cattle_food,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerDayLaborerChoice {
+            sheep_amount,
+            grain_amount,
+            boar_food,
+            cattle_food,
+        } => handle_after_worker_day_laborer_choice(
+            ctx,
+            card_id,
+            *sheep_amount,
+            *grain_amount,
+            *boar_food,
+            *cattle_food,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?
         }
@@ -313,6 +340,33 @@ pub(super) fn resolve_after_worker(
             *pay_amount,
             animal,
             *amount,
+            trigger_data,
+        )?,
+        // C154 双子の研究者: optional pay-1-food-for-1-point offer once a
+        // same-good accumulation sibling held an equal count before this
+        // use's take.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+            handle_after_worker_accumulation_pair_buy_points(
+                ctx,
+                card_id,
+                *cost,
+                *points,
+                trigger_data,
+            )?
+        }
+        // C168 動物捕り
+        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+            space,
+            replaced_food,
+            animals,
+            food_per_remaining_harvest,
+        } => handle_after_worker_day_laborer_replace_food_with_animals(
+            ctx,
+            card_id,
+            space,
+            *replaced_food,
+            animals,
+            *food_per_remaining_harvest,
             trigger_data,
         )?,
         CardEffect::AfterWorkerOptionalMultiExchange {
@@ -376,6 +430,17 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
         }
+        // B128 配管工: grant an optional renovation that costs 2 fewer
+        // building resources after the printed space is used.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(
+                ctx,
+                card_id,
+                *space,
+                *discount,
+                trigger_data,
+            )?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
@@ -413,6 +478,25 @@ pub(super) fn resolve_after_worker(
                 ctx,
                 *space,
                 *max_food,
+                trigger_data,
+            )?
+        }
+        // E141 野菜販売人
+        CardEffect::AfterWorkerSpaceOptionalImprovementAction { spaces } => {
+            handle_after_worker_space_optional_improvement_action(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
+        }
+        // C096 商人
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { spaces, food_cost } => {
+            handle_after_worker_space_pay_food_repeat_improvement_action(
+                ctx,
+                card_id,
+                spaces,
+                *food_cost,
                 trigger_data,
             )?
         }
@@ -464,6 +548,7 @@ pub(super) fn resolve_after_worker(
                 card_id,
                 spaces,
                 trigger_data,
+                owner_used_spaces,
             )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
@@ -533,6 +618,8 @@ pub(super) fn resolve_after_worker(
         // in `apply_post_work_card_effects`, so the generic resolver no-ops it.
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
+        | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.

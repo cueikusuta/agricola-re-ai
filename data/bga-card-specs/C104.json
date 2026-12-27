@@ -138,23 +138,18 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "rule ambiguity (5th+ use): neither Official Rules/Appendix, Compendium v4.1, nor BGA wiki/bug reports state what happens on a 5th or later use; options documented in docs/rule-decisions.md (Option 1: capped at 4 uses / illegal; Option 2: usable with 1 begging marker and 0 goods [MQ-13 provisional default]; Option 3: clamped at 9 distinct goods + 1 begging marker)",
-      "vocabulary/engine blocker (V13): owner-only card action space (grant_card_action_space with visibility='owner_only') is not yet registered/implemented in the active engine (same gap as D023/E161)",
-      "vocabulary/engine blocker (V11): direct begging marker acquisition (gain_begging_marker) is not yet registered/implemented in the active engine",
-      "vocabulary/engine blocker (V02): per-space game-wide use counter (space_use_count_this_game) and N-distinct-goods selection from the 10 Revised Edition goods are not yet registered/implemented in the active engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C104-first-use-six-goods",
       "C104-second-use-seven-goods",
       "C104-fourth-use-nine-goods",
-      "C104-fifth-use-unresolved",
+      "C104-fifth-use-begging-only",
       "C104-owner-only-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Partially resolved via Compendium v4.1 (p.34), Lookout Official Appendix (p.3), BGA wiki (?p=2985), and BGA forum t=24008: owner-only card action space; 1st/2nd/3rd/4th uses grant 1 begging marker and 6/7/8/9 mutually distinct goods chosen from all 10 Revised Edition goods (wood, clay, reed, stone, grain, vegetable, food, sheep, boar, cattle). Cost: none. Prereq: none. Printed points: 0. Ban: none. Remains needs_resolution due to (a) unresolved 5th+ use rule semantics (see docs/rule-decisions.md) and (b) V02/V11/V13 vocabulary/engine blockers."
+    "checked_on": "2026-12-28",
+    "implementation_status": "tested",
+    "notes": "Partially resolved via Compendium v4.1 (p.34), Lookout Official Appendix (p.3), BGA wiki (?p=2985), and BGA forum t=24008: owner-only card action space; 1st/2nd/3rd/4th uses grant 1 begging marker and 6/7/8/9 mutually distinct goods chosen from all 10 Revised Edition goods (wood, clay, reed, stone, grain, vegetable, food, sheep, boar, cattle). Cost: none. Prereq: none. Printed points: 0. Ban: none. Fifth-and-later use ruling approved by the user on 2026-12-27: the space remains usable, granting 1 begging marker and 0 goods (MQ-13 provisional default; no primary source names the 5th use). The engine implements the card action space, begging-marker grant, per-space use counter, distinct-goods selection, and the 5th+ empty selection; tests pin the 5th and later uses."
   }
 }

@@ -299,6 +299,7 @@ class PerCardFilterTest(unittest.TestCase):
             '(card.id == "D056" || card.id == "D114"',
             'card.id == "D056" || card.id == "D114")',
             'card.id == "D056||D114"',
+            'card.id == "NOT_A_CARD" || card.id == "D114"',
             r'card.id != "D05\u{36}"',
         ):
             with self.subTest(predicate=predicate):
@@ -322,6 +323,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             with self.subTest(repeated=repeated):
                 route, = self.routes(repeated)
                 self.assertEqual(route.required_ids, frozenset({"D056"}))
+        contradictory_route, = self.routes('card.id == "D056" && card.id != "D056"')
+        self.assertFalse(contradictory_route.covers("D056"))
+        self.assertFalse(contradictory_route.covers("D055"))
 
 
 class ReachabilityRepositoryTest(unittest.TestCase):

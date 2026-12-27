@@ -8,10 +8,14 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
-/// Maximum number of E090 breeding-phase plows in a single harvest (up to 3
-/// breeding species: sheep, boar, cattle; `D-5` in
-/// `docs/vocab-design/fence-stable-livestock-six-cards.md`).
-pub const E090_MAX_PLOWS_PER_HARVEST: u32 = 3;
+/// Maximum number of E090 breeding-phase plows in a single harvest. A harvest
+/// has exactly one breeding phase, and the printed card triggers on breeding
+/// that yields 2 or more newborns in that phase, so the payment happens at
+/// most once per harvest. A single species yields at most one newborn per
+/// phase, so the count is not per species (resolution of U-6 in
+/// `docs/vocab-design/fence-stable-livestock-six-cards.md`; sources in
+/// `data/bga-card-specs/E090.json` `review.notes`).
+pub const E090_MAX_PLOWS_PER_HARVEST: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BirthDestination {
@@ -49,8 +53,8 @@ pub struct BreedingPlan {
     #[serde(default)]
     pub before_birth: Option<AnimalRearrangement>,
     /// Optional breeding-phase plow count for E090 Fertilizer Collector (`D-5`
-    /// in `docs/vocab-design/fence-stable-livestock-six-cards.md`): `0..=3`,
-    /// where `0` declines. Omitted from serialization while zero so legacy
+    /// in `docs/vocab-design/fence-stable-livestock-six-cards.md`): `0..=1`
+    /// (see `E090_MAX_PLOWS_PER_HARVEST`), where `0` declines. Omitted from serialization while zero so legacy
     /// replays and `LOG_VERSION=5` saves stay byte-identical.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub e090_plows: u32,

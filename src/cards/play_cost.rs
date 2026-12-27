@@ -140,6 +140,9 @@ pub fn expand_play_cost_expr(expr: &PlayCostExpr, round: u8) -> Vec<ResolvedPlay
                 PlayCostAtom::ReturnStable { amount } => {
                     opt.return_stables = amount;
                 }
+                PlayCostAtom::ReturnSupplyStable { amount } => {
+                    opt.return_supply_stables = amount;
+                }
             }
             vec![opt]
         }
@@ -209,6 +212,9 @@ fn merge_cost_options(
         *entry = entry.checked_add(amount)?;
     }
     out.return_stables = out.return_stables.checked_add(b.return_stables)?;
+    out.return_supply_stables = out
+        .return_supply_stables
+        .checked_add(b.return_supply_stables)?;
     Some(out)
 }
 
@@ -399,10 +405,16 @@ fn resolve_single_option_for_player(
     {
         return None;
     }
+    if raw.return_supply_stables > 0
+        && player.stables_remaining_in_stock() < raw.return_supply_stables as usize
+    {
+        return None;
+    }
     Some(ResolvedPlayCostOption {
         goods: resolved_goods,
         animals: raw.animals.clone(),
         return_stables: raw.return_stables,
+        return_supply_stables: raw.return_supply_stables,
     })
 }
 
@@ -502,6 +514,9 @@ fn pay_resolved_cost_option(
         pay_animals_from_farm(player, animal, amount)?;
     }
     return_stables_from_farm(player, opt.return_stables)?;
+    if opt.return_supply_stables > 0 {
+        player.remove_stables_from_stock(opt.return_supply_stables as usize)?;
+    }
     Ok(())
 }
 
@@ -624,6 +639,14 @@ pub(crate) fn projected_card_supply(
                 return Err("cannot pay alternative card cost".into());
             }
         }
+    }
+    if !crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        supply.food,
+        context.round(),
+    ) {
+        return Err(crate::on_play_immediate_batch_ops::C127_NOT_EXECUTABLE.into());
     }
     // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
     // harvest comes on top of the normal occupation cost (Compendium v4.1,
@@ -945,6 +968,40 @@ pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
         .count()
 }
 
+/// Cards in front of `player`: occupations plus purchased major improvements
+/// plus played minor-improvement cards. This is the counting rule
+/// [`CardRequirement::MinimumCardsInFront`] records (E041 泥水 5枚,
+/// D047 教会墓地 10枚) and the rule C032 張出便所 prints as 「自分の前に出して
+/// いるカード」. `MultiType` cards count in neither half. Reads a raw
+/// definition list so the observation/policy projections, which carry
+/// `card_definitions` rather than a `CardSet`, need no clone.
+pub fn cards_in_front(definitions: &[CardDefinition], player: &Player) -> u32 {
+    let count_kind = |kind: CardKind| {
+        player
+            .played_cards
+            .iter()
+            .filter(|id| {
+                definitions
+                    .iter()
+                    .any(|card| card.id == **id && card.kind == kind)
+            })
+            .count() as u32
+    };
+    let minors = count_kind(CardKind::MinorImprovement);
+    count_kind(CardKind::Occupation) + minors + player.improvements.len() as u32
+}
+
+/// The largest [`cards_in_front`] count across every seat, the owner included.
+/// C032 張出便所 is unplayable while ANY seat reaches 5, i.e. while this
+/// maximum exceeds 4.
+pub fn max_cards_in_front_any_player(definitions: &[CardDefinition], players: &[Player]) -> u32 {
+    players
+        .iter()
+        .map(|player| cards_in_front(definitions, player))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Count completed harvests strictly before `round`.
 /// Uses `HARVEST_ROUNDS` from the model, so round 8 has harvests 4 and 7
 /// completed (count 2), round 11 has 4, 7, 9 (count 3), etc.
@@ -1140,6 +1197,11 @@ pub(crate) struct CardPlayContext<'a> {
     worker_spaces: Option<&'a BTreeSet<Space>>,
     player_count: Option<usize>,
     card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// C032 張出便所's whole-table window: the largest
+    /// [`cards_in_front`] count over every seat. `None` on the boardless
+    /// contexts, which carry no other seats' played areas, so
+    /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
+    max_cards_in_front: Option<u32>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -1156,13 +1218,20 @@ impl<'a> CardPlayContext<'a> {
             worker_spaces,
             player_count: None,
             card_counters: None,
+            max_cards_in_front: None,
         }
     }
 
-    pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
+    pub(crate) fn for_seat(
+        definitions: &[CardDefinition],
+        public: &'a crate::model::PublicState,
+        seat: usize,
+    ) -> Self {
+        let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),
+            max_cards_in_front: Some(max_cards_in_front),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
     }
@@ -1172,6 +1241,15 @@ impl<'a> CardPlayContext<'a> {
         card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
     ) -> Self {
         self.card_counters = card_counters;
+        self
+    }
+
+    /// Attach the whole-table cards-in-front maximum (see
+    /// [`CardRequirement::MaxCardsInPlayAnyPlayer`]). Callers that have the
+    /// public state pass `Some`; the rest stay `None` and the requirement
+    /// fails closed.
+    pub(crate) fn with_max_cards_in_front(mut self, max_cards_in_front: Option<u32>) -> Self {
+        self.max_cards_in_front = max_cards_in_front;
         self
     }
 
@@ -1364,7 +1442,47 @@ fn prerequisites_met_in_context(
             return false;
         }
     }
-    let occupations = occupation_count(set, player);
+    if player.played_cards.iter().any(|id| id == "D025") {
+        use crate::multi_role_card_ops::CardRole;
+        return [
+            None,
+            Some(CardRole::Field),
+            Some(CardRole::Occupation),
+            Some(CardRole::MajorImprovement),
+        ]
+        .into_iter()
+        .any(|role| prerequisite_rules_met_in_context(set, card, player, context, role));
+    }
+    prerequisite_rules_met_in_context(set, card, player, context, None)
+}
+
+fn prerequisite_rules_met_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    d025_role: Option<crate::multi_role_card_ops::CardRole>,
+) -> bool {
+    use crate::multi_role_card_ops::CardRole;
+    let d025_played = player.played_cards.iter().any(|id| id == "D025");
+    let base_occupations = occupation_count(set, player);
+    let occupations =
+        base_occupations + usize::from(d025_played && d025_role == Some(CardRole::Occupation));
+    let d025_field_slots: usize = player
+        .card_fields
+        .iter()
+        .filter(|field| field.spec.card_id == "D025")
+        .map(|field| field.counts_as_fields())
+        .sum();
+    let fields = player.fields().saturating_sub(d025_field_slots)
+        + if d025_played && d025_role == Some(CardRole::Field) {
+            d025_field_slots.max(1)
+        } else {
+            0
+        };
+    let major_improvements =
+        crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+            + u32::from(d025_played && d025_role == Some(CardRole::MajorImprovement));
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
             return true;
@@ -1395,9 +1513,7 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
-            CardRequirement::MinimumMajorImprovements(min) => {
-                player.improvements.len() >= usize::from(*min)
-            }
+            CardRequirement::MinimumMajorImprovements(min) => major_improvements >= u32::from(*min),
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context
@@ -1411,7 +1527,7 @@ fn prerequisites_met_in_context(
             }
             CardRequirement::ExactFieldCount(n) => player.farm_fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
-            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumFields(min) => fields >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
             }
@@ -1450,7 +1566,7 @@ fn prerequisites_met_in_context(
                 has_any_improvement(player, improvements)
             }
             CardRequirement::MinimumCardsInFront(min) => {
-                occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
+                base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::FarmyardAllUsed => player
                 .farm
@@ -1518,6 +1634,18 @@ fn prerequisites_met_in_context(
             // family size at play time (the same empty-room reading the
             // printed effect condition uses).
             CardRequirement::HasEmptyRoom => player.rooms() > usize::from(player.family),
+            // C032 張出便所 「いずれかのプレイヤー（あなたを含む）が自分の前に
+            // 出しているカードが5枚以上のとき、このカードを出すことができない」:
+            // the whole table, the owner included, must stay at or below `max`
+            // cards in front. Only a context built from the public state can
+            // see the other seats; the boardless context reports `None` and
+            // the window stays closed rather than guessing a table.
+            // B022: family-size cap, judged before cost payment.
+            CardRequirement::MaximumFamilyMembers(max) => player.family <= *max,
+            CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
+                Some(cards_in_front) => cards_in_front <= u32::from(*max),
+                None => false,
+            },
         }
     })
 }
@@ -1590,6 +1718,7 @@ pub(crate) fn play_in_context(
         extra_food,
         substitution_plan: None,
         cost_option: None,
+        e123_stacks: None,
     })?;
     let card = set.definition(id).ok_or("unknown card")?;
     // Apply on-play (Before phase) effects
@@ -1612,6 +1741,7 @@ pub(crate) struct PlayValidatePayArgs<'a> {
     pub extra_food: u32,
     pub substitution_plan: Option<&'a crate::model::CostSubstitutionPlan>,
     pub cost_option: Option<usize>,
+    pub e123_stacks: Option<&'a mut crate::card_stack::CardStackRegistry>,
 }
 
 /// Boardless low-level helper for card-effect fixtures.
@@ -1634,6 +1764,7 @@ pub(crate) fn play_validate_pay(
         extra_food,
         substitution_plan: None,
         cost_option: None,
+        e123_stacks: None,
     })
 }
 
@@ -1649,6 +1780,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         extra_food,
         substitution_plan,
         cost_option,
+        mut e123_stacks,
     } = args;
     let card = set.definition(id).ok_or("unknown card")?;
     // Play-channel gate. A MultiType card (D025 魔女の踊り場) is playable ONLY
@@ -1672,14 +1804,48 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                 return Err("play cost option index out of range".into());
             }
         }
-        player.supply = projected_card_supply(
-            &set.definitions,
-            card,
-            player,
-            extra_food,
-            context,
-            substitution_plan,
-        )?;
+        // E123 Resource Hoarder (minor-improvement plays only): the card's
+        // top goods pay into the already-discounted cost before the
+        // personal supply. `projected_card_supply` below would pay the
+        // whole cost from the personal supply, so for an E123 owner we pay
+        // here and skip that re-payment by crediting back the card-paid
+        // portion is unnecessary \u2014 instead we compute the residual after
+        // the stack payment and assign it directly.
+        let mut e123_handled = false;
+        let mut e123_supply = player.supply.clone();
+        if kind == CardKind::MinorImprovement {
+            if let Some(stacks) = e123_stacks.as_mut() {
+                if crate::cards::per_card_generated::e123::owns_e123(player) {
+                    let costs = payable_costs_with_plan(
+                        card,
+                        player,
+                        extra_food,
+                        Some(context.round()),
+                        substitution_plan,
+                    )?;
+                    let mut supply = player.supply.clone();
+                    e123_handled = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        stacks,
+                        player,
+                        &mut supply,
+                        &costs,
+                    )?;
+                    e123_supply = supply;
+                }
+            }
+        }
+        if e123_handled {
+            player.supply = e123_supply;
+        } else {
+            player.supply = projected_card_supply(
+                &set.definitions,
+                card,
+                player,
+                extra_food,
+                context,
+                substitution_plan,
+            )?;
+        }
         if card.id == "D082" {
             let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
             let mode = if crate::field_sow_occ_ops::can_pay_animal_play_cost(
@@ -1712,4 +1878,97 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
     pay_resolved_cost_option(player, &chosen)
+}
+
+#[cfg(test)]
+mod d025_role_tests {
+    use super::*;
+    use crate::cards::{CardRequirement, CardSet, PostPlayDestination};
+    use crate::model::{Player, Tile};
+
+    fn test_card(effects: Vec<CardEffect>) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: "D025_TEST_PREREQ".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects,
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn test_set() -> CardSet {
+        let mut definitions = vec![
+            crate::multi_role_card_ops::d025_definition(),
+            CardDefinition {
+                use_limit: None,
+                id: "OCC_FILLER".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ];
+        for id in ["MIN_FIELD", "MIN_OCC", "MIN_MAJOR", "MIN_BOTH"] {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        CardSet { definitions }
+    }
+
+    #[test]
+    fn d025_counts_at_most_one_role_in_a_single_prerequisite_check() {
+        let set = test_set();
+        let mut player = Player::new(0, 0);
+        player.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        player.played_cards.push("D025".to_owned());
+        crate::multi_role_card_ops::register_on_play_card_field(&mut player, "D025")
+            .expect("register D025 field");
+
+        let fields_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumFields(2),
+        }]);
+        assert!(prerequisites_met(&set, &fields_only, &player, 1));
+
+        let occupation_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumOccupations(1),
+        }]);
+        assert!(prerequisites_met(&set, &occupation_only, &player, 1));
+
+        let major_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumMajorImprovements(1),
+        }]);
+        assert!(prerequisites_met(&set, &major_only, &player, 1));
+
+        let combined = test_card(vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumFields(2),
+            },
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1),
+            },
+        ]);
+        assert!(
+            !prerequisites_met(&set, &combined, &player, 1),
+            "D025 cannot be both the 2nd field and the 1st occupation"
+        );
+
+        player.played_cards.push("OCC_FILLER".to_owned());
+        assert!(
+            prerequisites_met(&set, &combined, &player, 1),
+            "a real occupation frees D025 to cover the field role"
+        );
+    }
 }

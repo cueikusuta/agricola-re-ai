@@ -26,15 +26,14 @@
 //   (`CardStorageItem::Good(good)`), enforcing distinct good types (BGA bug
 //   #165015) and excluding placed goods from supply, scoring, and tiebreak.
 //
-// Explicitly unresolved spec points (kept open in data/bga-card-specs/D124.json
+// Ruled on 2026-12-28 (docs/rule-decisions.md): only supply goods may be
+// placed on the card (wood, clay, reed, stone, grain, vegetable, food; stone
+// itself counts as a good and may be placed) and farmyard animals (sheep,
+// boar, cattle) cannot be placed, following the official 2016 Rules p.4 and
+// Appendix §5 that keep animals on the farmyard board.
+//
+// Still unresolved (kept open in data/bga-card-specs/D124.json
 // `review.unresolved_fields` with `review.status = "needs_resolution"`):
-// - Whether BGA allows placing farmyard animals (sheep/boar/cattle) on D124
-//   (official Rules/Appendix describe animals on the farmyard board rather than
-//   in supply, while unofficial BGA wiki commentary ?p=2797 mentions sheep;
-//   no direct official or BGA developer ruling was found).
-// - Direct BGA UI verification that stone itself may be placed on D124
-//   (printed text and official Appendix §5 include stone as a good, with no
-//   printed exclusion).
 // - Full V10 `anytime` window set beyond own-turn before/after work (off-turn
 //   and harvest sub-windows remain the shared V10 engine boundary).
 //

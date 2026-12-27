@@ -3,9 +3,10 @@
 //! Implements the remaining four cards from the action-space-use trigger batch:
 //! - **B087 (Cottager / 日雇い農夫)**: on `DayLaborer`, may additionally build
 //!   at most 1 room or renovate (paying normal costs).
-//! - **C028 (Teacher's Desk / 教師机)**: after `MajorImprovement` /
-//!   `HouseRedevelopment` / `FarmRedevelopment`, may pay 1 Food to play 1
-//!   additional occupation.
+//! - **C028 (Teacher's Desk / 教師机)**: after `MajorImprovement` or
+//!   `HouseRedevelopment`, may pay 1 Food to play 1 occupation from hand.
+//!   `FarmRedevelopment` (農場の再開発) is a different space and never triggers
+//!   the card (ledger `card_text`, `data/bga-card-specs/C028.json`).
 //! - **C131 (Private Teacher / 個人教師)**: after `GrainSeeds` while any
 //!   Lessons space (`Lessons` or `ExtraLessons`) is occupied, may pay 1 Food
 //!   to play 1 occupation from hand (triggering on the current space).
@@ -14,6 +15,10 @@
 
 use crate::model::Space;
 use serde::{Deserialize, Serialize};
+
+/// C028 教師机 charges this fixed food amount to play one occupation after
+/// each use of the printed Major Improvement / House Redevelopment space.
+pub const C028_OCCUPATION_FOOD_COST: u32 = 1;
 
 /// D028 書き机 charges this fixed food amount as the occupation cost for one
 /// additional occupation after each use of a Lessons space.
@@ -76,12 +81,14 @@ pub struct ExtraOccupationResolution {
     pub trigger_played_occ_on_current_space: bool,
 }
 
-/// Returns true if `space` is a Major Improvement or Renovation action space.
+/// Returns true if `space` is the printed 「大きい進歩」 (Major Improvement) or
+/// 「家の建て直し」 (House Redevelopment) action space — C028's only trigger.
+/// 「農場の再開発」 (`FarmRedevelopment`) is a separate space (renovation plus
+/// fences) and is excluded: the ledger `card_text` names only the two spaces
+/// above, and `data/bga-card-specs/C028.json` lists `major_improvement` and
+/// `renovation` only.
 pub fn is_major_or_renovation_space(space: Space) -> bool {
-    matches!(
-        space,
-        Space::MajorImprovement | Space::HouseRedevelopment | Space::FarmRedevelopment
-    )
+    matches!(space, Space::MajorImprovement | Space::HouseRedevelopment)
 }
 
 /// Returns true if `space` is any Lessons action space (`Lessons` or `ExtraLessons`).
@@ -90,8 +97,8 @@ pub fn is_lessons_space(space: Space) -> bool {
 }
 
 /// Evaluate C028 (Teacher's Desk / 教師机):
-/// After using Major Improvement or Renovation, optionally pay 1 Food to play
-/// 1 additional occupation.
+/// After using Major Improvement or House Redevelopment, optionally pay 1 Food
+/// to play 1 occupation from hand.
 pub fn evaluate_c028_teachers_desk(
     space: Space,
     current_food: u32,
@@ -115,13 +122,13 @@ pub fn evaluate_c028_teachers_desk(
             trigger_played_occ_on_current_space: false,
         });
     }
-    if current_food < 1 {
+    if current_food < C028_OCCUPATION_FOOD_COST {
         return Err("C028 requires 1 food");
     }
     Ok(ExtraOccupationResolution {
         triggered: true,
-        food_spent: 1,
-        remaining_food: current_food - 1,
+        food_spent: C028_OCCUPATION_FOOD_COST,
+        remaining_food: current_food - C028_OCCUPATION_FOOD_COST,
         extra_occupation_granted: true,
         trigger_played_occ_on_current_space: false,
     })

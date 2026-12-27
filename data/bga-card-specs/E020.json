@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "At the end of each work phase, if you occupy both the Grain Seeds and Vegetable Seeds spaces, you can plow 1 field."
+    "implementation_status": "tested",
+    "notes": "At the end of each work phase, if you occupy both the Grain Seeds and Vegetable Seeds spaces, you can plow 1 field. Implemented in src/cards/per_card/e020.rs (Issue #3730) via a fee-0 returning-home Farmland offer; condition is owner-personal (placements ledger), headless path declines."
   }
 }
