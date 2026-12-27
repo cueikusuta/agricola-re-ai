@@ -7079,14 +7079,14 @@ fn a_save_name_is_a_safe_file_name() {
     assert!(!name.contains('/') && !name.contains('\\'), "{name}");
 }
 
-fn c071_real_r11_d058_before_last_worker() -> Game {
+fn c071_real_r11_with_minor_before_last_worker(minor_id: &str) -> Game {
     let owner = 0;
     use crate::cards::{card_set_for_game, CardKind};
     use crate::engine::AnimalPlan;
     let opponent = 1 - owner;
     let mut set = card_set_for_game(2, true);
     set.definitions
-        .sort_by_key(|card| card.id != "C071" && card.id != "D058");
+        .sort_by_key(|card| card.id != "C071" && card.id != minor_id);
     let mut hands = vec![Vec::new(); 2];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
@@ -7158,7 +7158,7 @@ fn c071_real_r11_d058_before_last_worker() -> Game {
         (
             Space::MeetingPlace,
             Detail::PlayMinor {
-                card_id: "D058".into(),
+                card_id: minor_id.into(),
             },
         ),
         (Space::ClayPit, Detail::None),
@@ -7200,6 +7200,10 @@ fn c071_real_r11_d058_before_last_worker() -> Game {
     assert!(game.public.players[owner].supply.grain >= 1);
     assert!(game.public.players[owner].supply.vegetable >= 1);
     game
+}
+
+fn c071_real_r11_d058_before_last_worker() -> Game {
+    c071_real_r11_with_minor_before_last_worker("D058")
 }
 
 #[test]
@@ -7338,5 +7342,61 @@ fn d130_web_last_worker_and_manual_harvest() {
         } else {
             assert_eq!(session.game.public.round, 2);
         }
+    }
+}
+
+#[test]
+fn c071_actual_e058_skip_does_not_offer_sow_for_unrealized_births() {
+    let game = c071_real_r11_with_minor_before_last_worker("E058");
+    let before = &game.public.players[0];
+    assert!(before.played_cards.iter().any(|id| id == "E058"));
+    let cattle = before.animal_count(Animal::Cattle);
+    let sheep = before.animal_count(Animal::Sheep);
+    let boar = before.animal_count(Animal::Boar);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    }));
+    for skip in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .harvest(&json!({"feeding":FeedingPlan {
+                e058_skip_field_and_breeding:skip,
+                ..Default::default()
+            }}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        let plan = BreedingPlan::simple(&fed.players[0]);
+        assert_eq!(
+            crate::cards::per_card_generated::c071::kept_newborn_types(&plan),
+            2
+        );
+        branch.harvest(&json!({"breeding":plan})).unwrap();
+        if skip {
+            assert_eq!(branch.game.public.round, 12);
+            assert!(branch.game.pending().is_none());
+            let owner = &branch.game.public.players[0];
+            assert_eq!(owner.animal_count(Animal::Cattle), cattle);
+            assert_eq!(owner.animal_count(Animal::Sheep), sheep);
+            assert_eq!(owner.animal_count(Animal::Boar), boar);
+        } else {
+            let offer = branch.view()["decision"].clone();
+            assert_eq!(offer["type"], "c071_breeding_sow");
+            branch
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"plantings":null}))
+                .unwrap();
+            assert_eq!(branch.game.public.round, 12);
+        }
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }
