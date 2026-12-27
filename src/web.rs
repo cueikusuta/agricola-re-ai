@@ -1801,6 +1801,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_ale_benches_offer(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
+            || crate::round_boundary::is_c125_night_placement(pending)
         {
             return Ok(transition);
         }
@@ -2393,6 +2394,10 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player!=0 && crate::round_boundary::is_c125_night_placement(pending) {
+                    self.game.resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {space:None})?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -2841,6 +2846,9 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,options}
+                    if pending.player==0 && crate::round_boundary::is_c125_night_placement(pending) =>
+                    json!({"type":"c125_night_placement","decision_id":pending.id,"source_card":source_card,"options":options}),
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
@@ -5496,6 +5504,23 @@ impl Session {
                 })?;
             next.advance_cpu()?;
             *self = next;
+            return Ok(());
+        }
+        if crate::round_boundary::is_c125_night_placement(pending) {
+            check_construction_id(input,pending.id)?;
+            if pending.player!=0 || !input.as_object().is_some_and(|input|input.len()==2) {
+                return Err("現在の夜間労働者の選択ではありません。".into());
+            }
+            let space:Option<Space>=serde_json::from_value(input.get("space").cloned().ok_or("場所または辞退を選んでください。")?)
+                .map_err(|_|"提示された場所を選んでください。")?;
+            let PendingKind::BeforeWorkPhaseWorkerPlacement {options,..}=&pending.kind else {unreachable!()};
+            if space.is_some_and(|space|!options.contains(&space)) {
+                return Err("提示された場所ではありません。".into());
+            }
+            let mut next=self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {space})?;
+            next.advance_cpu()?;
+            *self=next;
             return Ok(());
         }
         if pending.player != 0 || self.game.public.active_player != 0 {
