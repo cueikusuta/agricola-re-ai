@@ -20,7 +20,7 @@
 | `after_room_construction` | 部屋が建設された後（他プレイヤーを含む場合は `any_player`） | 所有者 |
 | `after_worker_space` | いずれかのプレイヤーが特定のアクションスペースを使った後 | `conditions` の `any_player` / `other_player_only` で限定 |
 | `after_stable_built` | 自分の手番で厩を建設した直後（`stables_built_on_own_turn` と併用可） | 所有者 |
-| `anytime` | 手番内の任意の合法時点で発動できるフリーアクション（V10。受付窓・連続実行・取消境界の定義が必須） | 所有者 |
+| `anytime` | 解決中のアクションを除く任意の合法時点で発動できるフリーアクション（自手番・他者手番・収穫中・ラウンド間を含む。V10 の受付窓・連続実行・取消境界の定義が必須。現行エンジンの ActionWindow は自手番前後のみで、他者手番・収穫・ラウンド間の窓は未配線） | 所有者 |
 | `after_improvement` | 大小進歩を建設した後（このカード自身を含む場合は `include_this_card`） | 所有者 |
 | `after_improvement_declined` | 進歩アクションを得たが使わないことを選んだとき | 所有者 |
 | `after_renovation` | 改築後 | 所有者 |
