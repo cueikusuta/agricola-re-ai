@@ -403,9 +403,6 @@ mod tests {
         // the build is skipped; assert that to keep the fixture minimal).
         assert_eq!(unfenced_stables(&game, 0).len(), 0, "no auto-built stable interferes");
         let cells = empty_farmyard_cells(&game);
-        let (first, second) = (cells[0], cells[1]);
-        game.public.players[0].farm[first].stable = true;
-        game.public.players[0].farm[second].stable = true;
         // Cell 0 borders the house rooms, so a one-cell pasture there is
         // rejected ("pasture may not touch house"); pick the first
         // empty-farmyard pair whose cells do not touch the house.
