@@ -173,6 +173,9 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
             improvements.iter().any(|imp| p.improvements.contains(imp))
         }
+        crate::cards::CardRequirement::HasBakingImprovement => {
+            crate::baking_capability::owned_baking_count(ctx.card_set, p) > 0
+        }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p
                 .played_cards

@@ -1,6 +1,6 @@
-// E064 printed minor-oven capability. The current typed registry
-// deliberately withholds normal distribution until the on-play grant and all
-// ordinary baking action routes can carry an explicit minor-source allocation.
+// E064 printed minor-oven capability. The typed registry now deals the card
+// normally; the ordinary bake action and the granted on-play bake both quote
+// this minor slot as a `BakingSource::Minor`.
 use crate::baking_capability::MinorBakingSlot;
 use crate::cards::{CardDefinition, CardEffect, CardKind, PassiveRule, PostPlayDestination};
 use crate::model::Good;

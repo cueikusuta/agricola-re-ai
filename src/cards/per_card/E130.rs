@@ -330,6 +330,65 @@ mod live_tests {
             .unwrap_or_else(|| panic!("{improvement:?} is not offered"))
     }
 
+    /// A minor oven bought with the E130 discount opens its printed on-play
+    /// Bake Bread offer, and the offer survives a save/reload round trip.
+    #[test]
+    fn e130_discounted_minor_oven_opens_the_on_play_bake() {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+        let (_initial, mut game) = wish_for_children_setup();
+        game.cards.hands[0].push("E064".to_string());
+        game.public.players[0].supply.grain = 1;
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::FamilyGrowthWithRoom,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(pending) = step else {
+            panic!("E130 must open the discounted improvement offer");
+        };
+        let PendingKind::DiscountedImprovementAction { options, .. } = &pending.kind else {
+            panic!("expected the E130 discounted improvement offer, got {:?}", pending.kind);
+        };
+        let position = options
+            .iter()
+            .position(|option| {
+                matches!(option, MajorOrMinorOption::Minor { card_id, .. } if card_id == "E064")
+            })
+            .expect("the E064 hand minor must be offered with the discount");
+        let step = game
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(position),
+            })
+            .expect("the discounted minor oven play must resolve");
+        let Transition::Paused(pending) = step else {
+            panic!("E064 must open its on-play bake offer: {step:?}");
+        };
+        assert_eq!(pending.context["minor_oven_on_play"], true);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "E064"));
+
+        let saved = game.save_json().expect("save the paused bake offer");
+        let mut replay = Game::load_json(&saved).expect("replay the paused bake offer");
+        let food_before = replay.public.players[0].supply.food;
+        let grain_before = replay.public.players[0].supply.grain;
+        replay
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                        grain: 1,
+                    }],
+                }),
+            })
+            .expect("the on-play bake must resolve on the replayed state");
+        assert_eq!(replay.public.players[0].supply.food, food_before + 3);
+        assert_eq!(replay.public.players[0].supply.grain, grain_before - 1);
+        assert!(replay.pending.is_none());
+    }
+
     /// Contract cases `E130-normal` and `E130-timing-before-grow`: placing the
     /// worker on Basic Wish for Children opens the offer BEFORE the space's own
     /// family growth, and the chosen major is bought at one clay less while the

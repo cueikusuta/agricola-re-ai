@@ -132,9 +132,7 @@ pub fn card_definition() -> CardDefinition {
                 rule: CardRequirement::MinimumOccupations(3),
             },
             CardEffect::Prerequisite {
-                rule: CardRequirement::HasImprovementAnyOf {
-                    improvements: baking_improvements(),
-                },
+                rule: CardRequirement::HasBakingImprovement,
             },
         ],
         post_play: PostPlayDestination::PlayedArea,
@@ -261,9 +259,7 @@ mod tests {
                     rule: CardRequirement::MinimumOccupations(3),
                 },
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovementAnyOf {
-                        improvements: baking_improvements(),
-                    },
+                    rule: CardRequirement::HasBakingImprovement,
                 },
             ],
             "the definition carries exactly the two printed prerequisites"

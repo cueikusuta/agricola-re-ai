@@ -310,14 +310,24 @@ pub(crate) fn can_open_typed_bake_grant(
 /// The printed on-play free bake, after actual payment and zone movement.
 /// This is the existing AfterCardPlay cursor, so earlier E122 choices and
 /// later card/worker effects run exactly once around this optional child.
+/// The played card comes from the cursor itself (`card_index` in the owner's
+/// played area), so a minor improvement obtained through a granted or
+/// discounted improvement action (A095, E130) opens the same offer as a direct
+/// purchase; the trigger space only labels the decision.
 pub(crate) fn on_play_bake_offer(
     set: &crate::cards::CardSet,
     owner: &crate::model::Player,
-    action: &crate::engine::Action,
+    source: &str,
+    trigger_space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
-    let source = oven_purchase_card(action)?;
+    if !MinorBakingSlot::ON_PLAY_GRANT
+        .iter()
+        .any(|slot| slot.external_id() == source)
+    {
+        return None;
+    }
     if owner.played_cards.get(card_index)?.as_str() != source
         || !can_open_typed_bake_grant(set, owner)
     {
@@ -339,7 +349,7 @@ pub(crate) fn on_play_bake_offer(
         crate::pending::PendingKind::GrantedAction {
             source_card: source.to_owned(),
             action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
-            trigger_space: action.space,
+            trigger_space,
             optional: true,
         },
         String::new(),
@@ -651,11 +661,13 @@ pub(crate) fn typed_bake_grant_is_genuine(
                 .previous_player
                 .played_cards
                 .contains(source_card)
-            && oven_purchase_card(&completion.action) == Some(source_card.as_str())
+            && owner.played_cards.get(resume.after.card_index).map(String::as_str)
+                == Some(source_card.as_str())
             && on_play_bake_offer(
                 game.card_set.card_set(),
                 owner,
-                &completion.action,
+                source_card,
+                completion.action.space,
                 resume.after.card_index,
                 resume.after.effect_index,
             )
