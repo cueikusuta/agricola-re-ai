@@ -5404,8 +5404,11 @@ impl Session {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の小進歩の選択ではありません。".into());
             }
-            let PendingKind::MajorOrMinorImprovementAction { options, declinable, .. } =
-                &pending.kind
+            let PendingKind::MajorOrMinorImprovementAction {
+                options,
+                declinable,
+                ..
+            } = &pending.kind
             else {
                 return Err("小進歩の選択がありません。".into());
             };
