@@ -142,8 +142,14 @@ fn game_in_round_two_with_c117_played() -> Game {
 #[test]
 fn c117_orthogonal_neighbours_share_an_edge_only() {
     let clay = crate::model::action_board_orthogonal_neighbors(Space::ClayPit, 2, false);
-    assert!(clay.contains(&Space::DayLaborer), "Clay Pit shares an edge with Day Labourer");
-    assert!(clay.contains(&Space::Forest), "Clay Pit shares an edge with Forest");
+    assert!(
+        clay.contains(&Space::DayLaborer),
+        "Clay Pit shares an edge with Day Labourer"
+    );
+    assert!(
+        clay.contains(&Space::Forest),
+        "Clay Pit shares an edge with Forest"
+    );
     let forest = crate::model::action_board_orthogonal_neighbors(Space::Forest, 2, false);
     assert!(forest.contains(&Space::ClayPit));
     assert!(
@@ -155,10 +161,20 @@ fn c117_orthogonal_neighbours_share_an_edge_only() {
 #[test]
 fn c117_gains_one_wood_for_a_space_adjacent_to_own_worker() {
     let mut game = game_in_round_two_with_c117_played();
-    place(&mut game, 0, Space::DayLaborer, "seat 0 Day Labourer must complete");
+    place(
+        &mut game,
+        0,
+        Space::DayLaborer,
+        "seat 0 Day Labourer must complete",
+    );
     place(&mut game, 1, Space::GrainSeeds, "seat 1 round-2 filler");
     let wood_before = game.public.players[0].supply.wood;
-    place(&mut game, 0, Space::ClayPit, "seat 0 Clay Pit must complete");
+    place(
+        &mut game,
+        0,
+        Space::ClayPit,
+        "seat 0 Clay Pit must complete",
+    );
     assert_eq!(
         game.public.players[0].supply.wood,
         wood_before + 1,
@@ -172,17 +188,32 @@ fn c117_does_not_trigger_on_a_diagonal_or_foreign_worker() {
     place(&mut game, 0, Space::Forest, "seat 0 Forest must complete");
     place(&mut game, 1, Space::GrainSeeds, "seat 1 round-2 filler");
     let wood_before = game.public.players[0].supply.wood;
-    place(&mut game, 0, Space::DayLaborer, "seat 0 Day Labourer must complete");
+    place(
+        &mut game,
+        0,
+        Space::DayLaborer,
+        "seat 0 Day Labourer must complete",
+    );
     assert_eq!(
         game.public.players[0].supply.wood, wood_before,
         "Forest is only diagonal to Day Labourer, so C117 grants nothing"
     );
 
     let mut other = game_in_round_two_with_c117_played();
-    place(&mut other, 1, Space::DayLaborer, "seat 1 Day Labourer must complete");
+    place(
+        &mut other,
+        1,
+        Space::DayLaborer,
+        "seat 1 Day Labourer must complete",
+    );
     let other_wood_before = other.public.players[1].supply.wood;
     place(&mut other, 0, Space::GrainSeeds, "seat 0 round-2 filler");
-    place(&mut other, 1, Space::ClayPit, "seat 1 Clay Pit must complete");
+    place(
+        &mut other,
+        1,
+        Space::ClayPit,
+        "seat 1 Clay Pit must complete",
+    );
     assert_eq!(
         other.public.players[1].supply.wood, other_wood_before,
         "seat 1 does not own C117, so their adjacent placements grant nothing"
