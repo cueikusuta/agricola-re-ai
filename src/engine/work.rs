@@ -716,6 +716,35 @@ impl Game {
         self.next_worker_or_round(None, None)
     }
 
+    /// E062 発酵生地 (Sour Dough): once per round, before placing a person,
+    /// when every player still holds at least one unplaced person, the owner
+    /// may skip the placement without consuming a person and take a Bake
+    /// Bread action instead. Wired by played-card id (D053 pattern).
+    fn e062_eligible(&self, player: usize) -> bool {
+        self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E062")
+            && !self.public.card_uses.contains_key("E062")
+            && (0..self.public.players.len())
+                .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
+            && crate::engine::can_bake_bread(&self.public.players[player])
+    }
+
+    pub(crate) fn can_declare_e062(&self, player: usize) -> bool {
+        self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.e062_eligible(player)
+    }
+
+    pub(super) fn declare_e062(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_e062(player) {
+            return Err("E062 skip unavailable".into());
+        }
+        self.public.card_uses.insert("E062".to_owned(), 1);
+        crate::engine::bake_bread_max(&mut self.public.players[player])?;
+        self.next_worker_or_round(None, None)
+    }
+
     /// E093 牽引役 (Motivator): on the owner's first work turn of each round,
     /// when every farmyard space is used and a person token is still in the
     /// general supply, the owner may place one person from supply that round
@@ -3020,6 +3049,17 @@ impl Game {
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
+                }
+                Detail::BakeWithSources { baking } => {
+                    if baking.is_empty() {
+                        return Err("must bake at least one grain".into());
+                    }
+                    self.apply_before_bake_gains_for(id)?;
+                    baking::bake_registered_sources(
+                        self.card_set.card_set(),
+                        &mut self.public.players[id],
+                        baking,
+                    )?;
                 }
                 _ => return Err("sow/bake details required".into()),
             },

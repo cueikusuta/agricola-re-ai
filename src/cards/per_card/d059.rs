@@ -32,16 +32,12 @@
 // needs_resolution` and the ledger keeps `implementation_status: in_progress`
 // (machine-synced to this partial per-card implementation, whose open parts
 // stay recorded in the spec):
-// - Executing the return itself. The prerequisite only requires *owning* a
-//   Fireplace; no engine path removes it from the owner and pushes it back to
-//   the supply board yet (V08 `return_improvement`). A060 and D060 are held open
-//   the same way.
-// - The multi-type counting rule (playable via the Minor OR the Major
-//   Improvement action, and scoring as exactly one minor or one major
-//   improvement, never both). `CardKind::MultiType` records the printed kind and
-//   fail-closes the card out of the deal pool (`registry.rs`
-//   `has_unwired_gameplay_effect`), so no game is dealt a card whose printed
-//   return cost cannot be paid.
+// - Executing the return itself is implemented since Issue #3983: the play
+//   dispatcher (`src/card_events/dispatch/play.rs`) moves the owned Fireplace
+//   back to the supply board once, after the Replace prerequisite saw it, and
+//   `registry::deal_kind` deals D059 through its minor card back.
+// - The multi-type counting rule is registered in
+//   `crate::multi_role_card_ops` (minor or major, one role per check).
 // - The Bake Bread rate (1 grain -> 2 food). It is this card's *facility* rate
 //   for the shared "Bake Bread" action, usable for any number of grain, while
 //   the only per-bake hooks (`BeforeBakeBreadOptionalExchange` /
@@ -198,8 +194,8 @@ mod tests {
         AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardSet,
         CommitBoundary, PostPlayDestination,
     };
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Improvement, Player};
+    use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
+    use crate::model::{Animal, Config, Game, Good, Improvement, Player, Space};
     use crate::multi_type_hearth_ops::{
         can_return_for_earth_oven, earth_oven_anytime_rate, HearthConvertible, ReturnableHearth,
         EARTH_OVEN_VP,
@@ -446,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn d059_is_collected_and_registered_but_stays_out_of_the_deal_pool() {
+    fn d059_is_collected_and_dealt_through_its_minor_card_back() {
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which verified_band_a_cards() chains.
         let collected = all_per_card_definitions();
@@ -454,17 +450,15 @@ mod tests {
         assert_eq!(defined, Some(card_definition()));
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
 
-        // The registry keeps the definition (audit and observation surface), but
-        // a MultiType card is fail-closed out of the dealing pool while its
-        // printed return cost still cannot be paid.
+        // Issue #3983: the Fireplace return is executed by the play dispatcher,
+        // so the registry deals D059 through its minor card back while the
+        // printed multi-type role stays in the per-card definition.
         let registry = default_registry();
         assert!(registry.get_by_external(CARD).is_some());
         for players in 2..=4usize {
             let set = card_set_for_game(players, true);
-            assert!(
-                set.definition(CARD).is_none(),
-                "D059 stays out of the {players}-player pool until the cost is live"
-            );
+            let dealt = set.definition(CARD).expect("D059 is dealt");
+            assert_eq!(dealt.kind, CardKind::MinorImprovement);
         }
     }
 
@@ -596,7 +590,7 @@ mod tests {
     /// return. When the V04/V08 vocabulary lands, this test is updated in the
     /// same PR that implements them.
     #[test]
-    fn d059_bake_rate_and_return_cost_stay_recorded_as_unresolved() {
+    fn d059_bake_rate_stays_recorded_as_unresolved() {
         // No bake hook is defined, so a one-unit exchange cannot stand in for
         // the printed facility rate.
         for effect in &card_definition().effects {
@@ -620,10 +614,89 @@ mod tests {
             .map(|item| item.as_str().expect("unresolved field text"))
             .collect();
         let mentions = |needle: &str| unresolved.iter().any(|text| text.contains(needle));
-        assert_eq!(unresolved.len(), 3);
-        assert!(mentions("return_improvement"), "the Fireplace return stays open");
-        assert!(mentions("multi_type"), "the multi-type rule stays open");
+        assert_eq!(unresolved.len(), 1, "only the V04 bake facility rate stays open");
         assert!(mentions("パン焼き"), "the Bake Bread rate stays open");
+        assert!(!mentions("return_improvement"), "the Fireplace return is executed");
+        assert!(!mentions("multi_type"), "the multi-type rule is registered");
         assert_eq!(spec["review"]["implementation_status"], "in_progress");
+    }
+
+    /// Issue #3983: the engine play path returns the owned Fireplace to the
+    /// supply board. Seat 0 owns Fireplace2, plays D059 from hand on the
+    /// Meeting Place minor channel, and the Fireplace is back on the board
+    /// exactly once while the card lands in the played area with 3 points.
+    #[test]
+    fn d059_engine_play_returns_the_fireplace_to_the_supply_board() {
+        let set = card_set_for_game(2, true);
+        assert!(
+            set.definition(CARD).is_some(),
+            "D059 must be in the default 2-player deal pool"
+        );
+        let mut hands: Vec<Vec<String>> = vec![vec![CARD.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(
+                    available
+                        .by_ref()
+                        .take(7 - count)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3983,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("D059 play scenario");
+        let market = &mut game.public.improvement_market;
+        let position = market
+            .iter()
+            .position(|improvement| *improvement == Improvement::Fireplace2)
+            .expect("Fireplace2 starts on the supply board");
+        market.remove(position);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing D059 with Fireplace2 owned must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 3);
+        assert!(
+            !owner.improvements.contains(&Improvement::Fireplace2),
+            "the returned Fireplace leaves the owner"
+        );
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Fireplace2)
+                .count(),
+            1,
+            "the Fireplace is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after the D059 play returned the Fireplace");
     }
 }
