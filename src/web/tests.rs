@@ -13084,7 +13084,9 @@ fn c060_web_before_bake_offer_builds_and_declines() {
     game.cards.undealt.retain(|id| id != "C060");
     for oven in [Improvement::ClayOven, Improvement::StoneOven] {
         for player in &mut game.public.players {
-            player.improvements.retain(|improvement| *improvement != oven);
+            player
+                .improvements
+                .retain(|improvement| *improvement != oven);
         }
         if !game.public.improvement_market.contains(&oven) {
             game.public.improvement_market.push(oven);
