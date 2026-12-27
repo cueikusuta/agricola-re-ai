@@ -1313,7 +1313,10 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
-    if game.pending().is_some_and(|p| e130_discounted_pending(p, 0)) {
+    if game
+        .pending()
+        .is_some_and(|p| e130_discounted_pending(p, 0))
+    {
         return game.preview_resume_e130_discounted(choice, space);
     }
     if game
@@ -1724,9 +1727,7 @@ pub(crate) fn e130_discounted_view(
         return None;
     };
     if pending.player != 0
-        || !game
-            .public
-            .players[0]
+        || !game.public.players[0]
             .played_cards
             .iter()
             .any(|id| id == source_card)
@@ -6044,7 +6045,10 @@ impl Session {
             }
             return Ok(());
         }
-        if projection.pending().is_some_and(|p| e130_discounted_pending(p, 0)) {
+        if projection
+            .pending()
+            .is_some_and(|p| e130_discounted_pending(p, 0))
+        {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -7900,9 +7904,7 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
-            _ if e130_discounted_pending(pending, 0) => {
-                e130_discounted_answer(input, pending)?
-            }
+            _ if e130_discounted_pending(pending, 0) => e130_discounted_answer(input, pending)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?

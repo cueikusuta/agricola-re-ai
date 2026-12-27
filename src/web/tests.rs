@@ -10507,7 +10507,9 @@ fn e130_web_live_offer_can_decline_or_buy_at_discount() {
             .resolve_decision(&json!({"decision_id":id+1,"option":fireplace}))
             .is_err());
         assert!(session
-            .resolve_decision(&json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()}))
+            .resolve_decision(
+                &json!({"decision_id":id,"option":offer["options"].as_array().unwrap().len()})
+            )
             .is_err());
         assert!(session
             .resolve_decision(&json!({"decision_id":id,"option":null,"extra":1}))
