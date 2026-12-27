@@ -38,6 +38,7 @@ mod tests {
         game.cards.undealt.retain(|id| id != "A100");
         game.public.players[0].played_cards.push("A100".to_owned());
         game.public.players[0].family = 3;
+        game.public.work_quota[0] = 3;
         game.public.active_player = 0;
         game
     }
@@ -56,6 +57,8 @@ mod tests {
             })
             .unwrap();
         }
+        assert_eq!(game.public.round, 1);
+        assert_eq!(game.public.workers_placed, vec![2, 2]);
         game.public.players[0].supply.set(Good::Food, food);
         game.apply_with_decisions(Action {
             space: last,
