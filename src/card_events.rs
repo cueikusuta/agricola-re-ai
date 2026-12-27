@@ -1975,3 +1975,40 @@ fn handle_after_improvement_pay_printed_cost_building_resource_for_food(
     }
     Ok(EffectResult::Resolved)
 }
+
+/// E022 ゲストルーム (Guest Room): the on-play "immediately place any amount of
+/// food from your supply on this card" offer.
+///
+/// The amount is the owner's choice, so the post-work `AfterCardPlay` scans
+/// queue a `PendingKind::ChooseGain` whose options are every amount
+/// `0..=supply` as `(food, n)`; resolving it moves exactly that many food from
+/// the supply onto the card's own counter (`public.card_accumulations`) instead
+/// of gaining them (the E022 branch in `model::pending_resume`). The offer is
+/// skipped when the owner holds no food, because "place 0" would then be the
+/// only legal answer.
+pub(crate) fn e022_food_on_card_decision(
+    player: &crate::model::Player,
+    owner: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let available = player.supply.get(crate::model::Good::Food);
+    if available == 0 {
+        return None;
+    }
+    let options = (0..=available)
+        .map(|amount| crate::pending::GainOption {
+            good: crate::model::Good::Food,
+            amount,
+        })
+        .collect();
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::ChooseGain {
+            source_card: "E022".to_owned(),
+            options,
+        },
+        state_hash_before: String::new(),
+        context: serde_json::json!({ "source_card": "E022", "place_on_card": true }),
+        continuation: crate::pending::Continuation::None,
+    })
+}

@@ -1594,6 +1594,8 @@ fn prerequisites_met_in_context(
             // cards in front. Only a context built from the public state can
             // see the other seats; the boardless context reports `None` and
             // the window stays closed rather than guessing a table.
+            // B022: family-size cap, judged before cost payment.
+            CardRequirement::MaximumFamilyMembers(max) => player.family <= *max,
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,

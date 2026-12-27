@@ -946,6 +946,17 @@ pub struct Player {
     /// E012 家畜の寝床: +1 animal per unfenced stable.
     #[serde(default)]
     pub unfenced_stable_bonus: u32,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched by
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
+    /// derived live from board state (see
+    /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
+    /// serialization so existing saves and the LOG_VERSION=5 state hash
+    /// stay byte-identical; deliberately absent from
+    /// `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c089_stable_master: bool,
     /// E012 家畜の寝床: +2 animals per pasture that contains a stable.
     #[serde(default)]
     pub pasture_with_stable_bonus: u32,
