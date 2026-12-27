@@ -10469,7 +10469,7 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             for (seat, hand) in hands.iter_mut().enumerate() {
                 let count = if kind == CardKind::Occupation && seat == 0 {
-                    5
+                    6
                 } else {
                     7
                 };
