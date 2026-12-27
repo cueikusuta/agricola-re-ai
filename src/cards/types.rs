@@ -1509,6 +1509,18 @@ pub enum PassiveRule {
     OneUnfencedStableCapacity3,
 }
 
+/// Single shared constant for the major improvements on the bottom row of the
+/// supply board (shared between `MajorViaMinorScope::SupplyBoardBottomRow` and
+/// bottom-row counting).
+pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 5] = [
+    Improvement::ClayOven,
+    Improvement::StoneOven,
+    Improvement::Joinery,
+    Improvement::Pottery,
+    Improvement::Basketry,
+];
+
+/// Which major improvements a remapping or scoped-discount rule targets.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MajorViaMinorScope {
@@ -1989,6 +2001,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
