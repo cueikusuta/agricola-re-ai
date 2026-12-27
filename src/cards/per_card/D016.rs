@@ -149,8 +149,8 @@ mod tests {
 
     #[test]
     fn d016_live_sheep_market_offers_and_builds_a_stable_before_the_action() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, RoundCard};
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::model::{Animal, Config, Game, RoundCard};
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = crate::cards::verified_basic_card_set(2).unwrap();
@@ -172,10 +172,13 @@ mod tests {
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.active_player = 0;
         game.public.revealed[0] = RoundCard::SheepMarket;
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
         let transition = game
             .apply_with_decisions(Action {
                 space: Space::SheepMarket,
-                detail: Detail::None,
+                detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
             })
             .expect("player 0 uses Sheep Market");
         let Transition::Paused(decision) = transition else {
