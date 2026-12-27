@@ -803,4 +803,110 @@ mod tests {
         assert_eq!(accepted.public.players[0].supply.food,game.public.players[0].supply.food+2);
     }
 
+    #[test]
+    fn b140_counts_only_actual_c104_collector_farm_animal() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        let mut set = card_set_for_game(4, true);
+        if set.definition("B140").is_none() {
+            set.definitions.push(card_definition());
+        }
+        let featured = ["B140", "C104"];
+        assert!(featured.iter().all(|id| set.definition(id).is_some()));
+        let mut hands = vec![
+            featured.map(str::to_owned).to_vec(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 3722,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action { space, detail }).unwrap();
+        };
+        for round in 1..=2 {
+            work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: (if round == 1 { "B140" } else { "C104" }).into(),
+                },
+            );
+            for (seat, space) in [(1, Space::Forest), (2, Space::Grove), (3, Space::Copse)] {
+                work(&mut game, seat, space, Detail::None);
+            }
+            if round == 2 {
+                break;
+            }
+            work(&mut game, 0, Space::DayLaborer, Detail::None);
+            for (seat, space) in [(1, Space::Fishing), (2, Space::ClayPit), (3, Space::Hollow)] {
+                work(&mut game, seat, space, Detail::None);
+            }
+        }
+        let before = &game.public.players[0];
+        assert_eq!(game.public.round, 2);
+        assert_eq!(before.work_phase_farmyard_goods_placed, 0);
+        assert_eq!(before.pet, None);
+        let food = before.supply.food;
+        for animal in [false, true] {
+            let mut branch = game.clone();
+            // Both selections gain food and the same four construction
+            // resources. The sixth good is grain or a farmyard sheep.
+            let mask = if animal { 159 } else { 63 };
+            let option = (0..210)
+                .find(|&index| {
+                    crate::cards::per_card_generated::c104::selection(0, index).ok() == Some(mask)
+                })
+                .unwrap();
+            work(
+                &mut branch,
+                0,
+                Space::Collector,
+                Detail::CardActionSpaceChoice { option },
+            );
+            assert_eq!(branch.public.players[0].pet, animal.then_some(Animal::Sheep));
+            assert_eq!(
+                branch.public.players[0].work_phase_farmyard_goods_placed,
+                u32::from(animal)
+            );
+            assert_eq!(branch.public.players[0].supply.food, food + 1);
+            for (seat, space) in [(1, Space::Fishing), (2, Space::ClayPit), (3, Space::Hollow)] {
+                work(&mut branch, seat, space, Detail::None);
+            }
+            assert_eq!(branch.public.round, 3);
+            assert_eq!(
+                branch.public.players[0].supply.food,
+                food + 1 + 2 * u32::from(animal)
+            );
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
 }
