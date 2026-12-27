@@ -247,6 +247,25 @@ impl Game {
         )
     }
 
+    /// Finish the actual E146 printed-cost choice before manual harvest.
+    pub(crate) fn preview_resume_e146_printed_cost(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind,PendingKind::AfterImprovementPrintedCostGain {..})
+                && matches!(&pending.continuation,crate::pending::Continuation::PostWork {completion,..}
+                    if completion.action.space==space)
+        }) || !matches!(&resolution,PendingResolution::AfterImprovementPrintedCostGain {..}) {
+            return Err("expected the actual E146 printed-cost choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_renovation_exchange(
         &mut self,
         resolution: PendingResolution,

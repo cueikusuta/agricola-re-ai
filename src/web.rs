@@ -696,6 +696,10 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || matches!(
+                                &p.kind,
+                                PendingKind::AfterImprovementPrintedCostGain { .. }
+                            )
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1110,6 +1114,12 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| matches!(&p.kind, PendingKind::AfterImprovementPrintedCostGain { .. }))
+    {
+        return game.preview_resume_e146_printed_cost(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1259,8 +1269,44 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn e146_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    let PendingKind::AfterImprovementPrintedCostGain {
+        source_card,
+        improvement,
+        gains,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if pending.player != 0 || source_card != "E146" || gains.is_empty() {
+        return None;
+    }
+    Some(
+        json!({"type":"e146_printed_cost_gain","decision_id":id,"source_card":source_card,
+        "improvement":improvement,"gains":gains}),
+    )
+}
+fn e146_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    e146_view(pending, id).ok_or("現在の転売人の選択ではありません。")?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("受領または辞退を選んでください。".into());
+    }
+    let confirmed = input["confirmed"]
+        .as_bool()
+        .ok_or("受領または辞退を選んでください。")?;
+    Ok(PendingResolution::AfterImprovementPrintedCostGain { confirmed })
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = e146_view(decision, id) {
+        return Some(offer);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1420,6 +1466,11 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("e146_printed_cost_gain") => e146_answer(
+                input,
+                game.pending().ok_or("転売人の選択がありません。")?,
+                *id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -2393,6 +2444,17 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterImprovementPrintedCostGain { .. }
+                    )
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::AfterImprovementPrintedCostGain { confirmed: true },
+                    )?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -2841,6 +2903,8 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::AfterImprovementPrintedCostGain {..} =>
+                    e146_view(pending,pending.id).unwrap_or(Value::Null),
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
@@ -4093,6 +4157,29 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection
+            .pending()
+            .is_some_and(|p| e146_view(p, p.id).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(p) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("転売人の選択を再現できません。".into());
+                };
+                if e146_view(&p, p.id).is_none() {
+                    return Err("転売人の選択を再現できません。".into());
+                }
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .and_then(|p| shelter_offer(&projection, p, 0))
@@ -5511,6 +5598,9 @@ impl Session {
                     input,
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
+            }
+            PendingKind::AfterImprovementPrintedCostGain { .. } => {
+                e146_answer(input, pending, pending.id)?
             }
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
