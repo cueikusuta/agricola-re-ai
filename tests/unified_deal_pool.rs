@@ -52,7 +52,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
         ("A132", 3),
         ("A150", 4),
         ("A154", 4),
-        ("A156", 4),
         ("A158", 4),
         ("A160", 4),
         ("C149", 4),

@@ -1753,6 +1753,17 @@ impl PendingKind {
             // callers still receive the owner's accept/decline choice, and the
             // decline travels as a real `pending_resolution` event so replay
             // stays exact.
+            // A156 買い付け人: the printed optional food gift is DECLINED on
+            // the one-shot headless path so simulations never spend food without
+            // a decision. Interactive callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A156" && payload["type"] == "a156_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
             // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
             // is optional, so the one-shot headless path DECLINES it and the
             // bake proceeds with whatever the player already owns. Interactive
