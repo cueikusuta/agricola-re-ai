@@ -11,6 +11,8 @@ on:
       - 'tests/**/*.rs'
       - 'tests/test_player_model_growth.py'
       - 'tests/test_card_reachability.py'
+      - 'tests/test_card_status_drift.py'
+      - 'data/bga-card-specs/**'
       - '.github/workflows/card-audits.yml'
   workflow_dispatch:
 
@@ -36,3 +38,9 @@ jobs:
         run: |
           python3 scripts/audit_card_reachability.py --check
           python3 -m unittest discover -s tests -p test_card_reachability.py -v
+      - name: Card status drift unit tests
+        run: python3 -m unittest discover -s tests -p test_card_status_drift.py -v
+      # 台帳がコード証拠より遅れている枚数は報告のみ（既存PRを落とさない）。
+      - name: Report ledger vs code-evidence drift (non-blocking)
+        continue-on-error: true
+        run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"

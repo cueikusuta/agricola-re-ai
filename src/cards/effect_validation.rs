@@ -287,6 +287,9 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::StartRoundGainIfLessonsOccupants { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationGrew { amount, .. }
                         | CardEffect::StartRoundGainIfAccumulationAtLeast { amount, .. }
+                        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll {
+                            amount, ..
+                        }
                         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { amount, .. }
                         | CardEffect::OnPlayGainIfRoomCount { amount, .. }
                         | CardEffect::OnPlayGainIfRemainingRounds { amount, .. }
@@ -675,7 +678,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B128 配管工: the granted renovation is an extra
+                        // action and reports the neutral unit for the sanity
+                        // check (it grants no good by itself).
+                        | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
