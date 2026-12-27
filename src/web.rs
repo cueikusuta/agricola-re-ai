@@ -2782,10 +2782,7 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0
-                    && matches!(
-                        pending.kind,
-                        PendingKind::C152PuppeteerInterrupt { .. }
-                    )
+                    && matches!(pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
                 {
                     let choice = pending
                         .headless_default_resolution()
@@ -5890,10 +5887,7 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if matches!(
-            pending.kind,
-            PendingKind::C152PuppeteerInterrupt { .. }
-        ) {
+        if matches!(pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の人形使いの割り込み選択ではありません。".into());
             }
@@ -5911,9 +5905,8 @@ impl Session {
                 }
             };
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(
-                PendingResolution::C152PuppeteerInterrupt { detail },
-            )?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt { detail })?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;
