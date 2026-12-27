@@ -2147,6 +2147,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D096 家具調達人: after building one or more new rooms, may take one
+    /// Major or Minor Improvement action per room built, with the wood cost
+    /// reduced by `discount` (wood-free improvements remain eligible).
+    AfterRoomBuildDiscountedImprovementAction {
+        discount: u32,
+    },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
@@ -2216,6 +2222,14 @@ pub enum CardEffect {
         space: Space,
         give_good: Good,
         give_amount: u32,
+    },
+    /// C131 Private Teacher: after using `space` (GrainSeeds) while any
+    /// Lessons space is occupied by any player, optionally pay `food_cost`
+    /// food to play 1 occupation from hand.
+    AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+        card_id: String,
+        space: Space,
+        food_cost: u32,
     },
     /// A082 労働証明書: after using any action space, optionally take 1 building material
     /// from 1 building-material accumulation space with at least `min_on_space` materials.

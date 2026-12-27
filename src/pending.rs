@@ -1662,6 +1662,14 @@ impl PendingDecision {
         None
     }
 
+    pub(crate) fn is_d096_improvement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                if source_card == "D096"
+        )
+    }
+
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B060"

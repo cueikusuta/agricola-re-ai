@@ -3974,8 +3974,8 @@ pub(super) fn handle_after_worker_bonus_points(
         }
     }
     let p = &mut ctx.player;
-    p.card_points = p
-        .card_points
+    p.bonus_points = p
+        .bonus_points
         .checked_add(i32::try_from(amount).unwrap_or(i32::MAX))
         .ok_or("bonus point overflow")?;
     Ok(EffectResult::Resolved)
@@ -4618,6 +4618,50 @@ pub(super) fn handle_after_worker_forest_return_to_play_free_occ(
                 "space": space,
                 "cost_good": give_good,
                 "cost_amount": give_amount,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+pub(super) fn handle_after_worker_space_play_occupation_if_lessons_occupied(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(space)
+        || !(ctx.used_spaces.contains(&Space::Lessons)
+            || ctx.used_spaces.contains(&Space::ExtraLessons))
+        || ctx.player.supply.get(Good::Food) < food_cost
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let has_occ = owner < ctx.cards.hands.len()
+        && ctx.cards.hands[owner].iter().any(|cid| {
+            ctx.card_set
+                .definition(cid)
+                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+        });
+    if !has_occ {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "play_occupation_for_food",
+                "space": space,
+                "cost_good": Good::Food,
+                "cost_amount": food_cost,
             }),
         },
         String::new(),

@@ -4225,14 +4225,22 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::MajorOrMinorImprovementAction { options, .. },
+                PendingKind::MajorOrMinorImprovementAction {
+                    source_card,
+                    options,
+                    ..
+                },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {
                 // A095 釣り師: the granted "Major or Minor Improvement" action
                 // plays exactly one improvement and nothing else. `None`
                 // declines (only a declinable decision may offer that; the
                 // pattern `validate_resolution` already refused it otherwise).
+                let is_d096 = source_card == "D096";
                 let Some(position) = option else {
+                    if is_d096 {
+                        self.queue_d096_next_improvement_offer(pending)?;
+                    }
                     return Ok(());
                 };
                 // C096: the repeat costs its printed 1 food, paid only on
@@ -4254,6 +4262,45 @@ impl Game {
                     && matches!(candidate, crate::pending::MajorOrMinorOption::Major { .. })
                 {
                     return Err("D102 granted action is a minor improvement only".into());
+                }
+                if is_d096 {
+                    let offered = match candidate {
+                        crate::pending::MajorOrMinorOption::Major { cost, .. }
+                        | crate::pending::MajorOrMinorOption::Minor { cost, .. } => cost,
+                    };
+                    let base = match candidate {
+                        crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
+                            let item = *Improvement::ALL
+                                .iter()
+                                .find(|imp| imp.id() == improvement_id.as_str())
+                                .ok_or("unknown major improvement in decision")?;
+                            let player = &self.public.players[pending.player];
+                            crate::improvement_discount_ops::cost_bundle(
+                                &crate::engine::major_cost(player, item),
+                            )
+                        }
+                        crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                            let card = self
+                                .card_set
+                                .definition(card_id)
+                                .ok_or("unknown minor improvement in decision")?;
+                            let player = &self.public.players[pending.player];
+                            crate::cards::card_costs(card, player, 0, None)
+                                .ok_or("the minor improvement cost overflowed")?
+                        }
+                    };
+                    let base_wood = base.get(&crate::model::Good::Wood).copied().unwrap_or(0);
+                    let offered_wood = offered.get(&crate::model::Good::Wood).copied().unwrap_or(0);
+                    let credit = base_wood.saturating_sub(offered_wood);
+                    if credit > 0 {
+                        let current = self.public.players[pending.player]
+                            .supply
+                            .get(crate::model::Good::Wood);
+                        self.public.players[pending.player].supply.set_uncounted(
+                            crate::model::Good::Wood,
+                            current.saturating_add(credit),
+                        );
+                    }
                 }
                 match candidate {
                     crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
@@ -4304,6 +4351,9 @@ impl Game {
                             &mut self.public.players,
                             item,
                         )?;
+                        if is_d096 {
+                            self.queue_d096_next_improvement_offer(pending)?;
+                        }
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
@@ -4400,14 +4450,19 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        crate::card_zones::handle_post_play_destination(
+                        let result = crate::card_zones::handle_post_play_destination(
                             &mut ctx,
                             &card_set,
                             pending.player,
                             card_id,
                             num_players,
                         )
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| e.to_string());
+                        result?;
+                        if is_d096 {
+                            self.queue_d096_next_improvement_offer(pending)?;
+                        }
+                        Ok(())
                     }
                 }
             }
@@ -6203,6 +6258,66 @@ impl Game {
         .map_err(|error| format!("D093 could not return the person home: {error}"))?;
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
+        Ok(())
+    }
+
+    fn queue_d096_next_improvement_offer(
+        &mut self,
+        pending: &PendingDecision,
+    ) -> Result<(), String> {
+        let remaining = pending
+            .context
+            .get("d096_remaining_offers")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        if remaining == 0 {
+            return Ok(());
+        }
+        let discount = pending
+            .context
+            .get("d096_discount")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or(1);
+        let player = pending.player;
+        let options = crate::improvement_discount_ops::d096_improvement_options(
+            &self.card_set,
+            &self.public.players[player],
+            &self.cards.hands[player],
+            &self.public.improvement_market,
+            self.public.round,
+            discount,
+        );
+        if options.is_empty() {
+            return Ok(());
+        }
+        let trigger_space = match &pending.kind {
+            PendingKind::MajorOrMinorImprovementAction { trigger_space, .. } => *trigger_space,
+            _ => crate::model::Space::FarmExpansion,
+        };
+        let mut context = pending.context.clone();
+        context["card"] = serde_json::json!("D096");
+        context["d096_discount"] = serde_json::json!(discount);
+        context["d096_remaining_offers"] = serde_json::json!(remaining - 1);
+        let mut child = PendingDecision::new(
+            self.next_decision_id,
+            player,
+            PendingKind::MajorOrMinorImprovementAction {
+                source_card: "D096".to_string(),
+                options,
+                trigger_space,
+                declinable: true,
+            },
+            String::new(),
+            context,
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")?;
+        child.continuation = pending.continuation.clone();
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
         Ok(())
     }
 }

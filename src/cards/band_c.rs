@@ -1876,7 +1876,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                     card_id: "C130".to_owned(),
-                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    pair: crate::accum_hetero_ops::SpacePair::GroveHollow,
                     give_good: Good::Reed,
                     give_amount: 2,
                 },

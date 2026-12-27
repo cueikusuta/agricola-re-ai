@@ -1251,6 +1251,10 @@ pub enum RoundSpaceAction {
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
     },
+    /// Optional paid purchase of the reserved good at round start.
+    BuyPayload {
+        food_cost: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1793,6 +1797,18 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // B023 最終章 lets its owner use round 14's action space before it is
+        // revealed; Game::available_spaces exposes that early option, so
+        // structural validation must accept the same use by an owner.
+        if card_set_enabled
+            && self.round < 14
+            && self
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "B023"))
+        {
+            available.insert(Space::FarmRedevelopment);
+        }
         available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
@@ -3724,6 +3740,59 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // A022 電報 / D022 労働許可証: an action-less Marker delivery is a
+            // person parked on the marked round from the general supply. When
+            // that round starts it becomes one extra placement for this round
+            // only; the round boundary rebuilds work_quota from family and
+            // clears temporary_workers, so the person returns to the supply.
+            for seat in 0..players {
+                let due_persons: Vec<String> = self.public.players[seat]
+                    .round_space_deliveries
+                    .get_mut(&self.public.round)
+                    .map(|entries| {
+                        let mut due = Vec::new();
+                        entries.retain(|delivery| {
+                            if delivery.action.is_none()
+                                && matches!(
+                                    &delivery.payload,
+                                    crate::model::RoundSpacePayload::Marker
+                                )
+                            {
+                                due.push(delivery.card_id.clone());
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        due
+                    })
+                    .unwrap_or_default();
+                if self.public.players[seat]
+                    .round_space_deliveries
+                    .get(&self.public.round)
+                    .is_some_and(|entries| entries.is_empty())
+                {
+                    self.public.players[seat]
+                        .round_space_deliveries
+                        .remove(&self.public.round);
+                }
+                for source_card in due_persons {
+                    if self.public.players[seat].family
+                        >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                    {
+                        continue;
+                    }
+                    if let Some(quota) = self.public.work_quota.get_mut(seat) {
+                        *quota = quota.saturating_add(1);
+                    }
+                    crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                        &mut self.public,
+                        seat,
+                        source_card,
+                        crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                    );
+                }
+            }
             // Drain automatic deliveries left by sources without a collection hook.
             for offset in 0..players {
                 let seat = (self.public.start_player + offset) % players;

@@ -216,6 +216,17 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+            card_id,
+            space,
+            food_cost,
+        } => handle_after_worker_space_play_occupation_if_lessons_occupied(
+            ctx,
+            card_id,
+            *space,
+            *food_cost,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
             card_id,
             min_on_space,

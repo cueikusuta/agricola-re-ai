@@ -220,7 +220,7 @@ fn resolution_routes_preserve_special_cases() {
         )
         .unwrap();
     }
-    assert_eq!(ctx.player.card_points, 1);
+    assert_eq!(ctx.player.bonus_points, 1);
     assert!(ctx.player.farm.iter().any(|cell| cell.clay_tokens == 1));
     assert!(resolve_effect(
         &mut ctx,
