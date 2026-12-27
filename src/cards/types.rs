@@ -544,6 +544,19 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and CardSet::content_hash
     /// stay identical.
     ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
+    /// E022 ゲストルーム (Guest Room): spend `cost` units of `good` held on this
+    /// card's own counter (`public.card_accumulations`, placed there at play by
+    /// the card's on-play food placement) to place one person from the owner's
+    /// personal supply in the current round. The grant is the V05 round-only
+    /// person model (`work_quota += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`, the E093 /
+    /// E125 shape): the family never grows, the guest is not fed at the harvest
+    /// and returns to the supply at the round boundary, and one use needs a
+    /// person token still in the supply (`family < 5`). The payload is
+    /// `AnytimePayload::Simple` (nothing else to choose). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -601,6 +614,8 @@ impl AnytimeActionKind {
             Self::ExchangeStoredDistinctForPoints { tiers } => {
                 tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
+            // E022 ゲストルーム: the discard of stored food must be a real cost.
+            Self::SpendCardCounterForTemporaryWorker { cost, .. } => *cost > 0,
             _ => true,
         }
     }
@@ -1980,6 +1995,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

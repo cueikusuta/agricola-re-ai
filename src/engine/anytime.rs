@@ -296,6 +296,23 @@ impl Game {
                             });
                         }
                     }
+                    // E022 ゲストルーム: offer the discard only while the card
+                    // still holds the food AND a person token is left in the
+                    // personal supply (`family < 5`, the E093/E125 bound).
+                    crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker {
+                        good,
+                        cost,
+                    } => {
+                        if self.card_counter_amount(player, card_id, *good) >= *cost
+                            && p.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                        {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement {
                         cost,
                     } => {
@@ -874,6 +891,18 @@ impl Game {
             .get(&player)
             .and_then(|cards| cards.get(card_id))
             .map(|goods| goods.values().copied().sum())
+            .unwrap_or(0)
+    }
+
+    /// Units of one `good` held on `card_id`'s own counter for `player`
+    /// (E022 ゲストルーム's stored food reads exactly this).
+    fn card_counter_amount(&self, player: usize, card_id: &str, good: Good) -> u32 {
+        self.public
+            .card_accumulations
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+            .and_then(|goods| goods.get(&good))
+            .copied()
             .unwrap_or(0)
     }
 
@@ -1630,6 +1659,57 @@ impl Game {
                     .entry(*good)
                     .or_insert(0);
                 *entry = entry.checked_add(qty).ok_or("card counter overflow")?;
+            }
+            // E022 ゲストルーム (Guest Room): discard `cost` units of the stored
+            // `good` from this card's own counter and place one person from the
+            // personal supply in the current round. The grant keeps the E093 /
+            // E125 shape exactly — `work_quota += 1` plus a ReturnToSupply
+            // ledger entry — so the round boundary rebuilds the quota from
+            // `Player::family` and nothing has to be undone at the harvest.
+            crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker { good, cost } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("unexpected payload for a temporary worker placement".into());
+                }
+                if *cost == 0 {
+                    return Err("temporary worker cost must be positive".into());
+                }
+                let family = self.public.players[id].family;
+                let stored = self.card_counter_amount(id, card_id, *good);
+                if stored < *cost {
+                    return Err(format!("not enough {good:?} stored on {card_id}"));
+                }
+                if family >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS {
+                    return Err("no person left in the personal supply".into());
+                }
+                // Discard the stored units; the empty maps are pruned so the
+                // validators never see a zero-amount counter.
+                let mut empty_player = false;
+                if let Some(cards) = self.public.card_accumulations.get_mut(&id) {
+                    let goods = cards.entry(card_id.to_owned()).or_default();
+                    let entry = goods.entry(*good).or_insert(0);
+                    *entry = entry.saturating_sub(*cost);
+                    if *entry == 0 {
+                        goods.remove(good);
+                    }
+                    if goods.is_empty() {
+                        cards.remove(card_id);
+                    }
+                    empty_player = cards.is_empty();
+                }
+                if empty_player {
+                    self.public.card_accumulations.remove(&id);
+                }
+                // One round-only person: quota + 1 and the ledger entry the
+                // round boundary clears (E093/E125 `grant_*_extra_person`).
+                if let Some(quota) = self.public.work_quota.get_mut(id) {
+                    *quota = (*quota).saturating_add(1);
+                }
+                crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                    &mut self.public,
+                    id,
+                    card_id,
+                    crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                );
             }
             crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement { cost } => {
                 let imp = match payload {

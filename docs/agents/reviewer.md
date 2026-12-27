@@ -16,7 +16,7 @@
 - [ ] 正常系の Web テストがある（`src/web/tests.rs` の view と回答、または browser E2E）。
 - [ ] Web 対応を意図的に保留する場合のみ、`data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に Web 未対応と追跡先を記録し（C042・E097 の前例）、PR 本文にも明記する。記録のない未配線は P1（Web 対局が進行不能）として扱い、合格にしない。
 
-CI は `scripts/check_web_decision_types.py` で Web 層が返す view type と `web/index.html` の分岐を突き合わせる。pending 自体が view を返さない（`unsupported`）場合はこの検査で拾えないため、上の手動確認は省略しない。
+CI は `scripts/check_web_decision_types.py` で、Web 層が返す view type と `web/index.html` の分岐、engine 側の pending payload `type` と Web 提示層の参照、`PendingKind` enum のバリアントと `src/web.rs` 等の参照を突き合わせる。既知の未配線 type・バリアントはスクリプト内の allowlist に理由付きで固定している。新しい pending を追加するときは allowlist へ足すのを既定にせず、Web の提示・回答を実装する。やむを得ず保留する場合のみ spec の `review.unresolved_fields` に記録して allowlist 化し、P1 として未記録のまま合格にしない。
 
 ## GitHub 上の記録（判定証跡）
 
@@ -55,3 +55,13 @@ CI は `scripts/check_web_decision_types.py` で Web 層が返す view type と 
 - **再独立レビュー不要の修正**：第15項の局所的なP2/P3修正は、実装担当の対応記録で完結し、追加の review を義務付けない。
 - **検索しやすい固定表記**：本文先頭を `## 独立レビュー判定`、判定行を `判定: 合格`（または不合格・対象外）とし、GitHub 上で `独立レビュー判定` を検索して監査できるようにする。
 - review object の state は `commented` でよい。承認必須化・ラベル自動付与・CI 必須チェック化はこの規約の対象外とする。
+
+## 再発防止チェックリスト（頻出指摘）
+
+batch4〜16 の独立レビューで繰り返した指摘の分類。該当するものを判定・指摘に反映する。
+
+- **到達性**: 新しい pending・任意アクション・フラグを追加したら、`src/web.rs` と `web/index.html` の提示・回答分岐、`src/policy.rs`／`src/web.rs` の生成元まで確認し、「Web pending 配線」欄に記録する。新規カード起因の未配線は P1、語彙全体の既存ギャップは P2。
+- **重複・実装済み**: 対象カードは `git grep -nE '"<ID>"' origin/main -- src` で確認する（`src/cards/per_card/` だけで判断しない。`band_*.rs` の `card("ID", ...)` もある）。`gh pr diff` が空、または `Supersedes`/`Replaces` 元が main にマージ済みなら重複として不合格・クローズ推奨。
+- **台帳・仕様の同期**: 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` が実装と一致するかを確認する。上限・併用・トリガーは spec の notes と PR テストの期待値を並べて照合する（例: `max_uses_per_action` と「2穀物→12食料」の矛盾）。
+- **差分の純度**: 生成物（`docs/card-implementation-diff.*`, `data/card-effect-meta.json`）は必要最小限か、スコープ外ファイル・ツール制御ファイル（`.elb-decision.json`, `.lb-stop.json`）・CRLF 全行置換が混入していないかを確認する。
+- **ブランチ鮮度**: CONFLICTING の PR は合格でも「解消コミット後に再レビュー・最新HEADの CI」を条件として記録する。

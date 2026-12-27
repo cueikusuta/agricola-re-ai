@@ -693,6 +693,39 @@ impl Game {
                                 Some(crate::pending::ChainStep::AfterCardPlay),
                             ));
                         }
+                        // E022 ゲストルーム (Guest Room): immediately after the
+                        // card is played the owner places any amount of food
+                        // from the supply on it. The amount is the owner's
+                        // choice, so the play pauses on a `ChooseGain` offer of
+                        // every amount 0..=supply (the E022 branch in
+                        // `pending_resume` moves the chosen food onto the card's
+                        // counter). Like E138/E148 this rides the post-work
+                        // AfterCardPlay scan because the play executor cannot
+                        // pause (Issue #268 R2-P0-2).
+                        if card_id == "E022" {
+                            if let Some(mut decision) =
+                                crate::card_events::e022_food_on_card_decision(
+                                    &self.public.players[player],
+                                    player,
+                                )
+                            {
+                                // `commit_pause_decision` derives the post-work
+                                // resume position from these context fields;
+                                // without them the resume scan would re-queue
+                                // the same offer after it is resolved.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                    "source_card": "E022",
+                                    "place_on_card": true,
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
                         {
