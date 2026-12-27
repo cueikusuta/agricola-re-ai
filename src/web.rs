@@ -2071,7 +2071,10 @@ fn before_worker_gain_or_exchange_offer(
     }))
 }
 
-fn before_worker_gain_or_exchange_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+fn before_worker_gain_or_exchange_answer(
+    input: &Value,
+    id: u64,
+) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     let choice = match input.get("choice").and_then(Value::as_str) {
         Some("gain") => json!("gain"),
@@ -5676,9 +5679,10 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection.pending().is_some_and(|p| {
-            p.player == 0 && is_before_worker_gain_or_exchange_pending(p)
-        }) {
+        if projection
+            .pending()
+            .is_some_and(|p| p.player == 0 && is_before_worker_gain_or_exchange_pending(p))
+        {
             let mut staged = self.game.clone();
             let Transition::Paused(pending) = staged.apply_with_decisions(action.clone())? else {
                 return Err("森の労役者の選択を再現できません。".into());

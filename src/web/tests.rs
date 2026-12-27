@@ -13098,7 +13098,6 @@ fn d119_web_final_worker_offer_precedes_manual_harvest() {
     assert!(session.pending.is_some());
 }
 
-
 #[test]
 fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
     use crate::cards::card_set_for_game;
