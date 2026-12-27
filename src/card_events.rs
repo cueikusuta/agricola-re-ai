@@ -1536,6 +1536,25 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E033 ビーバーの巣 (Beaver Colony): the empty stable pasture restriction and the
+// +1 bonus point for taking reed from an action space.
+#[cfg(test)]
+mod e033_beaver_colony_scenario_tests;
+
+// E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
+#[cfg(test)]
+mod e096_elder_scenario_tests;
+
+// C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
+// granted when an owned action space is used next to the owner's own worker.
+#[cfg(test)]
+mod c117_legworker_scenario_tests;
+
+// C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
+// on rooms and the per-room end-game bonus.
+#[cfg(test)]
+mod c132_timber_shingle_maker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 

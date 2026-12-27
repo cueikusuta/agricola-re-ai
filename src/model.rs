@@ -1251,6 +1251,10 @@ pub enum RoundSpaceAction {
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
     },
+    /// Optional paid purchase of the reserved good at round start.
+    BuyPayload {
+        food_cost: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1793,6 +1797,18 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // B023 最終章 lets its owner use round 14's action space before it is
+        // revealed; Game::available_spaces exposes that early option, so
+        // structural validation must accept the same use by an owner.
+        if card_set_enabled
+            && self.round < 14
+            && self
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "B023"))
+        {
+            available.insert(Space::FarmRedevelopment);
+        }
         available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
