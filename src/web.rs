@@ -1161,6 +1161,21 @@ fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<Pendi
     if pending.player == 0 {
         return None;
     }
+    if pending.is_c147_d164_cattle_order() {
+        let owner = game.public.players.get(pending.player)?;
+        if ["C147", "D164"]
+            .iter()
+            .all(|id| {
+                owner
+                    .played_cards
+                    .iter()
+                    .any(|played| played.as_str() == *id)
+            })
+        {
+            return pending.headless_default_resolution();
+        }
+        return None;
+    }
     let PendingKind::ChooseAnimalPlacement {
         source_card,
         animal,
@@ -2148,24 +2163,26 @@ impl Session {
                     .iter()
                     .any(|id| id == "C147")
             {
-                let (step, mut projected) = self.game.probe_action(&action)?;
-                if let Transition::Paused(offer) = &step {
-                    if let Some(answer) = cpu_c147_work_default(&projected, offer) {
-                        let step = preview_resume_post_work_sequence(
+                let (mut step, mut projected) = self.game.probe_action(&action)?;
+                if matches!(&step, Transition::Paused(offer)
+                    if cpu_c147_work_default(&projected, offer).is_some())
+                {
+                    let mut answers = Vec::new();
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(offer) = &step else {
+                            return self
+                                .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                        };
+                        let answer = cpu_c147_work_default(&projected, offer)
+                            .ok_or("CPU C147 continuation needs another choice before harvest")?;
+                        step = preview_resume_post_work_sequence(
                             &mut projected,
                             action.space,
                             answer.clone(),
                         )?;
-                        if !matches!(step, Transition::Completed) {
-                            return Err(
-                                "CPU C147 continuation needs another choice before harvest".into(),
-                            );
-                        }
-                        return self.queue_harvest(HarvestWork::PostWorkSequence {
-                            action,
-                            answers: vec![answer],
-                        });
+                        answers.push(answer);
                     }
+                    return Err("CPU C147 choices before harvest did not converge".into());
                 }
             }
             if worker != 0 && self.game.cards.hands[worker].iter().any(|id| id == "A003") {

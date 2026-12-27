@@ -7308,10 +7308,21 @@ fn c147_d164_actual_cpu_final_cattle_market_matches_native_compound_order() {
         space: Space::CattleMarket,
         detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
     };
-    // Do not invent a combined-card ruling: the existing native headless
-    // engine's exact choice sequence is the comparison authority.
+    // The one-shot native API intentionally rejects the simultaneous
+    // interrupt. Answer its real offer with the existing headless resolution.
     let mut native = game.clone();
-    native.apply(market.clone()).unwrap();
+    let mut step = native.apply_with_decisions(market.clone()).unwrap();
+    assert!(matches!(&step, Transition::Paused(p) if p.is_c147_d164_cattle_order()));
+    let mut native_answers = Vec::new();
+    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+        let Transition::Paused(p) = &step else {
+            break;
+        };
+        let answer = p.headless_default_resolution().unwrap();
+        step = native.resolve_pending_and_resume(answer.clone()).unwrap();
+        native_answers.push(answer);
+    }
+    assert!(matches!(step, Transition::Completed));
     assert_eq!(native.public.round, 12);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -7320,6 +7331,17 @@ fn c147_d164_actual_cpu_final_cattle_market_matches_native_compound_order() {
     let Some(PendingHarvest::Feeding(work)) = &session.pending else {
         panic!("CPU compound cattle market must offer manual feeding");
     };
+    let HarvestWork::PostWorkSequence { action, answers } = work else {
+        panic!("CPU compound order must be recorded");
+    };
+    assert_eq!(answers, &native_answers);
+    let forged = HarvestWork::PostWorkSequence {
+        action: action.clone(),
+        answers: vec![PendingResolution::ChooseTriggerOrder {
+            chosen_order: vec![1, 0],
+        }],
+    };
+    assert!(forged.preview(&session.game, None).is_err());
     let projected = work.preview(&session.game, None).unwrap();
     for animal in [Animal::Sheep, Animal::Cattle] {
         assert_eq!(
