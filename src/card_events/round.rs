@@ -560,7 +560,14 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
         return Ok(EffectResult::Resolved);
     }
     // Build deterministically on a trial clone through the ordinary
-    // fencing path; each single-cell pasture adds its boundary segments.
+    // single-cell fencing path (the B002/E149 free-pasture builder, which
+    // enforces the same Empty-cell, adjacency, stable and 15-segment
+    // legality rules); each single-cell pasture adds its boundary
+    // segments. The printed E088 price (2 wood for 3 fences / 3 wood
+    // for 4) is a discount off the ordinary 1-wood-per-segment build,
+    // so the wood is paid here, atomically, only once the printed
+    // number of segments is actually built (the ordinary builder would
+    // charge per segment and could never honor the printed price).
     let mut trial = ctx.player.clone();
     let before = trial.fences.len();
     let mut built = 0u32;
@@ -569,7 +576,7 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
             return Ok(EffectResult::Resolved);
         };
         let segments_before = trial.fences.len();
-        if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_err() {
+        if crate::engine::build_free_single_cell_pasture(&mut trial, cell).is_err() {
             return Ok(EffectResult::Resolved);
         }
         built += (trial.fences.len() - segments_before) as u32;
