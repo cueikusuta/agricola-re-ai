@@ -42,6 +42,7 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
     "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
     "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
+    "b087_build_or_renovate": "B087: custom pending without a Web view (Day Laborer choice precedent)",
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
