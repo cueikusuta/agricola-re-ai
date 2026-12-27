@@ -4317,24 +4317,6 @@ impl Game {
     /// Resume a work action paused in the before-work card phase, executing
     /// any remaining before-work triggers, then the core work action, post-work
     /// card effects, and worker/round completion.
-    pub(crate) fn resume_before_work(
-        &mut self,
-        player: usize,
-        stage: crate::pending::BeforeWorkStage,
-        next_owner: usize,
-        next_card_index: usize,
-        mut completion: crate::pending::WorkCompletion,
-    ) -> Result<Transition> {
-        self.resume_before_work_stopping(
-            player,
-            stage,
-            next_owner,
-            next_card_index,
-            completion,
-            None,
-        )
-    }
-
     /// Before-work resume that can stop as soon as the core placement is
     /// committed (E130's Web final-worker pre-harvest staging). Mirrors the
     /// PostWorkSequence contract of `resume_post_work`: with
