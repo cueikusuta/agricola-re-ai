@@ -1032,3 +1032,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 実装: `src/card_events/dispatch/play.rs` が E106 のプレイ時に上限と手持ちを添えた Custom 決定を立て、`src/model/pending_resume.rs` の `apply_e106_emergency_seller` が `on_play_immediate_ops::apply_emergency_seller_exchange` で支払いを検証・適用する。空の販売は辞退として扱い、headless の既定解も空の販売である。
 - テスト: `src/cards/e106_emergency_seller_tests.rs`（共有上限内の混在販売、上限超過の拒否、建築資材なしでは不提示、空の販売＝辞退）。
 - 出典: spec の `bga.references`（BGA wiki ?p=2647、cardlist_en）。2/3/4人用の適格性は未確認のまま（既存カードの扱いに合わせて `bga.eligibility` は unknown を維持）。
+
+## 2026-12-28追補：D051 アーチ道 — 帰宅直前の人物移動と D130 の作業フェイズ終了トリガー順序
+
+- 実装は `src/cards/per_card/d051.rs`（Issue #3724）: `CardSpaceEffect::FixedResources` の全員用スペース `Space::Archway`（使用で食料1）と、`ReturningHomeStart` の `ReturningHomeOp::RelocateArchwayWorker`（未占有スペースへの移動とその1回実行、辞退可、headless は辞退）で構成する。
+- 順序の裁定（`docs/rule-decisions.md` 2026-12-28）: 移動先の実行は作業フェイズ終了処理の後なので、アーチ道経由で出した D130 の作業フェイズ終了トリガーはそのラウンドに発火しない。現行の「作業フェイズ終了 → 帰宅開始」の順序をそのまま正とする。
+- テスト: `d051_archway_use_grants_food_and_occupies_until_round_reset`、`d051_relocation_offers_only_unoccupied_spaces_and_moves_the_worker` ほか9件。

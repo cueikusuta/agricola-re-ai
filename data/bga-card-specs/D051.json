@@ -62,14 +62,20 @@
       "conditions": [
         {
           "predicate": "space_is",
-          "params": { "space": "archway" }
+          "params": {
+            "space": "archway"
+          }
         }
       ],
       "steps": [
         {
           "operation": "other",
           "target": "board",
-          "params": { "kind": "grant_public_action_space", "space": "archway", "access": "all_players" }
+          "params": {
+            "kind": "grant_public_action_space",
+            "space": "archway",
+            "access": "all_players"
+          }
         }
       ],
       "optional": false,
@@ -85,14 +91,19 @@
       "conditions": [
         {
           "predicate": "worker_space_used",
-          "params": { "space": "archway" }
+          "params": {
+            "space": "archway"
+          }
         }
       ],
       "steps": [
         {
           "operation": "gain_resource",
           "target": "selected_player",
-          "params": { "good": "food", "amount": 1 }
+          "params": {
+            "good": "food",
+            "amount": 1
+          }
         }
       ],
       "optional": false,
@@ -108,7 +119,9 @@
       "conditions": [
         {
           "predicate": "worker_on_space",
-          "params": { "space": "archway" }
+          "params": {
+            "space": "archway"
+          }
         },
         {
           "predicate": "exists_unoccupied_action_space",
@@ -119,7 +132,11 @@
         {
           "operation": "grant_action",
           "target": "selected_player",
-          "params": { "kind": "relocate_worker_before_return_home", "from": "archway", "target_rule": "unoccupied_action_space" }
+          "params": {
+            "kind": "relocate_worker_before_return_home",
+            "from": "archway",
+            "target_rule": "unoccupied_action_space"
+          }
         }
       ],
       "optional": true,
@@ -136,16 +153,14 @@
     "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects D130 timing: end-of-work-phase effects (e.g. D130) vs the Archway relocation — unofficial BGA wiki/Compendium note they do not fire for a moved worker because the move happens after the work phase ends; no official Lookout ruling text was found (checked 2026-12-26). Implementation runs the moved action at ReturningHomeStart after the work-phase-end dispatch, so the ordering follows naturally; left unresolved rather than asserted beyond secondary sources (see docs/rule-decisions.md D130 entry, BGA bug #196177)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D051-cost-prereq"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "解釈確定（Compendium v4.1 / BGA #140636）: 全プレイヤーが使用できる永続アクションスペース。使用者は即座に食料1を得て、帰宅フェイズ直前にこのカード上の人物で空いているアクションスペースを1つ使用できる。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1 / BGA #140636）: 全プレイヤーが使用できる永続アクションスペース。使用者は即座に食料1を得て、帰宅フェイズ直前にこのカード上の人物で空いているアクションスペースを1つ使用できる。残課題は語彙・エンジン基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner. 2026-12-28 (Issue #3984): the D130 timing item is ruled in docs/rule-decisions.md (2026-12-28 裁定待ち21枚): a D130 played through the Archway relocation does not fire its end-of-work-phase trigger in that round, and the current order (work-phase-end dispatch, then ReturningHomeStart relocation) is accepted as-is. The card is implemented in src/cards/per_card/d051.rs (Issue #3724) with nine tests covering the food use, occupation until round reset, relocation offers, decline, occupied-target refusal and no-offer cases. unresolved_fields cleared, review.status set to bga_checked and implementation_status to tested."
   }
 }
