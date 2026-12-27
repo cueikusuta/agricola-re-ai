@@ -143,7 +143,10 @@ impl Game {
         }) {
             return Err("expected an A015 or D089 worker continuation".into());
         }
-        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
     }
 
     pub(crate) fn preview_resume_grain_sequence(
