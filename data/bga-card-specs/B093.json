@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Verified against BGA wiki card page. On play: place 1 food on rounds 2,3,4 ahead. Each round start: take food back, choose Sow or Build Fences."
   }
 }
