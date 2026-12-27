@@ -1857,6 +1857,11 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
+        self.public.space_occupancy_ledger.record_validated_worker(
+            space,
+            player,
+            crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
+        );
         // C022 籠椅子 Case B: the confirmed offer armed a marker before
         // this commit; the just-committed worker is the first person
         // placed this work phase, so move them onto the card now (the
