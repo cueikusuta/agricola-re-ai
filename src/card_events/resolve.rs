@@ -159,6 +159,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+        | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
         | CardEffect::AfterWorkerPairTakeOther { .. }
         | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
