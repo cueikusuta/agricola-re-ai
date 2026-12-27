@@ -166,6 +166,26 @@ impl Game {
         )
     }
 
+    /// C042's optional extra accumulation placement precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_c042(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+                if source_card == "C042"
+                    && payload.get("action").and_then(|v| v.as_str())
+                        == Some("c042_extra_accumulation_placement"))
+        }) {
+            return Err("expected a C042 extra accumulation placement".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop the real C147 market continuation before manual harvest.
     pub(crate) fn preview_resume_c147_animal(
         &mut self,
@@ -296,6 +316,26 @@ impl Game {
             })
         {
             return Err("expected a C138 Day Laborer choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Resolve a D093 answer at the actual post-work boundary, before harvest.
+    pub(crate) fn preview_resume_d093_return(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.is_d093_return_placed_person_home_offer()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution, PendingResolution::Custom { payload } if payload.get("space").is_some_and(serde_json::Value::is_null))
+        {
+            return Err("expected the recorded D093 decline before harvest".into());
         }
         self.resume_pending_with_room_event(
             resolution,
