@@ -47,9 +47,10 @@ pub fn b137_token_for_revealed_space(
     revealed: &[RoundCard],
 ) -> Option<CardStackToken> {
     let token = b137_token_for_space(space)?;
-    let revealed_in_scope = revealed.iter().enumerate().any(|(index, card)| {
-        (7..=10).contains(&index) && Space::from(*card) == space
-    });
+    let revealed_in_scope = revealed
+        .iter()
+        .enumerate()
+        .any(|(index, card)| (7..=10).contains(&index) && Space::from(*card) == space);
     revealed_in_scope.then_some(token)
 }
 
@@ -126,9 +127,7 @@ pub fn dispatch_b137_after_worker(
     let Some(token) = b137_token_for_revealed_space(space, revealed) else {
         return Ok(None);
     };
-    if !get_stack(card_stacks, player, B137_CARD_ID)
-        .is_some_and(|stack| stack.contains(&token))
-    {
+    if !get_stack(card_stacks, player, B137_CARD_ID).is_some_and(|stack| stack.contains(&token)) {
         return Ok(None);
     }
     if *event_budget == 0 {
@@ -152,13 +151,7 @@ pub fn dispatch_b137_after_worker(
             // plan returning overflow to the general supply is legal and is
             // therefore not treated as a failed accommodation.
             let mut projected = players[player].clone();
-            resolve_b137_animal_placement(
-                &mut projected,
-                definitions,
-                animal,
-                1,
-                &auto_plan,
-            )?;
+            resolve_b137_animal_placement(&mut projected, definitions, animal, 1, &auto_plan)?;
             *event_budget -= 1;
             if !allow_pause {
                 remove_b137_token(card_stacks, player, &token)?;
@@ -250,9 +243,9 @@ pub fn on_after_worker_space_b137(
             projected.supply.set(good, next);
         }
         CardStackToken::Animal(animal) => {
-            let plan = animal_plan.cloned().unwrap_or_else(|| {
-                crate::card_events::auto_animal_plan(&projected, animal, 1)
-            });
+            let plan = animal_plan
+                .cloned()
+                .unwrap_or_else(|| crate::card_events::auto_animal_plan(&projected, animal, 1));
             resolve_b137_animal_placement(
                 &mut projected,
                 &game.card_set.definitions,
