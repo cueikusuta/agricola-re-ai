@@ -60,6 +60,69 @@ fn a083_and_b124_trigger_on_new_pastures_with_min_spaces() {
 }
 
 #[test]
+fn b124_triggers_once_per_work_phase_and_resets_next_round() {
+    let mut g = setup_game(102, &["B124"]);
+    g.public.players[0].supply.wood = 40;
+    g.public.players[0].supply.stone = 0;
+    g.public
+        .revealed
+        .push(agricola_re_ai::model::RoundCard::Fencing);
+
+    g.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![1, 2, 6, 7]],
+        },
+    })
+    .unwrap();
+    assert_eq!(g.public.players[0].supply.stone, 2);
+    assert_eq!(
+        g.public.card_uses.get("B124:once_per_work_phase:0"),
+        Some(&1)
+    );
+
+    // A second valid pasture in the same work phase (reopened fencing action)
+    // must not grant the stone again.
+    g.public.used.remove(&Space::Fencing);
+    g.public.workers_placed[0] -= 1;
+    g.public.space_occupants.remove(&Space::Fencing);
+    g.public.space_occupant_owner.remove(&Space::Fencing);
+    g.public.active_player = 0;
+    g.validate().unwrap();
+    g.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![3, 4, 8, 9]],
+        },
+    })
+    .unwrap();
+    assert_eq!(g.public.players[0].supply.stone, 2);
+    assert_eq!(
+        g.public.card_uses.get("B124:once_per_work_phase:0"),
+        Some(&1)
+    );
+
+    g.start_round().expect("advance to the next work phase");
+    assert!(!g
+        .public
+        .card_uses
+        .contains_key("B124:once_per_work_phase:0"));
+    g.public.players[0].supply.wood = 40;
+    g.apply(Action {
+        space: Space::Fencing,
+        detail: Detail::Fence {
+            pastures: vec![vec![10, 11, 12, 13]],
+        },
+    })
+    .unwrap();
+    assert_eq!(g.public.players[0].supply.stone, 4);
+    assert_eq!(
+        g.public.card_uses.get("B124:once_per_work_phase:0"),
+        Some(&1)
+    );
+}
+
+#[test]
 fn c056_uses_clay_for_one_stable_and_grants_food_with_3_on_fourth() {
     let mut g = setup_game(202, &["C056"]);
     g.public.players[0].supply.clay = 1;
