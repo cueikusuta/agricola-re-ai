@@ -286,6 +286,11 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
             .validate(&game.card_set, &game.public.players)
             .expect("CardState::validate must succeed");
     });
+    let location_stats = batched_stats(repeats, || {
+        game.cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+            .expect("CardState::validate_location_invariant must succeed");
+    });
     // C5: how much of the card overhead is the definition vector alone?  The
     // archived baselines imply it is not the dominant term; measuring it here
     // keeps that assumption honest without touching the search path.
@@ -364,9 +369,45 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         black_box(&sampled);
     });
 
-    // Linear `CardSet::definition` lookup: mean over every definition id and
-    // the worst case (the last definition in the vector). The lookup result
-    // is consumed through black_box so the linear search cannot be elided.
+    // Template-reused sample_game timing and allocations (per-decision steady state).
+    let sample_template = mcts::SearchCardTemplate::from_observation(&obs);
+    let mut template_rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+    let sample_game_with_template_stats = batched_stats(sample_repeats, || {
+        let sampled = sample_template
+            .sample_game(&mut template_rng)
+            .expect("sample_game_with_template must succeed for the baseline position");
+        black_box(&sampled);
+    });
+    let mut template_rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+    let (sample_game_with_template_allocs, sample_game_with_template_bytes) =
+        allocations_per_call(sample_repeats, || {
+            let sampled = sample_template
+                .sample_game(&mut template_rng)
+                .expect("sample_game_with_template must succeed for the baseline position");
+            black_box(&sampled);
+        });
+
+    // IndexedCardSet index-construction cost alone (move a pre-cloned CardSet
+    // in and out of the closure so `CardSet::clone` does not contaminate the
+    // HashMap build timing or allocation counters).
+    let mut build_slot = Some(game.card_set.card_set().clone());
+    let indexed_card_set_build_stats = batched_stats(repeats, || {
+        let set = build_slot.take().expect("card set slot populated");
+        let indexed = agricola_re_ai::cards::IndexedCardSet::new(set);
+        black_box(&indexed);
+        build_slot = Some(indexed.into_card_set());
+    });
+    let mut alloc_slot = Some(game.card_set.card_set().clone());
+    let (indexed_card_set_build_allocs, indexed_card_set_build_bytes) =
+        allocations_per_call(repeats, || {
+            let set = alloc_slot.take().expect("card set slot populated");
+            let indexed = agricola_re_ai::cards::IndexedCardSet::new(set);
+            black_box(&indexed);
+            alloc_slot = Some(indexed.into_card_set());
+        });
+
+    // O(1) `IndexedCardSet::definition` lookup: mean over every definition id
+    // and the last definition in the vector (formerly linear worst case).
     let ids: Vec<String> = game
         .card_set
         .definitions
@@ -422,6 +463,10 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "cardset_validate": stats_json(&cardset_validate_stats),
         "card_definitions_clone": stats_json(&card_definitions_clone_stats),
         "cardstate_validate": stats_json(&cardstate_validate_stats),
+        "validate_location_invariant": stats_json(&location_stats),
+        "indexed_card_set_build": stats_json(&indexed_card_set_build_stats),
+        "indexed_card_set_build_allocations": indexed_card_set_build_allocs,
+        "indexed_card_set_build_allocated_bytes": indexed_card_set_build_bytes,
         "definition_lookup_mean_us": definition_lookup_total_us,
         "definition_lookup_worst_us": definition_lookup_worst_us,
         "observation": stats_json(&observation_stats),
@@ -434,6 +479,9 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "sample_game": stats_json(&sample_game_stats),
         "sample_game_allocations": sample_game_allocs,
         "sample_game_allocated_bytes": sample_game_bytes,
+        "sample_game_with_template": stats_json(&sample_game_with_template_stats),
+        "sample_game_with_template_allocations": sample_game_with_template_allocs,
+        "sample_game_with_template_allocated_bytes": sample_game_with_template_bytes,
     })
 }
 
@@ -765,4 +813,32 @@ fn main() {
         "{}",
         serde_json::to_string_pretty(&output).expect("baseline JSON")
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agricola_re_ai::cards::CardKind;
+
+    #[test]
+    fn sample_game_preserves_multitype_in_scale_openings() {
+        for limit in [60, 120, 280] {
+            let game = Game::with_cards(cardless_config(2, false), card_set_with_limit(limit))
+                .expect("scale opening");
+            let obs = game.observation(game.public.active_player).unwrap();
+            let multi: Vec<_> = obs
+                .card_definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MultiType)
+                .map(|card| card.id.clone())
+                .collect();
+            if limit == 280 {
+                assert!(!multi.is_empty(), "exercise the mixed catalog regression");
+            }
+            let mut rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+            let sampled = mcts::sample_game(&obs, &mut rng).expect("sample scale opening");
+            assert!(sampled.cards.undealt.ends_with(&multi));
+            assert_eq!(sampled.observation(obs.player_id).unwrap(), obs);
+        }
+    }
 }

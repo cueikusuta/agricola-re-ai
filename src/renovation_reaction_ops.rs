@@ -44,6 +44,11 @@ pub enum RenovationReactionEffect {
     /// adjacent empty farm cell). Declined when the payment or site is
     /// unavailable.
     PayFoodBuildClayRoom { food_cost: u32 },
+    /// C153 原型製作者 (Pattern Maker): pay `wood_cost` Wood to gain 1 Grain,
+    /// 1 Food, and 1 bonus point. Declined when the owner has insufficient
+    /// wood (the printed "may"). Any completed renovation by another player
+    /// triggers it; no renovation-target restriction.
+    PayWoodGainGrainFoodAndPoints { wood_cost: u32 },
     /// Unconditional resource grant to the card owner (D077/E154 shape).
     GainResources { good: Good, amount: u32 },
 }
@@ -87,6 +92,22 @@ pub fn c149_material_recycler_rule(owner: usize) -> RenovationReactionRule {
     }
 }
 
+/// Canonical V01 rule for C153 原型製作者 (Pattern Maker): each time ANOTHER
+/// player renovates (any target house material), the owner may pay 2 Wood to
+/// gain 1 Grain, 1 Food, and 1 bonus point.
+pub fn c153_pattern_maker_rule(owner: usize) -> RenovationReactionRule {
+    let mut spec = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+    spec.actor_scope = ActorScope::OtherPlayerOnly;
+    // `renovation_target` stays None: C153 reacts to any completed renovation
+    // by another player, not only renovations to a specific material.
+    RenovationReactionRule {
+        card_id: "C153".to_string(),
+        owner,
+        spec,
+        effect: RenovationReactionEffect::PayWoodGainGrainFoodAndPoints { wood_cost: 2 },
+    }
+}
+
 /// Map a played card's declarative effect to its V01 renovation reaction rule.
 /// Only renovation reactions are mapped here; the other tier-3 interrupt kinds
 /// (A128/A132/.../C151) react to action-space uses, not renovation events, and
@@ -100,6 +121,10 @@ fn rule_for_card_effect(
             kind:
                 crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C149MaterialRecycler,
         } => Some(c149_material_recycler_rule(owner)),
+        crate::cards::CardEffect::OtherPlayerInterruptCard {
+            kind:
+                crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C153PatternMaker,
+        } => Some(c153_pattern_maker_rule(owner)),
         _ => None,
     }
 }
@@ -162,6 +187,17 @@ pub fn apply_renovation_reactions(
                     actor,
                     rule.owner,
                     to,
+                )
+                .is_ok()
+            }
+            RenovationReactionEffect::PayWoodGainGrainFoodAndPoints { .. } => {
+                // `c153_exchange_on_other_renovation` re-validates the full
+                // printed condition (other player, affordable 2-wood payment)
+                // and applies the exchange atomically.
+                crate::other_player_interrupt_t3_ops::c153_exchange_on_other_renovation(
+                    &mut players[rule.owner],
+                    actor,
+                    rule.owner,
                 )
                 .is_ok()
             }

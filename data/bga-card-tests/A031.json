@@ -29,6 +29,85 @@
       "expected": {
         "points_delta": 2
       }
+    },
+    {
+      "id": "A031-not-triggered",
+      "scope": "effect_only",
+      "setup": {
+        "major_improvements": 3,
+        "unused_farmyard_spaces": 5,
+        "card_played": false
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 0
+      },
+      "notes": "Without A031 in the played area the same farm scores no bonus."
+    },
+    {
+      "id": "A031-boundary-equal",
+      "scope": "effect_only",
+      "setup": {
+        "major_improvements": 2,
+        "unused_farmyard_spaces": 2
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 2
+      },
+      "notes": "Equal counts are not capped: the whole major-improvement count scores."
+    },
+    {
+      "id": "A031-zero-unused",
+      "scope": "effect_only",
+      "setup": {
+        "major_improvements": 3,
+        "unused_farmyard_spaces": 0
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A031-play-cost",
+      "scope": "legal_play",
+      "setup": {
+        "food": 3,
+        "card_in_hand": "A031"
+      },
+      "action": {
+        "play": "A031",
+        "via": "meeting_place"
+      },
+      "expected": {
+        "play_allowed": true,
+        "food_delta": -2,
+        "printed_points": 0,
+        "post_play": "played_area"
+      }
+    },
+    {
+      "id": "A031-live-state",
+      "scope": "integration",
+      "setup": {
+        "major_improvements": 2,
+        "unused_farmyard_spaces": 4,
+        "unused_farmyard_spaces_at_scoring": 1
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 1
+      },
+      "notes": "The bonus uses the state at scoring time, not the state when played."
     }
   ]
 }

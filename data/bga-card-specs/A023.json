@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "After using either Western or Eastern Quarry, the owner receives a Major or Minor Improvement action. The chosen market major or hand minor must have an effective payable cost that spends at least 1 stone."
   }
 }

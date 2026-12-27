@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "2026-12-19 audit against the card text in data/bga-card-base-ledger.csv (E135.card_text): on play, use the highest eligible 1/3/6/9+ unstarted-round tier for 1/2/3/4 wood (not cumulative). At end scoring, compare total vegetables across all seats and award every tied leader 3 points, including non-holders when E135 is in play. Player::total_crop already includes supply, farm-field, and card-field crops, so supply is counted once. Cost remains none and printed points remain 0. The BGA Wiki and Compendium v4.1 references are secondary cross-checks."
   }
 }

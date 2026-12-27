@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-06",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "4p occupation. Passive: each family member requires 1 less food in feeding phase (adults 2->1, newborns 1->0). Scoring: family members worth 2 pts each instead of 3 (not negative points for C135)."
   }
 }

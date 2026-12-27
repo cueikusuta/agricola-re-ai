@@ -92,12 +92,12 @@ mod tests {
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["D036".into()];
         p.sheep_gained_excluding_breeding = 2;
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 3);
         p.sheep_gained_excluding_breeding = 3;
-        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0, "three sheep forfeits it");
         p.sheep_gained_excluding_breeding = 1;
         p.sheep_converted_to_food = true;
-        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0, "cooking sheep forfeits it");
     }
 
     #[test]
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(game.public.round, 4);
         assert_eq!(game.public.players[0].supply.food, 2);
         assert_eq!(game.public.players[0].sheep_gained_excluding_breeding, 1);
-        assert_eq!(end_game_bonus(&set, &game.public.players[0]), 3);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&game.public.players[0], game.cards.hands[0].len())), 3);
 
         for cook in [false, true] {
             let mut branch = game.clone();
@@ -216,7 +216,7 @@ mod tests {
                 assert_eq!(player.sheep_converted_to_food, cook);
                 assert!(!game.public.players[1].sheep_converted_to_food);
                 assert_eq!(
-                    crate::score::score_with_cards(player, &set).categories["card_bonus"],
+                    crate::score::score_with_cards(crate::score::ScoringInput::new(player, 0), &set).categories["card_bonus"],
                     if cook { 0 } else { 3 }
                 );
             };
@@ -240,7 +240,7 @@ mod tests {
         let set = set_with_d036();
         let mut p = Player::new(0, 0);
         p.sheep_gained_excluding_breeding = 0;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
     }
 
     #[test]

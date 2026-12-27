@@ -86,11 +86,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C010-normal",
-      "C010-not-triggered"
+      "C010-not-triggered",
+      "C010-five-rooms"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Requires 2 major improvements. Four physical rooms can hold five people."
+    "implementation_status": "tested",
+    "notes": "Requires 2 major improvements. Exactly four physical rooms can hold five people; a fifth room already houses five, so the card does not create a sixth place. The room_count {n: 4} predicate is the exact-count spelling (cf. A013/C123 'exactly 2 rooms'; '>=' is spelled {min} as in D087), and the ledger card_text states the resulting capacity, not rooms+1. Sources checked 2026-12-23: ledger card_text and BGA wiki ?p=3079 (same Japanese text); Unofficial Compendium v4.1 (English: 'Once you have 4 rooms, your house can hold 5 people'). Decision recorded in docs/rule-decisions.md (C010, Issue #2014; housing vocab U-1)."
   }
 }

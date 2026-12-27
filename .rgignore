@@ -18,7 +18,5 @@ data/bga-card-tests/
 docs/m13-runs/
 docs/perf/
 docs/archive/
-docs/card-implementation-diff.json
-docs/card-implementation-diff.md
 docs/card-catalog-ae-preliminary.csv
 docs/card-catalog-ae-audit.csv

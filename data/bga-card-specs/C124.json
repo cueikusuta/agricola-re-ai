@@ -287,7 +287,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Confirmed per printed English card text (Compendium v4.1): in the breeding phase of the 1st/2nd/3rd/4th/5th/6th harvest, you can use this card once per harvest to buy exactly 2 stone (corrected from 1 stone) for 2/2/3/3/4/1 food."
   }
 }

@@ -3,7 +3,7 @@ use agricola_re_ai::cards::{card_set_for_game, end_game_bonus, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::farm_geometry::unused_cells_adjacent_to_house;
 use agricola_re_ai::model::{House, Player, Space, Tile};
-use agricola_re_ai::score::{score, standings_with_cards};
+use agricola_re_ai::score::{score, standings_for_game};
 use agricola_re_ai::{Config, Game};
 
 const SUMMER: &str = "D033";
@@ -176,7 +176,7 @@ fn wood_house_payment_then_stone_house_score_in_replayed_games() {
                     let p = &g.public.players[0];
                     assert_eq!((p.supply.wood, p.supply.stone), (wood - 3, stone - 1));
                     assert!(p.played_cards.iter().any(|id| id == SUMMER));
-                    assert_eq!(end_game_bonus(&g.card_set, p), 0);
+                    assert_eq!(end_game_bonus(&g.card_set, agricola_re_ai::score::ScoringInput::new(p, g.cards.hands[p.id].len())), 0);
                 }
                 (9 | 10, 1) => {
                     redevelop(&mut g);
@@ -190,7 +190,7 @@ fn wood_house_payment_then_stone_house_score_in_replayed_games() {
                         }
                     );
                     assert_eq!(
-                        end_game_bonus(&g.card_set, p),
+                        end_game_bonus(&g.card_set, agricola_re_ai::score::ScoringInput::new(p, g.cards.hands[p.id].len())),
                         if round == 9 { 0 } else { 6 }
                     );
                 }
@@ -198,7 +198,7 @@ fn wood_house_payment_then_stone_house_score_in_replayed_games() {
             }
         }
         let last = replay(&g);
-        let scores = standings_with_cards(&last.public.players, &last.card_set).scores;
+        let scores = standings_for_game(&last).unwrap().scores;
         let base = score(&last.public.players[0]);
         assert_eq!(scores[0].categories["card_bonus"], 6);
         assert_eq!(scores[0].categories["unused"], -13);
@@ -216,15 +216,15 @@ fn a_shared_neighbor_counts_once_and_diagonals_never_count() {
     p.farm[1].tile = Tile::Room;
     // Rooms 0,1,5 touch empty spaces 2,6,10; both 1 and 5 touch 6.
     assert_eq!(unused_cells_adjacent_to_house(&p), vec![2, 6, 10]);
-    assert_eq!(end_game_bonus(&set, &p), 6);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 6);
     p.farm[6].stable = true;
-    assert_eq!(end_game_bonus(&set, &p), 4);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 4);
     p.farm[2].tile = Tile::Field {
         crop: None,
         remaining: 0,
     };
-    assert_eq!(end_game_bonus(&set, &p), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 2);
     p.farm[10].tile = Tile::Pasture { id: 1 };
     assert!(unused_cells_adjacent_to_house(&p).is_empty());
-    assert_eq!(end_game_bonus(&set, &p), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 0);
 }

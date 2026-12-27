@@ -5,16 +5,27 @@ mod card_choice_tests {
     use super::super::*;
     use crate::cards::{CardDefinition, CardEffect, CardKind};
 
-    #[test]
-    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
-        use crate::model::Config;
-        use crate::pending::{PendingKind, PendingResolution, Transition};
+    fn e122_before_improvement(players: usize, minor: &str) -> Game {
+        after_opening_occupation(
+            players,
+            minor,
+            "E122",
+            crate::cards::card_set_for_game(players, true),
+        )
+    }
 
-        let set = crate::cards::card_set_for_game(2, true);
-        let mut hands = vec![Vec::new(); 2];
+    fn after_opening_occupation(
+        players: usize,
+        minor: &str,
+        occupation: &str,
+        set: crate::cards::CardSet,
+    ) -> Game {
+        use crate::model::Config;
+
+        let mut hands = vec![Vec::new(); players];
         for (kind, chosen) in [
-            (CardKind::Occupation, "E122"),
-            (CardKind::MinorImprovement, "A016"),
+            (CardKind::Occupation, occupation),
+            (CardKind::MinorImprovement, minor),
         ] {
             let mut ids: Vec<_> = set
                 .definitions
@@ -24,6 +35,10 @@ mod card_choice_tests {
                 .collect();
             let first = ids.iter().position(|id| id == chosen).unwrap();
             ids.swap(0, first);
+            if players == 3 && kind == CardKind::Occupation {
+                let salesman = ids.iter().position(|id| id == "E144").unwrap();
+                ids.swap(7, salesman);
+            }
             for (seat, hand) in hands.iter_mut().enumerate() {
                 hand.extend_from_slice(&ids[seat * 7..(seat + 1) * 7]);
             }
@@ -32,7 +47,7 @@ mod card_choice_tests {
             .find_map(|seed| {
                 let g = Game::with_cards_and_hands_with_start_player(
                     Config {
-                        players: 2,
+                        players,
                         seed,
                         ..Config::default()
                     },
@@ -51,16 +66,143 @@ mod card_choice_tests {
             .apply(Action {
                 space: Space::Lessons,
                 detail: Detail::PlayOccupation {
-                    card_id: "E122".into(),
+                    card_id: occupation.into(),
                 },
             })
             .unwrap();
+        if players == 3 {
+            original
+                .apply(Action {
+                    space: Space::ExtraLessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "E144".into(),
+                    },
+                })
+                .unwrap();
+        }
         original
             .apply(Action {
                 space: Space::Fishing,
                 detail: Detail::None,
             })
             .unwrap();
+        original
+    }
+
+    #[test]
+    fn c126_final_worker_preserves_custom_harvest_policy() {
+        struct CustomHarvest;
+        impl HarvestDetailPolicy for CustomHarvest {
+            fn plan_feeding(&self, _: &Observation) -> crate::harvest::FeedingPlan {
+                panic!("the interrupted action must not start feeding")
+            }
+        }
+        let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            crate::cards::verified_band_c_cards()
+                .into_iter()
+                .filter(|card| card.id == "C126"),
+        );
+        let minor = set
+            .definitions
+            .iter()
+            .find(|card| card.kind == CardKind::MinorImprovement)
+            .unwrap()
+            .id
+            .clone();
+        let mut game = after_opening_occupation(2, &minor, "C126", set);
+        for space in [
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!((game.public.round, game.public.active_player), (4, 0));
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+        assert!(game.will_harvest_after_work());
+        assert!(!CustomHarvest.permits_default_resume_harvest());
+        assert!(matches!(
+            game.clone().apply_with_decisions(action.clone()).unwrap(),
+            crate::pending::Transition::Paused(offer)
+                if matches!(&offer.kind, crate::pending::PendingKind::ChooseTriggerOrder { triggers, .. } if triggers.iter().any(|(id, _, _)| id == "C126"))
+        ));
+        let saved = game.save_json().unwrap();
+        assert!(apply_policy_action(&mut game, action, &CustomHarvest).is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+    }
+
+    #[test]
+    fn e122_chains_with_another_players_e144_gain() {
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut game = e122_before_improvement(3, "B053");
+        game.public.players[0].supply.grain = 1;
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "B053".into(),
+            },
+        };
+        let policy = &crate::harvest::SimpleHarvestDetails;
+        let mut human = game.clone();
+        let mut step = human
+            .apply_with_plans(action.clone(), None, None, policy)
+            .unwrap();
+        let mut saw_gain = false;
+        let mut saw_salesman = false;
+        while let Transition::Paused(offer) = step {
+            let answer = match &offer.kind {
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } if source_card == "E122" => {
+                    assert!(!saw_gain);
+                    saw_gain = true;
+                    assert!(offer.kind.default_resolution().is_none());
+                    PendingResolution::ChooseGain {
+                        chosen: options
+                            .iter()
+                            .find(|c| c.good == Good::Wood)
+                            .unwrap()
+                            .clone(),
+                    }
+                }
+                PendingKind::ChooseGain { source_card, .. } if source_card == "E144" => {
+                    assert_eq!(offer.player, 1);
+                    assert!(!saw_salesman);
+                    saw_salesman = true;
+                    offer.headless_default_resolution().unwrap()
+                }
+                _ => offer.headless_default_resolution().unwrap(),
+            };
+            step = human.resolve_pending_and_resume(answer).unwrap();
+        }
+        assert!(saw_gain && saw_salesman);
+        apply_policy_action(&mut game, action, policy).unwrap();
+        assert_eq!(game.save_json().unwrap(), human.save_json().unwrap());
+    }
+
+    #[test]
+    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut original = e122_before_improvement(2, "A016");
         let action = Action {
             space: Space::MajorImprovement,
             detail: Detail::PlayMinor {
@@ -181,6 +323,38 @@ mod card_choice_tests {
             Game::load_json(&cpu_save).unwrap().save_json().unwrap(),
             cpu_save
         );
+    }
+
+    #[test]
+    fn e125_lessons_policies_supply_the_mandatory_building_resource() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        // Leave only the real E125 in the acting seat's hand. Keep every
+        // other card in the partition so the engine can validate the play.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "E125");
+        }
+        game.cards.undealt.retain(|id| id != "E125");
+        game.cards.undealt.append(&mut game.cards.hands[seat]);
+        game.cards.hands[seat].push("E125".into());
+        let obs = game.observation(seat).unwrap();
+        let action = SimpleDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(
+            action.detail,
+            Detail::PlayOccupationChoice {
+                card_id: "E125".into(),
+                option: 0,
+            }
+        );
+        let ranked = CardChoiceDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(ranked, action);
+        let wood = game.public.players[seat].supply.wood;
+        let quota = game.public.work_quota[seat];
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, wood + 1);
+        assert_eq!(game.public.work_quota[seat], quota + 1);
+        game.validate().unwrap();
     }
 
     #[test]
@@ -424,6 +598,116 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn cultivation_details_decline_when_only_card_fields_can_sow() {
+        // The engine keeps Cultivation legal through the card-field branch of
+        // `can_sow` (E072-style virtual fields) even when no farmyard cell can
+        // be plowed and no farmyard field can be sown. The automatic detail
+        // generator can only express farmyard targets, so it must decline
+        // instead of producing the empty Cultivate detail the engine rejects
+        // with "must cultivate" (the paired_eval_draft replay failure, and the
+        // m7 seeded performance wave's "policy action Cultivation failed").
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            // No plow target and no farmyard sow slot: every farmyard cell
+            // holds a planted field (neither an empty plow site nor an open
+            // `crop: None` slot).
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 3,
+                };
+            }
+            player.supply.grain = 1;
+            crate::card_field::register_card_field(
+                player,
+                crate::card_field::CardFieldSpec::standard("E072"),
+            )
+            .unwrap();
+            player.played_cards.push("E072".into());
+        }
+        // Cultivation is a revealed round space, not an always-open board
+        // space; reveal it so the engine legality below is meaningful.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::Cultivation)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::Cultivation);
+        }
+        assert!(game.legal_spaces().contains(&Space::Cultivation));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::Cultivation)
+            .is_none());
+    }
+
+    #[test]
+    fn pioneering_spirit_decline_stays_out_of_the_automatic_choice() {
+        // D023 開拓者の魂: the owner-only space is listed through its whole
+        // R3-5 window (engine legality is ownership + round + occupancy), but
+        // its only action there is the plain Renovation, so an owner who can
+        // pay no renovation quote holds a space whose details the automatic
+        // generator cannot produce. The automatic decision must skip the
+        // declined space instead of aborting the whole game with "detail
+        // policy declined" (the m7 seeded performance wave and the seed-901
+        // benchmark pin both aborted there before the fix).
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            player.played_cards.push("D023".into());
+            // Renovation needs 1 reed plus the target materials; with no reed
+            // and no substitute improvement every quote is unaffordable.
+            player.supply.reed = 0;
+            player.supply.clay = 0;
+            player.supply.stone = 0;
+        }
+        game.public.round = 3;
+        assert!(game.legal_spaces().contains(&Space::PioneeringSpirit));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::PioneeringSpirit)
+            .is_none());
+        let legal = game.legal_spaces();
+        // A policy that would take the declined space whenever the engine
+        // offers it: before the fix this decision aborted the game with
+        // "detail policy declined" exactly like the seeded m7 benchmark.
+        struct PrefersPioneeringSpirit;
+        impl SpacePolicy for PrefersPioneeringSpirit {
+            fn select(
+                &self,
+                _: &Observation,
+                legal: &[Space],
+                _: &mut ChaCha8Rng,
+            ) -> Option<Space> {
+                legal
+                    .iter()
+                    .copied()
+                    .find(|&space| space == Space::PioneeringSpirit)
+                    .or_else(|| legal.first().copied())
+            }
+        }
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let (action, _outcome) = resolve_decision(
+            &observation,
+            &legal,
+            &PrefersPioneeringSpirit,
+            &CardChoiceDetails,
+            &mut rng,
+            None,
+        )
+        .expect("the declined space must stay out of the automatic choice");
+        assert_ne!(action.space, Space::PioneeringSpirit);
+        assert!(legal.contains(&action.space));
+    }
+
+    #[test]
     fn decision_observer_does_not_change_the_game() {
         let mut plain = Game::new(Config {
             players: 4,
@@ -448,5 +732,66 @@ mod card_choice_tests {
         assert_eq!(plain.state_hash(), observed.state_hash());
         assert!(decisions > 0);
         assert!(max_ns > 0, "whole-decision timing must be recorded");
+    }
+
+    /// D021 男児希望 regression (PR #3142, "M1/M2/M7 seeded performance"):
+    /// the engine resolves a family growth BEFORE paying and playing the
+    /// follow-up minor, so a minor whose playability depends on the
+    /// post-growth state must be judged against the grown family here too.
+    /// With exactly one empty room the growth fills the last room, and
+    /// offering D021 (prerequisite `HasEmptyRoom`) as the follow-up minor
+    /// made the whole action fail in the engine with "cannot pay card costs
+    /// or prerequisites are unmet". The large static priority of a
+    /// permission passive (`Passive => horizon * 5`) is what puts D021 above
+    /// the offer threshold, so the filter cannot rely on the priority alone.
+    #[test]
+    fn family_growth_follow_up_minor_is_judged_after_the_growth() {
+        let build_game = |rooms: &[usize]| {
+            let set = crate::cards::card_set_for_game(2, true);
+            assert!(
+                set.definition("D021").is_some(),
+                "D021 must be registered in the default pool for this fixture"
+            );
+            let mut game = Game::with_cards(Config::default(), set).unwrap();
+            game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+            game.public.round = 1;
+            let seat = game.public.active_player;
+            game.cards.hands[seat] = vec!["D021".into()];
+            game.cards.undealt.retain(|id| id != "D021");
+            for &cell in rooms {
+                game.public.players[seat].farm[cell].tile = Tile::Room;
+            }
+            game.public.players[seat].supply.food = 5;
+            game
+        };
+
+        // One built room over the two starting rooms: the growth consumes
+        // the last empty room, so D021 must not be offered as the follow-up
+        // minor and whatever the policy offers must be legal.
+        let mut game = build_game(&[1]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        assert!(
+            !matches!(action.detail, Detail::GrowWithMinor { ref card_id } if card_id == "D021"),
+            "a house that the growth fills must not offer D021 as the follow-up minor, got {:?}",
+            action.detail
+        );
+        game.apply(action)
+            .expect("the offered action must be legal for the engine");
+
+        // Two built rooms: D021 stays playable after the growth (4 rooms /
+        // 3 family), so the policy may offer it and the offer must resolve.
+        let mut game = build_game(&[1, 6]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        game.apply(action)
+            .expect("a follow-up minor with a spare room after the growth is legal");
+        assert_eq!(game.public.players[seat].family, 3, "the family grew");
     }
 }

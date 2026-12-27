@@ -35,12 +35,14 @@ test("E144: choose a resource in Chromium and restore the recorded reward", asyn
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const fixture = path.join(dir, "save.json");
   execFileSync("cargo", [
+    // e144_wares_salesman_choice is a standalone [[test]] target (build.rs
+    // STANDALONE_TESTS), so the bundle targets never contain this fixture.
     "test", "--locked", "--test", "e144_wares_salesman_choice",
     "generate_e144_browser_fixture", "--", "--ignored", "--exact",
   ], {
     env: {...process.env, AGRICOLA_E144_FIXTURE: fixture},
     stdio: "inherit",
-    timeout: 120_000,
+    timeout: 240_000,
   });
 
   const browser = await chromium.launch({

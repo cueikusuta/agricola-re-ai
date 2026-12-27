@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Cost: none. Prereq: none. Points: 0. Effect: Once per work phase, pay 1 sheep and 2 food to return one placed person home. Trigger: after_work_phase. Unresolved: target person selection constraints, cost payment failure handling, once-per scope (per round vs per work phase)."
   }
 }

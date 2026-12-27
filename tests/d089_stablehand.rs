@@ -6,12 +6,16 @@ use agricola_re_ai::cards::{
     PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{RoundCard, Space};
+use agricola_re_ai::model::{Good, RoundCard, RoundSpacePayload, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 use agricola_re_ai::registry::build_default_registry;
 use agricola_re_ai::{Config, Game};
 
 fn new_game_with_d089(round: u8) -> Game {
+    game_with_rewards(round, &[])
+}
+
+fn game_with_rewards(round: u8, rewards: &[&str]) -> Game {
     let mut definitions: Vec<CardDefinition> =
         verified_basic_card_set(2).expect("base 2p set").definitions;
     let d089 = verified_band_d_cards()
@@ -19,6 +23,13 @@ fn new_game_with_d089(round: u8) -> Game {
         .find(|d| d.id == "D089")
         .expect("D089 must exist in verified_band_d_cards");
     definitions.push(d089);
+    for id in rewards {
+        let card = agricola_re_ai::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == *id)
+            .unwrap();
+        definitions.insert(0, card);
+    }
 
     let mut hand0: Vec<String> = vec!["D089".to_string()];
     let mut hand1: Vec<String> = Vec::new();
@@ -135,7 +146,14 @@ fn d089_registered_in_band_d_and_default_registry_not_in_2p_basic_preset() {
 
 #[test]
 fn d089_fencing_offers_optional_free_stable_and_accept_builds_in_new_pasture_at_zero_wood() {
-    let mut g = new_game_with_d089(2);
+    let rewards = ["A043", "A074"];
+    let mut g = game_with_rewards(2, &rewards);
+    // The post-work scan passes both rewards before D089 offers the stable.
+    for id in rewards {
+        let pos = g.cards.hands[0].iter().position(|c| c == id).unwrap();
+        let card = g.cards.hands[0].remove(pos);
+        g.public.players[0].played_cards.push(card);
+    }
     play_d089(&mut g);
     ensure_round_card_revealed(&mut g, RoundCard::Fencing);
 
@@ -195,6 +213,16 @@ fn d089_fencing_offers_optional_free_stable_and_accept_builds_in_new_pasture_at_
     assert!(g.public.players[0].farm[2].stable);
     assert_eq!(stable_count(&g, 0), 1);
     assert_eq!(g.public.players[0].supply.wood, 0);
+    let deliveries = &g.public.players[0].round_space_deliveries;
+    assert_eq!(deliveries.len(), 3);
+    for round in 3..=5 {
+        let entries = &deliveries[&round];
+        assert_eq!(entries.len(), 2);
+        for (id, good) in [("A043", Good::Food), ("A074", Good::Wood)] {
+            let entry = entries.iter().find(|e| e.card_id == id).unwrap();
+            assert_eq!(entry.payload, RoundSpacePayload::Good { good, amount: 1 });
+        }
+    }
     assert_eq!(g.state_hash(), g_loaded.state_hash());
 }
 

@@ -48,7 +48,7 @@
 |---|---|---|---|---|---|---|
 | A010 | 小改善 Wooden Shed | R ＋ H（カード住居） | `passive`×3: `modify_capacity{scope:card, person_capacity:1}`、別 `other{kind:forbid_renovation}`、主改善経由のみ。コスト木2・葦1 | `bga_checked` | **なし**（ID・名前とも `src/cards` に 0 件） | `housing_capacity:3`、`renovation_allowed:false`、`play_rejected` |
 | B033 | 小改善 Mantlepiece | R | `on_play` で残りラウンド数ぶん得点（印刷 −3）、`passive other{kind:forbid_renovation}`。コスト石1、前提は粘土／石の家 | `bga_checked` | **なし** | 得点デルタ、`renovation_allowed:false` |
-| C010 | 小改善 Bunk Beds | H（家+1、条件再評価） | `passive`、条件 `room_count{n:4}` の間だけ `modify_capacity{scope:house, person_capacity:1}`。コスト木1 | `bga_checked` | **なし** | 部屋4→定員5、部屋3→定員4（部屋5の契約なし） |
+| C010 | 小改善 Bunk Beds | H（家+1、条件再評価） | `passive`、条件 `room_count{n:4}` の間だけ `modify_capacity{scope:house, person_capacity:1}`。コスト木1 | `bga_checked` | **なし** | 部屋4→定員5、部屋3→定員3、部屋5→定員5（U-1 裁定済み・Issue #2014） |
 | C085 | 職業 Den Builder | H（カード住居、支払いラッチ） | `on_play`・条件 `house_is[clay,stone]`・任意支払い（穀物1＋食料2）を済ませた場合のみ `modify_capacity{scope:card, person_capacity:1}` | `bga_checked` | **なし** | 粘土／石では容量1、木の家・辞退では容量0・穀物無支払い（食料デルタは契約で固定されていない） |
 | E085 | 職業 Master Tanner | H（カード住居、閾値到達型。持続は U-4 未確定） | `modify_capacity` なし。`convert_animal_to_food` でカード上に食料を置く任意ステップと、食料＝部屋数で住居化するカスタム `check_card_becomes_room` | `bga_checked`（適格は人数別すべて `unknown`） | **なし** | `is_room` の真偽、食料カウンタ（部屋1・2・3の境界あり） |
 | A127 | 職業 Lodger | H（カード住居、期限付き） | `modify_capacity{scope:card, person_capacity:1, until_round:9}`＋ラウンド9帰宅時の `remove_person_if_no_housing`。2人戦不可 | `bga_checked` | **なし** | 定員3、期限切れで人物除去、住まいがあれば残留 |
@@ -110,7 +110,7 @@ A010・B033 の該当ステップは `params:{"kind":"forbid_renovation"}` の�
 
 - A127 は `bga_checked` で `unresolved_fields` が空だが、「期限切れで人物除去」という帰結は §9 の U-3 のとおり意味論未確定であり、現状は「決まったこと」に見えてしまう。決まっていない帰結は `needs_resolution` か `unresolved_fields` への降格を検討すべきである。
 - E085 も `bga_checked` だが適格性は 2/3/4 人戦すべて `unknown` で、住居化後のラッチ条件（剥がれるか）も書かれていない。テスト契約は「食料＝部屋数で `is_room:true`」までしか規定していない。
-- C010 のテスト契約は部屋3（不発火）と部屋4（発火）しかなく、部屋5で +1 が消えるのか（ちょうど4）残るのか（4以上）が未規定のまま `room_count{n:4}`（ちょうど）を採っている（§9 U-1）。
+- C010 は U-1 を裁定済み（2026-12-23、Issue #2014。`docs/rule-decisions.md` の C010 節参照）: 台帳 `card_text` が結果の定員5を述べるため「ちょうど4」で+1 が消え、部屋5の契約ケース `C010-five-rooms`（定員5）を追加した。
 - B033 の得点契約（`points_delta`）が印刷得点 −3 を含む純増なのか、効果分の獲得量なのかがテストファイルだけからは一意に読めない（仕様の効果式は残りラウンド数ぶんの獲得を表す）。
 
 ## 5. Rust 状態モデル側の指摘
@@ -198,7 +198,7 @@ E085 の「食料をカード上に置く」には `PublicState.card_accumulatio
 | B010 | `{capacity_type:housing, amount:1}` | `scope:house, activation:always` |
 | A010 | `{scope:card, person_capacity:1}` | `scope:card, activation:always` ＋別ステップ改築禁止 |
 | A127 | `{scope:card, person_capacity:1, until_round:9}` | `scope:card, activation:{kind:until_round, round:9}`（失効帰結は U-3 で別途決定） |
-| C010 | `{scope:house, person_capacity:1}`＋条件 `room_count=4` | `scope:house, activation:{kind:live_condition, predicate:room_count}`（ちょうど／以上の別は U-1） |
+| C010 | `{scope:house, person_capacity:1}`＋条件 `room_count=4` | `scope:house, activation:{kind:live_condition, predicate:room_count}`（ちょうど4 で裁定済み・U-1） |
 | A085 | `{scope:room_capacity, …}` | `scope:room, activation:{kind:live_condition, room_materials, require_adjacent, rooms_counted:1}` |
 | D085 | `other{kind:grant_residence_slot}` | `scope:house, activation:{kind:live_condition, predicate:occupation_count>=6}`（確認タイミングとドラフト変種は U-5） |
 | C085 | `{scope:card, person_capacity:1}`＋支払いステップ群 | `scope:card, activation:{kind:on_play_paid, cost:[grain:1, food:2], requires_house:[clay,stone]}` |
@@ -259,7 +259,7 @@ B085 の厩については、`Cell`（`model.rs:174-182`）に人物容量の欄
 
 1. **改築禁止（D-1）**: 契約 A010-renovation／B033-renovation に対応する Rust テストを、(a) 木→粘土の段で禁止、(b) 粘土→石の段で禁止、(c) A087 所持時でも禁止、(d) 部屋建設は可能（禁止の非対象の確認）、(e) `legal_spaces` に改築スペースが出ないこと、(f) 保存・復元でフラグが保持されること、の 6 観点で置く。特に (a)(b) は段階ごとに独立している。
 2. **定員の単一定義（D-3）**: 置き換え前後で 3 箇所の判定が一致する既存テスト（A085 のエンジン経路テスト等）が全て通ることを移行条件とし、加えて「部屋2＋B010＋家族2で増員合法」「部屋2＋C010（部屋4条件未達）で増員不可」等の境界を `housing_capacity()` の単体テストとして固定する。
-3. **条件の再評価（C010）**: 部屋5の契約を追加し、「ちょうど4で消える／4以上で残る」のどちらに倒すかの決定後にテストを確定させる（U-1）。
+3. **条件の再評価（C010）**: U-1 を「ちょうど4で消える」に裁定し、部屋5の契約（定員5）を追加した（2026-12-23、Issue #2014）。
 4. **カード住居ラッチ（D-4）**: C085 の辞退経路は契約済み。加えて「ラッチ後に部屋を増やしても定員が二重に増えない」「E085 で食料が閾値を超えても住居は1つだけ（恒久ラッチを採る場合。U-4 決定後に確定）」を固定する。
 5. **失効（A127）**: 帰結の決定（U-3）の後でないとテストが書けない。決定までは契約を保留扱いとして明示する。
 6. **スコア非干渉の確認**: B010 等の住居化後も得点の部屋カテゴリが部屋タイル数ベースのままであること（§5.6）を回帰として置く。
@@ -270,7 +270,7 @@ B085 の厩については、`Cell`（`model.rs:174-182`）に人物容量の欄
 
 | 番号 | 論点 | 候補 | 根拠の強さ | 影響範囲 |
 |---|---|---|---|---|
-| U-1 | C010 は部屋「ちょうど4」で+1 か「4以上」で+1 か | (a) ちょうど4（現仕様の述語どおり）、(b) 4以上 | 現仕様は (a) を符号化するが、テスト契約に部屋5が無いため裏付けは弱い。公式ルール未照合 | C010 の実装形（派生値の条件）。家族上限5との関係で実戦上の差は部屋5到達時のみ |
+| U-1 | C010 は部屋「ちょうど4」で+1 か「4以上」で+1 か | (a) ちょうど4（現仕様の述語どおり）、(b) 4以上 | **裁定済み (a)**（2026-12-23、Issue #2014、`docs/rule-decisions.md` C010 節）: 台帳 `card_text` は定員+1でなく結果の定員5を述べ、BGA wiki `?p=3079` で同文を確認。部屋5契約 `C010-five-rooms` を追加 | C010 の実装形（派生値の条件）。家族上限5のため実戦差はないが定員値は5で固定 |
 | U-2 | 改築禁止はカード駆動の改築（`operation:renovate`）も止めるか | (a) 全経路を止める、(b) 改築アクションのみ | 両カードの自己要約は無条件に読めるが、公式未照合。現仕様テストはアクション経路しか見ていない | D-1 の検査位置（`renovation_target` に置くかどうか）と将来のカード駆動改築 5 件 |
 | U-3 | A127 のラウンド9失効時の帰結 | (a) 定員だけ失効し家族超過を許容、(b) 住まい無き人物を除去、(c) 家族を盤に戻す等の別処理 | 仕様テストは (b) を前提に書かれているが、Rust に人物除去・定員超過検出の双方が無く、公式未照合。弱い | A127 実装の可否自体。`family>=2` の不変条件（`model.rs:3652`）との整合も要判断。2人戦不可のため検証プールへの影響は限定的 |
 | U-4 | E085 の住居化は「定員+1」のみか「得点上の部屋も+1」か。閾値到達後のラッチは恒久か | (a) 定員のみ・恒久ラッチ、(b) 部屋数にも算入、(c) 条件が崩れれば剥離 | 仕様ノートは「1人分の部屋」とだけ書き、テストは `is_room` の真偽しか見ていない。弱い | スコア（`score.rs` の部屋カテゴリ）、改築費用の基礎、部屋数述語への波及。既存モデルの分離（§5.6）に沿うのは (a) |
@@ -288,7 +288,7 @@ B085 の厩については、`Cell`（`model.rs:174-182`）に人物容量の欄
 | P0 | 人間判断の回収 | U-2（禁止の適用範囲）と U-3（A127 の帰結）を公式ルールで確認し、`docs/rule-decisions.md` への追記または仕様 `unresolved_fields` への降格で記録する |
 | P1 | 定員の単一定義の抽出 | D-3（`housing_capacity()` への統一と既存テストの一致確認）。純粋なリファクタであり振る舞いを変えない |
 | P1 | 仕様パラメータ統一形の採用 | D-2 を語彙文書へ追記し、対象 9 件の仕様を新形へ寄せる独立PR（本書は変更を含む・含まない）。あわせて `target:owner` 統一 |
-| P1 | C010 の実装 | U-1 の決定後、派生値方式で実装し、部屋5の契約テストを追加する（§8-3） |
+| P1 | C010 の実装 | U-1 の決定後、派生値方式で実装し、部屋5の契約テストを追加する（§8-3）**実施済み**（実装 PR #2879、部屋5契約の追加は Issue #2014 追随） |
 | P2 | 述語境界の明文化 | U-6 の決定を語彙文書に書き、`has_empty_room` 等の意味を固定する |
 | P2 | 台帳との前提乖離の扱い | U-9 の確認と、検証器へ前提突合を加えるかどうかの判断（§4.4） |
 | P2 | カード住居ラッチの基盤 | D-4（集合の保持形とハッシュ扱いの決定）。E085 の変換イベント列挙と決定窓の設計を含むため、A010／C085 より後でよい |

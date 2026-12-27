@@ -74,7 +74,7 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "use_cumulative_space_food",
+            "kind": "register_board_space_occupation_payment",
             "space": "small_theater"
           }
         }
@@ -85,7 +85,7 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Whenever paying an occupation cost: may use food from cumulative space 'Small Theater' to pay instead."
+      "notes": "On play, registers a board-space occupation-payment rule (engine: OnPlayRegisterBoardSpaceOccPayment with BoardSpaceOccupationPaymentRule::b155_art_teacher, Space::TravelingPlayers). Whenever the owner pays an occupation food cost, the food may be drawn from the cumulative space 'Small Theater' (small_theater) instead of, or together with, supply food."
     }
   ],
   "post_play": {
@@ -96,8 +96,8 @@
     "unresolved_fields": [],
     "test_case_ids": ["B155-normal", "B155-cost-payment"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: gain wood 1 and reed 1. Occupation cost payment: may use food from cumulative space Small Theater. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
+    "checked_on": "2026-12-23",
+    "implementation_status": "tested",
+    "notes": "On play: gain wood 1 and reed 1. Occupation cost payment: may use food accumulated on the cumulative space 'Small Theater' (small_theater / Traveling Players) to pay instead of supply food. Implemented in src/cards/band_b.rs (verified_band_b_cards) via OnPlayRegisterBoardSpaceOccPayment with BoardSpaceOccupationPaymentRule::b155_art_teacher; ownership regression tests exist (field_sow_occ_ops::b155_art_teacher_pays_occupation_fee_from_traveling_players_accumulation and card_special_ops / card_effect_special_ops b155_* tests). 4-player only (ledger eligibility 2=no, 3=no, 4=yes). bga_checked is third-party BGA wiki cross-check, not official Lookout verification; card_text is taken from the base ledger."
   }
 }

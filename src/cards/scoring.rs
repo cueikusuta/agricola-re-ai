@@ -2,6 +2,7 @@
 //! Split from `src/cards/mod.rs` (Issue #2113) with no behavior changes.
 
 use super::*;
+use crate::score::ScoringInput;
 
 /// Compute bonus vegetables gained at end scoring (e.g. B133 村の農婦).
 pub(crate) fn end_scoring_bonus_vegetables(set: &CardSet, player: &Player) -> u32 {
@@ -38,8 +39,8 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
 
 /// Calculated at read time from public played cards; it is never added to the
 /// immutable printed-points counter and therefore cannot be counted twice.
-pub fn end_game_bonus(set: &CardSet, player: &Player) -> i32 {
-    end_game_bonus_for_definitions(&set.definitions, player)
+pub fn end_game_bonus(set: &CardSet, input: ScoringInput<'_>) -> i32 {
+    end_game_bonus_for_definitions(&set.definitions, input)
 }
 
 /// Points carried by an all-player end-game rule (used by the effect
@@ -268,7 +269,11 @@ pub fn all_player_end_game_bonuses_for_definitions(
 /// rebuilding a `CardSet` there would clone every definition once per candidate
 /// action. This entry point keeps the lookup borrowed so search cost does not
 /// scale with the size of the card pool.
-pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
+pub fn end_game_bonus_for_definitions(
+    definitions: &[CardDefinition],
+    input: ScoringInput<'_>,
+) -> i32 {
+    let player = input.player();
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
     let base: i32 = player
         .played_cards
@@ -442,7 +447,9 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                         0
                     }
                 }
-                ScoreBonusRule::MinusPerHandCard => -(player.hand_size as i32),
+                ScoreBonusRule::MinusPerHandCard => {
+                    -i32::try_from(input.hand_len()).expect("hand length fits in i32")
+                }
                 ScoreBonusRule::FieldsGoodsBeforeFinalHarvest(threshold) => {
                     // Snapshot taken at end of final harvest field phase; if missing, treat as 0.
                     let goods = player.field_goods_before_final_harvest.unwrap_or(0);
@@ -455,6 +462,18 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 ScoreBonusRule::StoneRoomsExceedPeople | ScoreBonusRule::StoneRooms => {
                     // Arbitrated exclusively after the per-card sum via `stone_house_bonus_ops`.
                     0
+                }
+                ScoreBonusRule::RoomsExceedPeoplePlayedByRound11 => {
+                    // C100 使用人頭 (Butler): both conditions are evaluated on
+                    // the final state. This is an independent bonus, not one of
+                    // the exclusive stone-house bonuses arbitrated below.
+                    if crate::bonus_scoring_ops::was_card_played_by_round(player, "C100", 11)
+                        && player.rooms() > usize::from(player.family)
+                    {
+                        4
+                    } else {
+                        0
+                    }
                 }
                 ScoreBonusRule::FarmyardAllUsed => {
                     if farmyard_all_used(player) {
@@ -548,11 +567,20 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     })
                     .count() as i32,
                 ScoreBonusRule::VegetablesFifthSixth => {
-                    // C059: the 5th and 6th vegetable in supply each score 1 point.
-                    player.supply.vegetable.saturating_sub(4).min(2) as i32
+                    // C059: the 5th and 6th vegetable each score 1 point. The
+                    // count matches the ordinary vegetable category: supply,
+                    // farm fields and card fields, plus the vegetables B133
+                    // grants before scoring.
+                    let vegetables = player
+                        .total_crop(Crop::Vegetable)
+                        .saturating_add(end_scoring_bonus_vegetables_from(definitions, player));
+                    vegetables.saturating_sub(4).min(2) as i32
                 }
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
+                // E154 needs the other seats' houses; only the cross-player
+                // pass in `compute_cross_player_end_game_bonuses` scores it.
+                ScoreBonusRule::StoneHouseWoodClayOpponents => 0,
                 ScoreBonusRule::NoNegativePoints => {
                     // C135 村長: at end-game scoring, 3 bonus points to all players
                     // who have never had negative points. This is computed
@@ -571,6 +599,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
+                ScoreBonusRule::NoCattle => {
+                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
+                        player.animal_count(Animal::Cattle),
+                    ) as i32
+                }
                 ScoreBonusRule::WoodStoneSupplyPenalty => wood_stone_supply_penalty(&player.supply),
                 ScoreBonusRule::UnusedSpaceExemption => {
                     // D132 隠れ農夫 (Hide Farmer): the exemption is not a
@@ -601,7 +634,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                             )
                         })
                         .count()
-                        .saturating_mul(player.hand_size as usize);
+                        .saturating_mul(input.hand_len());
                     crate::score::writing_chamber_bonus(
                         player,
                         printed_points,
@@ -679,8 +712,24 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // complete grain+vegetable pair across stock and fields.
                     // The pair count and ceiling arithmetic live in the B6
                     // scoring foundation (`player_targeting`) so the formula
-                    // stays testable next to the other V06 helpers.
-                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(player)
+                    // stays testable next to the other V06 helpers. B133's
+                    // vegetables arrive before scoring, so they pair up too,
+                    // as they already count for C059 and D100.
+                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(
+                        player,
+                        end_scoring_bonus_vegetables_from(definitions, player),
+                    )
+                }
+                ScoreBonusRule::CattleOnFarmSpaceWithCattle => {
+                    // C134 牛の王子 (Prince of the Ox): at scoring, 1 bonus
+                    // point per farm space (including rooms) that has at least
+                    // 1 cattle in its stable. A "space with cattle" is a farm
+                    // cell where stable_animal == Some(Animal::Cattle).
+                    player
+                        .farm
+                        .iter()
+                        .filter(|cell| cell.stable_animal == Some(Animal::Cattle))
+                        .count() as i32
                 }
             },
             _ => 0,
@@ -735,7 +784,8 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
 /// negative card bonus. Positive points never cancel one of those negative
 /// components for this predicate. A family-value replacement such as E159 is
 /// not itself a negative point.
-fn player_has_no_negative_points(definitions: &[CardDefinition], player: &Player) -> bool {
+fn player_has_no_negative_points(definitions: &[CardDefinition], input: ScoringInput<'_>) -> bool {
+    let player = input.player();
     if crate::score::score(player)
         .categories
         .values()
@@ -768,7 +818,7 @@ fn player_has_no_negative_points(definitions: &[CardDefinition], player: &Player
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::MinusPerHandCard
                 }
-            ) && player.hand_size > 0
+            ) && input.hand_len() > 0
         })
 }
 
@@ -786,19 +836,22 @@ fn player_holds_end_game_bonus(
 
 /// Returns a flag for each seat tied for the most total vegetables when E135
 /// is in play. The total includes supply, farm fields, and card fields once.
-fn e135_most_vegetable_winners(players: &[Player], definitions: &[CardDefinition]) -> Vec<bool> {
-    if !players.iter().any(|player| {
+fn e135_most_vegetable_winners<'a>(
+    players: impl ExactSizeIterator<Item = &'a Player> + Clone,
+    definitions: &[CardDefinition],
+) -> Vec<bool> {
+    let seats = players.len();
+    if !players.clone().any(|player| {
         player_holds_end_game_bonus(player, definitions, ScoreBonusRule::MostTotalVegetables)
     }) {
-        return vec![false; players.len()];
+        return vec![false; seats];
     }
 
     let veg_counts: Vec<u32> = players
-        .iter()
         .map(|player| player.total_crop(Crop::Vegetable))
         .collect();
     let Some(&max_vegetables) = veg_counts.iter().max() else {
-        return vec![false; players.len()];
+        return vec![false; seats];
     };
     veg_counts
         .into_iter()
@@ -810,25 +863,26 @@ fn e135_most_vegetable_winners(players: &[Player], definitions: &[CardDefinition
 /// C135 compares every seat; E135 compares every seat and awards all tied
 /// leaders, separating non-holder awards into the general `card_bonus` category.
 pub fn compute_cross_player_end_game_bonuses(
-    players: &[Player],
+    inputs: &[ScoringInput<'_>],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
+    let players = inputs.iter().map(|input| input.player());
     let mut bonuses = vec![0; players.len()];
 
     // C135 村長 (Constable): if any player has the card in play, every
     // player with no negative scoring component receives 3 bonus points.
-    if players.iter().any(|player| {
+    if players.clone().any(|player| {
         player_holds_end_game_bonus(player, definitions, ScoreBonusRule::NoNegativePoints)
     }) {
-        for (bonus, player) in bonuses.iter_mut().zip(players) {
-            if player_has_no_negative_points(definitions, player) {
+        for (bonus, &input) in bonuses.iter_mut().zip(inputs) {
+            if player_has_no_negative_points(definitions, input) {
                 *bonus += 3;
             }
         }
     }
 
     // D157: +3 VP if the player is the sole owner of 5 family members.
-    let mut five = players.iter().enumerate().filter(|(_, p)| p.family == 5);
+    let mut five = players.clone().enumerate().filter(|(_, p)| p.family == 5);
     if let Some((i, owner)) = five.next() {
         if five.next().is_none()
             && player_holds_end_game_bonus(owner, definitions, ScoreBonusRule::SoleFivePeople)
@@ -838,23 +892,42 @@ pub fn compute_cross_player_end_game_bonuses(
     }
 
     // Every tied global leader earns E135's 3 points, including non-holders.
-    let e135_winners = e135_most_vegetable_winners(players, definitions);
+    let e135_winners = e135_most_vegetable_winners(players.clone(), definitions);
     for (i, is_winner) in e135_winners.into_iter().enumerate() {
         if is_winner {
             bonuses[i] += 3;
         }
     }
 
+    // E154 辺境伯 (Margrave): while the holder lives in a stone house, +1 VP
+    // per player (any seat) living in a wood or clay house. The holder lives
+    // in stone, so it never counts itself.
+    let wood_or_clay_houses = players
+        .clone()
+        .filter(|player| matches!(player.house, House::Wood | House::Clay))
+        .count() as i32;
+    for (i, player) in players.clone().enumerate() {
+        if player.house == House::Stone
+            && player_holds_end_game_bonus(
+                player,
+                definitions,
+                ScoreBonusRule::StoneHouseWoodClayOpponents,
+            )
+        {
+            bonuses[i] += wood_or_clay_houses;
+        }
+    }
+
     // D154 煙突掃除人 (Chimney Sweep): +1 VP per other player living in a Stone house.
     let player_houses: Vec<crate::construction_cost_pipeline::HouseMaterial> = players
-        .iter()
+        .clone()
         .map(|p| match p.house {
             House::Wood => crate::construction_cost_pipeline::HouseMaterial::Wood,
             House::Clay => crate::construction_cost_pipeline::HouseMaterial::Clay,
             House::Stone => crate::construction_cost_pipeline::HouseMaterial::Stone,
         })
         .collect();
-    for (i, p) in players.iter().enumerate() {
+    for (i, p) in players.enumerate() {
         if p.played_cards.iter().any(|id| id == "D154") {
             let extra =
                 crate::construction_cost_pipeline::score_d154_other_stone_houses(i, &player_houses);
@@ -872,7 +945,7 @@ pub(crate) fn compute_e135_non_holder_end_game_bonuses(
     players: &[Player],
     definitions: &[CardDefinition],
 ) -> Vec<i32> {
-    let e135_winners = e135_most_vegetable_winners(players, definitions);
+    let e135_winners = e135_most_vegetable_winners(players.iter(), definitions);
     players
         .iter()
         .zip(e135_winners)

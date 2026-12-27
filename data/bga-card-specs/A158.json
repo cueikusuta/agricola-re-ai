@@ -129,7 +129,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-23",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Corrected to the printed text (ledger card_text; BGA wiki ?p=3267, re-checked 2026-12-23): whenever another player uses the Traveling Players (小劇場) accumulation space, the owner may exchange 1 wheat, sheep, or vegetable for 4, 5, or 7 food. The earlier forest / 4-food-for-1-wood reading had no printed basis and is dropped. Trigger and step vocabulary follow the t_bcf3ae94 batch (after_worker_space + other_player_uses) and the choice-of-exchange-options shape used by A142; the sheep comes from the owner's farm animals, wheat and vegetable from their supply."
   }
 }

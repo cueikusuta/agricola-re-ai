@@ -1,11 +1,11 @@
-// B025 パン焼き棒 (Baking Peel) - per-card definition (Issue #2854, wave 1a).
+// B025 パン焼き棒 (Bread Paddle) - per-card definition (Issue #2854, wave 1a).
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::Good;
 
-/// Returns the CardDefinition for B025 パン焼き棒 (Baking Peel).
+/// Returns the CardDefinition for B025 パン焼き棒 (Bread Paddle).
 ///
 /// Minor improvement, cost 1 wood, 0 printed points, no prerequisites
 /// (ledger `data/bga-card-base-ledger.csv` row B025; printed body:
@@ -310,6 +310,34 @@ mod tests {
         assert!(game.pending.is_none(), "no pause on the B025 play itself");
     }
 
+    /// B025 is a minor improvement, not an occupation: even when its owner
+    /// can bake, playing B025 itself only gains 1 food and never triggers the
+    /// after-occupation Bake Bread grant.
+    #[test]
+    fn b025_own_play_never_offers_a_bake() {
+        let (mut game, _inert) = game_with_b025(false);
+        game.cards.hands[0].insert(0, CARD.to_owned());
+        equip_baker(&mut game, 0);
+        {
+            let owner = &mut game.public.players[0];
+            owner.supply.set(Good::Wood, 3);
+            owner.supply.set(Good::Food, 0);
+        }
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("B025 playable with 1 wood");
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 1, "on-play food gain == 1");
+        assert_eq!(owner.supply.grain, 1, "no bake occurred");
+        assert!(game.pending.is_none(), "no bake offer on B025's own play");
+    }
+
     /// Contract B025-occupation: with B025 in play and the owner able to
     /// bake, playing an occupation pauses with the shared BakeBread decision
     /// for B025's owner; confirming performs the granted bake (1 grain ->
@@ -335,6 +363,13 @@ mod tests {
             ),
             "unexpected pending kind: {:?}",
             pending.kind
+        );
+        assert!(
+            matches!(
+                &pending.kind,
+                PendingKind::BakeBread { trigger_space, .. } if *trigger_space == Space::Lessons
+            ),
+            "B025's bake must carry the Lessons trigger space"
         );
         let food_before = game.public.players[0].supply.food;
         // The fixture reaches the paused state with direct setup edits (B025

@@ -2,6 +2,10 @@
 //! Scans src/cards/per_card/ for card definition files and generates
 //! a module that collects all card definitions.
 
+#[path = "tests_harness/bundle_generator.rs"]
+mod bundle_generator;
+
+use bundle_generator::{generate_test_bundles, write_if_changed};
 use std::fs;
 use std::path::Path;
 
@@ -29,10 +33,7 @@ fn main() {
             if path.extension().is_some_and(|ext| ext == "rs") {
                 if let Some(file_name) = path.file_stem() {
                     if let Some(name_str) = file_name.to_str() {
-                        // Skip module files like mod.rs
-                        if name_str != "mod" {
-                            card_files.push(name_str.to_string());
-                        }
+                        card_files.push(name_str.to_owned());
                     }
                 }
             }
@@ -41,6 +42,13 @@ fn main() {
 
     // Sort for deterministic output
     card_files.sort();
+    let mut stems = std::collections::BTreeMap::new();
+    for name_str in &card_files {
+        if let Some(previous) = stems.insert(name_str.to_lowercase(), name_str) {
+            panic!("case-insensitive filename collision in src/cards/per_card: {previous}.rs and {name_str}.rs");
+        }
+    }
+    card_files.retain(|name| name != "mod");
 
     // Generate the module code
     let mut generated = String::new();
@@ -52,7 +60,7 @@ fn main() {
     // Generate imports
     for card_id in &card_files {
         generated.push_str(&format!(
-            "mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
+            "pub(crate) mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
             card_id.to_lowercase(), card_id
         ));
     }
@@ -73,5 +81,10 @@ fn main() {
     generated.push_str("    ]\n");
     generated.push_str("}\n");
 
-    fs::write(&dest_path, generated).expect("Failed to write generated file");
+    write_if_changed(&dest_path, &generated);
+
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=tests_harness/bundle_generator.rs");
+    println!("cargo:rerun-if-changed=tests");
+    generate_test_bundles(&Path::new(&manifest_dir).join("tests"), Path::new(&out_dir));
 }

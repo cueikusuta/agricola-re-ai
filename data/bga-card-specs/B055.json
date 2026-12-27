@@ -144,7 +144,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Free cost; prerequisite 2 occupations; 0 printed points. The BGA wiki wording is fully encoded: on play put 3 food on the card, each use of a wood accumulation space (forest / copse / grove) takes 1 food off it, each renovation restocks it to 3. Boundary cases (empty card yields 0, a full card never exceeds 3) are pinned in data/bga-card-tests/B055.json. Engine card storage is a separate work item and this data-only PR does not change src/. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

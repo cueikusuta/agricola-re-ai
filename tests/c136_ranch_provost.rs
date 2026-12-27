@@ -318,7 +318,7 @@ fn c136_scoring_highest_capacity_ties_share_three_points() {
         player_with_pasture(3, 0, 2, 0), // capacity 4
     ];
     players[1].played_cards.push("C136".to_owned());
-    let standings = standings_with_cards(&players, &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -338,7 +338,7 @@ fn c136_scoring_awards_non_holder_leaders() {
         player_with_pasture(1, 0, 2, 0), // capacity 4, holds C136
     ];
     players[1].played_cards.push("C136".to_owned());
-    let standings = standings_with_cards(&players, &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -356,7 +356,7 @@ fn c136_scoring_without_card_in_play_nobody_scores() {
         player_with_pasture(0, 0, 5, 0), // capacity 10, no C136
         player_with_pasture(1, 0, 2, 0), // capacity 4, no C136
     ];
-    let standings = standings_with_cards(&players, &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -387,7 +387,7 @@ fn c136_scoring_counts_one_pasture_not_the_sum() {
     split.played_cards.push("C136".to_owned());
     // C136 is in play once (unique occupation), so only `split` holds it.
     let single = player_with_pasture(1, 0, 3, 0); // capacity 6
-    let standings = standings_with_cards(&[split, single], &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&[split, single], 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -405,7 +405,7 @@ fn c136_scoring_stables_multiply_the_capacity() {
     stabled.played_cards.push("C136".to_owned());
     // Only `stabled` holds C136 (unique occupation, evaluated once).
     let plain = player_with_pasture(1, 0, 5, 0); // capacity 10
-    let standings = standings_with_cards(&[stabled, plain], &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&[stabled, plain], 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -423,7 +423,7 @@ fn c136_scoring_without_pastures_grants_nothing() {
     for p in &mut players {
         p.played_cards.push("C136".to_owned());
     }
-    let standings = standings_with_cards(&players, &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
     let bonuses: Vec<i32> = standings
         .scores
         .iter()
@@ -444,9 +444,9 @@ fn c136_per_player_projection_returns_zero_for_cross_player_rule() {
     holder.played_cards.push("C136".to_owned());
     let other = player_with_pasture(1, 0, 2, 0); // capacity 4, holds nothing
 
-    assert_eq!(end_game_bonus(&set, &holder), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&holder, 0)), 0);
 
-    let standings = standings_with_cards(&[holder, other], &set);
+    let standings = standings_with_cards(&agricola_re_ai::score::ScoringInput::with_uniform_hand_len(&[holder, other], 0), &set).unwrap();
     assert_eq!(
         *standings.scores[0]
             .categories

@@ -86,18 +86,15 @@
     "notes": "Stays in play area; effect triggers at round 12"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: round_lte predicate needs implementation",
-      "effects: V09 fixed_remaining placement on round 12 is captured as a data contract; the conditional free stone-room build at the round start is not shipped by this non-Rust change, so review.status stays fail-closed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B014-stone-house",
       "B014-no-stone-house"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "Cost: 2 clay. Prereq: must be played by round 7. 0 points. Effect: place a stone-room marker on round 12; at the round 12 start, if the owner lives in a stone house, build it for free, otherwise discard it. V09 placement is captured; the conditional build remains open."
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "Cost: 2 clay. Prereq: must be played by round 7. 0 points. Effect: place a stone-room marker on round 12; at the round 12 start, if the owner lives in a stone house, build it for free, otherwise discard it. Resolved 2026-12-24 (issue #2793 / PR #2810 shipped the Rust side): round_lte is registered in docs/bga-card-effect-vocabulary.md and ships as the CardRequirement::RoundIn(1..=7) play gate; the conditional free stone-room build ships in src/cards/per_card/B014.rs via OnPlayPlaceOnRoundSpaces + RoundSpaceAction::BuildRoom(required_house: Stone), covered by src/engine/future_round_reservation_tests.rs::fixture_b014_stone_room_builds_without_materials_when_condition_holds and the b014_* per-card tests."
   }
 }

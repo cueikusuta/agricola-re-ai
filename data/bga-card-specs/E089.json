@@ -168,7 +168,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "After playing 2nd, 3rd, 5th, 7th occupation (including this), build 1 stable for free. Stays in played area."
   }
 }

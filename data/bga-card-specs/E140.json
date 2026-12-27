@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. During the next round after play, each time you use a building resource accumulation space, gain 1 food for each building resource taken from that space. Stays in played area. Implemented in src/cards/band_e.rs as CardEffect::AfterWorkerGainPerBuildingResourceTaken with the one-round window keyed off the existing Player::played_card_rounds ledger; scenario tests live in tests/e140_carter.rs."
   }
 }

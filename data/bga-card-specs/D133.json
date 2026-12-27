@@ -62,7 +62,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per harvest during the feeding phase ('use this card' follows the standard Revised Edition once-per-harvest feeding-phase conversion pattern, matching Beer Keg A062 / Joinery / Pottery / Basketry / Stone Sculptor E153). Converts 1 wood + 1 grain into 1 bonus point + 2 food, usable even if the owner already has sufficient food to feed their family. Synergizes with Brewery Pond (醸造所の池) and Magician (奇術師). Remains needs_resolution due to unimplemented V01 feeding-phase conversion trigger and once_per_harvest engine window."
   }
 }

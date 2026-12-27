@@ -1437,13 +1437,6 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
             .unwrap();
         set.definitions.push(b021);
     }
-    // The current standard pool still withholds A142's optional owner
-    // chooser, but its real dispatch is independently reachable with the
-    // registered definition and a declared legal hand (as in A142 parity tests).
-    if set.definition("A142").is_none() {
-        set.definitions
-            .push(crate::cards::card_definition("A142").unwrap());
-    }
     let featured = ["B021", "B066", "D126", "A142"];
     for card in featured {
         assert!(set.definition(card).is_some(), "missing {card} in fixture");

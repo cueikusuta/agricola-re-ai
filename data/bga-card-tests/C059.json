@@ -72,6 +72,82 @@
       "expected": {
         "points_delta": 0
       }
+    },
+    {
+      "id": "C059-score-field-5th",
+      "scope": "effect_only",
+      "setup": {
+        "vegetable": 3,
+        "field_vegetable": 2
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 1
+      },
+      "notes": "Total 5: a vegetable still on a farm field can be the 5th one."
+    },
+    {
+      "id": "C059-score-field-6th",
+      "scope": "effect_only",
+      "setup": {
+        "vegetable": 0,
+        "field_vegetable": 6
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 2
+      },
+      "notes": "Total 6 with an empty supply."
+    },
+    {
+      "id": "C059-score-field-cap",
+      "scope": "effect_only",
+      "setup": {
+        "vegetable": 6,
+        "field_vegetable": 4
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 2
+      },
+      "notes": "Total 10: only the 5th and 6th vegetable score."
+    },
+    {
+      "id": "C059-score-card-field",
+      "scope": "effect_only",
+      "setup": {
+        "vegetable": 4,
+        "card_field_vegetable": 2
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 2
+      },
+      "notes": "Vegetables on a card that is a field count like those on field tiles."
+    },
+    {
+      "id": "C059-score-b133",
+      "scope": "effect_only",
+      "setup": {
+        "vegetable": 2,
+        "field_vegetable": 2,
+        "b133_scoring_vegetables": 1
+      },
+      "action": {
+        "end_scoring": true
+      },
+      "expected": {
+        "points_delta": 1
+      },
+      "notes": "B133 grants its vegetable at the start of scoring, before the 5th and 6th are counted."
     }
   ]
 }

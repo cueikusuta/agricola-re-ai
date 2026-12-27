@@ -25,7 +25,7 @@ use crate::cards::{
 };
 use crate::engine::{Action, Detail};
 use crate::model::{
-    Config, Game, Good, Improvement, RoundCard, RoundSpaceAction, RoundSpaceGrantedAction,
+    Config, Game, Good, House, Improvement, RoundCard, RoundSpaceAction, RoundSpaceGrantedAction,
     RoundSpacePayload, Space,
 };
 use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
@@ -218,6 +218,29 @@ fn ensure_major_improvement_revealed(game: &mut Game) {
     // Swap within stage 1 so revealed/deck counts and uniqueness stay valid.
     let previous = game.public.revealed[0];
     game.public.revealed[0] = RoundCard::MajorImprovement;
+    game.hidden_round_deck[hidden_pos] = previous;
+    game.public.accumulations.remove(&Space::from(previous));
+    game.public
+        .animal_accumulations
+        .remove(&Space::from(previous));
+}
+
+fn ensure_house_redevelopment_revealed(game: &mut Game) {
+    assert_eq!(game.public.round, 1, "swap expects round 1 setup");
+    if game
+        .public
+        .revealed
+        .contains(&RoundCard::HouseRedevelopment)
+    {
+        return;
+    }
+    let hidden_pos = game
+        .hidden_round_deck
+        .iter()
+        .position(|card| *card == RoundCard::HouseRedevelopment)
+        .expect("HouseRedevelopment must remain in hidden_round_deck");
+    let previous = game.public.revealed[0];
+    game.public.revealed[0] = RoundCard::HouseRedevelopment;
     game.hidden_round_deck[hidden_pos] = previous;
     game.public.accumulations.remove(&Space::from(previous));
     game.public
@@ -565,6 +588,46 @@ fn a109_market_major_purchase_and_lessons_occupation_do_not_trigger() {
         .played_cards
         .iter()
         .any(|id| id == &second_occ));
+}
+
+#[test]
+fn a109_renovation_combined_play_minor_triggers() {
+    // The House Redevelopment follow-up ("1 Renovation and afterward Major or
+    // Minor Improvement") lets the owner play a hand minor improvement, which
+    // fires A109. Buying a major improvement from the market (the
+    // `bonus_improvement` path) intentionally does NOT fire A109 because it is
+    // a supply-board purchase, not a hand play — covered by
+    // `a109_market_major_purchase_and_lessons_occupation_do_not_trigger`.
+    let mut game = new_game(0);
+    ensure_house_redevelopment_revealed(&mut game);
+    move_to_played(&mut game, 0, "A109");
+    game.public.players[0].house = House::Clay;
+    game.public.players[0].supply.set(Good::Stone, 2);
+    game.public.players[0].supply.set(Good::Reed, 1);
+    game.public.players[0].supply.set(Good::Food, 0);
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::RenovateAndPlayMinor {
+            card_id: FREE_MINOR.to_string(),
+            pastures: vec![],
+        },
+    })
+    .expect("renovation followed by a hand minor must succeed");
+    let p = &game.public.players[0];
+    assert_eq!(p.house, House::Stone, "Clay -> Stone renovation");
+    assert_eq!(p.supply.stone, 0, "stone 2 paid for the renovation");
+    assert_eq!(p.supply.reed, 0, "reed 1 paid for the renovation");
+    assert!(
+        p.played_cards.iter().any(|id| id == FREE_MINOR),
+        "the hand minor must be played"
+    );
+    assert_eq!(
+        p.supply.food, 3,
+        "A109 fires on the renovation-combined hand minor play (0 + 3)"
+    );
+    assert!(!game.has_pending());
+    game.validate().expect("state stays valid");
 }
 
 #[test]

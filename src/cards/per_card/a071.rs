@@ -296,7 +296,10 @@ mod tests {
         game.pending = Some(PendingDecision::new(
             1,
             0,
-            PendingKind::HarvestFeedingPlans,
+            PendingKind::Custom {
+                source_card: "test".into(),
+                payload: serde_json::Value::Null,
+            },
             game.state_hash(),
             serde_json::Value::Null,
         ));

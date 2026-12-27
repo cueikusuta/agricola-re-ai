@@ -40,7 +40,20 @@
   "effects": [
     {
       "trigger": "round_start",
-      "conditions": [],
+      "conditions": [
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "the owner may buy only if they hold food greater than or equal to their current family size; exact equality is enough, and with less food no purchase is possible and nothing is spent (if_cannot_pay: no_spend_no_gain)"
+          }
+        },
+        {
+          "predicate": "raw_text",
+          "params": {
+            "text": "each option is offered only when it can be legally settled: non-animal goods always (unless the credited good would overflow the stock), animals only with a legal placement on the farm or an immediate cooking improvement; options that cannot be settled are not offered at all"
+          }
+        }
+      ],
       "steps": [
         {
           "operation": "other",
@@ -111,7 +124,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (the project's existing choices are wood, clay, reed, stone, sheep, wild boar, cattle, grain and vegetable; the printed card says one good). The purchase is only possible while the supply holds that much food, and a chosen animal can be housed or cooked immediately with a suitable improvement."
+      "notes": "At the start of each round, you may pay food equal to your family size to buy 1 good of your choice from the general supply (the project's existing choices are wood, clay, reed, stone, sheep, wild boar, cattle, grain and vegetable; the printed card says one good). Purchase availability: the owner may buy only while their own stock holds at least family-size food; exact equality is enough, and with less food no purchase is possible and nothing is spent (if_cannot_pay: no_spend_no_gain). Boundary cases: (1) food exactly equal to family size is enough; (2) food one short of family size means the purchase cannot be taken and nothing is spent; (3) declining is always allowed and spends nothing; (4) a chosen animal is offered only when it can be legally placed on the farm or cooked immediately with a cooking improvement (otherwise the option is not offered); (5) a good whose credit would overflow the stock, or a cooking option whose food would overflow the stock, is not offered/rejected without spending; (6) a chosen animal can be housed or cooked immediately with a suitable improvement."
     }
   ],
   "post_play": {
@@ -126,11 +139,14 @@
       "E102-cannot-pay-with-low-food",
       "E102-each-round-start",
       "E102-buy-with-exact-family-food",
-      "E102-decline-affordable-purchase"
+      "E102-decline-affordable-purchase",
+      "E102-animal-without-legal-placement-not-offered",
+      "E102-good-overflow-rejected",
+      "E102-cook-animal-overflow-rejected"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
-    "implementation_status": "implemented",
-    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Round-start owner choice with an explicit decline; legal livestock accommodation and immediate cooking are separate choices. tests/ch07_round_start_phase_cards.rs)"
+    "checked_on": "2026-12-19",
+    "implementation_status": "tested",
+    "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Round-start owner choice with an explicit decline; legal livestock accommodation and immediate cooking are separate choices. tests/ch07_round_start_phase_cards.rs) Purchase availability (owner food >= family size, exact equality allowed; otherwise nothing offered or nothing spent) and the boundary cases are recorded in effects[0].conditions/notes; the overflow and animal-placement cases are covered by tests/ch07_round_start_phase_cards.rs (e102_keeps_food_when_the_round_start_purchase_cannot_credit_wood, e102_can_buy_one_animal_but_never_pays_to_discard_it, e102_hides_a_cooking_option_that_would_overflow_food, e102_buys_one_good_for_family_food_or_nothing). (Issue #2222 supplement of #1982.)"
   }
 }

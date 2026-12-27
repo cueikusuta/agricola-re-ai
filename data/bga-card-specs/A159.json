@@ -46,7 +46,7 @@
           "params": {
             "spaces": [
               "fishing",
-              "clay_pit"
+              "reed_bank"
             ]
           }
         }
@@ -58,18 +58,19 @@
           "params": {
             "good": "wood",
             "amount": 1,
-            "source": "other_player",
-            "target": "owner"
+            "source": "owner_supply",
+            "target": "other_player"
           }
         },
         {
-          "operation": "gain_resource",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "good": "food",
-            "amount": 2,
-            "source": "owner_supply",
-            "target": "other_player"
+            "kind": "gain_from_common_stock",
+            "food_by_space": {
+              "fishing": 2,
+              "reed_bank": 3
+            }
           }
         }
       ],
@@ -89,11 +90,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A159-fishing",
-      "A159-declined"
+      "A159-reed",
+      "A159-declined",
+      "A159-self",
+      "A159-no-wood"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Another player's Fishing/Clay Pit use: take 1 of their wood for 2 food (Clay Pit: 3 food)."
+    "implementation_status": "in_progress",
+    "notes": "Another player uses the Fishing (漁) or Reed Bank (葦原) accumulation space: the owner may hand that player 1 of their own wood and then takes 2 (Fishing) / 3 (Reed Bank) food from the common stock. Spaces corrected from fishing/clay_pit to fishing/reed_bank; the wood moves owner -> acting player (not the reverse, and not to the bank) and the food comes from the common stock to the owner. Wired as CardEffect::OtherPlayerInterruptCard { A159JoinerOfTheSea }: the owner's accept/decline decision is opened from worker-placement dispatch (dispatch_a159_joiner_offer)."
   }
 }

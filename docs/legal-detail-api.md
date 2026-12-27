@@ -82,3 +82,67 @@ python3 scripts/validate_m8_detail_matrix.py
 ```
 
 マトリクスは「カテゴリごとの代表例が退行せず残る」ことを保証するものであり、候補が全合法行動を列挙できること、すべての複合手・終盤局面が正しいこと、フリーアクションの全操作や家畜/給餌の操作性が完成したことは証明しない。
+
+
+## 6. #2651: `action_details` の describe / preview / commit 契約
+
+#109 の残件設計（2026-11-09コメント）で示された3操作を、既存の検証・確定経路への薄い契約として固定する。新しい合法性判定は追加しない。
+
+### 6.1 Rust API（`src/api.rs` の `Episode`）
+
+| 操作 | API | 契約 |
+|---|---|---|
+| describe | `describe_action_details(player, space)` | アクティブな手番の席のみ。`detail_hints(space)` と（柵のみ）`fence_hints()`、構造的利用可否（`available_spaces`）、AI候補への包含（`legal_spaces`）、カテゴリ、次に尋ねるヒント欄名、`allow_non_simple_details: true`、`observation_version` を返す。読み取り専用であり、ヒントに無い詳細を不正にはしない |
+| describe（フリー） | `describe_free_action_details(player)` | 発動窓（`current_action_window`）、この手番の使用回数と残り（上限 `MAX_FREE_ACTIONS_PER_TURN`）、自分の保有に基づく `free_action_hints`、エンジン列挙の `legal_anytime_actions` を返す。候補列挙であり、提出可能なフリー操作の閉集合ではない |
+| preview | `preview_action_details(player, &Action)` / `preview_free_action_details(player, &FreeAction)` | クローン上で `apply` / `apply_free` を実行する読み取り専用検査。不正な行動は `Err` ではなく `legal: false` とエンジンエラーで報告し、`Err` は不正な席・終了済み・配置手番でない席（労働）に限る。元の `state_hash`・手番・ログ・時計は不変で、プレビューが確定を許可することはない |
+| validate（フリー） | `validate_free(player, &FreeAction)` | `Game::validate_free` への `Episode` 委譲。`apply_free` と同一のトランザクション経路を通り、状態は不変 |
+| commit | `commit_action_details(player, request_id, expected_observation_version, action)` / `commit_free_action_details(...)` | 最新状態でエンジンが再検証してから一度だけ適用する。同一 `request_id` + 同一行動の再送は前回の `ActionDetailCommitReceipt` を再利用し二重適用しない。同一IDで別行動、または古い `expected_observation_version` は状態不変で拒否する |
+
+`observation_version` は `round{round}:active{active_player}:events{log.events.len()}` であり、**`state_hash` ではない**。`state_hash` は seed・RNG・秘匿カードを含むため信頼コーディネータ専用メタデータであり（`src/model.rs` の `state_hash` 参照）、describe / `PolicyInput` には含めない。`PolicyInput` の境界（公開観測＋自分の手札＋候補／構造スペースのみ）は変更していない。
+
+### 6.2 HTTP API（`src/web.rs`、ループバック単一ユーザー）
+
+| ルート | 既存ルートとの関係 | 入力 / 応答 |
+|---|---|---|
+| `POST /api/action_details/describe` | 新規。`web_view` のヒントをそのまま返すため画面表示と齟齬がない | `{"space": ...}` → カテゴリ・段階・`allow_non_simple_details`・構造的利用可否・AI候補包含・`hints`・`fence_hints`（柵のみ）・`free_action_hints`・給餌／繁殖ヒント・`work_revision`（兼 `observation_version`）。読み取り専用のため時計期限処理を進めない |
+| `POST /api/action_details/preview` | `POST /api/preview` の別名（同一ハンドラ） | `{"kind":"work","space":...,"detail":...}` または `{"kind":"free","action":...}` → `{"legal": bool}` のみ。エンジンエラー・結果盤面・相手手札・乱数は返さない |
+| `POST /api/action_details/commit` | `POST /api/play` / `POST /api/free` への振り分け（新規の適用経路は作らない） | `kind:"work"` は `play_with_match_clock_at`、`kind:"free"` は `free` をそのまま呼ぶ。成功時は従来通り `web_view` を返す |
+
+ステータスは既存クライアント互換のため従来どおり確定（200、不正・不正JSONは400、時限労働の陳腐化は409）であり、#109 設計メモの 422 案は採用しない（同メモ自身が「正式命名は既存ルート確認後」としていた）。Web層には `request_id` ストアを持たない。時限対戦では `work_revision` 照合が陳腐化を409で止め、無制限対戦では再送はエンジン再検証で状態不変のまま失敗する（`action_details_describe_preview_commit_share_the_web_engine_path` で固定）。冪等な再送結果の再利用が必要なコーディネータは 6.1 の Rust API を使う。
+
+### 6.3 段階ヒントと preview / commit の同一検証経路
+
+- ヒントは `Game::detail_hints` / `fence_hints` / `hints::*` の読み取り専用クエリであり、合法集合の定義ではない。describe は画面と同じ `view()` 由来の値を返す。
+- `Episode` の労働プレビューは `legal_action_api::dry_run_work_action`（クローン上 `Game::apply`）を通し、コミットは `Episode::step`（`apply_with_harvest_policy`）を通す。どちらも同じ `apply_with_plans_impl` コアであり、プレビューとコミットで判定が食い違うことはない。`Game::validate_action`（`apply_with_decisions`）は中断決定で止まる行動も受理するため、一段階コミット API のプレビューには使わない。中断を駆動する呼び出し側は従来通り Web の `stage_human_work`（プレビューと確定で同一関数をクローン上で実行し、プレビューは破棄する）を使う。
+- フリーはプレビュー・`validate_free`・コミットすべて `apply_free` コアを通る。
+- `src/legal_detail_api.rs` の `validate_detail_submission` は呼び出し側が供給した boolean（隣接充足など）に対する純粋ペイロード形状検証であり、エンジン権威ではない。`Game` 状態に対する確定判定には使ってはならない（モジュール冒頭にも明記）。
+
+### 6.4 FreeAction の分離（型・権限・発動窓・回数）
+
+| 観点 | 現行の証拠 |
+|---|---|
+| 型 | 人物配置は `Action { space, detail }`、フリーアクションは別型 `engine::FreeAction`（`src/engine/types.rs`）。`Episode` でも `step` と `apply_free` / `validate_free` / `preview_free_*` / `commit_free_*` が別口である |
+| 権限 | `Episode` は終了済み・範囲外の席を拒否し、労働はアクティブ席に限定する。エンジンは保留決定中のフリー適用、窓が閉じた `CardAnytime`、カードの所持・頻度上限・効果種別を拒否する。Web の `stage_human_free` は人間席0固定かつ対戦中・ドラフト中・決定保留中であれば拒否する |
+| 発動窓 | `Game::current_action_window` が `ActionWindow` を返し、`CardAnytime` はカード定義の `allowed_windows` と照合される。基本バリアントの一部は窓ではなく `execute_free` 内で数量・在庫等を検証するため、窓の報告は診断用であり、可否の正本は常に `validate_free` / preview である |
+| 実行回数 | `MAX_FREE_ACTIONS_PER_TURN`（64）と `free_actions_this_turn` カウンタがエンジンで上限を強制し、`describe_free_action_details` が使用回数と残りを報告する。フリー適用は人物配置を消費しない |
+
+### 6.5 タイマー付きプレビューの読み取り境界
+
+時限ありの労働プレビューは、確定と同じ現在の `work_revision` を前提にする。既定の時間切れ処理で自動手が優先される状態では `legal: false` を返す。プレビュー自身は自動手を進めず、盤面・保存・時計履歴を変えない。期限処理は従来通り通常の状態取得や確定時に行う。describe / preview の HTTP ルートも `/api/action_details/*` を読み取り専用として扱い、期限処理を進めない。
+
+## 7. #2651 の完了条件に対する証拠と除外範囲
+
+| 完了条件 | 証拠 |
+|---|---|
+| (1) describe / preview / commit 契約の実装と文書化 | 第6節。Rust は `src/api.rs`、HTTP は `src/web.rs` の `/api/action_details/*`。新しい合法性ロジックは追加していない |
+| (2) 7カテゴリ横断の合法／不正マトリクス（`SimpleDetails` が列挙しない合法詳細の正例を含む） | `docs/m8-detail-test-matrix.json` の7分類14テストを `python3 scripts/validate_m8_detail_matrix.py` が検証し、各テストは通常の `cargo test`（PR の CI）で実行される。`tests/m8_legal_detail_api.rs` が `SimpleDetails` 外の合法詳細の受理と、柵・畑・種まき・家畜の不正拒否（状態不変）を固定する。今回追加した `src/api.rs` / `src/web.rs` の単体テストは、既定候補が選ばない畑セルを describe → preview → commit まで通し、ヒント／プレビュー／確定の一致を固定する |
+| (3) 段階ヒントと preview の同一エンジン検証経路 | 第6.3節。ヒントは読み取り専用クエリ、preview と commit は同一エンジンコアのクローン実行／トランザクション適用 |
+| (4) FreeAction の分離 | 第6.4節 |
+
+既に実装済みのため再実装しなかったもの: `Game::validate_action` / `validate_free`、`preview_harvest`、`legal_action_api` の dry-run、`POST /api/preview`、ヒント群、マトリクス台帳と検証スクリプト、`tests/m8_legal_detail_api.rs` / `tests/m8_validate_free.rs`。
+
+除外するもの（別タスク）: Web 手動詳細UIの Playwright 完走、AI探索・評価の新規実装、詳細ヒントの追加列挙・画面操作性の拡張。非公開情報（他席の手札・内部 seed・未公開ラウンド順）は describe / preview / `PolicyInput` のいずれにも含めない。マトリクスは代表例の退行防止であり、全合法詳細の形式的証明ではない（第5節の留保をそのまま維持する）。
+
+## 8. 参考OSSと採否
+
+参考: [python-chess の公式 Board API](https://python-chess.readthedocs.io/en/latest/core.html)。同APIは合法手の列挙・判定 (`is_legal` / `legal_moves`) と盤面更新 (`push`) を分けており、本プロジェクトでも「非破壊の事前確認（preview）と確定（commit）を別操作とし、候補列挙を合法集合の定義にしない」点を採用した。一方で無検証の `push` は採用しない：確定時にも最新状態で同じエンジン検証を再実行し、失敗時は状態を一切変えない。Agricola には段階的詳細・中断決定・収穫時の一時停止があるため、チェスの手表記や単純な push/pop には寄せない。

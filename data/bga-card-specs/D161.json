@@ -41,24 +41,54 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0
+    "printed_points": 0,
+    "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_renovation",
+      "conditions": [
+        {
+          "predicate": "any_player",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "buy_vegetable",
+            "price_by_improvement_size": {
+              "none": 3,
+              "minor": 2,
+              "major": 1
+            }
+          },
+          "notes": "When any player (including the owner) renovates and then builds an improvement (none / small / major), the owner may buy 1 vegetable for 3/2/1 food."
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — いずれかのプレイヤーの「改築＋同時進歩建設（なし/小進歩/大進歩）」種別に応じた野菜購入価格変動（3/2/1食料）トリガーが語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D161-renovate-then-build",
       "D161-vegetable-purchase"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: いずれかのプレイヤーが改築を行った際、同時に進歩を出さなければ食料3、小進歩なら食料2、大進歩なら食料1で野菜1を購入できる。残課題は語彙・基盤不足のみ。"
+    "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with Unofficial Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "実装確定（Issue #2679）: 「いずれかのプレイヤー（あなたを含む）が改築し、その後、なし/小さい進歩1/大きい進歩1を建設するたび、あなたは野菜1を食料3/2/1で購入できる」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D161CabbageBuyer }`（`src/cards/band_d.rs`）＋ハンドラ `d161_buy_vegetable`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは全プレイヤー（所有者を含む）の改築＋進歩建設。進歩の大きさに応じて野菜1を食料3（なし）/2（小進歩）/1（大進歩）で購入。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2760 及び Compendium v4.1 の効果記述と一致。"
   }
 }

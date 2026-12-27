@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via BGA wiki (?p=2723) and Compendium v4.1: printed choice cost is 1 wood OR 1 clay (recorded in play.cost_expr, no separate base cost); prereq is exactly 2 adults (excluding newborns); 2 VP; during each harvest's feeding phase, each newborn requires 2 food instead of 1. Kept needs_resolution due to missing formal vocabulary for adults-only family count, feeding-phase trigger, and newborn feeding cost override."
   }
 }

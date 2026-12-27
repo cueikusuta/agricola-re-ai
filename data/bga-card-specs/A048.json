@@ -133,7 +133,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "After gaining wood: with 5+ wood may exchange 1 wood for 3 food; with 7+ wood must do so."
   }
 }

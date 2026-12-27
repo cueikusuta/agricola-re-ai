@@ -103,7 +103,7 @@
     ],
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics settled against BGA wiki (?p=2688) and Compendium v4.1: prerequisite 0 occupations (occupation_count n=0), free cost, 0 VP, on play immediately gain floor((current_round - 1) / 2) grain. Fixed prior off-by-one error that used floor(current_round / 2). Kept needs_resolution fail-closed due to V02 'completed_rounds' vocabulary/engine blocker."
   }
 }

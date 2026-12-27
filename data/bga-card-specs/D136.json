@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1 / Official Rules p.11 / BGA #111957）: 残り完全ラウンド3/6/9以上で木2/3/4（単一段階）。終了時、柵内の厩が最多のプレイヤー（同数全員、全席比較）がボーナス2点。Rust実装は src/cards/band_d.rs の D136 定義（共有語彙 OnPlayUnstartedRoundsWoodAndFence + AllPlayerEndGameBonus::MostFencedStables）。"
   }
 }

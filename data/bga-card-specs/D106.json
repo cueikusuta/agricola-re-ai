@@ -21,13 +21,19 @@
         "url": "https://agricola.cloudfree.jp/?p=2815",
         "language": "ja",
         "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: anytime pay 1 grain to place 4 food on round+2 space"
+        "note": "third-party BGA wiki card page; effect: anytime pay 1 grain to place 4 food on round+2 space"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-24",
+        "note": "Official 2016 Revised Edition Rules PDF p.9-10 (at-any-time free actions and future round space placement capped at round 14)"
       }
     ]
   },
@@ -39,9 +45,17 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "anytime",
       "conditions": [],
       "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1
+          }
+        },
         {
           "operation": "other",
           "target": "owner",
@@ -59,31 +73,59 @@
           }
         }
       ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none",
+      "decision_owner": "owner",
       "notes": "Anytime free action: pay 1 grain and place 4 food on the round space current+2 (rounds past 14 discarded); the food is gained at that round start."
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_placed_good",
+          "params": {
+            "good": "food"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "take_all_goods_from_round_space",
+            "good": "food",
+            "source": "this_card_round_markers",
+            "consume_markers": true,
+            "amount": "all"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "At the start of each round, gain all food placed by this card on that round space."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: anytime trigger window undefined (free action API not specified)",
-      "effects: V09 offsets (current+2 placement of 4 food, rounds past 14 discarded) is captured as a data contract; the anytime free-action window is still undefined and no code is shipped by this non-Rust change, so review.status stays fail-closed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D106-basic-reservation",
       "D106-round-boundary-14"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "Anytime free action: pay 1 grain to place 4 food on the round space two rounds ahead (rounds past 14 discarded). The free-action window (trigger timing, consecutive execution, cancellation, replay hash) is still not defined by the vocabulary, so the card remains fail-closed."
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed by the ledger card_text, BGA wiki (?p=2815), and Official Rules PDF p.9-10: free occupation, 0 VP, stays in played_area; at any time (repeatable) pay 1 grain to place 4 food on the round space two rounds ahead, discarding targets past round 14 instead of clamping, and gain the food at that round start. The previously unresolved V10 anytime window contract is settled by the landed engine vocabulary: the effect is the canonical CardAnytime with AnytimeSpec window/frequency/commit metadata, using AnytimeActionKind::PlaceOnFutureRoundSpaces (Unlimited frequency, HardCommitImmediate per src/cards/types.rs) plus CardEffect::StartRoundCollectOwnRoundSpace for the round-start gain - the B069/D046 shape with a single +2 offset. The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the B069/D046 declaration shape; the round-past-14 discard keeps the printed payment due, mirroring anytime_free_action_ops::apply_whisky_distiller_action. Implemented in src/cards/per_card/d106.rs (split from PR #3141) with unit tests covering both contract cases; implementation_status stays in lockstep with the base ledger row."
   }
 }

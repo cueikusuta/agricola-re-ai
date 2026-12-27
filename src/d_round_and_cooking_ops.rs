@@ -1,7 +1,9 @@
 //! Round-start hand-comparison, cooking bonus, harvest-round grain, and greenhouse vegetable
-//! helpers for `D048`, `D056`, `D067`, `D069`, and `E085`.
+//! helpers for `C053`, `D048`, `D056`, `D067`, `D069`, and `E085`.
 //!
 //! Covered cards:
+//! - `C053` 三つ足やかん: Whenever you use a cooking improvement to convert
+//!   2 goods into food at the same time, gain 1 additional food.
 //! - `D048` 市民のはりぼて (Civic Facade): Before the start of each round, if you have more
 //!   occupations than improvements in hand, gain 1 food.
 //! - `D056` 屠畜場 (Fatstock Stretcher): Whenever you convert a sheep or wild boar into food using
@@ -16,7 +18,52 @@
 //!   the owner's physical room count the card is a room for 1 person
 //!   (`Player::e085_counts_as_room`).
 
+use crate::cards::{CardKind, CardSet};
 use crate::model::{Animal, Good, Player, Supply};
+
+/// D048's printed room prerequisite is a minimum, not exactly three rooms.
+/// Kept card-specific because the existing room-count vocabulary is exact.
+pub(crate) fn civic_facade_can_play(player: &Player) -> bool {
+    player.rooms() >= 3
+}
+
+/// Resolve D048 from the owner's actual, private hand before round-start
+/// distributions or card plays can change it. Only the public food gain is
+/// written back: neither hand identities nor kind counts are stored on Player.
+///
+/// This native hook accompanies the per-card definition (the B029/D056 pattern),
+/// rather than declaring an unconditional StartRoundGain as an approximation.
+pub(crate) fn resolve_civic_facade_round_start(
+    set: &CardSet,
+    player: &mut Player,
+    hand: &[String],
+) -> Result<u32, String> {
+    if set.definition("D048").is_none() || !player.played_cards.iter().any(|id| id == "D048") {
+        return Ok(0);
+    }
+    let mut occupations = 0;
+    let mut improvements = 0;
+    for card in hand.iter().filter_map(|id| set.definition(id)) {
+        match card.kind {
+            CardKind::Occupation => occupations += 1,
+            CardKind::MinorImprovement => improvements += 1,
+            // Multi-role cards are not assigned a role without a choice.
+            CardKind::MultiType => {}
+        }
+    }
+    if occupations > improvements {
+        player
+            .supply
+            .food
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+    }
+    Ok(apply_civic_effigy_round_start(
+        &mut player.supply,
+        occupations,
+        improvements,
+    ))
+}
 
 /// Maximum valid round number in Agricola Revised Edition.
 pub const MAX_ROUND: u8 = 14;
@@ -81,6 +128,50 @@ pub fn apply_slaughterhouse_bonus(owner: &mut Player, animal: Animal, animals_co
         owner.supply.gain(Good::Food, bonus);
     }
     bonus
+}
+
+/// Computes the bonus food `C053` 三つ足やかん grants for one
+/// use of a cooking improvement: 1 additional food per pair of goods
+/// converted to food at the same time in that single use
+/// (`goods_converted / 2`), for the card owner only. Goods includes animals.
+pub fn gypsy_crock_bonus_food(owner: &Player, goods_converted: u32) -> u32 {
+    if !owner.played_cards.iter().any(|id| id == "C053") {
+        return 0;
+    }
+    goods_converted / 2
+}
+
+/// Applies the `C053` 三つ足やかん bonus for one completed
+/// cooking-improvement use outside the harvest feeding phase: the owner gains
+/// 1 additional food per pair of goods converted at the same time. Returns
+/// the food granted. (The feeding phase uses `gypsy_crock_feeding_bonus`
+/// directly so the bonus joins the owed split, like the `D056` bonus.)
+pub fn apply_gypsy_crock_bonus(owner: &mut Player, goods_converted: u32) -> u32 {
+    let bonus = gypsy_crock_bonus_food(owner, goods_converted);
+    if bonus > 0 {
+        owner.supply.gain(Good::Food, bonus);
+    }
+    bonus
+}
+
+/// Computes the `C053` 三つ足やかん bonus for one harvest feeding phase from
+/// the convertible stocks snapshot taken at the start of `feed`: animals
+/// slaughtered plus, when a cooking improvement rate applies, vegetables
+/// converted through it form one simultaneous batch.
+pub fn gypsy_crock_feeding_bonus(
+    owner: &Player,
+    vegetables_before: u32,
+    sheep_before: u32,
+    boar_before: u32,
+    cattle_before: u32,
+) -> u32 {
+    let mut cooked_goods = (sheep_before - owner.animal_count(Animal::Sheep))
+        + (boar_before - owner.animal_count(Animal::Boar))
+        + (cattle_before - owner.animal_count(Animal::Cattle));
+    if owner.improvements.iter().any(|i| i.is_cooking()) {
+        cooked_goods += vegetables_before - owner.supply.vegetable;
+    }
+    gypsy_crock_bonus_food(owner, cooked_goods)
 }
 
 /// Returns how many of `conversions` boar/cattle-to-food conversions may still

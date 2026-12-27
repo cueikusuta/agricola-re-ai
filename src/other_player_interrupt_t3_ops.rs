@@ -25,9 +25,57 @@ pub enum OtherPlayerInterruptCardKind {
     A154Quartermaster,
     A156Buyer,
     A158KitchenArtist,
+    /// A159 海の指物師 (Joiner of the Sea): when another player uses the
+    /// Fishing (漁) or Reed Bank (葦原) accumulation space, the owner may hand
+    /// that player 1 wood from their own supply and take 2 (Fishing) or 3
+    /// (Reed Bank) food from the common stock. The exchange itself is the
+    /// existing card helper
+    /// [`crate::multiplayer_and_pass_ops::apply_marine_carpenter_trade`]; the
+    /// owner's accept/decline window runs through the engine's
+    /// pending-decision machinery
+    /// (`card_events::dispatch::dispatch_a159_joiner_offer`).
+    A159JoinerOfTheSea,
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
+    /// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
+    /// the owner may pay that player 1 food to immediately play an occupation
+    /// without paying its occupation cost. The atomic food transfer is
+    /// `apply_puppeteer_interrupt` in `other_player_interrupt_ops`; the
+    /// interrupt-window decision (accept/decline plus the occupation choice)
+    /// is resolved through the engine's pending-decision machinery.
+    C152Puppeteer,
+    /// C153 原型製作者 (Pattern Maker): each time another player renovates,
+    /// the owner may exchange exactly 2 Wood for 1 Grain, 1 Food, and 1 bonus
+    /// point. No renovation-target restriction — any completed renovation by
+    /// another player qualifies.
+    C153PatternMaker,
+    /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may
+    /// buy exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food.
+    C167CattleBuyer,
+    /// D128 建設の獅子 (Building Tycoon): when another player builds 1+ rooms, the owner may
+    /// pay that player 1 food to immediately build exactly 1 room at the normal cost.
+    D128BuildingTycoon,
+    /// D149 臨時労働者 (Casual Worker): when another player uses Quarry, the owner may gain 1
+    /// food or build 1 stable without paying wood (exclusive choice).
+    D149CasualWorker,
+    /// D161 キャベツ買い (Cabbage Buyer): when any player (including the owner) renovates and
+    /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
+    /// major improvement).
+    D161CabbageBuyer,
+    /// D139 議長 (Chairman): whenever the Meeting Place action space is
+    /// used, before that action resolves the owner gains 1 food and the
+    /// player using the space gains 1 food (the owner using it gains 1
+    /// food once). Unlike the other kinds here this is not an optional
+    /// interrupt and is not read by the after-worker interrupt scan; the
+    /// live wiring is the shared pre-placement income point
+    /// (`crate::engine::placement_income` preview plus
+    /// `crate::card_events::grant_placement_income` commit), which lands
+    /// both gains before the action's costs are charged.
+    D139Chairman,
+    /// Miller may buy a baking improvement at normal cost on play.
+    /// Another player's Grain Seeds action grants the owner Bake Bread.
+    E095Miller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,17 +195,19 @@ pub fn a142_on_reed_bank_taken(
     if space != Space::ReedBank || reed_taken < 2 {
         return Err("A142 triggers only when 2+ Reed is taken from ReedBank".to_string());
     }
-    match choice {
-        A142Choice::GainGrain => {
-            let grain = owner.supply.get(Good::Grain);
-            owner.supply.set(Good::Grain, grain.saturating_add(1));
-        }
-        A142Choice::BuyVegetableForTwoFood => {
-            owner.supply.pay(Good::Food, 2)?;
-            let veg = owner.supply.get(Good::Vegetable);
-            owner.supply.set(Good::Vegetable, veg.saturating_add(1));
-        }
+    let good = match choice {
+        A142Choice::GainGrain => Good::Grain,
+        A142Choice::BuyVegetableForTwoFood => Good::Vegetable,
+    };
+    let amount = owner
+        .supply
+        .get(good)
+        .checked_add(1)
+        .ok_or("resource overflow")?;
+    if choice == A142Choice::BuyVegetableForTwoFood {
+        owner.supply.pay(Good::Food, 2)?;
     }
+    owner.supply.set(good, amount);
     Ok(())
 }
 
@@ -361,10 +411,163 @@ pub fn c149_on_other_stone_renovation(
     Ok(cell)
 }
 
+/// C153 原型製作者 (Pattern Maker): each time another player renovates, the
+/// owner may exchange exactly 2 Wood for 1 Grain, 1 Food, and 1 bonus point.
+/// The exchange is atomic and skipped (the printed "may" declines) when the
+/// owner has fewer than 2 Wood. Any completed renovation by another player
+/// qualifies regardless of the target house material.
+pub fn c153_exchange_on_other_renovation(
+    owner: &mut Player,
+    actor_seat: usize,
+    owner_seat: usize,
+) -> Result<(), String> {
+    if actor_seat == owner_seat {
+        return Err("C153 triggers only when another player renovates".to_string());
+    }
+    owner.supply.pay(Good::Wood, 2)?;
+    owner.supply.gain(Good::Grain, 1);
+    owner.supply.gain(Good::Food, 1);
+    owner.bonus_points += 1;
+    Ok(())
+}
+
 /// C151 種まきの指導者 (Sow Instructor): returns true when another player uses
 /// `GrainUtilization`, granting the owner a Sow action.
 pub fn c151_grants_sow_action(acting_player: usize, owner_seat: usize, space: Space) -> bool {
     acting_player != owner_seat && space == Space::GrainUtilization
+}
+
+/// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may buy
+/// exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food. The animal is
+/// housed through the standard placement path (pastures, stables, pet slot; overflow discarded).
+pub fn c167_buy_animal(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    animal: Animal,
+) -> Result<Animal, String> {
+    if actor == owner_seat {
+        return Err("C167 triggers only when another player uses Fencing".to_string());
+    }
+    if space != Space::Fencing {
+        return Err("C167 triggers only on the Fencing action space".to_string());
+    }
+    let cost = match animal {
+        Animal::Sheep => 1,
+        Animal::Boar | Animal::Cattle => 2,
+    };
+    owner.supply.pay(Good::Food, cost)?;
+    let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
+    crate::engine::place_animals(owner, &plan, 1, &[])?;
+    Ok(animal)
+}
+
+/// D128 建設の獅子 (Building Tycoon): when another player builds 1+ rooms, the owner may pay
+/// that player 1 food to immediately build exactly 1 room at the normal cost.
+///
+/// Normal room construction cost by house material (the printed materials cost, per the
+/// A128 Shore Architect discount framing recorded in this module: a clay room is 1 clay
+/// cheaper and a stone room 2 stones cheaper than the normal table):
+///   wood house   -> 5 wood  + 2 reed
+///   clay house   -> 5 clay  + 2 reed
+///   stone house  -> 5 stone + 2 reed
+pub fn d128_build_room(
+    owner: &mut Player,
+    actor: &mut Player,
+    owner_seat: usize,
+    actor_seat: usize,
+    cell: usize,
+) -> Result<usize, String> {
+    if owner_seat == actor_seat {
+        return Err("D128 triggers only when another player builds rooms".to_string());
+    }
+    // Normal room construction cost.
+    let (material_amount, material_good) = match owner.house {
+        House::Wood => (5, Good::Wood),
+        House::Clay => (5, Good::Clay),
+        House::Stone => (5, Good::Stone),
+    };
+    if cell >= owner.farm.len() {
+        return Err("D128 room target cell is out of range".to_string());
+    }
+    if owner.farm[cell].tile != Tile::Empty || owner.farm[cell].stable {
+        return Err("D128 room target cell is not an empty farm cell".to_string());
+    }
+    // Affordability is validated before any transfer: a refused build is
+    // atomic (no food moves to the actor, no room is built).
+    if owner.supply.get(Good::Food) < 1
+        || owner.supply.get(material_good) < material_amount
+        || owner.supply.get(Good::Reed) < 2
+    {
+        return Err("D128 owner cannot afford the room cost".to_string());
+    }
+    // Pay 1 food to the acting player (inter-player payment, not to the supply).
+    owner.supply.pay(Good::Food, 1)?;
+    actor.supply.gain(Good::Food, 1);
+    owner.supply.pay(material_good, material_amount)?;
+    owner.supply.pay(Good::Reed, 2)?;
+    owner.farm[cell].tile = Tile::Room;
+    Ok(cell)
+}
+
+/// D149 臨時労働者 (Casual Worker): when another player uses Quarry, the owner may gain 1
+/// food or build 1 stable without paying wood (exclusive choice).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum D149Choice {
+    Food,
+    Stable,
+}
+
+pub fn d149_casual_worker(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    choice: D149Choice,
+) -> Result<(), String> {
+    if actor == owner_seat {
+        return Err("D149 triggers only when another player uses Quarry".to_string());
+    }
+    if !matches!(space, Space::WesternQuarry | Space::EasternQuarry) {
+        return Err("D149 triggers only on a Quarry accumulation space".to_string());
+    }
+    match choice {
+        D149Choice::Food => {
+            owner.supply.gain(Good::Food, 1);
+        }
+        D149Choice::Stable => {
+            // Build 1 stable without paying wood: the first empty, non-stable farm cell.
+            let cell = owner
+                .farm
+                .iter()
+                .position(|c| c.tile == Tile::Empty && !c.stable)
+                .ok_or_else(|| "D149 has no empty farm cell for a stable".to_string())?;
+            owner.farm[cell].stable = true;
+        }
+    }
+    Ok(())
+}
+
+/// D161 キャベツ買い (Cabbage Buyer): when any player (including the owner) renovates and
+/// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/major
+/// improvement).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum D161ImprovementSize {
+    None,
+    Minor,
+    Major,
+}
+
+pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
+    let price = match size {
+        D161ImprovementSize::None => 3,
+        D161ImprovementSize::Minor => 2,
+        D161ImprovementSize::Major => 1,
+    };
+    owner.supply.pay(Good::Food, price)?;
+    owner.supply.gain(Good::Vegetable, 1);
+    Ok(())
 }
 
 #[cfg(test)]

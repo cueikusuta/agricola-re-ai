@@ -76,7 +76,7 @@
     ],
     "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics confirmed via Compendium v4.1, BGA wiki (?p=2800), and BGA bugs #51354 / #53451: sets new base cost for renovating wood -> clay to exactly 1 clay + 1 reed total (regardless of room count), and each clay room build to 3 clay + 2 reed. Does not stack with other base-cost overrides (e.g. Clay Supports D015) for the same room, but relative discounts (Bricklayer C122) and substitutions (Brushwood Collector B145) apply on top of the overridden base cost. Normalized 'brick' -> 'clay' per Issue #423; kept effects:null and needs_resolution pending V04 cost_override vocabulary. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

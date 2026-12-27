@@ -22,10 +22,10 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 ///    (spec effect snapshot `live_state`, not a permanent latch).
 ///
 /// Spec: data/bga-card-specs/E085.json, test contract:
-/// data/bga-card-tests/E085.json. The ledger keeps
-/// `implementation_status: not_started` for this wave and the spec JSON must
-/// match the ledger (`scripts/validate_bga_card_specs.py`), so the status
-/// flip is left to the batch step that owns the ledger CSV.
+/// data/bga-card-tests/E085.json. `implementation_status` is mechanical
+/// (`scripts/sync_card_ledger.py`): definition + registry + wiring + this
+/// owning test => `tested`, and the ledger/spec must agree
+/// (`scripts/validate_bga_card_specs.py`).
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(effects[1]["conditions"][0]["predicate"], "animal_is");
         assert_eq!(effects[1]["conditions"][0]["params"]["type"], "cattle");
         assert_eq!(effects[2]["trigger"], "check_card_becomes_room");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E085 contract");
         let contract: Vec<&str> = tests["cases"]

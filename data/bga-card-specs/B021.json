@@ -152,7 +152,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "On play put 4 food on this card. For each acquisition of at least one grain into personal stock, take one food from the card, not one per grain. When the last food is removed, grow the family without needing room. Seed payment alone is not an acquisition."
   }
 }

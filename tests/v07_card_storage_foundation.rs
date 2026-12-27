@@ -241,7 +241,6 @@ fn v5_state_hash_preserved_and_integrity_hash_detects_card_storage_tampering() {
 
     // Move a real dealt card from seat 0's hand into played_cards so partition validation passes.
     let card_id = game.cards.hands[0].remove(0);
-    game.public.players[0].hand_size = game.cards.hands[0].len() as u32;
     game.public.players[0].played_cards.push(card_id.clone());
     let hash_after_play = game.state_hash();
     game.public

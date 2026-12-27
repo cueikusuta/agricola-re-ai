@@ -487,7 +487,13 @@ impl Scenario {
 
     /// Compute full end-game score including played card bonuses.
     pub fn score(&self, player: usize) -> Score {
-        score_with_cards(&self.game.public.players[player], &self.game.card_set)
+        score_with_cards(
+            agricola_re_ai::score::ScoringInput::new(
+                &self.game.public.players[player],
+                self.game.cards.hands[player].len(),
+            ),
+            &self.game.card_set,
+        )
     }
 
     pub fn player(&self, idx: usize) -> &Player {

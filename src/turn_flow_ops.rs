@@ -754,7 +754,7 @@ pub fn return_temporary_supply_workers(
 // Card-level prohibitions on the card effect vocabulary go through
 // `PassiveRule` (see `src/cards/types.rs`) — e.g. `B033` / `D050` / `E155`
 // are represented as `PassiveRule::ForbidOccupationPlay`, `NoRenovation`,
-// `BlockedRounds12to14`, `BlockedFamilyGrowthUntilRound11` — and are
+// `ForbidActionSpacesRevealedInRounds`, `BlockedFamilyGrowthUntilRound11` — and are
 // enforced via `src/cards/play_constraint.rs` / `src/card_events/legacy.rs`
 // / `src/card_events/passive_handlers.rs`. The two layers are kept separate:
 // `ForbidActionRule` is not wired into the card effect system, and no card

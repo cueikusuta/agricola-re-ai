@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki (?p=3158) and Rust CardDefinition (EndGameBonus LaterOccupations: 1 bonus point per own occupation played after this card)."
   }
 }

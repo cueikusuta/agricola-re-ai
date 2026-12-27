@@ -79,7 +79,7 @@
     "test_case_ids": ["C132-normal", "C132-renovation", "C132-scoring"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "When renovating to stone house, may place up to 1 wood from personal supply on each room. At scoring, gain 1 bonus point per stone house room with wood. Not available in 2-player games. Wood comes from personal supply (not common supply)."
   }
 }

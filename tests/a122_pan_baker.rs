@@ -1,6 +1,13 @@
+#[path = "support/card_deal.rs"]
+mod card_deal;
+
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, BakeAllocation, Detail, Plant};
-use agricola_re_ai::model::{Config, Crop, Game, Improvement, RoundCard, Space, Tile};
+use agricola_re_ai::model::{Crop, Game, Improvement, RoundCard, Space, Tile};
+use card_deal::{
+    assert_normally_dealt_in_standard_pool, find_round_order_seed,
+    game_with_explicit_cards_from_pool,
+};
 
 const ID: &str = "A122";
 
@@ -53,6 +60,14 @@ fn materials(game: &Game, seat: usize) -> (u32, u32) {
 }
 
 #[test]
+fn pan_baker_is_normally_dealt_in_standard_pool() {
+    for players in 2..=4 {
+        let (game, seat, _scanned) = assert_normally_dealt_in_standard_pool(players, ID);
+        assert!(game.cards.hands[seat].iter().any(|id| id == ID));
+    }
+}
+
+#[test]
 fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
     for players in 2..=4 {
         let deck = card_set_for_game(players, true);
@@ -60,28 +75,23 @@ fn pan_baker_rewards_sowing_baking_or_both_once_on_its_printed_space() {
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
-        let start = (0..100_000)
-            .find_map(|seed| {
-                let game = Game::with_cards(
-                    Config {
-                        players,
-                        seed,
-                        additional_action_space_enabled: false,
-                    },
-                    deck.clone(),
-                )
-                .unwrap();
-                (game.public.active_player == 0
-                    && game.cards.hands[0].iter().any(|id| id == ID)
-                    && game
-                        .public
-                        .revealed
-                        .iter()
-                        .chain(game.hidden_round_deck.iter().rev().take(2))
-                        .any(|&card| card == RoundCard::MajorImprovement))
-                .then_some(game)
-            })
-            .expect("a normal deal for seat 0 with an early major-improvement market");
+        let seed = find_round_order_seed(players, |game| {
+            game.public
+                .revealed
+                .iter()
+                .chain(game.hidden_round_deck.iter().rev().take(2))
+                .any(|&card| card == RoundCard::MajorImprovement)
+        });
+        let mut required_hands: Vec<&[&str]> = vec![&[]; players];
+        required_hands[0] = &[ID];
+        let start = game_with_explicit_cards_from_pool(&deck, players, seed, 0, &required_hands);
+        assert_eq!(start.public.active_player, 0);
+        assert!(start
+            .public
+            .revealed
+            .iter()
+            .chain(start.hidden_round_deck.iter().rev().take(2))
+            .any(|&card| card == RoundCard::MajorImprovement));
 
         for (sow, bake) in [(true, false), (false, true), (true, true)] {
             let mut game = start.clone();

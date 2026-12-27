@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. Owner may use action spaces providing both stone and another building resource even when occupied by another player, and pays 2 stone less per stone room built. Stays in played area."
   }
 }

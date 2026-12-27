@@ -109,7 +109,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "After each renovation, place 1 food on each of the next 6 round spaces (rounds past 14 discarded; multiple renovations stack their markers). At the start of those rounds, gain the food."
   }
 }

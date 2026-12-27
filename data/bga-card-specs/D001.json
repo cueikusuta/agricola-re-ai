@@ -109,7 +109,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / PlayAgricola #9936 / BGA wiki / BGA bug #169917)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost 1 wood, 0 VP, passes to left neighbor hand. Confirmed via Compendium v4.1, PlayAgricola #9936, and BGA wiki (?p=2920): requires 3 fields in an L-shape and allows optionally plowing 1 field to complete a zigzag (S/Z tetromino) pattern (fixed optional:false -> true, decision_owner:none -> owner). Kept needs_resolution pending V11 geometry predicates and subset-vs-isolated edge-case verification."
   }
 }

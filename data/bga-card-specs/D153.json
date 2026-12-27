@@ -43,21 +43,44 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [
+        {
+          "predicate": "grain_field_count_at_least_harvest_index",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_harvest",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 第1〜6収穫開始時に収穫番号以上の小麦畑数（grain_field_count >= harvest_index）を判定しボーナス1点を得る語彙・エンジンが未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D153-harvest-scoring"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 第1〜6収穫の開始時、小麦畑がそれぞれ1/2/3/4/5/6以上あればボーナス1点を得る。残課題は収穫番号参照と収穫時ボーナス点付与の基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1）: 第1〜6収穫の開始時、小麦畑がそれぞれ1/2/3/4/5/6以上あればボーナス1点を得る。"
   }
 }

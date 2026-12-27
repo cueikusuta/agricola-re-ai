@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN) confirms: each time the Grain Utilization action space is used, ONE of its two actions may be replaced by a Build Fences action (normal cost). This resolves the partial status and the trigger/substitution formalisation. Vocabulary: trigger after_worker_space, predicate worker_space_used(space=grain_utilization), operation grant_action with the new substitute_for parameter; decision_owner=owner and optional=true."
   }
 }

@@ -49,23 +49,48 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "your_turn_in_work_phase",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_multiple_persons",
+            "count": 2,
+            "timing": "simultaneous_third_and_fourth_persons",
+            "same_action_space_allowed": true,
+            "requires_permanent_family": 4,
+            "requires_remaining_workers": 2,
+            "next_turn_skipped": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_turn",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Permanent optional ability, exercised only on the owner's own worker turn in the work phase: while the owner has exactly 4 family members and 2 of them remain unplaced this round (the 3rd and 4th persons), the owner may declare the pair and place both persons back to back with no other player's turn in between; the 4th person may re-enter the action space the 3rd person was just placed on. Playing the card spends a separate worker turn and does not itself start the pair. Rust implementation: simultaneous_placement_stage in the Player::special_ops extension slot with grant_d024_simultaneous_offer / declare_d024 / record_d024_first / d024_second_placement_space in src/engine/work.rs, declared through the same CardAnytime Simple channel as B024, and the D024 definition in src/cards/per_card/d024.rs."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent while exactly 4 people: place 3rd and 4th person simultaneously"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 人物数ちょうど4人の継続条件（exact_people_count == 4）および3人目・4人目の同時配置・同一スペース配置許可（simultaneous_worker_placement / allow_same_space）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D024-four-people",
       "D024-not-four-people"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 人物がちょうど4人の間のみ有効（5人になると無効）。労働フェイズで3人目と4人目を同時に配置でき、同じアクションスペースへの配置も許可される。残課題は語彙・エンジン基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "Cost: 1 food. Printed points: 0. Optional permanent ability: while exactly 4 family members, place the 3rd and 4th persons simultaneously in the work phase, reusing the same action space if desired; inactive at 3 or 5 family members, and playing the card does not start the pair. Cross-checked against the BGA wiki card page and the Revised Edition compendium references recorded above (the compendium reading was already marked confirmed in the pre-implementation record). Rust implementation: the simultaneous-pair stage in the Player::special_ops extension slot, offer/declaration/pair handling in src/engine/work.rs, same-space re-entry through d024_second_placement_space in the available-space and shared-entry gates, card definition in src/cards/per_card/d024.rs, and scenario tests there covering the declared same-space pair, a two-space pair, offer consumption without declaration, and the exact-4 gate."
   }
 }

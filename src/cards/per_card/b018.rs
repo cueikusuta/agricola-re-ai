@@ -14,8 +14,8 @@ use crate::model::{Good, RoundSpacePayload};
 /// building materials in stock (wood + clay + reed + stone, the D022 労働許可証
 /// reading recorded in docs/rule-decisions.md) to the current round and place
 /// 1 field tile on that round space; at the start of that round the field is
-/// plowed. The round-start half keeps the action-less B020 鎖状農具
-/// auto-placement shape: the spec (data/bga-card-specs/B018.json) records
+/// plowed. The round-start half keeps the action-less auto-placement
+/// shape: the spec (data/bga-card-specs/B018.json) records
 /// `optional: false` / `decision_owner: none` for it, and the printed
 /// 「耕せる」 is permissive, so a farm without a legal cell simply plows
 /// nothing. Sources: ledger card_text (data/bga-card-base-ledger.csv) and
@@ -201,7 +201,7 @@ mod tests {
         let entry = &deliveries[&5][0];
         assert_eq!(entry.card_id, "B018");
         assert_eq!(entry.payload, RoundSpacePayload::FieldTile);
-        assert_eq!(entry.action, None, "auto-placement shape, like B020");
+        assert_eq!(entry.action, None, "action-less auto-placement shape");
     }
 
     /// Spec case B018-round: at the start of the marked round the field tile

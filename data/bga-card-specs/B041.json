@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Alternately place 2 wood and 1 wild boar on the next 4 round spaces; owner chooses which good starts. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification. Rust implementation schedules the selected alternating sequence for offsets +1 through +4; a late play silently omits rounds beyond round 14."
   }
 }

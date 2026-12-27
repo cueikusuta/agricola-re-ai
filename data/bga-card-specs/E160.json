@@ -94,7 +94,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Another player uses Fishing: that player gains 1 extra food, you gain 1 vegetable. Status: needs_resolution due to the acting-player recipient. Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

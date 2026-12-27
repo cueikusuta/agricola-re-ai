@@ -90,6 +90,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
                     0
                 }
         }
+        Space::HardworkingMan => 20,
         Space::DayLaborer => {
             if p.supply.food < 4 {
                 15
@@ -149,6 +150,12 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
+        Space::PioneeringSpirit => 30,
+        Space::Chapel | Space::ForestInn | Space::Archway | Space::AlchemistsLab => 24,
+        // C162 森林所有者: the owner collects 4 wood, a visitor 3 wood plus
+        // 1 wood for the owner, so it ranks with the other card-hosted
+        // wood sites.
+        Space::Collector | Space::ForestOwner => 26,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -199,7 +206,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
     })
 }
-fn small_pasture(p: &Player) -> Option<Vec<usize>> {
+pub(crate) fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
@@ -212,6 +219,12 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
         fields.push(i)
     }
     let mut result = vec![];
+    fields.extend(
+        p.pastures
+            .iter()
+            .filter(|pasture| p.can_sow_b072(pasture))
+            .map(|pasture| pasture.cells[0]),
+    );
     for cell in fields {
         if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
@@ -229,6 +242,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             ve -= 1
         }
     }
+    result.extend(
+        crate::engine::wood_sow_cells(p)
+            .take(p.supply.wood as usize)
+            .filter_map(Plant::wood),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
@@ -362,7 +380,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -496,7 +514,52 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "E125" => {
+            // E125 requires an explicit resource even when all options tie.
+            let option = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } if !options.is_empty() => {
+                    Some(choice_index(player, options))
+                }
+                _ => None,
+            })?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
+        (true, None) if card_id == "B141" => {
+            let option = crate::cards::B141_TIERS
+                .iter()
+                .rposition(|tier| tier.clay_cost() <= supply.get(Good::Clay))?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
+        (true, None) if card_id == "B113" => {
+            let option = match supply.get(Good::Food) {
+                0 => 2,
+                1 | 2 => 0,
+                _ => 1,
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
+        (true, None) if card_id == "C085" => {
+            use crate::cards::per_card_generated::c085::{C085_DECLINE_OPTION, C085_PAY_OPTION};
+            let can_pay = matches!(
+                player.house,
+                crate::model::House::Clay | crate::model::House::Stone
+            ) && supply.get(Good::Grain) >= 1
+                && supply.get(Good::Food) >= 2;
+            let option = if can_pay {
+                C085_PAY_OPTION
+            } else {
+                C085_DECLINE_OPTION
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
+            if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::OnPlayChoiceGain { options } => Some(options),
+                _ => None,
+            }) {
+                let option = choice_index(player, options);
+                return Some(Detail::PlayOccupationChoice { card_id, option });
+            }
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                     Some((*max_round, goods))
@@ -534,8 +597,41 @@ fn choice_index(
     best
 }
 
-impl DetailPolicy for SimpleDetails {
-    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+impl SimpleDetails {
+    /// Same as [`DetailPolicy::produce`], reusing a caller-owned `CardSet` when
+    /// available so search rollouts and tactical evaluators never deep-clone
+    /// `obs.card_definitions` per candidate space.
+    pub(crate) fn produce_with_card_set(
+        &self,
+        obs: &Observation,
+        space: Space,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
+        if space.is_card_action_space() {
+            let card_id = space.card_action_space_id()?;
+            if obs.public.used.contains(&space)
+                || obs.public.space_occupants.get(&space).copied().unwrap_or(0) > 0
+            {
+                return None;
+            }
+            let board = crate::card_action_space_ops::BoardOccupancySnapshot {
+                forest_occupied: obs.public.used.contains(&Space::Forest),
+                clay_pit_occupied: obs.public.used.contains(&Space::ClayPit),
+            };
+            obs.public
+                .card_action_spaces
+                .can_use_space(
+                    card_id,
+                    obs.player_id,
+                    &obs.public.players[obs.player_id].supply,
+                    &board,
+                )
+                .ok()?;
+            return Some(Action {
+                space,
+                detail: Detail::None,
+            });
+        }
         let player = &obs.public.players[obs.player_id];
         let payer = if space == Space::Fencing {
             crate::engine::checked_placement_payer(
@@ -548,12 +644,32 @@ impl DetailPolicy for SimpleDetails {
             crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
         };
         let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
-        let card_set = crate::cards::CardSet {
-            definitions: obs.card_definitions.clone(),
-        };
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &obs.card_definitions,
+            &obs.public,
+            obs.player_id,
+        );
+        let mut owned_card_set: Option<crate::cards::CardSet> = None;
+        fn resolve_card_set<'a>(
+            shared_card_set: Option<&'a crate::cards::CardSet>,
+            owned: &'a mut Option<crate::cards::CardSet>,
+            obs: &Observation,
+        ) -> &'a crate::cards::CardSet {
+            if let Some(shared) = shared_card_set {
+                debug_assert_eq!(shared.definitions, obs.card_definitions);
+                shared
+            } else {
+                owned.get_or_insert_with(|| crate::cards::CardSet {
+                    definitions: obs.card_definitions.clone(),
+                })
+            }
+        }
         let detail = match space {
             Space::Lessons | Space::ExtraLessons => {
+                if obs.hand.is_empty() {
+                    return None;
+                }
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                 let count = p
                     .played_cards
                     .iter()
@@ -578,7 +694,7 @@ impl DetailPolicy for SimpleDetails {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
                                 && crate::cards::can_play_in_context(
-                                    &card_set,
+                                    card_set,
                                     card,
                                     p,
                                     play_context,
@@ -593,6 +709,7 @@ impl DetailPolicy for SimpleDetails {
             | Space::ClayPit
             | Space::ReedBank
             | Space::Fishing
+            | Space::HardworkingMan
             | Space::DayLaborer
             | Space::GrainSeeds
             | Space::VegetableSeeds
@@ -605,7 +722,49 @@ impl DetailPolicy for SimpleDetails {
             | Space::FamilyGrowthWithRoom
             | Space::ModestFamilyGrowth
             | Space::FamilyGrowthNoRoom
-            | Space::ForestClayGap => Detail::None,
+            | Space::ForestClayGap
+            | Space::Chapel
+            | Space::ForestInn
+            | Space::Archway
+            | Space::AlchemistsLab
+            | Space::Collector
+            | Space::ForestOwner => Detail::None,
+            Space::PioneeringSpirit => {
+                use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
+                match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
+                    PioneeringSpiritMode::Renovate => {
+                        let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                        crate::engine::work_renovation_quotes(p, card_set).first()?;
+                        let ordinary = Detail::Renovate {
+                            bonus_improvement: None,
+                            instant_bake: 0,
+                            pastures: vec![],
+                        };
+                        if crate::engine::action_renovation_payment(p, None, None).is_some() {
+                            ordinary
+                        } else {
+                            // The only payable quote may be the explicit
+                            // reed-for-wood tender (B145 柴結び,
+                            // PassiveRule::ConstructionReedForWood). The
+                            // engine's shared renovation path for this space
+                            // accepts the wrapped detail (the
+                            // ConstructionPayment arms already list
+                            // `Space::PioneeringSpirit`), so mirror the
+                            // House/Farm Redevelopment arms above instead of
+                            // emitting a bare Renovate the engine would
+                            // reject with "not enough resources for this
+                            // renovation target or payment".
+                            crate::engine::action_renovation_payment(p, None, Some(card_set))?;
+                            Detail::WithConstructionPayment {
+                                detail: Box::new(ordinary),
+                                payment: crate::engine::ConstructionPayment::Renovation,
+                            }
+                        }
+                    }
+                    PioneeringSpiritMode::ChooseGain => Detail::MarketChoice(Good::Vegetable),
+                    PioneeringSpiritMode::Inactive => return None,
+                }
+            }
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,
@@ -618,9 +777,15 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Farmland => {
+                // C037 Dwelling Mound: a two-tile plow is only generated
+                // when the owner can pay the mandatory food cost per tile.
+                if p.supply.food < p.field_tile_food_cost_per_tile {
+                    return None;
+                }
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
-                    .flatten();
+                    .flatten()
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     Detail::PlowTwo { cells }
                 } else {
@@ -685,10 +850,11 @@ impl DetailPolicy for SimpleDetails {
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.
-                let unplanted_grain = p
-                    .supply
-                    .grain
-                    .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
+                let grain_used = plant
+                    .iter()
+                    .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
+                    .count() as u32;
+                let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
                 let mut remaining = if plant.is_empty() {
                     // B067 can make baking legal even with no grain in hand.
                     // Count only the acting player's visible accumulation workers,
@@ -705,7 +871,7 @@ impl DetailPolicy for SimpleDetails {
                     let guaranteed_grain = p
                         .played_cards
                         .iter()
-                        .filter_map(|id| card_set.definition(id))
+                        .filter_map(|id| obs.card_definitions.iter().find(|c| c.id == *id))
                         .flat_map(|card| &card.effects)
                         .filter_map(|effect| match effect {
                             crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
@@ -755,9 +921,14 @@ impl DetailPolicy for SimpleDetails {
                 }
             }
             Space::Cultivation => {
+                // C037 Dwelling Mound: two plowed tiles need twice the
+                // mandatory food cost (the projected `plow_at` below also
+                // enforces it); a single plow half is dropped when the
+                // owner cannot pay for even one tile.
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
-                    .flatten();
+                    .flatten()
+                    .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile.saturating_mul(2));
                 if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {
@@ -768,10 +939,21 @@ impl DetailPolicy for SimpleDetails {
                         plantings: plantings(&projected, None),
                     }
                 } else {
-                    let cell = empty_field_target(p);
+                    let cell = empty_field_target(p)
+                        .filter(|_| p.supply.food >= p.field_tile_food_cost_per_tile);
+                    let sowings = plantings(p, cell);
+                    if cell.is_none() && sowings.is_empty() {
+                        // The engine's Cultivation legality also accepts
+                        // card-field sow targets (`can_sow`'s E072 branch)
+                        // that this farmyard-only generator cannot express.
+                        // Emitting the empty detail would only die on the
+                        // engine's "must cultivate" guard, so decline and let
+                        // the automatic decision drop the space instead.
+                        return None;
+                    }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: plantings(p, cell),
+                        plantings: sowings,
                     }
                 }
             }
@@ -782,6 +964,10 @@ impl DetailPolicy for SimpleDetails {
                         instant_bake: 0,
                     }
                 } else {
+                    if obs.hand.is_empty() {
+                        return None;
+                    }
+                    let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                     let card_id = obs
                         .hand
                         .iter()
@@ -790,7 +976,7 @@ impl DetailPolicy for SimpleDetails {
                                 card.id == **id
                                     && card.kind == crate::cards::CardKind::MinorImprovement
                                     && crate::cards::can_play_in_context(
-                                        &card_set,
+                                        card_set,
                                         card,
                                         p,
                                         play_context,
@@ -811,7 +997,8 @@ impl DetailPolicy for SimpleDetails {
                 if crate::engine::action_renovation_payment(p, None, None).is_some() {
                     ordinary
                 } else {
-                    crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                    let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                    crate::engine::action_renovation_payment(p, None, Some(card_set))?;
                     Detail::WithConstructionPayment {
                         detail: Box::new(ordinary),
                         payment: crate::engine::ConstructionPayment::Renovation,
@@ -835,5 +1022,11 @@ impl DetailPolicy for SimpleDetails {
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
         };
         Some(Action { space, detail })
+    }
+}
+
+impl DetailPolicy for SimpleDetails {
+    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+        self.produce_with_card_set(obs, space, None)
     }
 }

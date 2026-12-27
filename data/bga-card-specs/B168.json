@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Renovate: gain food 2 + 1 animal per stabled pasture. Food 2 on renovate confirmed per PR #654 and 2026-12-04 human decision (BGA priority over Compendium v4.1)."
   }
 }

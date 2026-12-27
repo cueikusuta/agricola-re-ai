@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-12-07",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "解釈確定（BGA wiki カードページ + 英語一覧の効果文を照合）: 各収穫の給餌フェーズに、手持ちの石材ちょうど1を食料1とボーナス1点に交換できる（任意）。回数は収穫ごとに1回で、交換するか否かを選ぶ（同一収穫内での繰り返しは不可）。根拠: 効果文が「ちょうど石材1」と交換量を単一単位で規定しており、BGA 実装も収穫ごとに単一の任意交換として扱う。石材が無い場合は交換不成立（部分交換なし）。実装は既存の FeedingExchangeOption（give/receive_food/receive_points）と FeedingPlan で表現し、新規語彙は追加しない。 実装: src/cards/band_e.rs の CardDefinition + FeedingPlan::e153_stone_exchange（計画駆動、harvest::execute_harvest_feeding_exchanges で実行）。"
   }
 }

@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "tested",
+    "implementation_status": "in_progress",
     "notes": "After any player, including the owner, takes 2+ reed from Reed Bank: gain 1 grain or pay 2 food for 1 vegetable. Deterministic policy chooses the vegetable exchange when affordable and otherwise takes grain; official verification remains separate."
   }
 }

@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki (?p=3115) and Rust CardDefinition: AfterWorkerGain GrainSeeds -> Vegetable 1 (3+ player deal eligibility)."
   }
 }

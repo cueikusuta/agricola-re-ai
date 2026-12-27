@@ -87,7 +87,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check + BGA bug #101927 developer answer",
     "checked_on": "2026-12-22",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "1 bonus point per stone+wood pair in personal supply; the pairing is automatic (optional=false, decision_owner=none), so min(stone, wood) pairs always score. The exclusivity sentence is wired through the shared scoring pool: paired resources stay in the stock (E124's per-wood/per-stone penalty still applies, BGA bug #101927) while A136's all-building-resources tier reads the pool after the pairs (ScoreBonusRule::StoneWoodPairExclusive + cards::supply_after_soldier_pairs), so the same stone or wood never scores twice. Former scoring-exclusion vocabulary gap resolved by this implementation."
   }
 }

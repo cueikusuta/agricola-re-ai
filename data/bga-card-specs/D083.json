@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Each Fencing action also gives 1 wild boar. Cost unresolved: the wiki lists only alternative costs."
   }
 }

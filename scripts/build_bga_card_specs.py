@@ -1094,6 +1094,14 @@ CARDS = {
     },
     "B088": {
         "post": "played_area",
+        # Held as needs_resolution (2026-12-18 rule decision, option A):
+        # the follow-up Build Fences grant waits for the shared grant_action
+        # base (PendingKind::GrantAction BuildFences, PR #917); fence-edge
+        # selection is a player decision an immediate effect cannot express.
+        "status": "needs_resolution",
+        "unresolved": [
+            "effects[0].steps[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express, so this PR implements only the free-renovate step and the card has no src/cards definition yet (implementation stays not_started). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=3169); project rule decision 2026-12-18 option A (commonization-first)."
+        ],
         "effects": [
             effect("on_play",
                    [renovate(free_building_resources=True),
@@ -1673,7 +1681,7 @@ CARDS = {
     # ledger (agricola.cloudfree.jp) and reduced to the documented effect vocabulary.
     "C071": {
         "post": "played_area",
-        "checked_on": "2026-12-13",
+        "checked_on": "2026-12-26",
         "extra_references": [
             {
                 "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -1682,14 +1690,22 @@ CARDS = {
                 "note": "Unofficial Compendium v4.1 C071 entry: in the breeding phase of each harvest, getting newborn animals of at least two types grants an immediate Sow action; newborns must be accommodated to count (no cooking during breeding phase)",
             },
         ],
-        "effects": None,
-        "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki): Cost free, 0 VP, no prerequisite. In the breeding phase of each harvest, if you receive newborn animals of at least 2 distinct types (sheep/boar/cattle) — which requires being able to accommodate them without cooking during breeding — you immediately get an optional standard Sow action (correction to earlier note: the Sow action executes immediately in that breeding phase, not deferred to the following harvest; in Round 14 it still legally sows grain/vegetables onto empty fields for final scoring). Remains needs_resolution due to unimplemented V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].trigger: V01 'harvest_breeding_phase' is proposal-only and not yet implemented in core vocabulary/engine",
-            "effects[0].conditions: V02 'animal_types_bred_at_least' (n=2, counting only newborn animal types actually accommodated during breeding) is proposal-only and not yet implemented in core vocabulary/engine",
-            "effects[0].steps: engine lacks an interactive Sow action window during the harvest breeding phase (including Round 14 final harvest)",
+        "effects": [
+            effect(
+                "harvest_breeding_phase",
+                [action("sow", timing="immediately_in_breeding_phase")],
+                cond=[cond("animal_types_bred_at_least", n=2, at_least_types=2, counting_only="accommodated_newborns")],
+                optional=True,
+                freq="once_per_breeding_phase",
+                dur="instant",
+                snap="after_event",
+                decision="owner",
+                notes="At least two distinct livestock types actually accommodated (kept) as newborns in this breeding phase grant an immediate optional standard Sow action. Newborns returned to supply because nothing can accommodate them do not count; no cooking during breeding. In Round 14 the Sow still plants for final scoring.",
+            ),
         ],
+        "notes": "Effect: in the breeding phase of each harvest, if newborns of at least 2 distinct animal types are accommodated (kept), the owner immediately gets an optional standard Sow action. Cost free, 0 VP, no prerequisite, played area. Rulings (docs/rule-decisions md sec.4): Sow executes immediately in that breeding phase (not deferred); legal in Round 14 final harvest for scoring; only accommodated newborns count (no cooking during breeding). Sources: ledger card_text (primary transcription), unofficial Compendium v4.1 and BGA wiki (secondary, agree). Implementation: src/cards/per_card/c071.rs (effects: []) with harvest offer in src/harvest.rs and apply_c071_sow_offer. Eligibility 2/3/4 yes.",
+        "status": "bga_checked",
+        "unresolved": [],
         "tests": [
             case("C071-normal",
                  {"sheep": 2, "boar": 2, "accommodated_newborn_types": 2, "empty_fields": 1, "grain": 1},
@@ -1707,8 +1723,8 @@ CARDS = {
                  {"sow_action_granted": False},
                  notes="Compendium v4.1: if the second animal type's newborn cannot be accommodated, you do not receive it and Slurry does not trigger."),
             case("C071-timing-pending", {}, {"play": "C071"},
-                 {"review_status": "needs_resolution"},
-                 notes="Fail-closed: V01 harvest_breeding_phase, V02 animal_types_bred_at_least, and breeding-phase Sow window are not yet implemented."),
+                 {"sow_action_granted": True},
+                 notes="Implemented (Issue #3365): the breeding-phase Sow window opens when at least two distinct newborn types are accommodated; the owner may accept (sow an offered planting) or decline. See c071_two_kept_types_grant_and_resolve_the_sow."),
         ],
     },
     "C072": {
@@ -2327,7 +2343,19 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Before Sheep Market build 1 stable for 1 wood; before Cattle Market build it free.",
+        "notes": ("Before Sheep Market build 1 stable for 1 wood; before Cattle Market "
+                  "build it free. Defined in src/cards/per_card/D016.rs (Issue #3018): cost "
+                  "wood 1 + food 1, 0 points, minor improvement; the two market branches "
+                  "ride PassiveRule::ActionTiming carrying "
+                  "ActionTimingRule::d016_wooden_whey_bucket_sheep / "
+                  "::d016_wooden_whey_bucket_cattle (BeforeWorkerSpace + "
+                  "OptionalBuildStable, optional). The definition reaches the default "
+                  "registry through the build.rs-collected per-card chain in "
+                  "verified_band_a_cards; like B092 it stays out of new games' deal pool "
+                  "until the live worker dispatch reads OptionalBuildStable. Unit tests in "
+                  "the per-card file cover D016-sheep / D016-cattle / D016-not-triggered "
+                  "through ActionTimingScenario."),
+        "implementation_status": "in_progress",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
@@ -2876,12 +2904,12 @@ CARDS = {
     },
     "E022": {
         "post": "played_area",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-26",
         "status": "needs_resolution",
         "unresolved": [
-            "effects[1].trigger (V10): usable once per round during the work phase (including the round played); old round_end trigger is a placeholder approximation pending V10 anytime/round_purchase_window",
-            "effects[0..1] (V07): card-local food storage and consumption (place_food_on_card / take_from_card_storage) is not yet engine-implemented",
-            "effects[1].steps[1] (V05): temporary guest-worker placement from personal supply (requires family_size < 5, returns to supply in Returning Home without feeding) is not yet engine-implemented"
+            "effects[1] timing (V10): the printed 'once per round' names no window; the engine offers the use on the owner's own turn (before/after work) only. Whether it may also be used outside the owner's turn or after the work phase ends is not settled by the printed text; the round the card is played is covered (BGA forum p=256451, platform-official).",
+            "effects[1].steps[1] person lifecycle (V05): the guest is the E093/E125 round-only person (work_quota + 1 plus a ReturnToSupply temporary-worker ledger entry, family < 5). The printed return at the returning-home phase and the guest's exemption from harvest feeding follow docs/rule-decisions.md 2026-12-24/25; the BGA game-help feeding note for extra workers is not reconciled with that ruling.",
+            "effects[0] stored food (V07): food placed on the card is held in public.card_accumulations and is never available for family feeding; the printed text does not say what happens to food left on the card at game end, so the engine keeps it (no scoring, no return)."
         ],
         "extra_references": [
             {
@@ -2893,13 +2921,15 @@ CARDS = {
         ],
         "effects": [
             effect("on_play", [special("place_food_on_card", any_amount=True)],
-                   optional=True, decision="owner"),
-            effect("round_end", [spend("food", 1, source="card"),
-                                 action("place_person")],
+                   optional=True, decision="owner",
+                   notes="On play the owner immediately places any amount of food from the supply (including 0) on this card. Implemented as the post-work AfterCardPlay ChooseGain offer (one option per amount 0..=supply) whose answer moves the food from the supply onto the card's own counter."),
+            effect("anytime", [spend("food", 1, source="card"),
+                               action("place_person")],
                    optional=True, freq="once_per_round", dur="permanent", order=1,
-                   decision="owner"),
+                   decision="owner",
+                   notes="Once per round, including the round the card is played (BGA forum p=256451), the owner may discard 1 food from this card to place one person from the personal supply in that round. Implemented as V10 Anytime (OwnTurnBeforeWork/OwnTurnAfterWork) with AnytimeActionKind::SpendCardCounterForTemporaryWorker; the person is the E093/E125 round-only guest (work_quota + 1 plus a ReturnToSupply ledger entry, family < 5)."),
         ],
-        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP. Semantics clarified via Compendium v4.1, BGA wiki (?p=2731), and BGA forum (p=256451): on play, place any amount of food from supply onto card; once per round (including the round played), discard 1 food from card to place a person from personal supply (family_size < 5; returns to supply in Returning Home without feeding). Kept needs_resolution pending V10 (work-phase activation window), V07 (card food storage), and V05 (guest-worker lifecycle).",
+        "notes": "Cost 4 wood + 1 reed, no prereqs, 0 VP, played area. Half 1 is the on-play ChooseGain food placement (src/card_events::e022_food_on_card_decision, queued from engine::card_hooks and model::pending_resume::post_work, resolved in model::pending_resume into public.card_accumulations). Half 2 is the V10 Anytime tail variant AnytimeActionKind::SpendCardCounterForTemporaryWorker executed in engine/anytime.rs (discard 1 stored food -> work_quota + 1 plus a ReturnToSupply temporary worker). Sources: printed text, Revised Edition Compendium v4.1 (unofficial), BGA card wiki https://agricola.cloudfree.jp/?p=2731 (unofficial, updated 2024-10-10), BGA forum https://sl.boardgamearena.com/forum/viewtopic.php?p=256451 (platform-official) and the official BGA game help ban list. Spec-only gap: the BGA help list bans E022 in ranked play; the engine still deals it like other ban:strong cards.",
         "tests": [
             case("E022-normal", {"food": 4}, {"play": "E022", "place": 4},
                  {"food_on_card": 4, "food_delta": -4}),
@@ -3112,6 +3142,7 @@ CARDS = {
     },
     "E037": {
         "post": "played_area",
+        "implementation_status": "tested",
         "status": "bga_checked",
         "unresolved": [],
         "extra_references": [
@@ -3165,7 +3196,7 @@ CARDS = {
     "E039": {
         "post": "played_area",
         "effects": [
-            effect("harvest_start",
+            effect("harvest_feeding",
                    [choice(options=[{"kind": "exchange",
                                      "give": [{"good": "clay", "amount": 1}],
                                      "receive": [{"good": "food", "amount": 2}]},
@@ -3174,7 +3205,7 @@ CARDS = {
                    optional=True, freq="every_harvest", dur="permanent",
                    decision="owner"),
         ],
-        "notes": "Each harvest: may turn 1 clay into 2 food or 1 bonus point.",
+        "notes": "解釈確定（台帳card_textとBGA wikiカードページ https://agricola.cloudfree.jp/?p=2714（非公式ファンwiki、2024-10-10最終更新）を照合）: 各収穫の食料供給フェイズに、レンガちょうど1を食料2かボーナス1点のどちらか一方に換えることができる（任意）。回数は収穫ごとに1回で、食料2／ボーナス1点／見送りの単一選択とし、同一収穫内での繰り返しは不可。レンガが無い場合は交換不成立（部分交換なし）。サブフェイズは印刷文「各収穫時に」が無指定のため、同一文言のE153石の彫刻家で確定した食料供給フェイズ解釈（得た食料を同一収穫の食料供給に使える）を踏襲し、triggerを harvest_feeding とする。実装は既存のFeedingExchangeOption（2つの選択肢）とFeedingPlan::e039_paintbrushで表現し、新規語彙は追加しない。実行は threshold_and_cache_ops::apply_e039_paintbrush_harvest を harvest::execute_harvest_feeding_exchanges から呼ぶ。定義は src/cards/per_card/e039.rs。",
         "tests": [
             case("E039-food", {"clay": 1}, {"run_harvest": True, "choose": "food"},
                  {"clay_delta": -1, "food_delta": 2}),
@@ -3607,12 +3638,14 @@ CARDS = {
                    cond=[cond("room_count", n=4)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Requires 2 major improvements. Four physical rooms can hold five people.",
+        "notes": "Requires 2 major improvements. Exactly four physical rooms can hold five people; a fifth room already houses five, so the card does not create a sixth place. The room_count {n: 4} predicate is the exact-count spelling (cf. A013/C123 'exactly 2 rooms'; '>=' is spelled {min} as in D087), and the ledger card_text states the resulting capacity, not rooms+1. Sources checked 2026-12-23: ledger card_text and BGA wiki ?p=3079 (same Japanese text); Unofficial Compendium v4.1 (English: 'Once you have 4 rooms, your house can hold 5 people'). Decision recorded in docs/rule-decisions.md (C010, Issue #2014; housing vocab U-1).",
         "tests": [
             case("C010-normal", {"rooms": 4, "major_improvements": 2},
                  {"play": "C010"}, {"housing_capacity": 5}),
             case("C010-not-triggered", {"rooms": 3, "major_improvements": 2},
                  {"play": "C010"}, {"housing_capacity": 3}),
+            case("C010-five-rooms", {"rooms": 5, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 5}),
         ],
     },
     "C011": {
@@ -3646,19 +3679,29 @@ CARDS = {
     "A003": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("pick_random_from_hand", pool="occupation",
-                                       sample_size=3, then="play_free")],
-                   freq="once_per_play", dur="instant",
-                   decision="random",
-                   notes="random selection; the drawn occupation is played without paying its cost"),
+            effect("on_play",
+                   [special("owner_choose_subset_then_draw_one", pool="occupation",
+                            choose_count=3, when_fewer="use_all", draw_count=1,
+                            then="may_play_without_occupation_fee")],
+                   freq="once_per_play", dur="instant", decision="owner",
+                   notes="Choose three held occupations and randomly draw one of them. You may play "
+                         "the drawn occupation immediately without the occupation fee. Pass only "
+                         "Paper Knife left. When fewer than three are held, the existing game "
+                         "fallback considers all held occupations."),
         ],
-        "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
+        "notes": "The owner chooses the candidates and whether to play the drawn occupation. Only "
+                 "Paper Knife passes left; printed non-tuition costs still apply.",
         "tests": [
-            case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
-                 {"occupations_sampled": 3, "occupation_played": 1,
-                  "occupation_cost_paid": 0}),
+            case("A003-normal", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "play"},
+                 {"occupations_chosen_by_owner": 3, "randomly_drawn_from_chosen": 1,
+                  "occupation_played": 1, "occupation_fee_paid": 0, "passed_left": ["A003"]}),
             case("A003-few-cards", {"hand_occupations": 2}, {"play": "A003"},
-                 {"occupations_sampled": 2}),
+                 {"occupations_considered": 2, "randomly_drawn_from_chosen": 1}),
+            case("A003-decline", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "decline"},
+                 {"occupation_played": 0, "drawn_occupation_kept_in_hand": True,
+                  "passed_left": ["A003"]}),
         ],
             },
             "C003": {
@@ -3947,7 +3990,7 @@ CARDS = {
                          notes="Any-time free action: discard the top vegetable of a stack of 2+ for 4 food."),
                 ],
                 "status": "needs_resolution",
-                "implementation_status": "not_started",
+                "implementation_status": "tested",
                 "unresolved": [
                     "timing: the on-play vegetable purchase and the any-time food conversion cannot be chained inside one play resolution (the free action is closed while a PendingDecision is open) and the any-time action during the harvest is not expressible (PR #681 review P1-3, Issue #714)",
                     "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)",
@@ -4331,6 +4374,29 @@ CARDS = {
                  {"end_scoring": True}, {"points_delta": 3}),
             case("A031-capped", {"major_improvements": 5, "unused_farmyard_spaces": 2},
                  {"end_scoring": True}, {"points_delta": 2}),
+            case("A031-not-triggered",
+                 {"major_improvements": 3, "unused_farmyard_spaces": 5, "card_played": False},
+                 {"end_scoring": True}, {"points_delta": 0},
+                 notes="Without A031 in the played area the same farm scores no bonus."),
+            case("A031-boundary-equal",
+                 {"major_improvements": 2, "unused_farmyard_spaces": 2},
+                 {"end_scoring": True}, {"points_delta": 2},
+                 notes="Equal counts are not capped: the whole major-improvement count scores."),
+            case("A031-zero-unused",
+                 {"major_improvements": 3, "unused_farmyard_spaces": 0},
+                 {"end_scoring": True}, {"points_delta": 0}),
+            case("A031-play-cost",
+                 {"food": 3, "card_in_hand": "A031"},
+                 {"play": "A031", "via": "meeting_place"},
+                 {"play_allowed": True, "food_delta": -2, "printed_points": 0,
+                  "post_play": "played_area"},
+                 scope="legal_play"),
+            case("A031-live-state",
+                 {"major_improvements": 2, "unused_farmyard_spaces": 4,
+                  "unused_farmyard_spaces_at_scoring": 1},
+                 {"end_scoring": True}, {"points_delta": 1},
+                 scope="integration",
+                 notes="The bonus uses the state at scoring time, not the state when played."),
         ],
     },
     "A034": {
@@ -5941,16 +6007,28 @@ CARDS = {
         "post": "played_area",
         "effects": [
             effect("after_worker_space",
-                   [spend("wood", 1, source="other_player", target="owner"),
-                    gain("food", 2, source="owner_supply", target="other_player")],
-                   cond=[cond("other_player_uses", spaces=["fishing", "clay_pit"])],
+                   [spend("wood", 1, source="owner_supply", target="other_player"),
+                    {'operation': 'other', 'target': 'owner', 'params': {'kind': 'gain_from_common_stock', 'food_by_space': {'fishing': 2, 'reed_bank': 3}}}],
+                   cond=[cond("other_player_uses", spaces=["fishing", "reed_bank"])],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Another player's Fishing/Clay Pit use: take 1 of their wood for 2 food (Clay Pit: 3 food).",
+        "notes": "Another player uses the Fishing (漁) or Reed Bank (葦原) accumulation space: the owner may hand that player 1 of their own wood and then takes 2 (Fishing) / 3 (Reed Bank) food from the common stock. Spaces corrected from fishing/clay_pit to fishing/reed_bank; the wood moves owner -> acting player (not the reverse, and not to the bank) and the food comes from the common stock to the owner. Wired as CardEffect::OtherPlayerInterruptCard { A159JoinerOfTheSea }: the owner's accept/decline decision is opened from worker-placement dispatch (dispatch_a159_joiner_offer).",
         "tests": [
             case("A159-fishing", {"other_player_uses": "fishing", "wood": 1}, {"trade": True},
-                 {"wood_delta": 1, "food_delta": -2}),
-            case("A159-declined", {"wood": 1}, {"trade": False}, {"wood_delta": 0}),
+                 {"wood_delta": -1, "other_wood_delta": 1, "food_delta": 2},
+                 notes="Fishing pays 2 food from the common stock for the 1 wood handed to the acting player."),
+            case("A159-reed", {"other_player_uses": "reed_bank", "wood": 1}, {"trade": True},
+                 {"wood_delta": -1, "other_wood_delta": 1, "food_delta": 3},
+                 notes="Reed Bank pays 3 food; the rate follows the used accumulation space."),
+            case("A159-declined", {"other_player_uses": "fishing", "wood": 1}, {"trade": False},
+                 {"wood_delta": 0, "other_wood_delta": 0, "food_delta": 0},
+                 notes="Declining the printed 'may' changes nothing."),
+            case("A159-self", {"owner_uses": "fishing", "wood": 1}, {"trade": True},
+                 {"wood_delta": 0, "food_delta": 0},
+                 notes="The owner's own Fishing use never triggers the effect."),
+            case("A159-no-wood", {"other_player_uses": "fishing", "wood": 0}, {"trade": True},
+                 {"wood_delta": 0, "other_wood_delta": 0, "food_delta": 0},
+                 notes="Without 1 wood in the owner's supply nothing is handed over and no food is taken."),
         ],
     },
     "A161": {
@@ -6417,7 +6495,7 @@ CARDS = {
                        freq="always", dur="permanent", snap="live_state",
                        notes="With Day Laborer and adjacent Lessons both unoccupied, one person may use both spaces in order; both then count as occupied.")
             ],
-            "notes": "Cost: free. Prerequisite: must not have played any occupation (wiki: 職業を出していない). Encoded as occupation_count n=0. Effect: when Day Laborer and adjacent Lessons are both unoccupied, one person may use both spaces in order; both count as occupied. Verified via BGA Wiki (wiki_verified - simple card with established occupation_count predicate). Source: https://agricola.cloudfree.jp/?p=3066 (ja, 2026-11-16). 条件：職業を出していない。コスト：なし。効果：アクションスペース「日雇い労働者」とその隣の「授業」が両方とも未占有の場合、人物1人で両方をこの順で使用できる。プレイエリアに残る。",
+            "notes": "Cost: free. Prerequisite: must not have played any occupation (wiki: 職業を出していない). Encoded as occupation_count n=0. Effect: when Day Laborer and adjacent Lessons are both unoccupied, one person may use both spaces in order; both count as occupied. Verified via BGA Wiki (wiki_verified - simple card with established occupation_count predicate). Source: https://agricola.cloudfree.jp/?p=3066 (ja, 2026-11-16). 条件：職業を出していない。コスト：なし。効果：アクションスペース「日雇い労働者」とその隣の「授業」が両方とも未占有の場合、人物1人で両方をこの順で使用できる。プレイエリアに残る。 Implemented (Issue #3599) as the JobContract passive + ConstructionPayment::JobContractUseLessons wrapper on the B150/A129 two-space commit path: Day Laborer resolves first, then the same person (DualSpaceKeepOccupied, origin not vacated) uses Lessons; the wrapper is optional, so a plain Day Laborer use leaving Lessons free stays legal. Non-official corroboration that both spaces remain occupied after the dual use: BoardGameGeek thread 3246947 (2024-02-14, thread author + Firnefex; no official ruling found). Interactions with the unimplemented C022/B152 movement cards raised there are deferred to those cards' own issues.",
             "tests": [
                 case("C023-normal", {"day_laborer_free": True, "lessons_free": True}, {"place_person": ["day_laborer", "lessons"]},
                      {"food_delta": 1, "lessons_used": True, "spaces_occupied": 2}),
@@ -6583,6 +6661,12 @@ CARDS = {
                     "checked_on": "2026-12-13",
                     "note": "BGA Bug #168989 (circumstantial): simultaneous cooking of newly acquired animals and supply vegetables with Gypsy's Crock",
                 },
+                {
+                    "url": "http://play-agricola.com/Agricola/HowTo/agricola-comp-v7.1.pdf",
+                    "language": "en",
+                    "checked_on": "2026-12-25",
+                    "note": "Unofficial Compendium v7.1 (Fireplace and Gypsy's Crock E19 entries; unofficial, used only as a cross-check against the printed text): converting 4 goods at once grants 2 additional food (6 goods -> 3), goods includes animals, baking bread counts as converting goods, and using two different improvements at the same time also activates the card",
+                },
             ],
             "effects": [
                 effect("after_cooking_conversion",
@@ -6591,7 +6675,7 @@ CARDS = {
                        freq="every_use", dur="permanent",
                        notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
             ],
-            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。 Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. Status stays needs_resolution with the batching edges above held open; implementation_status in_progress.",
             "tests": [
                 case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
                      {"bonus_food_delta": 1},
@@ -6609,9 +6693,9 @@ CARDS = {
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].trigger: V01 'after_cooking_conversion' is proposal-only and not yet implemented in core vocabulary/engine; engine lacks a simultaneous multi-good cooking/baking batch event",
-                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' is not in established vocabulary (must represent pairs of 2 goods converted simultaneously on a cooking improvement, including simultaneous bake-bread + cooking per Compendium v4.1)",
-                "semantics.edge_case: whether 2 goods converted across two different cooking improvements simultaneously or combining newly acquired action-space animals with supply goods counts as one batch is not yet confirmed by primary BGA developer ruling (see docs/rule-decisions.md)",
+                "semantics.edge_case: whether conversions spread over two different cooking improvements, or over two separate engine actions in the same turn (e.g. bake 1 grain on the fireplace, then cook 1 vegetable as another free action), count as one simultaneous batch is not confirmed by a primary ruling; the Unofficial Compendium says using two improvements at the same time also activates the card, and BGA bug #168989 (circumstantial) reports related behaviour. Implemented fail-closed per single cooking-improvement use (candidate A in docs/rule-decisions.md); candidate B stays open.",
+                "semantics.edge_case: the per-pair reading for batches of 4+ goods (floor(n/2) additional food) follows the Unofficial Compendium and the printed 'each time 2 goods' wording, but no primary Lookout/BGA-developer ruling confirming >2-goods batches was found; 4 goods grant 2 and 5 goods grant 2 in the current wiring.",
+                "semantics.edge_case: the harvest feeding phase treats all goods converted through the cooking improvement during that feeding (fireplace-rate vegetables plus slaughtered animals) as one batch whose bonus joins the feeding yield; no primary ruling confirms feeding-phase batching as a single use.",
             ],
         },
     }
@@ -6867,7 +6951,8 @@ def build_spec(row: dict) -> dict:
         "test_case_ids": [c["id"] for c in tests],
         "checked_by": entry.get("checked_by", "AI source comparison"),
         "checked_on": checked_on,
-        "implementation_status": entry.get("implementation_status", "not_started"),
+        # implementation_status の正本は台帳。同期は scripts/sync_card_ledger.py が担う。
+        "implementation_status": row.get("implementation_status", "not_started"),
         "notes": entry["notes"],
     }
     spec = {

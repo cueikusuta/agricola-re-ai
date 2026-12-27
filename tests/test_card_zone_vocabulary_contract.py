@@ -4,10 +4,13 @@ PR #682 promoted eight cards to `bga_checked` and encoded card storage / card
 fields / card action spaces.  That branch also depended on a Rust foundation
 (`CardStorage`, `VirtualField`, `Space::Card`) that `main` never merged, and it
 marked the cards `implemented` in both the spec JSON and the base ledger.  This
-data-only replacement keeps the reviewed effect wording, fixes the encodings the
-same PR left ambiguous (D075 counted itself as 2 fields; E161 used a provisional
-kind name) and keeps `implementation_status = not_started` everywhere because
-`src/` is unchanged.
+data-only replacement keeps the reviewed effect wording and fixes the encodings
+the same PR left ambiguous (D075 counted itself as 2 fields; E161 used a
+provisional kind name).  At that time `src/` was unchanged, so every card stayed
+`not_started`; engine implementations have since landed for some of them
+(B055, E110), so the status assertions below follow the mechanical derivation
+in `scripts/sync_card_ledger.py`: a card may claim implementation only when a
+production definition exists, and the ledger and spec must agree.
 
 These tests are source-to-spec consistency checks, NOT card-engine E2E tests.
 """
@@ -58,23 +61,41 @@ class CardZoneVocabularyContract(unittest.TestCase):
         self.assertTrue(held["review"]["unresolved_fields"],
                         "D116: the accumulation identity must stay an open question")
 
-    def test_nothing_claims_rust_implementation_without_src_changes(self) -> None:
+    def test_nothing_claims_rust_implementation_without_src_definition(self) -> None:
+        import sys
+
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from check_bga_card_status_consistency import SourceIndex
+
+        defined = SourceIndex().defined
         for card in ALL:
             item = spec(card)
-            self.assertEqual(
-                item["review"]["implementation_status"], "not_started",
-                f"{card}: this data-only port must not claim engine implementation",
-            )
+            if card not in defined:
+                self.assertEqual(
+                    item["review"]["implementation_status"], "not_started",
+                    f"{card}: no production definition, must not claim engine implementation",
+                )
             self.assertNotIn("v07_card_storage", item["review"]["notes"], card)
 
-    def test_base_ledger_still_says_not_started(self) -> None:
+    def test_base_ledger_agrees_with_spec_and_src(self) -> None:
         import csv
+        import sys
 
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from check_bga_card_status_consistency import SourceIndex
+
+        defined = SourceIndex().defined
         with LEDGER.open(encoding="utf-8-sig", newline="") as handle:
             rows = {row["card_id"]: row for row in csv.DictReader(handle)}
         for card in ALL:
             row = rows[card]
-            self.assertEqual(row["implementation_status"], "not_started", card)
+            self.assertEqual(
+                row["implementation_status"],
+                spec(card)["review"]["implementation_status"],
+                card,
+            )
+            if card not in defined:
+                self.assertEqual(row["implementation_status"], "not_started", card)
             self.assertEqual(row["engine_features"], "", card)
             self.assertEqual(row["review_status"], "inventory_only", card)
 
