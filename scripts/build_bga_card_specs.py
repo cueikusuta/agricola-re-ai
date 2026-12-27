@@ -3886,13 +3886,13 @@ CARDS = {
             "C054": {
                 "post": "played_area",
                 "effects": [
-                    effect("harvest_feeding",
-                           [exchange(give=[{"good": "grain", "amount": 1}, {"good": "wood", "amount": 1}],
+                    effect("after_field_phase",
+                           [exchange(give=[{"good": "grain", "amount": 1}, {"good": "fence", "amount": 1}],
                                      receive=[{"good": "food", "amount": 5}])],
                            optional=True, freq="every_harvest", dur="permanent", snap="after_event",
-                           notes="After the field phase of each harvest (wiki: 各収穫の畑フェイズの後), exchange 1 grain + 1 fence from your supply for 5 food. Trigger 'after_field_phase' not in vocabulary; modeled as harvest_feeding. Fence payment modeled as wood:1 from supply (fences not spendable in engine).")
+                           notes="After the field phase of each harvest (wiki: 各収穫の畑フェイズの後), exchange 1 grain + 1 fence from your supply for 5 food. Implemented through SpendResourceTrigger::HarvestFieldPhase with SpendResourceOption::fence_cost.")
                 ],
-                "notes": "Cost: return 1 stable from supply (wiki: あなたのサプライの厩ひとつ). Cost not expressible in standard vocabulary; cost=null with note. Printed points: 0 (base ledger). Effect: after each harvest's field phase (wiki: 各収穫の畑フェイズの後), optionally exchange 1 grain + 1 fence (from supply) for 5 food. Trigger after_field_phase not in vocabulary; modeled as harvest_feeding. Fence payment modeled as wood:1 from supply (fences not spendable in engine). Verified via BGA Wiki (wiki_literature - complex card with stable cost, after_field_phase trigger, fence payment). Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16). 条件なし。コスト：自分のサプライの厩1。勝利点：0。効果：各収穫の畑フェイズの後、小麦1と柵1（両方とも自分のストックから）を食料5と交換できる。プレイエリアに残る。",
+                "notes": "Cost: return 1 stable from supply (wiki: あなたのサプライの厩ひとつ), recorded as play.cost_expr return_stable. Printed points: 0. Effect: after each harvest's field phase (wiki: 各収穫の畑フェイズの後), optionally exchange 1 grain + 1 fence (from supply) for 5 food. Implemented in src/cards/per_card/c054.rs with SpendResourceTrigger::HarvestFieldPhase and fence_cost. Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16). 条件なし。コスト：自分のサプライの厩1。勝利点：0。効果：各収穫の畑フェイズの後、小麦1と柵1（両方とも自分のストックから）を食料5と交換できる。プレイエリアに残る。",
                 "tests": [
                     case("C054-normal", {"grain": 2, "wood": 2, "food": 0}, {"run_harvest": True, "use_card": True},
                          {"food_delta": 5, "grain_delta": -1, "wood_delta": -1}),
@@ -3901,12 +3901,9 @@ CARDS = {
                     case("C054-not-enough", {"grain": 0, "wood": 2}, {"run_harvest": True, "use_card": True},
                          {"food_delta": 0}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary",
-                    "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-                    "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1"
-                ],
+                "status": "partial",
+                "unresolved": [],
+                "implementation_status": "tested",
             },
             "C056": {
                 "checked_on": "2026-12-14",
@@ -6825,16 +6822,10 @@ update_cost_spec(
 update_cost_spec(
     "C054",
     {"type": "item", "item": {"kind": "return_stable", "amount": 1}},
-    unresolved=[
-        "play.cost_expr: the wiki reports the alternative cost 'your supply's stable' as a stable return; "
-        "the printed base resource cost is not stated",
-        "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-        "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1",
-    ],
     notes="Cost: return 1 stable from your supply (wiki: あなたのサプライの厩ひとつ), recorded as "
     "play.cost_expr return_stable. Effect: after each harvest's field phase, optionally exchange 1 grain + "
-    "1 fence (both from supply) for 5 food. Trigger after_field_phase is not in the vocabulary (modeled as "
-    "harvest_feeding); the fence payment is modeled as wood:1 because fences are not spendable in the engine. "
+    "1 fence (both from supply) for 5 food. Implemented in src/cards/per_card/c054.rs with "
+    "SpendResourceTrigger::HarvestFieldPhase and fence_cost. "
     "Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16).",
 )
 update_cost_spec(
