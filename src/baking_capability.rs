@@ -821,9 +821,10 @@ pub(crate) mod tests {
         let ids = ["E063", "E064"];
         let mut set = card_set_for_game(2, true);
         for id in ids {
-            assert!(set.definition(id).is_none());
-            set.definitions
-                .push(crate::cards::card_definition(id).unwrap());
+            assert!(
+                set.definition(id).is_some(),
+                "{id} must now be in the normal deal pool"
+            );
         }
         if grant && set.definition("E115").is_none() {
             set.definitions
@@ -923,16 +924,21 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn actual_minor_oven_ownership_is_held_from_deals_and_quotes_only_after_play() {
+    fn actual_minor_oven_ownership_is_dealt_and_quoted_only_after_play() {
         use crate::model::Game;
         use crate::predicate_expr::{CountSource, PredicateContext};
         let registry = crate::registry::build_default_registry().unwrap();
-        let ids = ["E063", "E064"];
+        let ids = ["E063", "E064", "D059"];
         for players in 2..=4 {
             let pool = crate::registry::CardPool::new(&registry, players);
             for id in ids {
-                let card = registry.get_by_external(id).expect("typed held definition");
-                assert!(!pool.contains(card.id));
+                let card = registry
+                    .get_by_external(id)
+                    .expect("typed minor oven definition");
+                assert!(
+                    pool.contains(card.id),
+                    "{id} must be dealt through the normal pool at {players} players"
+                );
             }
         }
 
@@ -1173,8 +1179,8 @@ pub(crate) mod tests {
                 hand.extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
             }
         }
-        assert!(set.definition("E063").is_none());
-        assert!(set.definition("E064").is_none());
+        assert!(set.definition("E063").is_some());
+        assert!(set.definition("E064").is_some());
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -1474,8 +1480,6 @@ pub(crate) mod tests {
 
         let opponent = 1 - owner;
         let mut set = card_set_for_game(2, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
         let featured = ["B025", "E064", "A104"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -1559,9 +1563,7 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(2, true);
-        assert!(set.definition("E064").is_none());
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
+        assert!(set.definition("E064").is_some());
         let required = ["A104", "A105", "A024", "E064"];
         set.definitions
             .sort_by_key(|card| !required.contains(&card.id.as_str()));
@@ -1693,8 +1695,6 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(3, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
         let featured = ["B130", "E064"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
