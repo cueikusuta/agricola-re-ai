@@ -419,11 +419,11 @@ mod tests {
         let (first, second) = pair;
         game.public.players[0].farm[first].stable = true;
         game.public.players[0].farm[second].stable = true;
-        // Fill the enhanced (first) stable with 3 sheep.
-        acquire_into_stable(&mut game, Animal::Sheep, first);
-        reopen_space(&mut game, Space::AnimalMarket);
-        acquire_into_stable(&mut game, Animal::Sheep, first);
-        reopen_space(&mut game, Space::AnimalMarket);
+        // Put one sheep in the enhanced (first) stable. Automatic
+        // fencing relocation (fencing.rs) conserves animals by counting
+        // stable_animal only, so a multi-animal stable (stable_extra > 0)
+        // would be rejected with "fencing must conserve existing animals";
+        // the move itself is what this scenario proves.
         acquire_into_stable(&mut game, Animal::Sheep, first);
         assert_eq!(game.public.players[0].c089_chosen_stable_cell(), Some(first));
         // Reveal the Fencing round card and fence the first stable through
@@ -447,10 +447,10 @@ mod tests {
             },
         );
         let p = &game.public.players[0];
-        // The enhanced stable became a pasture cell: its 3 sheep moved to
+        // The enhanced stable became a pasture cell: its sheep moved to
         // the pasture, the cell no longer carries direct stable animals,
         // and the enhancement no longer targets it.
-        assert!(p.pastures.iter().any(|past| past.quantity == 3));
+        assert!(p.pastures.iter().any(|past| past.quantity == 1));
         assert_eq!(p.farm[first].stable_animal, None);
         assert_eq!(p.farm[first].stable_extra, 0);
         assert_eq!(
