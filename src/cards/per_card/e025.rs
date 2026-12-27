@@ -66,9 +66,13 @@ mod tests {
     fn e025_game_with_grain_fields(grain_fields: usize) -> Game {
         let set = card_set_for_game(2, true);
         let mut hands = vec![Vec::new(); 2];
-        let mut ids: Vec<String> = set.definitions.iter().filter(|d| d.kind == CardKind::MinorImprovement).map(|d| d.id.clone()).collect();
-        if let Some(i) = ids.iter().position(|v| v == CARD) { ids.swap(0, i); }
-        for (seat, hand) in hands.iter_mut().enumerate() { hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]); }
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids: Vec<String> = set.definitions.iter().filter(|d| d.kind == kind).map(|d| d.id.clone()).collect();
+            if kind == CardKind::MinorImprovement {
+                if let Some(i) = ids.iter().position(|v| v == CARD) { ids.swap(0, i); }
+            }
+            for (seat, hand) in hands.iter_mut().enumerate() { hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]); }
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(Config { players: 2, seed: 3435, ..Default::default() }, set, hands, 0).expect("setup");
         // Plow grain_fields fields and sow 1 grain on each; a vegetable field
         // proves the phase yields both crops.
