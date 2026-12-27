@@ -203,7 +203,7 @@ impl Game {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
                         if matches!(transition, Transition::Completed)
-                            && crate::round_boundary::acquirer_offer(&pending).is_some()
+                            && crate::round_boundary::opening_offer(&pending).is_some()
                         {
                             self.finish_round_opening()
                         } else {

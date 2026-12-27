@@ -19,16 +19,9 @@
 // choice; `OnPlayBuildFences` fires only on play), so this card uses
 // the dedicated tail variant `StartRoundBuildFencesIfStoneHouse`
 // carrying the printed `(wood_cost, fences_built)` tiers. Issue #3447
-// allows the minimal wiring this needs. The round-start dispatch has
-// no player-decision channel (`pause_permitted: false`, PR #385 finding
-// (c)), so the tier choice rides the round-start plan channel
-// (`Player::round_start_plans` as `RoundStartPlanChoice::Select`,
-// C064 Pay/Skip precedent) and is consumed by
-// `handle_start_round_build_fences_if_stone_house`; the fence segments
-// are placed deterministically through the ordinary single-cell
-// fencing path, and the wood is paid only when the printed number of
-// segments can actually be built (atomic; unbuildable or unaffordable
-// choices spend nothing). The payment arithmetic itself is pinned
+// allows the minimal wiring this needs. Live rounds offer legal tiers through the
+// opening queue. Recorded plans and live choices use the same atomic
+// pasture builder. The payment arithmetic itself is pinned
 // through `e_action_and_build_ops::apply_fence_master_round_start`.
 //
 // Sources: the ledger `card_text` transcription; data/bga-card-specs/
@@ -364,6 +357,20 @@ mod tests {
             "cannot pay 2 wood with 1"
         );
         assert_eq!(poor.wood, 1, "a failed payment spends nothing");
+    }
+
+    #[test]
+    fn e088_four_new_edges_along_an_existing_two_cell_pasture() {
+        let mut player = owner(House::Stone, 9);
+        crate::engine::build_pastures_with_plan(&mut player, &[vec![3, 4]], None, None).unwrap();
+        let before = player.fences.clone();
+        assert_eq!(player.supply.wood, 3);
+        player.record_round_start_plan(CARD, 2, RoundStartPlanChoice::Select("3:4".into()));
+        dispatch_round_start(&mut player, 2);
+        assert!(before.is_subset(&player.fences));
+        assert_eq!(player.fences.len(), before.len() + 4);
+        assert_eq!(player.supply.wood, 0);
+        assert_eq!(player.pastures.len(), 2);
     }
 
     // ---------------- live game ----------------

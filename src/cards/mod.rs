@@ -4282,17 +4282,9 @@ pub enum CardEffect {
     /// house, at the start of each round the owner MAY pay wood to build
     /// fences, choosing one of `options` (printed, in order: pay 2 wood to
     /// build 3 fences, or pay 3 wood to build 4 fences), each
-    /// `(wood_cost, fences_built)`. The round-start dispatch has no
-    /// player-decision channel (`pause_permitted: false` in
-    /// `dispatch_start_round`; PR #385 finding (c)), so the owner's
-    /// tier choice is pre-recorded per round in
-    /// `Player::round_start_plans` via `RoundStartPlanChoice::Select`
-    /// (C064 Pay/Skip precedent); without a recorded plan the card stays
-    /// dormant. Placement is deterministic (the engine's ordinary
-    /// single-cell-pasture fencing path on a trial clone), and the
-    /// payment is committed only when the printed number of fence
-    /// segments can actually be built, so an unaffordable or unbuildable
-    /// choice spends nothing. Appended at the enum tail so existing
+    /// `(wood_cost, fences_built)`. The round boundary records a tier or decline.
+    /// Only a legal layout with exactly the selected count is committed.
+    /// Appended at the enum tail so existing
     /// serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay byte-identical for unaffected cards.
     StartRoundBuildFencesIfStoneHouse {

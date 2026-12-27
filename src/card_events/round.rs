@@ -525,76 +525,12 @@ pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     gain_good(ctx, *good, amount)
 }
 
-// E088 柵作りの達人 (Master Fencer): once the owner lives in a stone
-// house, at the start of each round the owner may pay 2 wood to build 3
-// fences or 3 wood to build 4 fences. The round-start dispatch has no
-// player-decision channel (`pause_permitted: false`; PR #385 finding
-// (c)), so the tier choice is pre-recorded in `Player::round_start_plans`
-// as `RoundStartPlanChoice::Select("2:3" | "3:4")` (C064 precedent) and
-// consumed below; without a recorded plan (or with `Skip`) the card
-// stays dormant: no payment, no fences, no pending. Placement uses the
-// engine's ordinary single-cell fencing path deterministically on a
-// trial clone, and the wood payment is committed only when the printed
-// number of new fence segments can actually be built — an unaffordable
-// or unbuildable choice spends nothing (atomic, never guessed).
+// Pre-recorded plans and live round-boundary choices share one resolver.
 pub(super) fn handle_start_round_build_fences_if_stone_house(
     ctx: &mut DispatchContext<'_>,
     options: &[(u32, u32)],
 ) -> Result<EffectResult, String> {
-    let current_round = ctx.round;
-    // The plan is consumed either way so a stale choice never repeats.
-    let plan = ctx.player.take_round_start_plan("E088", current_round);
-    let Some(RoundStartPlanChoice::Select(key)) = plan else {
-        return Ok(EffectResult::Resolved);
-    };
-    if ctx.player.house != House::Stone {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(&(wood_cost, fences_target)) = options
-        .iter()
-        .find(|&&(cost, fences)| key == format!("{cost}:{fences}"))
-    else {
-        return Ok(EffectResult::Resolved);
-    };
-    if ctx.player.supply.wood < wood_cost {
-        return Ok(EffectResult::Resolved);
-    }
-    // Build one new single-cell pasture deterministically on a trial
-    // clone through the ordinary free single-cell fencing path (the
-    // B002/E149 builder, which enforces Empty-cell, adjacency, stable
-    // and 15-segment legality). The printed E088 price (2 wood for 3
-    // fences / 3 wood for 4) discounts the ordinary 1-wood-per-segment
-    // charge, so the printed wood is paid here, atomically, only once
-    // exactly the printed number of new segments is actually built.
-    // One new cell adds 4 new segments on an empty farmyard, or 3 when
-    // it is fenced as a separate pasture adjacent to an existing one
-    // (the shared edge is already built) - hence the \"2:3\" tier needs
-    // an existing pasture to extend from; on an empty farmyard only
-    // the \"3:4\" tier is reachable, and an unreachable choice spends
-    // nothing.
-    let mut trial = ctx.player.clone();
-    let before = trial.fences.len();
-    let Some(cell) = crate::engine::free_single_cell_pasture_candidates(&trial)
-        .into_iter()
-        .find(|&cell| {
-            let shared = crate::model::neighbors(cell)
-                .iter()
-                .filter(|&&j| matches!(trial.farm[j].tile, crate::model::Tile::Pasture { .. }))
-                .count();
-            let new_segments = 4u32.saturating_sub(shared as u32);
-            new_segments == fences_target
-        })
-    else {
-        return Ok(EffectResult::Resolved);
-    };
-    if crate::engine::build_free_single_cell_pasture(&mut trial, cell).is_err() {
-        return Ok(EffectResult::Resolved);
-    }
-    if trial.fences.len() - before != usize::try_from(fences_target).unwrap_or(usize::MAX) {
-        return Ok(EffectResult::Resolved);
-    }
-    trial.supply.pay(Good::Wood, wood_cost)?;
-    *ctx.player = trial;
+    crate::round_boundary::fence_master::consume(ctx.player, ctx.round, options);
     Ok(EffectResult::Resolved)
 }
 

@@ -1240,6 +1240,14 @@ if(decision.type==="b097_play"){
   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,occupation:null});
   $("actions").append(decline);
+ }else if(decision.type==="fence_master"){
+  $("notice").textContent="柵作りの達人：建設する柵の本数を選んでください。";
+  for(const [wood,count] of [...decision.options,[null,null]]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=wood===null?"辞退する":"木材"+wood+"で柵を"+count+"本建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,wood});
+   $("actions").append(b);
+  }
  }else if(decision.type==="acquirer_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",sheep:"羊",boar:"猪",cattle:"牛",grain:"小麦",vegetable:"野菜",cook_sheep:"羊",cook_boar:"猪",cook_cattle:"牛"};
   $("notice").textContent=`獲得者：食料${decision.cost}で品物1つを買うか、辞退してください。`;

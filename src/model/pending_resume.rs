@@ -3441,8 +3441,8 @@ impl Game {
                         let resolution: crate::round_boundary::RoundBoundaryResolution =
                             serde_json::from_value(payload.clone())
                                 .map_err(|e| format!("invalid round_boundary resolution: {e}"))?;
-                        if let Some(offer) = crate::round_boundary::acquirer_offer(pending) {
-                            return crate::round_boundary::resolve_acquirer(
+                        if let Some(offer) = crate::round_boundary::opening_offer(pending) {
+                            return crate::round_boundary::resolve_opening_offer(
                                 self, &offer, resolution,
                             );
                         }

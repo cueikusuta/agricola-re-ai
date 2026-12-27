@@ -613,6 +613,76 @@ fn a029_web_owner_choice_survives_round_end_and_save() {
 }
 
 #[test]
+fn e088_web_builds_and_declines_without_injected_plans() {
+    let mut session = Session {
+        game: Game::with_cards(
+            Config {
+                players: 2,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .unwrap(),
+        mcts: false,
+        budget: 8,
+        pending: None,
+        draft: None,
+        clock_match_id: next_clock_match_id(),
+        clock: crate::game_clock::GameClock::from_preset(
+            2,
+            crate::game_clock::ClockPreset::Unlimited,
+            crate::game_clock::TimeoutPolicy::default(),
+            now_millis(),
+        )
+        .unwrap(),
+    };
+    session.game.public.start_player = 0;
+    let owner = &mut session.game.public.players[0];
+    owner.played_cards.push("E088".into());
+    owner.house = crate::model::House::Stone;
+    owner.supply.wood = 5;
+    session.game.start_round().unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "fence_master");
+    assert_eq!(decision["options"], json!([[3, 4]]));
+    let id = decision["decision_id"].as_u64().unwrap();
+    let original = session.game.state_hash();
+    for answer in [
+        json!({"decision_id":id+1,"wood":3}),
+        json!({"decision_id":id,"wood":2}),
+    ] {
+        assert!(session.resolve_decision(&answer).is_err());
+        assert_eq!(session.game.state_hash(), original);
+    }
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id":id,"wood":null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 5);
+    assert!(!decline.game.has_pending());
+    session
+        .resolve_decision(&json!({"decision_id":id,"wood":3}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].fences.len(), 4);
+    assert_eq!(session.game.public.players[0].supply.wood, 2);
+    assert!(!session.game.has_pending());
+    session.game.start_round().unwrap();
+    let next = session.view()["decision"].clone();
+    assert_eq!(next["options"], json!([[2, 3]]));
+    session
+        .resolve_decision(&json!({"decision_id":next["decision_id"],"wood":2}))
+        .unwrap();
+    let player = &session.game.public.players[0];
+    assert_eq!(player.fences.len(), 7);
+    assert_eq!(player.supply.wood, 0);
+    assert!(!player
+        .round_start_plans
+        .plans_by_card_and_round
+        .contains_key("E088"));
+}
+
+#[test]
 fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
     let mut session = Session {
         game: Game::with_cards(
