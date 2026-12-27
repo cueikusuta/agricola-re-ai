@@ -971,3 +971,12 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 実装: `CardEffect::OnPlayImmediateAction`（`ImmediateOnPlayKind::C165GameCatcher`）を `src/cards/per_card/c165.rs` に定義。支払いと家畜取得は `on_play_immediate_batch_ops::apply_c165_game_catcher`、プレイ可否のゲートは `cards/play_cost.rs` の `projected_card_supply` が `remaining_harvests` 食料を確認する（食料不足なら `cannot pay C165 remaining-harvest food`）。
 - 残る未解決: 強制プレイ経路（A003 ペーパーナイフ等の `handle_moonshine` 自動プレイ）で食料が足りない場合、エンジンはカードを場に出さず隣へ渡す（`moonshine_play_affordable` が偽）。非公式 Compendium v4.1 は「出せず、ゲームから取り除く」としており、除去ゾーンの扱いが未実装なので `unresolved_fields` に残す。通常のプレイ経路（職業アクション）では食料不足のとき提示されない。
 
+
+## 2026-12-27追補：D103 運河の船頭 — 漁・葦原の使用後に食料1でカード上へ人物配置
+
+### 語彙の確定と実装
+- `worker_space_used` の `spaces: ["fishing", "reed_bank"]` は正規スペースIDとして登録済み（2026-12-12 追補の正規スペースID表）。
+- 実装: `CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { card_id, spaces, food_cost: 1 }` を `src/cards/per_card/d103.rs` に定義し、`card_events::worker` の after-worker ハンドラが任意提示、解決は `model::pending_resume` の `Game::apply_d103_place_person_on_card` が食料1を払って人物を1人置き、石材3か小麦1＋野菜1を得る。
+- 人物は手元の未配置人物から出し、作業割当に数え、帰宅フェイズで手元へ戻す実装（`worker_relocation::place_worker_on_card`）。
+- ルール未確定: 印刷文からはカード上人物の供給源・上限・持続性が確定できない（`docs/vocab-design/card-storage-and-stacks.md` U8）。この点は spec の `unresolved_fields` に残し、`review.status` は `needs_resolution` のまま、`implementation_status` は `tested`。
+
