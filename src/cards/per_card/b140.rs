@@ -403,8 +403,8 @@ mod tests {
         let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
         let work=|g:&mut Game,space,detail| g.apply(Action {space,detail}).unwrap();
         for (first,first_detail,second,second_detail) in [
-            (Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()},Space::Farmland,Detail::Plow {cell}),
-            (Space::GrainSeeds,Detail::None,Space::MeetingPlace,Detail::PlayMinor {card_id:"A072".into()}),
+            (Space::Lessons,Detail::PlayOccupation {card_id:"B140".into()},Space::MeetingPlace,Detail::PlayMinor {card_id:"A072".into()}),
+            (Space::GrainSeeds,Detail::None,Space::Farmland,Detail::Plow {cell}),
             (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant{cell,crop:Crop::Grain,extra:false}],bake:0},Space::DayLaborer,Detail::None),
             (Space::DayLaborer,Detail::None,Space::GrainSeeds,Detail::None),
         ] {
