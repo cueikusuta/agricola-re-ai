@@ -3753,7 +3753,7 @@ CARDS = {
                         "note": "PlayAgricola card DB noting Revised Edition work-phase restriction",
                     },
                 ],
-                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1), enforced by CardRequirement::HasUnplacedPerson before payment. Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. The immediate extra placement is wired through the post-play C003 offer and immediate_extra_worker_player. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
+                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person after the current work placement consumes its person (wiki: 未配置の人物1), enforced by CardRequirement::HasUnplacedPerson before payment. Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. The immediate extra placement is wired through the post-play C003 offer and immediate_extra_worker_player. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
                 "tests": [
                     case("C003-normal",
                          {"phase": "work", "unplaced_persons": 1, "persons": 3},

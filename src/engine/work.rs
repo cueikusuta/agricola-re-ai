@@ -1763,7 +1763,8 @@ impl Game {
             .get(player)
             .copied()
             .unwrap_or(0)
-            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0));
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0))
+            .saturating_sub(1);
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
@@ -1815,7 +1816,8 @@ impl Game {
             .get(player)
             .copied()
             .unwrap_or(0)
-            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0));
+            .saturating_sub(self.public.workers_placed.get(player).copied().unwrap_or(0))
+            .saturating_sub(1);
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             worker_spaces.as_ref(),

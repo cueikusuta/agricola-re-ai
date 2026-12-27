@@ -1203,8 +1203,9 @@ pub(crate) struct CardPlayContext<'a> {
     /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
     max_cards_in_front: Option<u32>,
     /// C003 馬車旅行's prerequisite: the owner's remaining unplaced people
-    /// (`work_quota - workers_placed`) at play time. `None` on boardless
-    /// contexts, so [`CardRequirement::HasUnplacedPerson`] fails closed there.
+    /// after the current work placement (`work_quota - workers_placed - 1`).
+    /// `None` on boardless contexts, so
+    /// [`CardRequirement::HasUnplacedPerson`] fails closed there.
     unplaced_people: Option<u8>,
 }
 
@@ -1238,7 +1239,8 @@ impl<'a> CardPlayContext<'a> {
             .get(seat)
             .copied()
             .unwrap_or(0)
-            .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0));
+            .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0))
+            .saturating_sub(1);
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),

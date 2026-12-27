@@ -6739,17 +6739,21 @@ mod c094_stable_cleaner_tests {
         }
 
         #[test]
-        fn c003_no_offer_when_no_person_remains_after_placement() {
+        fn c003_is_not_playable_with_only_one_unplaced_person_before_placement() {
             let mut game = opening(2);
             until_active(&mut game, 0);
             game.public.workers_placed[0] = game.public.work_quota[0] - 1;
-            let transition = play_c003(&mut game);
+            let result = game.apply_with_decisions(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            });
             assert!(
-                !matches!(transition, Transition::Paused(_)),
-                "no extra placement is offered without another unplaced person"
+                result.is_err(),
+                "the prerequisite is judged after the current placement consumes its person"
             );
             assert_eq!(game.immediate_extra_worker_player, None);
-            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
         }
 
         #[test]

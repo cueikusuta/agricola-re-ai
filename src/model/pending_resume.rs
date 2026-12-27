@@ -1824,7 +1824,8 @@ impl Game {
                     .get(owner)
                     .copied()
                     .unwrap_or(0)
-                    .saturating_sub(self.public.workers_placed.get(owner).copied().unwrap_or(0));
+                    .saturating_sub(self.public.workers_placed.get(owner).copied().unwrap_or(0))
+                    .saturating_sub(1);
                 let context = crate::cards::CardPlayContext::with_worker_spaces(
                     self.public.round,
                     Some(crate::model::owned_used_spaces(
@@ -2031,12 +2032,14 @@ impl Game {
         if !confirmed {
             return Ok(());
         }
-        if !self.public.players[player]
-            .played_cards
-            .iter()
-            .any(|id| id == "C003")
+        let left_neighbor = (player + 1) % self.public.players.len();
+        if !self
+            .cards
+            .hands
+            .get(left_neighbor)
+            .is_some_and(|hand| hand.iter().any(|id| id == "C003"))
         {
-            return Err("C003 is not in play for this player".into());
+            return Err("C003 was not passed to the left neighbor".into());
         }
         let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
         let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
