@@ -2685,6 +2685,46 @@ impl Game {
                 )
             }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("before_worker_gain_or_exchange") =>
+            {
+                let choice: crate::action_timing_ops::GainOrExchangeChoice =
+                    serde_json::from_value(
+                        payload
+                            .get("choice")
+                            .cloned()
+                            .ok_or("D119 choice missing")?,
+                    )
+                    .map_err(|e| format!("invalid D119 choice: {e}"))?;
+                let rule = self
+                    .card_set
+                    .definition(source_card)
+                    .and_then(|definition| {
+                        definition.effects.iter().find_map(|effect| {
+                            if let crate::cards::CardEffect::Passive {
+                                rule: crate::cards::PassiveRule::ActionTiming(rule),
+                            } = effect
+                            {
+                                if matches!(
+                                    &rule.effect,
+                                    crate::action_timing_ops::ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                                ) {
+                                    return Some(rule.clone());
+                                }
+                            }
+                            None
+                        })
+                    })
+                    .ok_or("D119 timing rule missing")?;
+                crate::action_timing_ops::apply_gain_or_exchange_choice(
+                    &mut self.public.players[pending.player],
+                    &rule,
+                    choice,
+                )
+                .map_err(|e| format!("D119 choice failed: {e}"))?;
+                Ok(())
+            }
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if source_card == "A003" =>
             {
                 crate::paper_knife::answer(self, pending, payload)

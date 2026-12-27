@@ -3871,6 +3871,21 @@ impl Session {
                         .collect();
                     json!({"type":"b097_play","decision_id":pending.id,"options":options})
                 },
+                PendingKind::Custom { source_card, payload }
+                    if payload["type"] == "before_worker_gain_or_exchange" =>
+                {
+                    json!({
+                        "type": "before_worker_gain_or_exchange",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "gain_good": payload["gain_good"],
+                        "gain_amount": payload["gain_amount"],
+                        "give_good": payload["give_good"],
+                        "receive_good": payload["receive_good"],
+                        "max_exchanges": payload["max_exchanges"],
+                    })
+                },
                 PendingKind::RoundSpace { .. } if free_plow_offer(&self.game).is_some() => {
                     // B020 鎖状農具 shares A019's typed form; `source_card`
                     // tells the two apart.
@@ -7419,6 +7434,29 @@ impl Session {
                     .and_then(Value::as_bool)
                     .ok_or("職業費用の交換を受諾するか辞退してください。")?;
                 PendingResolution::BeforeWorkerExchange { take: confirmed }
+            }
+            PendingKind::Custom { payload, .. }
+                if payload["type"] == "before_worker_gain_or_exchange" =>
+            {
+                check_construction_id(input, pending.id)?;
+                let choice = match input.get("choice").and_then(Value::as_str) {
+                    Some("gain") => json!("gain"),
+                    Some("decline") => json!("decline"),
+                    Some("exchange") => {
+                        let count = input
+                            .get("count")
+                            .and_then(Value::as_u64)
+                            .ok_or("交換する木材の個数を指定してください。")?;
+                        json!({"exchange": {"count": count}})
+                    }
+                    _ => return Err("木材2を得るか、交換するかを選んでください。".into()),
+                };
+                PendingResolution::Custom {
+                    payload: json!({
+                        "type": "before_worker_gain_or_exchange",
+                        "choice": choice,
+                    }),
+                }
             }
             PendingKind::SpendResource { .. } => {
                 let option_index: Option<usize> = match input.get("option_index") {
