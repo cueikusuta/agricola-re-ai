@@ -20,7 +20,8 @@
 //! card is a fixture standing in for those handlers' future wiring.
 
 use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
-use crate::model::{Config, Game, Good};
+use crate::engine::{Action, Detail};
+use crate::model::{Config, Game, Good, Space};
 use crate::pending::{HandPlayOption, PendingDecision, PendingKind, PendingResolution};
 
 const SOURCE: &str = "TEST_2697_SOURCE";
@@ -230,9 +231,9 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     // (Day Laborer pays 2 food; the occupation fee is 1, leaving 1).
     let seat = game.public.active_player;
     assert_eq!(seat, 0, "fixture hand belongs to the first player");
-    game.apply(crate::model::Action {
-        space: crate::model::Space::DayLaborer,
-        detail: crate::model::Detail::None,
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
     })
     .expect("Day Laborer banks food through a logged action");
     assert!(
