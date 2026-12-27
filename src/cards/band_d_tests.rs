@@ -5408,7 +5408,7 @@ mod verified_band_d_tests {
             !crate::vocab_ext_ops::has_cooking_improvement(&game.public.players[0]),
             "D025 has no Fireplace cooking or baking effect"
         );
-        game.public.improvement_market = vec![Improvement::Hearth4];
+        assert!(game.public.improvement_market.contains(&Improvement::Hearth4));
         game.apply(Action {
             space: Space::MajorImprovement,
             detail: Detail::BuyWithMode {
