@@ -1099,6 +1099,63 @@ fn before_space_exchange(
     }
 }
 
+/// D016 木製ホエイ桶: the optional 1-wood (Sheep Market) or free (Cattle
+/// Market) stable build immediately before using the space. Opens only when
+/// the owner has an unbuilt stable, an empty farm site and the required wood.
+fn before_space_optional_stable(
+    effect: &CardEffect,
+    card_id: &str,
+    actor: usize,
+    player: &crate::model::Player,
+    space: Space,
+) -> Option<PendingDecision> {
+    use crate::action_timing_ops::{
+        ActionSpaceCondition, ActionTimingEffect, ActionTimingPhase, ActionTimingRule,
+    };
+    let CardEffect::Passive {
+        rule:
+            crate::cards::PassiveRule::ActionTiming(ActionTimingRule {
+                phase: ActionTimingPhase::BeforeWorkerSpace,
+                condition,
+                effect: ActionTimingEffect::OptionalBuildStable { wood_cost },
+                optional: true,
+                ..
+            }),
+    } = effect
+    else {
+        return None;
+    };
+    let matches_space = match condition {
+        ActionSpaceCondition::SpaceIs(required) => *required == space,
+        ActionSpaceCondition::SpaceIn(spaces) => spaces.contains(&space),
+        _ => false,
+    };
+    if !matches_space
+        || player.supply.get(Good::Wood) < *wood_cost
+        || player.available_stables() == 0
+    {
+        return None;
+    }
+    let valid_sites: Vec<usize> = (0..crate::model::FARM_CELLS)
+        .filter(|&cell| crate::engine::stable_site_available(player, cell))
+        .collect();
+    if valid_sites.is_empty() {
+        return None;
+    }
+    Some(PendingDecision::new(
+        0,
+        actor,
+        crate::pending::PendingKind::BuildStable {
+            source_card: card_id.to_owned(),
+            valid_sites,
+            wood_cost: *wood_cost,
+            trigger_space: space,
+        },
+        String::new(),
+        serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
+    ))
+}
+
 /// E130 やり手 (Overachiever): the optional additional "Major or Minor
 /// Improvement" action offered immediately before the owner resolves a
 /// 「子供がほしい」 action space (`Space::FamilyGrowthWithRoom` /
@@ -1229,6 +1286,17 @@ pub fn dispatch_before_work_step(
             for effect in &card.effects {
                 if let Some(decision) =
                     before_space_exchange(effect, card_id, actor, &players[actor], action.space)
+                {
+                    consume_budget(event_budget)?;
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::Actor,
+                        card_idx + 1,
+                        start_owner,
+                    )));
+                }
+                if let Some(decision) =
+                    before_space_optional_stable(effect, card_id, actor, &players[actor], action.space)
                 {
                     consume_budget(event_budget)?;
                     return Ok(Some((
