@@ -5209,6 +5209,9 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: Value::Object(answer.clone()),
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
         }
         if pending.c071_sow_options().is_some() {
             if pending.player != 0
