@@ -3432,6 +3432,7 @@ impl Game {
                 matches!(
                     effect,
                     CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::AfterAnyWorkerBonusPoints { .. }
                         | CardEffect::OnPlayUnstartedStageBonus
                 )
             });
@@ -4526,6 +4527,11 @@ mod load_json_fast_path_tests {
             assert!(error.contains("D134 skip debt"), "{error}");
         }
 
+        let mut forged = restored.clone();
+        forged.public.players[0].bonus_points = 0;
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("bonus points"), "{error}");
+
         for (space, next) in [(Space::Forest, 1), (Space::Grove, 2), (Space::ClayPit, 0)] {
             restored
                 .apply(Action {
@@ -4561,6 +4567,19 @@ mod load_json_fast_path_tests {
                 .public,
             restored.public
         );
+    }
+
+    #[test]
+    fn d134_legacy_v5_fixture_rejects_injected_skip_without_integrity_stamp() {
+        let fixture = include_str!("../tests/fixtures/v5/cards_2p_seed7_r3.json");
+        let mut game = Game::load_json(fixture).unwrap();
+        assert!(game.log.integrity_hash.is_none());
+        let hash = game.state_hash();
+        game.public.players[1].special_ops.d134_skip_next_placements = 1;
+        assert_eq!(game.state_hash(), hash);
+        // save_json would add an integrity stamp to this legacy save.
+        let error = Game::load_json(&serde_json::to_string(&game).unwrap()).unwrap_err();
+        assert!(error.contains("D134 skip debt"), "{error}");
     }
 
     #[test]
