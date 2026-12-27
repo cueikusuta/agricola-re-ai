@@ -16,11 +16,7 @@ pub enum MinorBakingSlot {
 }
 
 impl MinorBakingSlot {
-    pub const ALL: [Self; 3] = [
-        Self::IronOven,
-        Self::SimpleOven,
-        Self::OrientalFireplace,
-    ];
+    pub const ALL: [Self; 3] = [Self::IronOven, Self::SimpleOven, Self::OrientalFireplace];
 
     pub const fn external_id(self) -> &'static str {
         match self {
