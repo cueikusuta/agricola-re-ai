@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "When you have 4 field tiles in a 2x2 arrangement and use the Build Stable action, once per game you may build 1 stable in the center of the 2x2. This stable holds 1 person but no animals."
   }
 }
