@@ -1917,16 +1917,21 @@ fn nail_basket_view(game: &Game, id: u64, cancellable: bool) -> Value {
 }
 
 fn nail_basket_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
-    check_construction_id(input,id)?;
-    if !input.as_object().is_some_and(|object| object.len()==2 && object.contains_key("detail")) {
+    check_construction_id(input, id)?;
+    if !input
+        .as_object()
+        .is_some_and(|object| object.len() == 2 && object.contains_key("detail"))
+    {
         return Err("牧場を選ぶか、辞退してください。".into());
     }
-    let detail: Option<Detail> = serde_json::from_value(input["detail"].clone())
-        .map_err(|_| "柵の指定が不正です。")?;
+    let detail: Option<Detail> =
+        serde_json::from_value(input["detail"].clone()).map_err(|_| "柵の指定が不正です。")?;
     if detail.as_ref().is_some_and(|d| match d {
         Detail::Fence { .. } | Detail::FenceDetailed { .. } => false,
-        Detail::WithCostSubstitution { detail, .. } =>
-            !matches!(detail.as_ref(), Detail::Fence { .. } | Detail::FenceDetailed { .. }),
+        Detail::WithCostSubstitution { detail, .. } => !matches!(
+            detail.as_ref(),
+            Detail::Fence { .. } | Detail::FenceDetailed { .. }
+        ),
         _ => true,
     }) {
         return Err("柵を建てる牧場を指定してください。".into());
@@ -4176,14 +4181,20 @@ impl Session {
             }
             return Ok(());
         }
-        if projection.pending().is_some_and(|p| nail_basket_fences(p, 0)) {
+        if projection
+            .pending()
+            .is_some_and(|p| nail_basket_fences(p, 0))
+        {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                     return Err("釘入れかごの選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
-                    game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
                 });
             } else {
                 self.game.apply_with_decisions(action)?;
@@ -5205,7 +5216,7 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
-        if nail_basket_fences(pending,0) {
+        if nail_basket_fences(pending, 0) {
             let answer = nail_basket_answer(input, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
