@@ -735,6 +735,54 @@ pub(super) fn handle_after_worker_day_laborer_choice(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B087 日雇い農夫 (Cottager): after the owner uses the Day Laborer space,
+// the owner may build exactly `max_rooms` room (printed: 1) at the normal
+// payment, or renovate once at the normal payment. Both options are
+// gated on the normal affordability/site checks at offer time; the stamped
+// `can_*` flags gate the resolution again (`model::pending_resume`).
+// A decline (`none`) changes nothing; when neither option is available
+// no decision is offered.
+pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    max_rooms: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(Space::DayLaborer) {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let player: &Player = ctx.player;
+    let build_sites = if max_rooms == 1 {
+        crate::engine::room_build_candidates(player)
+    } else {
+        Vec::new()
+    };
+    let can_build_room = max_rooms == 1
+        && !build_sites.is_empty()
+        && crate::engine::can_build_room_with_reed_discount(player, 0);
+    let can_renovate =
+        crate::engine::can_renovate_with_cost(player, crate::cards::RenovateCost::Normal, None);
+    if !can_build_room && !can_renovate {
+        return Ok(EffectResult::Resolved);
+    }
+    let payload = serde_json::json!({
+        "type": "b087_build_or_renovate",
+        "card": card_id,
+        "max_rooms": max_rooms,
+        "can_build_room": can_build_room,
+        "can_renovate": can_renovate,
+        "build_sites": build_sites,
+        "owner": owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: payload.clone(),
+    };
+    let decision = PendingDecision::new(0, owner, kind, String::new(), payload);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // B147 緑衣の狩人: after the owner uses `space` (a wood accumulation space —
 // Forest / Copse / Grove), the owner MAY pay `pay_amount` of `pay_good` (1
 // grain) to gain `amount` of `animal` (1 boar).

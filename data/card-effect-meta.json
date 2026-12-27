@@ -527,6 +527,11 @@
       "tag": "after_worker_day_laborer_choice"
     },
     {
+      "variant": "AfterWorkerDayLaborerBuildOrRenovate",
+      "phase": "after",
+      "tag": "after_worker_day_laborer_build_or_renovate"
+    },
+    {
       "variant": "AfterWorkerDayLaborerReplaceFoodWithAnimals",
       "phase": "after",
       "tag": "after_worker_day_laborer_replace_food_with_animals"

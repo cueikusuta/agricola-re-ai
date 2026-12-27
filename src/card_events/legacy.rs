@@ -503,6 +503,11 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::AfterWorkerDayLaborerChoice { .. } => {}
+            // B087 日雇い農夫: the build-or-renovate choice belongs to the
+            // after-worker dispatch; playing the card never builds or
+            // renovates. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. } => {}
             // A092 養父母: the optional 1-food same-round adoption belongs to
             // the owner's after-worker offer (`engine/card_hooks.rs`); playing
             // the card never pays or clears a newborn. Listed explicitly so

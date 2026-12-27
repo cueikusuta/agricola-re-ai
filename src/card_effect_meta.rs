@@ -705,6 +705,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_day_laborer_choice",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. } => row(
+            TriggerPhase::After,
+            "after_worker_day_laborer_build_or_renovate",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",

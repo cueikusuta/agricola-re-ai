@@ -210,6 +210,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
                         | CardEffect::AfterWorkerDayLaborerChoice { .. }
+                        | CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods

@@ -600,6 +600,102 @@ impl Game {
         }
     }
 
+    /// B087 日雇い農夫 (Cottager): apply the owner's build-or-renovate
+    /// choice after using Day Laborer. The stamped `can_*` flags guard
+    /// every branch before anything changes; `none` is the printed
+    /// decline. Building pays the normal room cost on the chosen site and
+    /// awards the room-build gains; renovating settles the normal
+    /// renovation payment (with the E123 stack) like an on-play renovation.
+    fn apply_b087_build_or_renovate(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let crate::pending::PendingKind::Custom {
+            payload: kind_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("B087 decision is not a custom pending".into());
+        };
+        let choice = payload
+            .get("choice")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("none");
+        if choice == "none" {
+            return Ok(());
+        }
+        let flag = match choice {
+            "build_room" => "can_build_room",
+            "renovate" => "can_renovate",
+            other => return Err(format!("unsupported B087 choice: {other}")),
+        };
+        let available = kind_payload
+            .get(flag)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !available {
+            return Err(format!("B087 option {choice} is not available"));
+        }
+        let seat = pending.player;
+        match choice {
+            "build_room" => {
+                let site = payload
+                    .get("site")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or("B087 build_room requires a site")? as usize;
+                let offered = kind_payload
+                    .get("build_sites")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|sites| {
+                        sites
+                            .iter()
+                            .filter_map(serde_json::Value::as_u64)
+                            .map(|s| s as usize)
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                if !offered.contains(&site) {
+                    return Err(format!("B087 room site {site} was not offered"));
+                }
+                let previous = self.public.players[seat].clone();
+                let mut projected = previous.clone();
+                crate::engine::build_room_with_payment(
+                    &mut projected,
+                    site,
+                    0,
+                    Some(&self.card_set),
+                )
+                .map_err(|e| format!("B087 room build failed: {e}"))?;
+                crate::card_events::award_pending_room_build_gains(
+                    &self.card_set,
+                    &previous,
+                    &mut projected,
+                )?;
+                self.public.players[seat] = projected;
+                crate::card_events::dispatch_other_player_room_build_gains(
+                    &self.card_set,
+                    seat,
+                    &previous,
+                    &mut self.public.players,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                )
+            }
+            "renovate" => crate::engine::settle_renovation_decision_with_e123_stack(
+                &mut self.public.players[seat],
+                &self.card_set,
+                crate::cards::RenovateCost::Normal,
+                None,
+                &crate::pending::PendingResolution::Renovate { confirmed: true },
+                &mut self.public.card_stacks,
+            )
+            .map_err(|e| format!("B087 renovation failed: {e}")),
+            _ => unreachable!("validated above"),
+        }
+    }
+
     /// E167 酪農家 (Dairy Crier): apply one affected player's independent
     /// choice (`decision_owner: affected_player`), then either queue the
     /// next affected player in turn order or — when the queue empties —
@@ -2158,6 +2254,9 @@ impl Game {
                 }
                 if pending.is_c138_day_laborer_offer() {
                     return self.apply_c138_day_laborer_choice(pending, payload);
+                }
+                if pending.is_b087_build_or_renovate_offer() {
+                    return self.apply_b087_build_or_renovate(pending, payload);
                 }
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);

@@ -1275,6 +1275,18 @@ impl PendingDecision {
         )
     }
 
+    /// B087 日雇い農夫 (Cottager): the owner's build-1-room-or-renovate
+    /// choice after using Day Laborer.
+    pub(crate) fn is_b087_build_or_renovate_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B087"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("b087_build_or_renovate")
+        )
+    }
+
     /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
     /// build's up-to-2 grant. A confirmed play queues the follow-up offer
     /// (plays remaining), which suspends the owner's work step the same way
@@ -1820,6 +1832,42 @@ impl PendingKind {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "choice": choice }),
                 })
+            }
+            // B087 日雇い農夫 (Cottager): both options pay the normal cost,
+            // so the one-shot headless path takes the first available option
+            // in printed order (build 1 room, then renovate); interactive
+            // callers still get the owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B087"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("b087_build_or_renovate") =>
+            {
+                let can_build = payload
+                    .get("can_build_room")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let can_renovate = payload
+                    .get("can_renovate")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let first_site = payload
+                    .get("build_sites")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|sites| sites.first().and_then(serde_json::Value::as_u64));
+                let (choice, site) = if can_build {
+                    ("build_room", first_site)
+                } else if can_renovate {
+                    ("renovate", None)
+                } else {
+                    ("none", None)
+                };
+                let mut body = serde_json::json!({ "choice": choice });
+                if let Some(site) = site {
+                    body["site"] = serde_json::json!(site);
+                }
+                Some(PendingResolution::Custom { payload: body })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
             // moves one standing item to the owner, so the one-shot headless
