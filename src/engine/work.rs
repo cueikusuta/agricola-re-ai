@@ -93,39 +93,41 @@ impl Game {
                 };
             }
         }
-        match delivery.payload {
-            RoundSpacePayload::Good { good, amount } => {
-                let supply = &mut self.public.players[player].supply;
-                let total = supply
-                    .get(good)
-                    .checked_add(amount)
-                    .ok_or("resource overflow")?;
-                supply.set(good, total);
-                if good == Good::Grain {
-                    crate::card_events::settle_grain_receipt(
-                        &mut self.public.players[player],
-                        &mut self.public.card_accumulations,
-                        &mut self.public.card_uses_game,
-                        self.public.round,
+        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) {
+            match delivery.payload {
+                RoundSpacePayload::Good { good, amount } => {
+                    let supply = &mut self.public.players[player].supply;
+                    let total = supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    supply.set(good, total);
+                    if good == Good::Grain {
+                        crate::card_events::settle_grain_receipt(
+                            &mut self.public.players[player],
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            amount,
+                            crate::trigger_phase::GainSource::Other,
+                        )?;
+                    }
+                }
+                RoundSpacePayload::Animal { animal, amount } => {
+                    let plan = crate::card_events::auto_animal_plan(
+                        &self.public.players[player],
+                        animal,
                         amount,
-                        crate::trigger_phase::GainSource::Other,
+                    );
+                    place_animals(
+                        &mut self.public.players[player],
+                        &plan,
+                        amount,
+                        &self.card_set.definitions,
                     )?;
                 }
+                _ => {}
             }
-            RoundSpacePayload::Animal { animal, amount } => {
-                let plan = crate::card_events::auto_animal_plan(
-                    &self.public.players[player],
-                    animal,
-                    amount,
-                );
-                place_animals(
-                    &mut self.public.players[player],
-                    &plan,
-                    amount,
-                    &self.card_set.definitions,
-                )?;
-            }
-            _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
         if delivery.card_id == "B097" {
@@ -170,6 +172,34 @@ impl Game {
                 let p = &mut self.public.players[player];
                 p.supply.pay(Good::Food, *food_cost)?;
                 plow(p, *cell)
+            }
+            // `Some(Detail::None)` confirms the purchase; omitting the detail
+            // above already returned the deterministic decline.
+            (RoundSpaceAction::BuyPayload { food_cost }, Detail::None) => {
+                let p = &mut self.public.players[player];
+                p.supply.pay(Good::Food, *food_cost)?;
+                match delivery.payload {
+                    RoundSpacePayload::Good { good, amount } => {
+                        let total = p
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(good, total);
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                amount,
+                                crate::trigger_phase::GainSource::Other,
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    _ => Err("paid round-space purchase requires a good payload".into()),
+                }
             }
             (RoundSpaceAction::ChooseAction { options }, detail) => {
                 let effective_detail = match detail {

@@ -376,7 +376,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayPlowUpTo { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::AfterRoomBuildGain { .. } => {
+        CardEffect::AfterRoomBuildGain { .. }
+        | CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         // E146 転売人: the generic-scan half fires only for a major
@@ -431,6 +432,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFieldGain { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => false,
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
         | CardEffect::AfterWorkerAccumulationCountGain { .. }
         | CardEffect::AfterWorkerGainByOtherAccumulation { .. }
@@ -1639,6 +1641,7 @@ fn harvest_condition_holds(
             trigger.site == EventKind::Harvest
         }
         CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => false,
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => false,
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => {
             trigger.site == EventKind::Harvest
@@ -1758,6 +1761,13 @@ fn farm_and_other_condition_holds(
                     .previous_player
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
+        }
+        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|previous| player.rooms() > previous.rooms())
         }
         CardEffect::AfterRenovationOptionalExchange {
             give, give_amount, ..

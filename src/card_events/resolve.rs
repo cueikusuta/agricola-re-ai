@@ -386,6 +386,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterHarvestBakeGain { .. }
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
+        | CardEffect::BeforeBakeBuildMajorImprovement { .. }
         | CardEffect::HarvestFieldGain { .. }
         | CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. }
         | CardEffect::AfterHarvestGain { .. }
@@ -455,6 +456,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
+        | CardEffect::AfterRoomBuildDiscountedImprovementAction { .. }
         | CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries

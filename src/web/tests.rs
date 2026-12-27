@@ -12901,6 +12901,80 @@ fn d093_real_web_last_worker_return_reopens_work_or_declines_into_manual_harvest
     }
 }
 
+fn d151_web_session(seed: u64) -> Session {
+    use crate::cards::card_set_for_game;
+    let config = Config {
+        players: 4,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards(config.clone(), card_set_for_game(4, true)).expect("D151 web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "D151");
+    }
+    game.cards.undealt.retain(|id| id != "D151");
+    game.public.players[0].played_cards.push("D151".into());
+    game.public.players[0].family = 3;
+    game.public.work_quota[0] = 3;
+    game.public.active_player = 0;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn d151_web_offer_places_second_person_on_occupied_space() {
+    let mut session = d151_web_session(1511);
+    session.game.commit_worker_placement(1, Space::DayLaborer);
+    session
+        .play(&json!({"space":Space::TravelingPlayers,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d151_extra_placement");
+    assert_eq!(offer["source_card"], "D151");
+    let spaces = offer["spaces"].as_array().unwrap();
+    assert!(spaces.contains(&json!(Space::DayLaborer)));
+    assert!(spaces.contains(&json!(Space::Forest)));
+    assert!(!spaces.contains(&json!(Space::TravelingPlayers)));
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(
+            &json!({"decision_id":id,"confirmed":true,"space":Space::TravelingPlayers})
+        )
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id":id,"confirmed":true,"space":Space::DayLaborer}))
+        .unwrap();
+    assert_eq!(
+        session
+            .game
+            .public
+            .space_occupants
+            .get(&Space::DayLaborer)
+            .copied(),
+        Some(2)
+    );
+    assert_eq!(session.game.public.workers_placed[0], 2);
+}
+
+#[test]
+fn d151_web_offer_can_be_declined() {
+    let mut session = d151_web_session(1512);
+    session
+        .play(&json!({"space":Space::TravelingPlayers,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d151_extra_placement");
+    let id = offer["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":id,"confirmed":false}))
+        .unwrap();
+    assert_eq!(session.game.public.workers_placed[0], 1);
+    assert!(!session.game.has_pending());
+}
+
 fn c093_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     let mut set = verified_basic_card_set(2).unwrap();
@@ -13118,4 +13192,234 @@ fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
         .played_cards
         .iter()
         .any(|c| c == &free_occ));
+}
+fn d119_web_session() -> Session {
+    let config = Config {
+        players: 2,
+        seed: 119,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards(config.clone(), crate::cards::card_set_for_game(2, true))
+        .expect("D119 web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "D119");
+    }
+    game.cards.undealt.retain(|id| id != "D119");
+    for discarded in game.cards.discarded.values_mut() {
+        discarded.retain(|id| id != "D119");
+    }
+    for player in &mut game.public.players {
+        player.played_cards.retain(|id| id != "D119");
+    }
+    game.public.active_player = 0;
+    game.public.start_player = 0;
+    game.public.players[0].played_cards.push("D119".to_owned());
+    game.public.players[0].supply.wood = 6;
+    if !game
+        .public
+        .revealed
+        .contains(&crate::model::RoundCard::Fencing)
+    {
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == crate::model::RoundCard::Fencing)
+        {
+            let displaced = game.public.revealed[0];
+            game.public.revealed[0] = crate::model::RoundCard::Fencing;
+            game.hidden_round_deck[pos] = displaced;
+        }
+    }
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn d119_web_offer_accepts_gain_exchange_and_decline() {
+    let mut initial = d119_web_session();
+    initial
+        .play(&json!({
+            "space": Space::Fencing,
+            "detail": Detail::Fence { pastures: vec![vec![4]] }
+        }))
+        .unwrap();
+    assert!(
+        initial.game.has_pending(),
+        "D119 pending should remain after play"
+    );
+    let offer = initial.view()["decision"].clone();
+    assert_eq!(offer["type"], "before_worker_gain_or_exchange");
+    assert_eq!(offer["source_card"], "D119");
+    let id = offer["decision_id"].as_u64().unwrap();
+
+    for (input, expected_reed) in [
+        (json!({"decision_id": id, "choice": "gain"}), 0u32),
+        (
+            json!({"decision_id": id, "choice": "exchange", "count": 2}),
+            2u32,
+        ),
+        (json!({"decision_id": id, "choice": "decline"}), 0u32),
+    ] {
+        let mut trial = initial.clone();
+        trial.resolve_decision(&input).unwrap();
+        assert!(trial.pending.is_none());
+        assert_eq!(trial.game.public.players[0].supply.reed, expected_reed);
+    }
+}
+
+#[test]
+fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
+    use crate::cards::card_set_for_game;
+    use crate::model::{Good, RoundSpaceAction, RoundSpacePayload};
+
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![Vec::<String>::new(); 2];
+    for kind in [
+        crate::cards::CardKind::Occupation,
+        crate::cards::CardKind::MinorImprovement,
+    ] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in hands.iter_mut() {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    game.public.players[0].supply.food = 1;
+    game.public.players[0]
+        .schedule_round_space_grant_action(
+            1,
+            2,
+            "D069",
+            RoundSpacePayload::Good {
+                good: Good::Vegetable,
+                amount: 1,
+            },
+            RoundSpaceAction::BuyPayload { food_cost: 1 },
+        )
+        .unwrap();
+    game.start_round().unwrap();
+    assert_eq!(game.pending().map(|p| p.player), Some(0));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "d069_purchase");
+    assert_eq!(decision["cost"], 1);
+    assert_eq!(decision["can_buy"], true);
+    let id = decision["decision_id"].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "d069_buy": true}))
+        .unwrap();
+    assert_eq!(accept.game.public.players[0].supply.food, 0);
+    assert_eq!(accept.game.public.players[0].supply.vegetable, 1);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "d069_buy": false}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.food, 1);
+    assert_eq!(decline.game.public.players[0].supply.vegetable, 0);
+}
+
+#[test]
+fn c060_web_before_bake_offer_builds_and_declines() {
+    use crate::cards::per_card_generated::c060::card_definition;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Improvement, Space};
+    use crate::pending::{PendingKind, Transition};
+
+    let config = Config {
+        players: 2,
+        seed: 60,
+        additional_action_space_enabled: false,
+    };
+    let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+    set.definitions.push(card_definition());
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "C060");
+    }
+    game.cards.undealt.retain(|id| id != "C060");
+    for oven in [Improvement::ClayOven, Improvement::StoneOven] {
+        for player in &mut game.public.players {
+            player
+                .improvements
+                .retain(|improvement| *improvement != oven);
+        }
+        if !game.public.improvement_market.contains(&oven) {
+            game.public.improvement_market.push(oven);
+        }
+    }
+    game.public.players[0].played_cards.push("C060".to_owned());
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    while game.public.round < 5 {
+        game.start_round().unwrap();
+    }
+    game.public.active_player = 0;
+    game.public.workers_placed = vec![0; 2];
+    game.public.used.clear();
+    let player = &mut game.public.players[0];
+    player.supply.clay = 3;
+    player.supply.stone = 3;
+    player.supply.grain = 1;
+    player.supply.food = 0;
+    player.improvements.push(Improvement::Hearth4);
+    game.public
+        .improvement_market
+        .retain(|improvement| *improvement != Improvement::Hearth4);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            },
+        })
+        .unwrap();
+    let Transition::Paused(decision) = transition else {
+        panic!("expected C060 before-bake offer");
+    };
+    assert!(matches!(
+        decision.kind,
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if source_card == "C060" && payload["type"] == "c060_before_bake_build"
+    ));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c060_before_bake_build");
+    assert_eq!(view["source_card"], "C060");
+    assert_eq!(view["options"], json!(["clay_oven", "stone_oven"]));
+    let id = view["decision_id"].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "c060_build": "clay_oven"}))
+        .unwrap();
+    assert!(accept.game.public.players[0]
+        .improvements
+        .contains(&Improvement::ClayOven));
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "c060_build": null}))
+        .unwrap();
+    assert!(!decline.game.public.players[0]
+        .improvements
+        .contains(&Improvement::ClayOven));
+    assert!(decline.game.public.players[0].supply.food > 0);
 }

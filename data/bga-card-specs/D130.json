@@ -50,26 +50,57 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_work_phase",
+      "conditions": [
+        {
+          "predicate": "game_history_constraint",
+          "params": {
+            "metric": "used_space_this_round",
+            "space": "meeting_place",
+            "op": "eq",
+            "n": 0
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "build_rooms",
+            "without_person": true,
+            "must_pay_cost": true,
+            "counts_as_build_rooms_action": true,
+            "notes": "At the end of the work phase, if the owner did not use Meeting Place that round, they may take a normal Build Rooms action without placing a person."
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Optional at the end of each work phase in which the owner did not use the Meeting Place action space. The owner takes a normal Build Rooms action for their current house material at usual cost without placing a person. The window is after the work phase and before returning home; a D130 played via Archway D051 relocation at ReturningHomeStart therefore does not fire in that round (Compendium v4.1; BGA #196177)."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary_gap: negative round-history predicate (did not use meeting_place during this work phase; proposed V02 game_history_constraint) is not yet registered/implemented in core vocabulary/engine",
-      "vocabulary_gap: after_work_phase optional grant_action(build_rooms, without_person=true, must_pay_cost=true) window and multi-player end-of-work-phase resolution order are not yet implemented in engine (V05)",
-      "rule_interaction: Archway (D051) worker-move timing interaction (BGA #196177: playing D130 via Archway move does not trigger D130 in that round) requires formal phase-boundary specification between end of work phase and returning home phase"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D130-did-not-use-meeting-place-build-room",
       "D130-used-meeting-place-no-effect",
       "D130-archway-interaction"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per round at after_work_phase. If the owner did not use the 'Meeting Place' (meeting_place) action space during that work phase, they may take a normal 'Build Rooms' action (paying usual room costs for their current house material) without placing a person. Archway interaction: if worker moved via Archway to play Recreational Carpenter, it does not trigger that round (timing: end of work phase -> return home phase; BGA #196177). Remains needs_resolution due to unimplemented V02 negative round-history predicate and V05 end-of-work-phase action-grant window."
+    "checked_on": "2026-12-28",
+    "implementation_status": "tested",
+    "notes": "Occupation. Resolved semantics: optional (decision_owner=owner), once per round at after_work_phase. If the owner did not use Meeting Place during that work phase, they may take a normal Build Rooms action (paying usual room costs for their current house material) without placing a person. Archway interaction: a D130 played by a worker moved via Archway at ReturningHomeStart does not trigger that round, because the work-phase-end D130 window has already passed (Compendium v4.1; BGA #196177). Implemented by work-phase-end dispatch plus the D130 offer, with tests covering the normal offer, Meeting Place exclusion, and last-worker occupation play."
   }
 }

@@ -1631,6 +1631,68 @@ impl Game {
         )
     }
 
+    /// E106 急ぎの売り手 (Emergency Seller): resolve the optional on-play sale.
+    /// The answer names how many of each building resource to convert
+    /// (`{"type":"e106_emergency_seller","sell":{"wood":1,"stone":1}}`);
+    /// missing goods are zero and an empty sale declines. The shared cap is
+    /// the owner's family size and the rates are wood/clay 2 food, reed/stone
+    /// 3 food, both enforced by
+    /// `on_play_immediate_ops::apply_emergency_seller_exchange`. A malformed
+    /// answer or a sale over the cap / stock is an error and leaves the
+    /// pending decision untouched.
+    fn apply_e106_emergency_seller(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "E106")
+        {
+            return Err("stale E106 decision".into());
+        }
+        let fields = payload.as_object().ok_or("E106 answer must be an object")?;
+        if fields.len() != 2
+            || fields.get("type").and_then(serde_json::Value::as_str)
+                != Some("e106_emergency_seller")
+        {
+            return Err("invalid E106 answer fields".into());
+        }
+        let sell = fields
+            .get("sell")
+            .ok_or("missing E106 sale answer")?
+            .as_object()
+            .ok_or("invalid E106 sale answer")?;
+        let mut give: Vec<(Good, u32)> = Vec::new();
+        for (key, value) in sell {
+            let good = match key.as_str() {
+                "wood" => Good::Wood,
+                "clay" => Good::Clay,
+                "reed" => Good::Reed,
+                "stone" => Good::Stone,
+                other => return Err(format!("invalid E106 good: {other}")),
+            };
+            let count = value
+                .as_u64()
+                .and_then(|count| u32::try_from(count).ok())
+                .ok_or("invalid E106 sale count")?;
+            if count > 0 {
+                give.push((good, count));
+            }
+        }
+        let cap = u32::from(self.public.players[owner].family);
+        crate::on_play_immediate_ops::apply_emergency_seller_exchange(
+            &mut self.public.players[owner].supply,
+            cap,
+            &give,
+        )
+        .map(|_| ())
+        .map_err(|error| format!("E106 exchange failed: {error:?}"))
+    }
+
     /// E097 受益者 (Beneficiary): resolve the 3rd-occupation follow-up offer.
     /// The resolution payload names at most one occupation
     /// (`{"card_id": ..., "option": ...?}`) and at most one minor
@@ -2369,6 +2431,40 @@ impl Game {
         Ok(())
     }
 
+    fn apply_c060_before_bake_build(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let Some(choice) = payload.get("build").and_then(serde_json::Value::as_str) else {
+            return Ok(());
+        };
+        let item = match choice {
+            "clay_oven" => crate::model::Improvement::ClayOven,
+            "stone_oven" => crate::model::Improvement::StoneOven,
+            _ => return Err("unsupported C060 oven choice".into()),
+        };
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("C060 decision is not a custom pending".into());
+        };
+        let options: Vec<crate::model::Improvement> =
+            serde_json::from_value(offer.get("options").cloned().unwrap_or_default())
+                .map_err(|_| "invalid C060 offer payload".to_string())?;
+        if !options.contains(&item) {
+            return Err("C060 oven was not offered".into());
+        }
+        let round = self.public.round;
+        crate::engine::buy_major_improvement(
+            &mut self.public.players[pending.player],
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
+            round,
+            item,
+            &self.card_set.definitions,
+        )
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -2685,6 +2781,46 @@ impl Game {
                 )
             }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("before_worker_gain_or_exchange") =>
+            {
+                let choice: crate::action_timing_ops::GainOrExchangeChoice =
+                    serde_json::from_value(
+                        payload
+                            .get("choice")
+                            .cloned()
+                            .ok_or("D119 choice missing")?,
+                    )
+                    .map_err(|e| format!("invalid D119 choice: {e}"))?;
+                let rule = self
+                    .card_set
+                    .definition(source_card)
+                    .and_then(|definition| {
+                        definition.effects.iter().find_map(|effect| {
+                            if let crate::cards::CardEffect::Passive {
+                                rule: crate::cards::PassiveRule::ActionTiming(rule),
+                            } = effect
+                            {
+                                if matches!(
+                                    &rule.effect,
+                                    crate::action_timing_ops::ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                                ) {
+                                    return Some(rule.clone());
+                                }
+                            }
+                            None
+                        })
+                    })
+                    .ok_or("D119 timing rule missing")?;
+                crate::action_timing_ops::apply_gain_or_exchange_choice(
+                    &mut self.public.players[pending.player],
+                    &rule,
+                    choice,
+                )
+                .map_err(|e| format!("D119 choice failed: {e}"))?;
+                Ok(())
+            }
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if source_card == "A003" =>
             {
                 crate::paper_knife::answer(self, pending, payload)
@@ -2728,6 +2864,24 @@ impl Game {
                 self.apply_a159_joiner_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "C060"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("c060_before_bake_build")
+                ) {
+                    return self.apply_c060_before_bake_build(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "E106"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("e106_emergency_seller")
+                ) {
+                    return self.apply_e106_emergency_seller(pending, payload);
+                }
                 if pending.is_d159_reed_seller_offer() {
                     return self.apply_d159_reed_seller(pending, payload);
                 }
@@ -4225,14 +4379,22 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::MajorOrMinorImprovementAction { options, .. },
+                PendingKind::MajorOrMinorImprovementAction {
+                    source_card,
+                    options,
+                    ..
+                },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {
                 // A095 釣り師: the granted "Major or Minor Improvement" action
                 // plays exactly one improvement and nothing else. `None`
                 // declines (only a declinable decision may offer that; the
                 // pattern `validate_resolution` already refused it otherwise).
+                let is_d096 = source_card == "D096";
                 let Some(position) = option else {
+                    if is_d096 {
+                        self.queue_d096_next_improvement_offer(pending)?;
+                    }
                     return Ok(());
                 };
                 // C096: the repeat costs its printed 1 food, paid only on
@@ -4254,6 +4416,45 @@ impl Game {
                     && matches!(candidate, crate::pending::MajorOrMinorOption::Major { .. })
                 {
                     return Err("D102 granted action is a minor improvement only".into());
+                }
+                if is_d096 {
+                    let offered = match candidate {
+                        crate::pending::MajorOrMinorOption::Major { cost, .. }
+                        | crate::pending::MajorOrMinorOption::Minor { cost, .. } => cost,
+                    };
+                    let base = match candidate {
+                        crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
+                            let item = *Improvement::ALL
+                                .iter()
+                                .find(|imp| imp.id() == improvement_id.as_str())
+                                .ok_or("unknown major improvement in decision")?;
+                            let player = &self.public.players[pending.player];
+                            crate::improvement_discount_ops::cost_bundle(
+                                &crate::engine::major_cost(player, item),
+                            )
+                        }
+                        crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                            let card = self
+                                .card_set
+                                .definition(card_id)
+                                .ok_or("unknown minor improvement in decision")?;
+                            let player = &self.public.players[pending.player];
+                            crate::cards::card_costs(card, player, 0, None)
+                                .ok_or("the minor improvement cost overflowed")?
+                        }
+                    };
+                    let base_wood = base.get(&crate::model::Good::Wood).copied().unwrap_or(0);
+                    let offered_wood = offered.get(&crate::model::Good::Wood).copied().unwrap_or(0);
+                    let credit = base_wood.saturating_sub(offered_wood);
+                    if credit > 0 {
+                        let current = self.public.players[pending.player]
+                            .supply
+                            .get(crate::model::Good::Wood);
+                        self.public.players[pending.player].supply.set_uncounted(
+                            crate::model::Good::Wood,
+                            current.saturating_add(credit),
+                        );
+                    }
                 }
                 match candidate {
                     crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
@@ -4304,6 +4505,9 @@ impl Game {
                             &mut self.public.players,
                             item,
                         )?;
+                        if is_d096 {
+                            self.queue_d096_next_improvement_offer(pending)?;
+                        }
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
@@ -4400,14 +4604,19 @@ impl Game {
                             players: &mut self.public.players,
                             improvement_market: &mut self.public.improvement_market,
                         };
-                        crate::card_zones::handle_post_play_destination(
+                        let result = crate::card_zones::handle_post_play_destination(
                             &mut ctx,
                             &card_set,
                             pending.player,
                             card_id,
                             num_players,
                         )
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| e.to_string());
+                        result?;
+                        if is_d096 {
+                            self.queue_d096_next_improvement_offer(pending)?;
+                        }
+                        Ok(())
                     }
                 }
             }
@@ -6203,6 +6412,66 @@ impl Game {
         .map_err(|error| format!("D093 could not return the person home: {error}"))?;
         let key = format!("{card_id}:once_per_work_phase:{player}");
         *self.public.card_uses.entry(key).or_insert(0) += 1;
+        Ok(())
+    }
+
+    fn queue_d096_next_improvement_offer(
+        &mut self,
+        pending: &PendingDecision,
+    ) -> Result<(), String> {
+        let remaining = pending
+            .context
+            .get("d096_remaining_offers")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        if remaining == 0 {
+            return Ok(());
+        }
+        let discount = pending
+            .context
+            .get("d096_discount")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or(1);
+        let player = pending.player;
+        let options = crate::improvement_discount_ops::d096_improvement_options(
+            &self.card_set,
+            &self.public.players[player],
+            &self.cards.hands[player],
+            &self.public.improvement_market,
+            self.public.round,
+            discount,
+        );
+        if options.is_empty() {
+            return Ok(());
+        }
+        let trigger_space = match &pending.kind {
+            PendingKind::MajorOrMinorImprovementAction { trigger_space, .. } => *trigger_space,
+            _ => crate::model::Space::FarmExpansion,
+        };
+        let mut context = pending.context.clone();
+        context["card"] = serde_json::json!("D096");
+        context["d096_discount"] = serde_json::json!(discount);
+        context["d096_remaining_offers"] = serde_json::json!(remaining - 1);
+        let mut child = PendingDecision::new(
+            self.next_decision_id,
+            player,
+            PendingKind::MajorOrMinorImprovementAction {
+                source_card: "D096".to_string(),
+                options,
+                trigger_space,
+                declinable: true,
+            },
+            String::new(),
+            context,
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")?;
+        child.continuation = pending.continuation.clone();
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
         Ok(())
     }
 }

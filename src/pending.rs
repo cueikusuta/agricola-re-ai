@@ -1654,6 +1654,14 @@ impl PendingDecision {
         None
     }
 
+    pub(crate) fn is_d096_improvement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                if source_card == "D096"
+        )
+    }
+
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B060"
@@ -1720,6 +1728,17 @@ impl PendingKind {
                 .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // D119 森の労役者: the printed either/or offer defaults to the
+            // flat 2-wood gain on the one-shot headless path, which is always
+            // legal and never spends resources.
+            Self::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "before_worker_gain_or_exchange",
+                        "choice": "gain",
+                    }),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
@@ -1734,6 +1753,18 @@ impl PendingKind {
             // callers still receive the owner's accept/decline choice, and the
             // decline travels as a real `pending_resolution` event so replay
             // stays exact.
+            // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
+            // is optional, so the one-shot headless path DECLINES it and the
+            // bake proceeds with whatever the player already owns. Interactive
+            // callers still receive the oven offer and may build one.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C060" && payload["type"] == "c060_before_bake_build" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"build": null}),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
@@ -1883,6 +1914,23 @@ impl PendingKind {
             }),
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // E106 急ぎの売り手 (Emergency Seller): the printed optional sale
+            // is DECLINED on the one-shot headless path (an empty sale sells
+            // nothing), so simulations never trade building resources without
+            // a decision. Interactive callers still receive the owner's
+            // choice, and the decline travels as a real `pending_resolution`
+            // event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E106" && payload["type"] == "e106_emergency_seller" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e106_emergency_seller",
+                        "sell": {},
+                    }),
+                })
             }
             // replay.rs compares PostWorkStamp::Default resolutions exactly.
             // Both purchase protocols must retain the historical confirmed=false decline.

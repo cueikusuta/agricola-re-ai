@@ -480,6 +480,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_room_build_gain",
             &[ClayConstruction],
         ),
+        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_room_build_discounted_improvement_action",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => row(
             TriggerPhase::After,
             "after_room_build_per_room_food_points",
@@ -964,6 +969,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::BeforeBakeBreadOptionalExchange { .. } => row(
             TriggerPhase::Interrupt,
             "before_bake_bread_optional_exchange",
+            &[BeforeBakeBread],
+        ),
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => row(
+            TriggerPhase::Interrupt,
+            "before_bake_build_major_improvement",
             &[BeforeBakeBread],
         ),
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(

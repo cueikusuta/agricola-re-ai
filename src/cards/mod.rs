@@ -32,6 +32,8 @@ pub(crate) mod per_card_generated {
     include!(concat!(env!("OUT_DIR"), "/per_card_generated.rs"));
 }
 #[cfg(test)]
+mod e106_emergency_seller_tests;
+#[cfg(test)]
 mod place_on_round_spaces_tests;
 mod play_cost;
 mod presets;
@@ -2146,6 +2148,12 @@ pub enum CardEffect {
         house: House,
         good: Good,
         amount: u32,
+    },
+    /// D096 家具調達人: after building one or more new rooms, may take one
+    /// Major or Minor Improvement action per room built, with the wood cost
+    /// reduced by `discount` (wood-free improvements remain eligible).
+    AfterRoomBuildDiscountedImprovementAction {
+        discount: u32,
     },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
@@ -4286,6 +4294,13 @@ pub enum CardEffect {
     AfterWorkerSpacePayFoodRepeatImprovementAction {
         spaces: Vec<Space>,
         food_cost: u32,
+    },
+    /// C060 陶工の小窯 (Small Potter's Oven): immediately before each Bake
+    /// Bread action, the owner may build one of `options` from the major
+    /// improvement supply board at its normal cost. The nested Bake Bread
+    /// granted by the newly built oven does not re-trigger this effect.
+    BeforeBakeBuildMajorImprovement {
+        options: Vec<Improvement>,
     },
 }
 

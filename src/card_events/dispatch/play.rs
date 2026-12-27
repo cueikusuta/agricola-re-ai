@@ -687,6 +687,45 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ctx.improvement_market.push(owned.remove(index));
     }
 
+    // A060 東洋かまど (Oriental Fireplace) returns one Fireplace or Cooking
+    // Hearth to its designated major-improvement supply board space after the
+    // Replace prerequisite has seen it. The spec `play.cost_expr` lists all
+    // four hearths; the first matching improvement in the owner's list is
+    // returned when several are owned (player selection is still a known gap).
+    if new_card_id == "A060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2
+                        | crate::model::Improvement::Fireplace3
+                        | crate::model::Improvement::Hearth4
+                        | crate::model::Improvement::Hearth5
+                )
+            })
+            .ok_or("A060 requires a Fireplace or Cooking Hearth to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
+    // C060 陶工の小窯 (Small Potter's Oven) returns the Clay Oven or Stone
+    // Oven it upgraded from to the major-improvement supply board, after the
+    // HasImprovementAnyOf prerequisite has seen it.
+    if new_card_id == "C060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::ClayOven | crate::model::Improvement::StoneOven
+                )
+            })
+            .ok_or("C060 requires an Oven to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
     if let Transition::Paused(_) = resolve_phase_for_card(
         &mut ctx,
@@ -725,6 +764,52 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 },
                 String::new(),
                 serde_json::json!({ "card": new_card_id }),
+            ));
+        }
+    }
+
+    // E106 急ぎの売り手 (Emergency Seller): the printed 「このカードを出したとき、
+    // すぐに家族1人につき建築資材1つを食料に替えられる」 optional exchange.
+    // The owner picks the material split, so the play pauses on a Custom
+    // decision naming the shared family-size cap and the sellable stock; the
+    // resolution (`model::pending_resume::apply_e106_emergency_seller`) pays
+    // wood/clay at 2 food each and reed/stone at 3 food each through
+    // `on_play_immediate_ops::apply_emergency_seller_exchange`. With no
+    // building resource in stock there is nothing to offer. The one-shot
+    // headless path declines through `PendingDecision::default_resolution`.
+    if new_card_id == "E106" && ctx.pending.is_none() {
+        let cap = ctx.player.family;
+        let available: Vec<serde_json::Value> = [
+            crate::model::Good::Wood,
+            crate::model::Good::Clay,
+            crate::model::Good::Reed,
+            crate::model::Good::Stone,
+        ]
+        .into_iter()
+        .filter(|good| ctx.player.supply.get(*good) > 0)
+        .map(|good| {
+            serde_json::json!({
+                "good": good,
+                "count": ctx.player.supply.get(good),
+                "food_each": crate::on_play_immediate_ops::emergency_seller_food_rate(good)
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
+        if cap >= 1 && !available.is_empty() {
+            *ctx.pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::Custom {
+                    source_card: "E106".to_owned(),
+                    payload: serde_json::json!({ "type": "e106_emergency_seller" }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "type": "e106_emergency_seller",
+                    "cap": cap,
+                    "available": available,
+                }),
             ));
         }
     }
