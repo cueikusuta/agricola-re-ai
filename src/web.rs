@@ -5679,29 +5679,35 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection
-            .pending()
-            .is_some_and(|p| p.player == 0 && is_before_worker_gain_or_exchange_pending(p))
+        if self.game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D119")
+            && matches!(
+                space,
+                Space::Fencing
+                    | Space::FarmExpansion
+                    | Space::FarmRedevelopment
+                    | Space::HardworkingMan
+            )
         {
             let mut staged = self.game.clone();
-            let Transition::Paused(pending) = staged.apply_with_decisions(action.clone())? else {
-                return Err("森の労役者の選択を再現できません。".into());
-            };
-            if pending.player != 0 || !is_before_worker_gain_or_exchange_pending(&pending) {
-                return Err("森の労役者の選択を再現できません。".into());
+            if let Transition::Paused(pending) = staged.apply_with_decisions(action.clone())? {
+                if pending.player == 0 && is_before_worker_gain_or_exchange_pending(&pending) {
+                    if self.game.will_harvest_after_work() {
+                        self.pending = Some(PendingHarvest::PostWorkSequence {
+                            game: Box::new(staged),
+                            action,
+                            answers: Vec::new(),
+                            offer_id: None,
+                        });
+                        self.bind_stage_id();
+                    } else {
+                        self.game = staged;
+                    }
+                    return Ok(());
+                }
             }
-            if self.game.will_harvest_after_work() {
-                self.pending = Some(PendingHarvest::PostWorkSequence {
-                    game: Box::new(staged),
-                    action,
-                    answers: Vec::new(),
-                    offer_id: None,
-                });
-                self.bind_stage_id();
-            } else {
-                self.game = staged;
-            }
-            return Ok(());
         }
         if projection
             .pending()
