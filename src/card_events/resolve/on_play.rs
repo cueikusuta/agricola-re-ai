@@ -323,18 +323,21 @@ pub(super) fn resolve_on_play(
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
-        // C135/E136: highest unstarted-rounds tier grants the resource and,
-        // when configured, free pasture fences.
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => EffectResult::Resolved,
+        // C135/D135/D136/E136: highest unstarted-rounds tier grants the resource and
+        // then resolves its configured free-pasture or normal-cost fence effect.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
             good,
             thresholds,
             fence_spaces,
+            build_fences_action,
         } => handle_on_play_unstarted_rounds_wood_and_fence(
             ctx,
             player,
             good,
             thresholds,
             *fence_spaces,
+            *build_fences_action,
         )?,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
             EffectResult::Resolved
@@ -481,6 +484,11 @@ pub(super) fn resolve_on_play(
             // Engine play arm executes worker return against PublicState.used_by_player.
             EffectResult::Resolved
         }
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+            // Engine play arm offers the optional move against
+            // `round_placement_history` (apply_post_play_engine_effects).
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
             crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
             EffectResult::Resolved
@@ -614,7 +622,10 @@ pub(super) fn resolve_on_play(
             bonus_points,
         } => handle_on_play_gain_per_remaining_round(ctx, player, good, *amount, *bonus_points)?,
         CardEffect::OnPlayGainByMajorImprovementsThresholds { good, tiers } => {
-            let major_count = ctx.player.improvements.len() as u32;
+            let major_count = crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            );
             let grant = tiers
                 .iter()
                 .filter(|(min_majors, _)| major_count >= *min_majors)

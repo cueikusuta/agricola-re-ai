@@ -80,11 +80,12 @@
 - **確認できた拒否**：重複・非連結・重なり牧場、未接続の2枚目畑、種不足・重複播種、厩の部屋マス設置、牧場の異種混在・頭数不一致、設備の重複使用・炉の能力超過、非炉への即時パン焼き、不正な給餌順序、家畜を増やす再配置。いずれも状態ハッシュ・ログ・使用済みスペースを変えない。
 - **回帰**：非既定詳細を含む操作列が `save_json`/`load_json` と `Game::replay` で同一ハッシュになることを確認（状態を改変しない自然な対戦列で検証）。
 
-### 未判断（公式資料の確認待ち。推測で仕様を変更しない）
+### 確定（Muse 経由で共有された 2026-12-26 の裁定）
 
-1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
-2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
-3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+1. **柵と牧場**：牧場はすべて柵で囲い、新しい牧場は既存牧場（初回は同時に作る他の牧場）と辺で接続し、全体で一つのネットワークになる。既存牧場を新しい内部柵で分割してよい。すでに置いた柵の撤去・移動は不可。通常アクション、仕様上の例外がないカード付与、および候補表示・保存検証で同じ幾何的条件を確認する。
+2. **部屋数の上限**：人物数上限と別の規則であり、部屋に独自の上限はない。農場15マス、建設場所の辺接続、占有・資材の制約は維持する。6部屋以上も合法。
+3. **生の作物→食料**：小麦・野菜はそのまま、1個あたり食料1に変換できる。暖炉・調理場等を使用する料理はこれと別の選択で、設備の変換率と料理に伴うカード効果を適用する。生食は設備を使用した扱いにしない。保留中のゲームへの割込みの実装は、既存継続・収穫決定の正準契約を維持する別課題。
+
 
 ## C005（改修）・D109（種まきの達人）の照合（PR #669 / #1308）
 
@@ -3078,3 +3079,32 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E022.json`・`data/bga-card-tests/E022.json`（`scripts/build_bga_card_specs.py` の E022 表から再生成、2026-12-26 更新）、BGA アグリコラカード情報 wiki `https://agricola.cloudfree.jp/?p=2731`（非公式・第三者カードページ、2024-10-10 更新、コスト・前提・点数・効果文と「プレイしたラウンドに使える」「ゲストは家族ではない」旨の寸評）、Agricola (Revised Edition) Unofficial Compendium v4.1（非公式、同文の英訳）、BGA フォーラム `https://sl.boardgamearena.com/forum/viewtopic.php?p=256451`（platform-official、2026-06 時点のバンリスト議論で「プレイしたラウンドに使える」ことを確認）、BGA 公式ゲームヘルプ `https://en.boardgamearena.com/doc/Gamehelpagricola`（公式、E22 Guest Room は 1-2人戦・3-4人戦の両方でランキング戦バンリスト入り）。カードを名指しした Lookout 公式裁定は見つかっていない。
 - **判定**: コスト・前提・点数・2つの効果の文面は台帳と併記資料が一致し、`implementation_status` は仕様JSON・台帳とも `tested` に揃えた。`review.status` は上記の V10/V05/V07 近似が残るため `needs_resolution` を維持する。BGA ランキング戦バン（`ban: strong`）は既存の `ban: strong` カードと同じくプール除外条件ではないため、E022 も通常どおり配布プールに入る（この扱いの是非はカード個別ではなく配布ポリシーの課題）。Web UI にはこの anytime アクション専用のボタンが無く（E134 の交換も同様）、既存の `free_action` 経路（`src/web.rs`）からのみ実行できる。
 - **検証**: `src/cards/per_card/e022.rs` の `#[cfg(test)]` が (a) 定義・仕様JSON・テスト契約の一致、(b) ちょうど1回の登録と 2/3/4人プール収載、(c) プレイ時の任意量配置（4個／0個）、(d) 食料1→人物1（quota+1・台帳・家族不変・ラウンド1回）、(e) 食料なし／人物なしの拒否、(f) ラウンド境界での返却と1回制限のリセット、(g) 決定ビルダの選択肢と空ストックの扱いを固定する。Python 側は `scripts/validate_bga_card_specs.py`・`card_verification_blockers.py`・`validate_card_catalog.py`・`check_bga_card_status_consistency.py --self-test`・`audit_card_reachability.py --check`・`scripts/run_script_tests.py` が緑。Rust の検証は GitHub Actions の `CI required`（rustfmt/clippy/nextest）で行う。
+
+## 2026-12-24 E163 女パトロン（Patroness）— 職業プレイ後の建築資材選択（Issue #3361）
+
+- **印刷本文（台帳転記）**: 「このカードを出した後で職業を出すたびに、好きな建築資材1つを得る。」台帳 `card_text`、BGA カード情報 wiki `?p=2590`（2026-12-24 に一致を確認）、Agricola (Revised Edition) Unofficial Compendium v4.1 が同旨。建築資材が木・レンガ・葦・石の4種であることは Lookout 公式ルールブック p.2 の定義による。
+- **決定**: 所有者本人が、E163 を出した**後**に職業を出すたび、木・レンガ・葦・石から1つを選んで1個得る。これは強制（`optional: false`）で、ゲーム中何度でも（`frequency: every_use` / `duration: permanent`）。E163 自身のプレイ、E163 より前に出した職業、他プレイヤーの職業では発動しない。発動時点の資材選択は所有者が行う（`decision_owner: owner`）。
+- **実装**: 語彙 `CardEffect::AfterOccupationChooseGain { options }` を列挙の末尾に追加した（既存バリアントの serde 表現・`CardSet::content_hash` は不変）。発動は `dispatch_play` の職業プレイ後スキャン（C068 書棚・C116 調度品職人・B025 パン焼き棒と同じ箇所）で、新カードより前に出したカードのみを歩く。共有の強制 `PendingKind::ChooseGain` を開き、通常の保留解決経路が選んだ資源1個を付与する。1回限りのヘッドレス経路は E144 転売人と同じく先頭候補（木）を取る。
+- **card-worker の語彙規則との関係**: `docs/agents/card-worker.md` は新規 `CardEffect` の追加を禁じているが、`AfterOccupationGain`（固定量）と `AfterImprovementChooseGain`（改善プレイ後）はどちらも「職業プレイ後の選択」を表せないため、この記録をもって例外とする。既存バリアントの意味は変更せず、追加と配線（`card_effect_meta` / `conditions` / `resolve` / `legacy` / `card_set` / `builder` / `policy::card_choice`）に限定した。
+- **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E163.json`、`data/bga-card-tests/E163.json`、BGA wiki `?p=2590`、Unofficial Compendium v4.1、Lookout 公式ルールブック p.2、BGA バグ `#158035`（E097 併用時の2職業プレイに関する報告。開発者の返信は無く状況証拠のみ）。いずれも二次資料で、E163 を名指しした公式裁定は見つかっていない。
+- **状態**: 仕様 `data/bga-card-specs/E163.json` は `bga_checked` / `tested`、台帳は `implementation_status=tested`。2/3/4人適格はどの出典にも記載が無いため spec の `bga.eligibility` は `unknown` のまま維持する。既定レジストリは人数非依存のカードを2〜4人適格として登録し、`CardPool::new` は `Rejected` 以外・配線済み・適格なカードを配るため、E163 は実験デッキ（`card_set_for_game(2..=4, true)`）に入る。`permits_use_at`（`Verified` かつ適格 Yes）は公式照合済みプール用の別ゲートで、E163 はそこには入らない。
+
+## 2026-12-27 裁定待ち代表10枚のカード解釈（AGRI-28 推奨案をユーザー承認済み）
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）を受け、裁定待ちの代表10枚について以下を確定として記録する。各カードの台帳 `card_text` は正本のまま変更せず、仕様 JSON の `review.unresolved_fields` 解消とエンジン・語彙の実装は別作業で行う。印刷カード原文の転載はしない。
+
+| カードID | 確定した解釈 | 補足 |
+|---|---|---|
+| C003 | 効果の人物配置は任意 | 英語 Revised の "can" を採る（日本語 BGA の必須読みとは相違） |
+| C053 | 調理改善による一括変換は「同一ターン・給餌中」をそれぞれ1バッチと数える | Compendium v4.1 の同時使用記述に整合。実装は現行の単一調理進歩単位のまま、4品以上のペア加算などは仕様側に残す |
+| C094 | anytime の厩建設は任意タイミング（他プレイヤーの手番・収穫・保留決定中も可） | 印刷どおり anytime。anytime 窓基盤と整合 |
+| C104 | カードスペースの5回目以降の使用は物乞い1枚のみ・品物0個で可（MQ-13 暫定） | 一次出典なし。現行暫定の維持を明示的に選択 |
+| D093 | `return_placed_person_home` の対象は任意の配置済み人物1人。同一人物の再使用可。支払不能なら不発 | 最小の一般則でフェイルクローズ |
+| D124 | カード上に置けるのは供給の品物のみ（石材は品物として可）。農場の家畜は置けない | 公式ルール優先（家畜は農場ボード） |
+| D129 | 発火は `harvest_start`、木の部屋建設には木の家条件が必要 | Compendium の「収穫に入る時点」表現と通常の Wood Rooms 規則に整合 |
+| D134 | そのラウンドに配置できる人物が残っていない場合も Fishing 使用のボーナス点を得る | 現行実装を維持。次配置スキップ債務は別途エンジン接続 |
+| D150 | Family Growth がアクションスペース以外（カード効果等）で発生した場合も反応する | カード文の条件を優先し発生源不問 |
+| E154 | 所有者自身の石の家への改築そのものでも食料2を得る（after_event） | 日本語 BGA の「あなたを含む」表現に整合 |
+
+- **根拠**: 上表の各論点は `docs/rule-decisions.md` の既存記録および各 `data/bga-card-specs/{ID}.json` の `review`（`checked_by` / `checked_on` / `notes`）に併記した資料（台帳 `card_text` を正本、公式ルールブック・付録、Unofficial Compendium v4.1、BGA wiki・フォーラム、BGA 実行時挙動）を照合した AGRI-28 の整理に基づく。一次出典で断定できない論点を含むため、上表は推奨案の確定として記録する。
+- **影響範囲**: 上記10枚の仕様 JSON の `unresolved_fields` は別 PR で解消し、C104（V02/V11/V13）・D129（V01/V05）・D134（DeferredSkip）などは実装側の基盤不足を加味して対応する。本節はルール解釈の記録であり、実装完了を意味しない。

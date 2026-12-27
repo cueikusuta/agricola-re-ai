@@ -85,6 +85,27 @@ python scripts/progress_report.py --input raw.json               # オフライ�
 - 補助コマンド: `python scripts/ai_tasks.py queue --summary`（open PR の関係候補の内訳）、`gh pr checks <番号> --required`、`python scripts/card_impl_diff.py --check`。
 - 毎朝 07:00 JST の進捗モニタと毎時 00 分の稼働チェックは Capy の自動化として別途稼働している（リポジトリ外）。
 
+### open PR 健全性レポート（`scripts/open_pr_health.py`）
+
+open PR の Draft/非Draft、CI 状態、独立レビュー判定、MERGEABLE/mergeStateStatus、作成からの経過日数、変更規模（ファイル数・追加/削除行数）を読み取り専用で集計する。`gh` CLI と Python 標準ライブラリのみを使い、GitHub へは書き込まない。
+
+```sh
+python scripts/open_pr_health.py                 # Markdown サマリ
+python scripts/open_pr_health.py --json          # 全 PR の構造化データ
+python scripts/open_pr_health.py --limit 200 --workers 8 --repo cueikusuta/agricola-re-ai
+python scripts/open_pr_health.py --now 2026-12-27T03:17:00Z  # 経過日数の基準時刻を固定
+```
+
+出力は `total`、Draft/非Draft、`CI`（`green` / `failing` / `pending` / `no_checks` など）、レビュー判定（`pass` / `fail` / `none`）、mergeable・mergeStateStatus の件数と、次の一覧:
+
+- `pass + CI green + clean (non-draft)`: 独立レビュー合格・CI緑・コンフリクトなしの未マージ PR
+- `pass + CI green + clean (draft)`: 上記条件を満たす Draft
+- `pass + CI green but not clean`: 合格・CI緑だがコンフリクト等あり
+- `CI green, review verdict not recorded`: CI緑でレビュー判定コメントなし
+- `CI failing`: CI required 失敗
+
+レビュー判定は GitHub の `reviewDecision` に加え、PR のレビュー/コメントにある `判定: 合格` / `判定: 不合格`、`atelier:review` の `verdict` 記録を時系列で読み、最新の明示判定を採用する。CI の必須判定は `CI required` チェックの成功を基準にし、失敗・キャンセル・待機を区別する。レポートは読み取り専用であり、ラベル変更・クローズ・マージは行わない。
+
 ## 5. 関与するラベル・状態
 
 ### GitHub ラベル（現存）

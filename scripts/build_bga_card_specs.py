@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "D004": [cond("occupation_count", n=3)],
     "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
@@ -2225,8 +2226,8 @@ CARDS = {
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
         "tests": [
-            case("D004-normal", {"stone": 3}, {"play": "D004"}, {"wood_delta": 3}),
-            case("D004-zero", {"stone": 0}, {"play": "D004"}, {"wood_delta": 0}),
+            case("D004-normal", {"stone": 3, "occupations": 3}, {"play": "D004"}, {"wood_delta": 3}),
+            case("D004-zero", {"stone": 0, "occupations": 3}, {"play": "D004"}, {"wood_delta": 0}),
         ],
     },
     "D005": {
@@ -3885,13 +3886,13 @@ CARDS = {
             "C054": {
                 "post": "played_area",
                 "effects": [
-                    effect("harvest_feeding",
-                           [exchange(give=[{"good": "grain", "amount": 1}, {"good": "wood", "amount": 1}],
+                    effect("after_field_phase",
+                           [exchange(give=[{"good": "grain", "amount": 1}, {"good": "fence", "amount": 1}],
                                      receive=[{"good": "food", "amount": 5}])],
                            optional=True, freq="every_harvest", dur="permanent", snap="after_event",
-                           notes="After the field phase of each harvest (wiki: 各収穫の畑フェイズの後), exchange 1 grain + 1 fence from your supply for 5 food. Trigger 'after_field_phase' not in vocabulary; modeled as harvest_feeding. Fence payment modeled as wood:1 from supply (fences not spendable in engine).")
+                           notes="After the field phase of each harvest (wiki: 各収穫の畑フェイズの後), exchange 1 grain + 1 fence from your supply for 5 food. Implemented through SpendResourceTrigger::HarvestFieldPhase with SpendResourceOption::fence_cost.")
                 ],
-                "notes": "Cost: return 1 stable from supply (wiki: あなたのサプライの厩ひとつ). Cost not expressible in standard vocabulary; cost=null with note. Printed points: 0 (base ledger). Effect: after each harvest's field phase (wiki: 各収穫の畑フェイズの後), optionally exchange 1 grain + 1 fence (from supply) for 5 food. Trigger after_field_phase not in vocabulary; modeled as harvest_feeding. Fence payment modeled as wood:1 from supply (fences not spendable in engine). Verified via BGA Wiki (wiki_literature - complex card with stable cost, after_field_phase trigger, fence payment). Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16). 条件なし。コスト：自分のサプライの厩1。勝利点：0。効果：各収穫の畑フェイズの後、小麦1と柵1（両方とも自分のストックから）を食料5と交換できる。プレイエリアに残る。",
+                "notes": "Cost: return 1 stable from supply (wiki: あなたのサプライの厩ひとつ), recorded as play.cost_expr return_stable. Printed points: 0. Effect: after each harvest's field phase (wiki: 各収穫の畑フェイズの後), optionally exchange 1 grain + 1 fence (from supply) for 5 food. Implemented in src/cards/per_card/c054.rs with SpendResourceTrigger::HarvestFieldPhase and fence_cost. Verified via BGA Wiki. Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16). 条件なし。コスト：自分のサプライの厩1。勝利点：0。効果：各収穫の畑フェイズの後、小麦1と柵1（両方とも自分のストックから）を食料5と交換できる。プレイエリアに残る。",
                 "tests": [
                     case("C054-normal", {"grain": 2, "wood": 2, "food": 0}, {"run_harvest": True, "use_card": True},
                          {"food_delta": 5, "grain_delta": -1, "wood_delta": -1}),
@@ -3900,12 +3901,9 @@ CARDS = {
                     case("C054-not-enough", {"grain": 0, "wood": 2}, {"run_harvest": True, "use_card": True},
                          {"food_delta": 0}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.cost: stable return (厩ひとつ) not expressible in standard cost vocabulary",
-                    "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-                    "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1"
-                ],
+                "status": "partial",
+                "unresolved": [],
+                "implementation_status": "tested",
             },
             "C056": {
                 "checked_on": "2026-12-14",
@@ -5230,11 +5228,15 @@ CARDS = {
     },
     "A130": {
         "post": "played_area",
+        "status": "blocked",
+        "unresolved": [
+            "effects[0].steps[0] (reuse_second_person_space): no existing CardEffect/PassiveRule vocabulary expresses once-per-round reuse of the owner 2nd-person space; the engine shared-space gates require another player as occupant, so it cannot be wired by a per-card definition alone; needs a new vocabulary variant plus engine wiring and a per-round used marker. Impact: A130 stays unimplemented (no fake effect) until that vocabulary task lands.",
+        ],
         "effects": [
             effect("passive", [special("reuse_second_person_space", once_per_round=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it.",
+        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it. BLOCKED (Issue #3532): reuse_second_person_space has no existing CardEffect/PassiveRule vocabulary; the shared-space gates require another player as occupant. Recorded in unresolved_fields; needs a new variant plus engine wiring as a separate vocabulary task.",
         "tests": [
             case("A130-normal", {"people_placed": 3}, {"reuse": True},
                  {"reuse_allowed": True}),
@@ -6548,7 +6550,7 @@ CARDS = {
         },
         "C051": {
             "post": "played_area",
-            "checked_on": "2026-12-13",
+            "checked_on": "2026-12-27",
             "extra_references": [
                 {
                     "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
@@ -6588,7 +6590,7 @@ CARDS = {
                        freq="once_per_round", dur="permanent", snap="after_event", order=1,
                        notes="In the returning home phase of a round in which another player used Fishing, place 2 food from the general supply onto Fishing (confirmed by BGA Bug #55062 developer reply)."),
             ],
-            "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #55062 developer reply): Cost 1 reed, 1 VP, no prerequisite. When another player uses Fishing, they must first pay owner 1 food (illegal if unable to pay); then in that round's returning home phase, place 2 food from the general supply onto Fishing. Owner's own use triggers neither toll nor refill. Remains needs_resolution strictly due to unimplemented V12 (tax_space_use), V03 (add_good_to_accumulation), and cross-phase state flag vocabulary/engine blockers. Previous note retained: Cost: 1 reed. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3038 (ja, 2026-11-16). 条件なし。コスト：1葦。勝利点：1。効果：他のプレイヤーは累積スペース「漁」を使用するたび、その前にあなたに食料1を支払わなければならない。支払った場合、そのラウンドの帰宅フェイズに漁に食料2が置かれる。プレイエリアに残る。",
+            "notes": "Implemented in src/cards/per_card/c051.rs (Issue #3718, accepted 2026-12-27): non-owner must pay owner 1 food before using Fishing, cannot use it if unable to pay, and 2 food from the general supply is placed on Fishing in the returning-home phase when the toll was paid that round. Owner use triggers neither toll nor refill. Rule semantics: Compendium v4.1, BGA Wiki https://agricola.cloudfree.jp/?p=3038, BGA Bug #55062 developer reply; printed text is in the ledger row.",
             "tests": [
                 case("C051-normal", {"food_owner": 0, "food_other": 3, "fishing_food": 2}, {"other_player_uses": "fishing"},
                      {"food_owner_delta": 1, "food_other_delta": 1, "toll_paid_this_round": True},
@@ -6604,16 +6606,9 @@ CARDS = {
                      notes="Another player with 0 food (and no pre-use conversion) cannot pay the 1 food upfront toll and cannot use Fishing."),
                 case("C051-not-triggered", {"food_owner": 0, "food_other": 3}, {"other_player_uses": "reed_bank"},
                      {"food_owner_delta": 0}),
-                case("C051-timing-pending", {"fishing_food": 0}, {"other_player_uses": "fishing", "returning_home": True},
-                     {"review_status": "needs_resolution"},
-                     notes="Fail-closed: V12 tax_space_use, V03 add_good_to_accumulation, and cross-phase toll-paid state tracking are not yet implemented in core vocabulary/engine."),
             ],
-            "status": "needs_resolution",
-            "unresolved": [
-                "effects[0].steps[0].params.kind: V12 'tax_space_use' (mandatory toll paid before space use with if_cannot_pay=illegal) is proposal-only and not yet implemented in core vocabulary/engine",
-                "effects[1].conditions[0]: no established round-scoped state predicate to link 'another player used Fishing this round' to the returning_home_phase refill",
-                "effects[1].steps[0].params.kind: V03 'add_good_to_accumulation' (placing 2 food from general supply onto Fishing) is proposal-only and not yet implemented in core vocabulary/engine",
-            ],
+            "status": "bga_checked",
+            "unresolved": [],
         },
         "C052": {
                     "post": "played_area",
@@ -6824,16 +6819,10 @@ update_cost_spec(
 update_cost_spec(
     "C054",
     {"type": "item", "item": {"kind": "return_stable", "amount": 1}},
-    unresolved=[
-        "play.cost_expr: the wiki reports the alternative cost 'your supply's stable' as a stable return; "
-        "the printed base resource cost is not stated",
-        "effects[0].trigger: 'after_field_phase' (各収穫の畑フェイズの後) not in vocabulary; modeled as harvest_feeding",
-        "effects[0].steps[0].params.give: fence payment (柵1) not spendable in engine; modeled as wood:1",
-    ],
     notes="Cost: return 1 stable from your supply (wiki: あなたのサプライの厩ひとつ), recorded as "
     "play.cost_expr return_stable. Effect: after each harvest's field phase, optionally exchange 1 grain + "
-    "1 fence (both from supply) for 5 food. Trigger after_field_phase is not in the vocabulary (modeled as "
-    "harvest_feeding); the fence payment is modeled as wood:1 because fences are not spendable in the engine. "
+    "1 fence (both from supply) for 5 food. Implemented in src/cards/per_card/c054.rs with "
+    "SpendResourceTrigger::HarvestFieldPhase and fence_cost. "
     "Source: https://agricola.cloudfree.jp/?p=3035 (ja, 2026-11-16).",
 )
 update_cost_spec(

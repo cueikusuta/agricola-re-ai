@@ -241,6 +241,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
@@ -342,6 +343,9 @@ pub fn apply_on_play_effects_legacy(
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
+                crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -423,6 +427,10 @@ pub fn apply_on_play_effects_legacy(
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
             // mirroring the dispatcher handler and
             // `apply_on_play_effects_at_round` so the legacy play
@@ -466,6 +474,12 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // E163 女パトロン: the mandatory building-resource choice belongs
+            // to dispatch_play's after-occupation scan
+            // (PendingKind::ChooseGain); playing the card itself grants
+            // nothing. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterOccupationChooseGain { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
             // B076 天井: the cancellation belongs to the after-renovation

@@ -89,3 +89,7 @@ git grep -n 'implementation_status"' -- src tests
   "blocked_by": [], "next": null
 }
 ```
+
+## 6. 古い失敗PRの週次棚卸し
+
+週1回、open で CI が失敗している PR のうち最終更新から14日以上経過したものを棚卸しする。まず main の `data/bga-card-base-ledger.csv` の `implementation_status` と PR の変更ファイル・対象カードを照合し、main で `tested` または後続 PR で置換済みと確認できたものは `superseded` としてクローズ候補に一覧化する。候補は Captain が確認してから、根拠コメント（比較結果と残カードの追跡先 Issue/PR）を付けてクローズする。未実装カードや未解決の作業が残る場合は、個別 Issue の有無を確認して無ければ起票してから閉じる。該当しない PR は作者に rebase を求め、14日後に再確認し、応答がなければ同じ手順でクローズする。棚卸しと候補一覧の作成までは自動化してよいが、PR のクローズは自動実行しない。

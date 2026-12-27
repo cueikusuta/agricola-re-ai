@@ -357,6 +357,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AllPlayerEndGameBonus { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterOccupationChooseGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread
         | CardEffect::OnPlayBakeBread => {
@@ -512,6 +513,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -548,6 +550,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
@@ -559,6 +562,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
@@ -598,6 +602,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -676,6 +681,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
+        | CardEffect::ReturningHomeCurator
         // D097 無心する学生: the returning-home machinery owns the offer;
         // the generic phase scan never fires it.
         | CardEffect::HarvestStartFreeOccupation
@@ -1111,6 +1117,12 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // C154: fires when the owner places on any accumulation space; the
+        // dynamic pair/snapshot evidence is re-checked in the handler.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s.accumulation().is_some())
+        }
         // C168 動物捕り: the generic scan reports the Day Laborer use; the
         // handler performs the affordability check (replaced food plus the
         // per-remaining-harvest payment) because it needs the round number.
@@ -1162,6 +1174,11 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceOptionalImprovementAction { spaces } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { spaces, food_cost } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(crate::model::Good::Food) >= *food_cost
         }
         CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
             trigger.event_kind == EventKind::WorkerPlaced
@@ -1400,6 +1417,7 @@ fn on_play_condition_holds(
         // grant must pause through the post-work chain, which the generic
         // Before-phase scan cannot represent), so it never fires here.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => false,
         // E167: owned by `dispatch_play`'s dedicated affected-player queue
         // scan (each affected player decides in turn order, which the
         // generic Before-phase scan cannot represent), so it never fires here.
@@ -1418,6 +1436,7 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
@@ -1539,6 +1558,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeRelocateArchwayWorker
+        | CardEffect::ReturningHomeCurator
         // A035 水泳教室: the returning-home phase machinery owns the trigger
         // check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
@@ -1720,6 +1740,10 @@ fn farm_and_other_condition_holds(
         CardEffect::AllPlayerEndGameBonus { .. } => false,
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         CardEffect::AfterOccupationGain { .. } => false,
+        // E163 女パトロン: dispatch_play's after-occupation scan owns the
+        // building-resource choice (PendingKind::ChooseGain), so the generic
+        // phase scan never fires it.
+        CardEffect::AfterOccupationChooseGain { .. } => false,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B025: dispatch_play's occupation-play scan owns the bake grant
         // (PendingKind::BakeBread), so the generic phase scan never fires it.

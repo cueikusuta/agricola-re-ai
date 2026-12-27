@@ -1915,6 +1915,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D125"
                     && card.id != "D022"
                     && card.id != "D112"
+                    && card.id != "A130"
                     && card.id != "A094"
             }),
     )

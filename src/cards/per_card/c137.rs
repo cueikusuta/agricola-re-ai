@@ -11,9 +11,8 @@
 //
 // Cost: none. Printed points: 0. Post-play: played_area.
 // Spec: data/bga-card-specs/C137.json (review.status `bga_checked`,
-// `unresolved_fields` empty, review.implementation_status synced to
-// `in_progress` by scripts/sync_card_ledger.py; the ledger/spec pair stays
-// identical - the same treatment E156 粘土坑所有者 gets).
+// `unresolved_fields` empty, review.implementation_status accepted as
+// `tested`; the ledger/spec pair stays identical).
 // Test contract: data/bga-card-tests/C137.json.
 //
 // MECHANISM (the E156 粘土坑所有者 pattern): the printed definition carries no
@@ -383,9 +382,8 @@ mod tests {
         assert_eq!(steps[0]["params"]["amount"].as_u64(), Some(1));
         assert_eq!(steps[1]["params"]["good"], "food");
         assert_eq!(steps[1]["params"]["amount"].as_u64(), Some(1));
-        // The ledger/spec pair is machine-synced to `in_progress`
-        // (the E156 粘土坑所有者 treatment).
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        // The ledger/spec pair is accepted as `tested`.
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("contract");
         let cases = contract["cases"].as_array().expect("contract cases");

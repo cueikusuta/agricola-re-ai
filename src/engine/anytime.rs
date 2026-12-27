@@ -341,10 +341,9 @@ impl Game {
                             .flatten()
                             .any(|r| r <= 14);
                         let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
-                        // D106 (Whisky Distiller): the printed payment stays
-                        // due even when current+2 is past round 14; the
-                        // placement is then discarded (D106-round-boundary-14).
-                        if (has_target || card_id == "D106") && can_pay {
+                        // C046 still scores and D106 still allows payment
+                        // when no future round remains.
+                        if (has_target || matches!(card_id.as_str(), "D106" | "C046")) && can_pay {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
@@ -1102,17 +1101,29 @@ impl Game {
                 if plantings.is_empty() || !can_sow(p) {
                     return Err("cannot sow".into());
                 }
+                let before = p.farmyard_goods_count().0;
                 sow(p, plantings)?;
+                if own_work_turn_window {
+                    // A granted Sow is a separate free action, so no ordinary
+                    // worker commit will count its new physical crop slots.
+                    // Card fields are excluded from farmyard_goods_count.
+                    let placed = p.farmyard_goods_count().0.saturating_sub(before);
+                    p.work_phase_farmyard_goods_placed =
+                        p.work_phase_farmyard_goods_placed.saturating_add(placed);
+                }
                 p.granted_actions.remove(idx);
                 let payload =
                     crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
                 self.dispatch_after_sow_with_payload(id, payload)?;
             }
-            FreeAction::ConvertCrop { good, quantity } => {
+            FreeAction::ConvertCrop { good, quantity }
+            | FreeAction::ConvertRawCrop { good, quantity } => {
                 if !matches!(good, Good::Grain | Good::Vegetable) || *quantity == 0 {
                     return Err("invalid crop conversion".into());
                 }
-                let food_per_good =
+                let food_per_good = if matches!(act, FreeAction::ConvertRawCrop { .. }) {
+                    1
+                } else {
                     match good {
                         Good::Grain => 1,
                         Good::Vegetable => {
@@ -1130,7 +1141,8 @@ impl Game {
                             }
                         }
                         _ => return Err("only raw grain/vegetables can be converted".into()),
-                    };
+                    }
+                };
                 p.supply.pay(*good, *quantity)?;
                 p.supply.gain(
                     Good::Food,
@@ -1363,9 +1375,6 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_d159(id);
-        }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
@@ -1398,6 +1407,17 @@ impl Game {
         if !self.anytime_frequency_available(id, card_id, spec.frequency) {
             return Err(format!("anytime card {card_id} frequency limit reached"));
         }
+        // Every accepted D159 declaration has to traverse the same buyer
+        // consent queue. Generic Exchange transports must never skip it.
+        if card_id == "D159" && effect_index == 1 {
+            if !matches!(
+                payload,
+                AnytimePayload::Simple | AnytimePayload::Quantity(1)
+            ) {
+                return Err("D159 must offer one reed at a time".into());
+            }
+            return self.declare_d159(id);
+        }
 
         match &spec.action {
             crate::cards::AnytimeActionKind::BuildRoomWithoutPerson {
@@ -1427,6 +1447,27 @@ impl Game {
                 match (exchange, payload) {
                     (AnytimeExchange::StableYard { receive_animals }, _) => {
                         c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                        if matches!(
+                            window,
+                            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                        ) && matches!(
+                            payload,
+                            AnytimePayload::StableYard {
+                                sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice {
+                                    destination: Some(
+                                        AnimalLocation::Pet
+                                            | AnimalLocation::Stable(_)
+                                            | AnimalLocation::Pasture(_)
+                                    ),
+                                    ..
+                                },
+                                ..
+                            }
+                        ) {
+                            // C050 paid two farm animals before placing one new cattle.
+                            p.work_phase_farmyard_goods_placed =
+                                p.work_phase_farmyard_goods_placed.saturating_add(1);
+                        }
                     }
                     (AnytimeExchange::StallHolder, AnytimePayload::Simple) => {
                         c101::apply(p)?;
@@ -1448,6 +1489,24 @@ impl Game {
                     choice,
                     &self.card_set.definitions,
                 )?;
+                if matches!(
+                    window,
+                    ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                ) && matches!(
+                    &choice.destination,
+                    Some(
+                        AnimalLocation::Pet
+                            | AnimalLocation::Stable(_)
+                            | AnimalLocation::Pasture(_)
+                    )
+                ) {
+                    // The successful native exchange placed exactly one new
+                    // animal from supply at this explicit physical destination.
+                    // The paid animal makes a net-count receipt insufficient.
+                    let p = &mut self.public.players[id];
+                    p.work_phase_farmyard_goods_placed =
+                        p.work_phase_farmyard_goods_placed.saturating_add(1);
+                }
             }
             crate::cards::AnytimeActionKind::Exchange {
                 rates,
@@ -1834,9 +1893,9 @@ impl Game {
                     .flatten()
                     .filter(|&r| r <= 14)
                     .collect();
-                // D106 discards placements past round 14 (never clamps),
+                // C046 and D106 discard placements past round 14 (never clamps),
                 // so an empty target list still pays the printed cost.
-                if rounds.is_empty() && card_id != "D106" {
+                if rounds.is_empty() && !matches!(card_id, "D106" | "C046") {
                     return Err("no remaining future round spaces to place on".into());
                 }
                 let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
@@ -1850,6 +1909,12 @@ impl Game {
                     if p.supply.get(good) < amt {
                         return Err(format!("insufficient {good:?} for round-space placement"));
                     }
+                }
+                if card_id == "C046" {
+                    p.bonus_points = p
+                        .bonus_points
+                        .checked_add(1)
+                        .ok_or("bonus points overflow")?;
                 }
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
@@ -2057,6 +2122,16 @@ impl Game {
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
+                // C069 replaces grain with a new vegetable from outside the
+                // farm, rather than moving an existing farm good. Net field
+                // occupancy and total crop count cannot represent this receipt.
+                if matches!(
+                    window,
+                    ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                ) {
+                    p.work_phase_farmyard_goods_placed =
+                        p.work_phase_farmyard_goods_placed.saturating_add(1);
+                }
             }
             crate::cards::AnytimeActionKind::DiscardTopFieldVegetable {
                 min_stack,
@@ -2392,8 +2467,20 @@ impl Game {
                         }
                     }
                     crate::card_stack::CardStackToken::Animal(animal) => {
+                        let before = p.farmyard_goods_count().1;
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
+                        if matches!(
+                            window,
+                            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+                        ) {
+                            // The card's pile is outside the physical farmyard.
+                            // Only an actual kept animal from this successful
+                            // purchase counts, never the adjacent stored food.
+                            let placed = p.farmyard_goods_count().1.saturating_sub(before);
+                            p.work_phase_farmyard_goods_placed =
+                                p.work_phase_farmyard_goods_placed.saturating_add(placed);
+                        }
                     }
                     crate::card_stack::CardStackToken::Marker => {
                         return Err("a card-stack marker cannot be taken".into());
@@ -2860,5 +2947,101 @@ mod tests {
         );
         assert_eq!(game.current_action_window(0), ActionWindow::Closed);
         assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+}
+
+#[cfg(test)]
+mod raw_crop_conversion_tests {
+    use super::*;
+
+    #[test]
+    fn raw_crop_is_one_food_even_with_fireplace_and_during_other_seats_work() {
+        let mut game = Game::new(Config {
+            seed: 61,
+            players: 2,
+            additional_action_space_enabled: false,
+        });
+        let owner = game.public.active_player;
+        let mut fireplace = false;
+        loop {
+            if fireplace && game.legal_spaces().contains(&Space::VegetableSeeds) {
+                break;
+            }
+            let first = if !fireplace
+                && game.legal_spaces().contains(&Space::MajorImprovement)
+                && game.public.players[owner].supply.clay >= 2
+            {
+                fireplace = true;
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                }
+            } else {
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                }
+            };
+            game.apply(first).unwrap();
+            for space in [Space::Forest, Space::GrainSeeds, Space::Fishing] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert!(game.public.round <= 10);
+        }
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_ne!(game.public.active_player, owner);
+        let before = game.public.players[owner].supply.clone();
+        let active = game.public.active_player;
+        let workers = game.public.workers_placed.clone();
+        let raw = FreeAction::ConvertRawCrop {
+            good: Good::Vegetable,
+            quantity: 1,
+        };
+        let mut cooked = game.clone();
+        cooked
+            .apply_free(
+                owner,
+                FreeAction::ConvertCrop {
+                    good: Good::Vegetable,
+                    quantity: 1,
+                },
+            )
+            .unwrap();
+        assert_eq!(cooked.public.players[owner].supply.food, before.food + 2);
+        assert!(game.validate_free(owner, &raw).is_ok());
+        game.apply_free(owner, raw).unwrap();
+        assert_eq!(game.public.players[owner].supply.food, before.food + 1);
+        assert_eq!(
+            game.public.players[owner].supply.vegetable,
+            before.vegetable - 1
+        );
+        assert_eq!(game.public.active_player, active);
+        assert_eq!(game.public.workers_placed, workers);
+        let saved = game.save_json().unwrap();
+        assert!(game
+            .apply_free(
+                owner,
+                FreeAction::ConvertRawCrop {
+                    good: Good::Wood,
+                    quantity: 1
+                }
+            )
+            .is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+        assert_eq!(
+            Game::load_json(&saved).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }

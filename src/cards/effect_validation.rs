@@ -97,6 +97,12 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points: amount,
+                            ..
+                        } => *amount,
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }
@@ -113,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+                        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -136,6 +143,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                         | CardEffect::ReturningHomeRelocateArchwayWorker
+                        | CardEffect::ReturningHomeCurator
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -495,7 +503,8 @@ pub(crate) fn has_invalid_card_structure(
                         } => u32::from(*count),
                         CardEffect::OnPlayAddGoodToSingleRemainingFields
                         | CardEffect::OnPlayPlowZigzagField
-                        | CardEffect::OnPlayReturnWorkerFromSpace { .. } => 1,
+                        | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+                        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => 1,
                         // PostPlayPassLeft is a zone move, not a gain: no
                         // amount to bound.
                         CardEffect::PostPlayPassLeft
@@ -678,6 +687,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
@@ -843,6 +853,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterImprovementGainIfPrintedCost { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        // E163 女パトロン: the largest printed option bounds
+                        // the same sanity check as the improvement sibling.
+                        CardEffect::AfterOccupationChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
                         CardEffect::AfterFencePlaceSheepOnLargePasture { amount, .. }

@@ -610,6 +610,19 @@ impl Game {
                 ));
             }
         }
+        if first.is_none() {
+            if let Some(offer) = crate::baking_capability::major_oven_purchase_offer(
+                self.card_set.card_set(),
+                &self.public.players[player],
+                previous,
+                action,
+            ) {
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -681,13 +694,26 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
-                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
-                            card,
-                            &mut self.public.players[player],
-                            action.space,
-                            card_index,
-                            effect_index,
-                        ) {
+                        if let Some(decision) = (if first.is_none() {
+                            crate::baking_capability::on_play_bake_offer(
+                                &self.card_set,
+                                &self.public.players[player],
+                                action,
+                                card_index,
+                                effect_index,
+                            )
+                        } else {
+                            None
+                        })
+                        .or_else(|| {
+                            crate::on_play_real_actions::post_play_offer(
+                                card,
+                                &mut self.public.players[player],
+                                action.space,
+                                card_index,
+                                effect_index,
+                            )
+                        }) {
                             return Ok((
                                 Transition::Paused(Box::new(decision)),
                                 Some(crate::pending::ChainStep::AfterCardPlay),
@@ -1125,6 +1151,7 @@ impl Game {
             self.public.start_player,
             &self.public.used,
             &self.public.used_by_player,
+            Some(&self.public.round_placement_history),
             self.config.players,
             self.config.additional_action_space_enabled,
             &mut self.public.accumulations,
@@ -1516,13 +1543,17 @@ impl Game {
         // from `dispatch_other_player_renovation` when the house material
         // actually changed (Issue #2586).
         if self.card_set.enabled() {
-            let performed_family_growth = matches!(
-                (action.space, &action.detail),
-                (
-                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
-                    Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
-                )
-            );
+            // Growth granted by a card on this placement (C127 愛人 played on
+            // Lessons) counts as well, per the D160 ruling in
+            // docs/rule-decisions.md.
+            let performed_family_growth = self.public.players[player].family > previous.family
+                || matches!(
+                    (action.space, &action.detail),
+                    (
+                        Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
+                        Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
+                    )
+                );
             // Compute adjacent occupied spaces for C145-style adjacency conditions.
             let adjacent_occupied_spaces = {
                 let mut adj = BTreeSet::new();

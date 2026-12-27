@@ -350,7 +350,7 @@ pub fn build_harvest_window_pending_decision(
     let valid_sow_plantings = if queued.offer.card_id == "C071"
         && offers_follow_up(queued, &HarvestFollowUpAction::Sow)
     {
-        crate::on_play_real_actions::furrows_sow_options(player)
+        crate::cards::per_card_generated::c071::sow_options(player)
     } else {
         Vec::new()
     };
