@@ -120,7 +120,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Cost: none. Using any clay accumulation space (Clay Pit / Hollow) grants +1 food; using any stone accumulation space (Western Quarry / Eastern Quarry) grants +1 grain. Fixed effects[0] so stone spaces do not also grant food. Implemented in cards.rs; verified against Compendium v4.1."
   }
 }

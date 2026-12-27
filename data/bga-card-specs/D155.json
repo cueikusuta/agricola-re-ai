@@ -57,7 +57,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1）: 各収穫中に1回、木1を食料1と小麦1に変換できる。残課題は収穫ごと回数制限付き複合変換の語彙不足のみ。"
   }
 }

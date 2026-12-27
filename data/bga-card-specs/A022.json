@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Mark the round (current + fences in supply); in that round only, place 1 extra person."
   }
 }

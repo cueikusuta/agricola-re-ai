@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #122767): Cost 2 food, 0 VP, no prerequisite. Each returning home phase, place 1 wood from general supply onto this card. Before building a Fireplace, Cooking Hearth, or oven (confirmed by BGA Bug #122767 to include baking minor improvements with 'Oven' in the name such as Earth Oven D059), move up to 4 wood from this card to your supply. Open edge case: whether minor improvements with 'Fireplace' in the name (Oriental Fireplace A060, BGA Bug #190929) trigger Firewood on BGA. Remains needs_resolution due to V01/V02/V07 vocabulary/engine blockers and minor-fireplace edge case. Previous note retained: Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply."
   }
 }

@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Each own-turn action building >=1 stable places 1 wood on each of the next 3 round spaces and owner gains it as each round starts."
   }
 }

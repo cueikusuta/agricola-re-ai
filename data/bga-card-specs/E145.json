@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. If played in round 7 or earlier, choose clay or reed and immediately double your current supply of that resource. Stays in played area."
   }
 }

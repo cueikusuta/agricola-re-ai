@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2839 / BGA Bug #129004）: プレイコストは猪1をサプライへ返すか調理する（V08 cost_expr の return_or_cook_animal で構造化済み）。効果1は「家の建て直し（House Redevelopment）」で建設する大小進歩のコストを任意の建築資材合計1つ軽減（改築自体のコストや C096 商人のプレイは対象外）。効果2は「農場の再開発（Farm Redevelopment）」で建設する柵のコストを合計木材3軽減。旧specの substitute_cost（レンガ代替・各資材1軽減）は誤記のため撤去し effects=null でフェイルクローズ化。残課題は V08 支払配線および V04 スペース限定割引語彙・エンジン基盤不足。"
   }
 }

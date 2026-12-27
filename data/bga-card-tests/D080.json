@@ -3,53 +3,179 @@
   "card_id": "D080",
   "cases": [
     {
-      "id": "D080-pay-wood-build-clay-improvement",
+      "id": "D080-pay-wood",
       "scope": "legal_play",
       "setup": {
+        "hand": [
+          "D080"
+        ],
         "wood": 1,
         "food": 0
       },
       "action": {
         "play": "D080",
-        "pay": { "good": "wood", "amount": 1 }
+        "space": "meeting_place"
       },
       "expected": {
         "play_allowed": true,
-        "wood_delta": -1
+        "wood_delta": -1,
+        "food_delta": 0,
+        "stone_delta": 0
       },
-      "notes": "Pay 1 wood for OR cost"
+      "notes": "First printed option (1 wood) is charged; D080's own printed cost has no clay, so it never feeds its own stone gain."
     },
     {
-      "id": "D080-pay-food-build-clay-improvement",
+      "id": "D080-pay-food",
       "scope": "legal_play",
       "setup": {
+        "hand": [
+          "D080"
+        ],
         "wood": 0,
-        "food": 1
+        "food": 2
       },
       "action": {
         "play": "D080",
-        "pay": { "good": "food", "amount": 1 }
+        "space": "meeting_place"
       },
       "expected": {
         "play_allowed": true,
+        "wood_delta": 0,
         "food_delta": -1
       },
-      "notes": "Pay 1 food for OR cost"
+      "notes": "Second printed option (1 food) is charged when no wood is available."
     },
     {
-      "id": "D080-build-non-clay-improvement-no-stone",
-      "scope": "effect_only",
-      "setup": {},
+      "id": "D080-pay-unpayable-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "hand": [
+          "D080"
+        ],
+        "wood": 0,
+        "food": 0
+      },
       "action": {
-        "trigger": "after_improvement",
-        "improvement_cost": { "wood": 2 },
-        "clay_cost": 0
+        "play": "D080",
+        "space": "meeting_place"
       },
       "expected": {
-        "stone_delta": 0,
-        "reason": "improvement does not cost 2+ clay"
+        "play_allowed": false,
+        "state_unchanged": true
       },
-      "notes": "Only improvements costing 2+ clay trigger the stone gain"
+      "notes": "Neither printed branch is affordable: the play is rejected and the state is untouched."
+    },
+    {
+      "id": "D080-minor-two-clay-stone",
+      "scope": "integration",
+      "setup": {
+        "owned": [
+          "D080"
+        ],
+        "clay": 2
+      },
+      "action": {
+        "play_minor": "printed cost 2 clay",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "stone_delta": 1,
+        "clay_delta": -2
+      },
+      "notes": "A minor improvement with 2 printed clay grants 1 stone to the owner."
+    },
+    {
+      "id": "D080-minor-one-clay-no-stone",
+      "scope": "integration",
+      "setup": {
+        "owned": [
+          "D080"
+        ],
+        "clay": 1
+      },
+      "action": {
+        "play_minor": "printed cost 1 clay",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "stone_delta": 0
+      },
+      "notes": "One printed clay is below the printed threshold of 2."
+    },
+    {
+      "id": "D080-choice-cost-clay-branch-stone",
+      "scope": "integration",
+      "setup": {
+        "owned": [
+          "D080"
+        ],
+        "wood": 2,
+        "clay": 0
+      },
+      "action": {
+        "play_minor": "choice cost 2 wood / 2 clay, wood paid",
+        "space": "meeting_place"
+      },
+      "expected": {
+        "stone_delta": 1,
+        "wood_delta": -2
+      },
+      "notes": "Printed-cost judgment: a choice-cost minor counts through its 2-clay branch even when the wood branch is paid."
+    },
+    {
+      "id": "D080-major-fireplace-stone",
+      "scope": "integration",
+      "setup": {
+        "owned": [
+          "D080"
+        ],
+        "clay": 2
+      },
+      "action": {
+        "build_major": "Fireplace2",
+        "space": "major_improvement"
+      },
+      "expected": {
+        "stone_delta": 1
+      },
+      "notes": "Fireplace has a printed cost of 2 clay, so the owner gains 1 stone after the build."
+    },
+    {
+      "id": "D080-major-stone-oven-no-stone",
+      "scope": "integration",
+      "setup": {
+        "owned": [
+          "D080"
+        ],
+        "clay": 1,
+        "stone": 3
+      },
+      "action": {
+        "build_major": "StoneOven",
+        "space": "major_improvement"
+      },
+      "expected": {
+        "stone_delta": -3
+      },
+      "notes": "Stone Oven prints only 1 clay, so it never triggers the stone gain (only the 3-stone cost is paid)."
+    },
+    {
+      "id": "D080-opponent-build-no-stone",
+      "scope": "integration",
+      "setup": {
+        "owner": [
+          "D080"
+        ],
+        "opponent_clay": 2
+      },
+      "action": {
+        "opponent_plays_minor": "printed cost 2 clay"
+      },
+      "expected": {
+        "owner_stone_delta": 0,
+        "opponent_stone_delta": 0
+      },
+      "notes": "Only the owner's own improvements trigger the gain."
     }
   ]
 }

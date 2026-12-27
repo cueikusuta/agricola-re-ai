@@ -286,7 +286,7 @@ pub fn plan_occupation_payment(
     }
 }
 
-fn spend_board_space_food(
+pub(crate) fn spend_board_space_food(
     rules: &[BoardSpaceOccupationPaymentRule],
     avail_accum: &mut BTreeMap<Space, u32>,
     remaining_fee: &mut u32,
@@ -463,6 +463,14 @@ pub fn pay_animal_play_cost(
         // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
         // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
+        // C053 三つ足やかん (Gypsy's Crock): the animals cooked to pay this
+        // cost in one use form one simultaneous batch (1 additional food per
+        // pair).
+        crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(player, cost.count);
+        // B029 料理教室: cooking an animal to pay a card's animal play cost is
+        // the pot-improvement half of the printed same-turn pair (this runs
+        // inside the owner's own work turn).
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(player);
     }
     Ok(food_gained)
 }
@@ -973,7 +981,7 @@ pub enum FieldGainSource {
     PlowAction,
     /// Card-triggered on-play or immediate plow (`A002`, `A020`, `B068`, `C017`).
     CardPlow,
-    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`).
+    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`, `B020`).
     RoundSpacePlow,
     /// Action-less round-space field tile delivery (`RoundSpacePayload::FieldTile`,
     /// `is_plow = false`).
@@ -1042,6 +1050,10 @@ fn place_single_field_with_event(
     if future_site_locked(player, cell) {
         return Err("future building site locks this space".to_string());
     }
+    // C037 Dwelling Mound: charge (or refuse) the mandatory per-tile food
+    // cost at the same placement boundary as `engine::plow_at`. The preview
+    // clone this runs on is discarded on error, so the charge is atomic.
+    player.pay_field_tile_food_cost()?;
     player.farm[cell].tile = Tile::Field {
         crop: None,
         remaining: 0,
@@ -1184,15 +1196,16 @@ fn field_tiles(player: &Player) -> [bool; FARM_CELLS] {
 /// Resolve the actual delta at one transaction boundary, never in the speculative
 /// plow planner. No observer state, duplicate log events or card-specific flags.
 pub(crate) fn settle_field_gains(
-    set: &crate::cards::CardSet,
-    players: &mut [Player],
+    game: &mut crate::model::Game,
     before: &Player,
-    round: u8,
     source: FieldGainSource,
     chosen: &[usize],
 ) -> Result<(), String> {
     use crate::cards::{CardEffect, PassiveRule};
     let gainer = before.id;
+    let round = game.public.round;
+    let set = &game.card_set;
+    let players = &game.public.players;
     let after = &players[gainer];
     if !set.enabled() || before.farm_fields() >= after.farm_fields() {
         return Ok(());
@@ -1234,7 +1247,8 @@ pub(crate) fn settle_field_gains(
             }
         }
     }
-    if rules.is_empty() && own_rewards.is_empty() {
+    let owns_e164 = before.played_cards.iter().any(|id| id.as_str() == "E164");
+    if rules.is_empty() && own_rewards.is_empty() && !owns_e164 {
         return Ok(());
     }
     // For simultaneous automatic deliveries the same deterministic selector is
@@ -1252,6 +1266,7 @@ pub(crate) fn settle_field_gains(
         cells
     };
     let mut rewards = Vec::new();
+    let mut e164_sheep = 0u32;
     for cell in order {
         if cell >= FARM_CELLS || existing[cell] || !final_tiles[cell] {
             return Err("invalid field placement sequence".into());
@@ -1265,6 +1280,9 @@ pub(crate) fn settle_field_gains(
             adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
         };
         rewards.extend_from_slice(&own_rewards);
+        if owns_e164 && event.is_plow {
+            e164_sheep = e164_sheep.saturating_add(1);
+        }
         rewards.extend(collect_other_player_field_gain_rewards(
             players.len(),
             &event,
@@ -1275,13 +1293,34 @@ pub(crate) fn settle_field_gains(
     if existing != final_tiles {
         return Err("incomplete field placement sequence".into());
     }
+    if e164_sheep > 0 {
+        let player = &mut game.public.players[gainer];
+        let plan = crate::card_events::auto_animal_plan(player, Animal::Sheep, e164_sheep);
+        crate::engine::place_animals(player, &plan, e164_sheep, &game.card_set.definitions)?;
+        crate::card_events::award_animal_acquisition_bonuses(&game.card_set, player)?;
+    }
     for (owner, good, amount) in rewards {
-        let stock = &mut players[owner].supply;
-        let next = stock
+        let player = &mut game.public.players[owner];
+        let before_family = player.family;
+        let next = player
+            .supply
             .get(good)
             .checked_add(amount)
             .ok_or("resource overflow")?;
-        stock.set(good, next);
+        player.supply.set(good, next);
+        if good == Good::Grain {
+            crate::card_events::settle_grain_receipt(
+                player,
+                &mut game.public.card_accumulations,
+                &mut game.public.card_uses_game,
+                round,
+                amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+            if game.public.players[owner].family != before_family {
+                crate::card_events::settle_family_growth(game, owner, before_family)?;
+            }
+        }
     }
     Ok(())
 }

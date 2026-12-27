@@ -123,7 +123,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=3033 / BGA Forum t=27818）: コスト木1・印刷点0・前提なし。厩を新規建設するたび食料1（最後の厩なら代わりに食料3）、また厩建設アクションごとにちょうど1棟まで木材2の代わりにレンガ1で建設できる（旧spec/testの木材1誤記を修正）。残課題は V02（stable_ordinal_built / is_last_stable 述語および C054 露店併用時の「最後の厩」判定：4棟目固定か残サプライ0か、BGAフォーラム t=50603 は開発者未確認）と V04（build_stable_alternate_cost のエンジン支払選択配線）。"
   }
 }

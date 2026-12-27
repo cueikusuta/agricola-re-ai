@@ -20,8 +20,8 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2620",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-25",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points, effect and a strategy note capping the card at 12 points (6 harvests x 2)"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -32,8 +32,8 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
-        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+        "checked_on": "2026-12-25",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text (2 or 3+ newborn animals -> 1 or 2 bonus points) and rulings; unofficial community compendium, not an official Lookout document"
       }
     ]
   },
@@ -46,29 +46,34 @@
   "effects": [
     {
       "trigger": "harvest_breeding",
-      "conditions": [
-        {
-          "predicate": "animal_type_at_least_2_3_bred",
-          "params": {}
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
           "target": "owner",
           "params": {
-            "points": 0.5,
-            "per_animal_bred": true
-          }
+            "count": "newborn_animals_kept_on_farm_this_breeding_phase",
+            "tiers": [
+              {
+                "kept_newborns": 2,
+                "points": 1
+              },
+              {
+                "kept_newborns_at_least": 3,
+                "points": 2
+              }
+            ]
+          },
+          "notes": "The tier is the total number of newborns the owner newly keeps on the farm in this breeding phase; 0 or 1 pays nothing and 4 or more still pays the 3+ tier."
         }
       ],
       "optional": false,
-      "frequency": "once_per_animal",
+      "frequency": "once_per_breeding_phase",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "During harvest breeding phase, for each animal type where 2/3+ of that animal were newly bred, gain 0.5 points per such animal"
+      "notes": "2 newborns -> 1 bonus point, 3 or more -> 2 bonus points. This is not a per-species count and not a fractional 0.5-point rate (ledger card_text pairs 2/3 with 1/2; docs/rule-decisions.md and the unofficial Compendium v4.1 read it the same way). Newborns returned to the general supply because nothing could accommodate them were never newly kept and pay nothing."
     }
   ],
   "post_play": {
@@ -77,14 +82,16 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 繁殖フェイズで農場に配置された新生家畜頭数（newborn_animals_placed: 2頭→1点 / 3頭以上→2点）のカウントトリガーが語彙・エンジンに未定義"
+      "effects: 家屋のペット枠やカード上の家畜置き場に置いた新生家畜を「農場に新しく飼う」に含めるかは出典が明示しない。本実装は供給に戻さない新生家畜を数える（ペット・カード置き場を含む）。印刷本文・Compendium v4.1 とも「農場に置いた頭数」までしか述べていない。"
     ],
     "test_case_ids": [
-      "E133-normal"
+      "E133-normal",
+      "E133-three",
+      "E133-not-triggered"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 繁殖フェイズで新たに生まれて農場に配置された家畜の頭数が2頭ならボーナス1点、3頭以上ならボーナス2点（分数2/3や種類数ではない）。残課題は新生家畜頭数トリガー基盤不足のみ。"
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "Interpretation fixed: the bonus tiers on the total newborns kept on the farm during one breeding phase - 2 newborns -> 1 point, 3 or more -> 2 points; 4+ stays at the 2-point tier, so the whole game caps at 12 points over the six harvests (the BGA wiki strategy note states the same cap). Sources: ledger card_text (primary transcription), the English text in the unofficial Compendium v4.1, and the third-party BGA card wiki. Implemented in src/cards/per_card/E133.rs with the harvest wiring in src/harvest.rs; docs/rule-decisions.md already recorded this reading in the E123-E136 block."
   }
 }

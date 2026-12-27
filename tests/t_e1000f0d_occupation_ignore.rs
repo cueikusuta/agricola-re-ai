@@ -48,20 +48,19 @@ fn a028_ignores_lessons_occupation_and_substitutes_wood_for_occupation_food() {
     g.public.players[0].played_cards.push("E129".to_owned());
 
     g.public.active_player = 1;
-    let p1_occ = g.cards.hands[1]
+    // Occupy Lessons with a legal plain play, even if the first occupation
+    // in the shuffled hand requires a choice (e.g. E145).
+    let lessons = g.cards.hands[1]
         .iter()
-        .find(|id| {
-            g.card_set
-                .definition(id)
-                .is_some_and(|d| d.kind == agricola_re_ai::cards::CardKind::Occupation)
+        .map(|id| Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: id.clone(),
+            },
         })
-        .cloned()
-        .unwrap();
-    g.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation { card_id: p1_occ },
-    })
-    .unwrap();
+        .find(|action| g.validate_action(action).is_ok())
+        .expect("player 1 needs a playable occupation without a choice");
+    g.apply(lessons).unwrap();
 
     assert!(g.legal_spaces().contains(&Space::Lessons));
     g.apply(Action {

@@ -27,6 +27,92 @@
       "expected": {
         "food_delta": 0
       }
+    },
+    {
+      "id": "A053-eight",
+      "scope": "effect_only",
+      "setup": {
+        "resources_gained": 8
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "A053-spent-in-same-action",
+      "scope": "effect_only",
+      "setup": {
+        "resources_gained": 7,
+        "resources_spent": 1
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "A053-resource-market",
+      "scope": "effect_only",
+      "setup": {
+        "resources_gained": 7,
+        "via": "resource_market"
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "A053-card-gain",
+      "scope": "effect_only",
+      "setup": {
+        "resources_gained": 7,
+        "via": "card_effect"
+      },
+      "action": {
+        "run_round": true
+      },
+      "expected": {
+        "food_delta": 2
+      }
+    },
+    {
+      "id": "A053-feed-same-harvest",
+      "scope": "effect_only",
+      "setup": {
+        "round": 4,
+        "resources_gained": 7,
+        "food": 2
+      },
+      "action": {
+        "final_worker": true,
+        "run_harvest": true
+      },
+      "expected": {
+        "preview_food": 4,
+        "food_after_feeding": 0,
+        "begging_cards": 0
+      }
+    },
+    {
+      "id": "A053-old-save",
+      "scope": "saved_replay",
+      "setup": {
+        "resources_gained": 7
+      },
+      "action": {
+        "load_save_and_finish_round": true
+      },
+      "expected": {
+        "food_delta": 2
+      }
     }
   ]
 }

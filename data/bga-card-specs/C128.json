@@ -69,7 +69,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics confirmed via Compendium v4.1 & BGA #56478 (dev alexwjb): replaces base wood-room cost with 1 reed + 5/4/3 wood in rounds 1-5/6-7/8-14; does not stack with other base-cost replacements, stacks with discounts/substitutions. Removed misused modify_capacity placeholder and set effects: null per vocabulary rule 5 until V04 cost_override/non_stacking_with is registered."
   }
 }

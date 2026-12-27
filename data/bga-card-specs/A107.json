@@ -47,7 +47,9 @@
             "spaces": [
               "forest",
               "copse",
+              "grove",
               "clay_pit",
+              "hollow",
               "reed_bank",
               "western_quarry",
               "eastern_quarry"
@@ -83,7 +85,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Evaluate the number of resources on the material accumulation space BEFORE normal removal; grant food AFTER the action."
+      "notes": "Apply to any building-material accumulation space (including Grove and Hollow). Snapshot its resource count BEFORE the action removes the pile; grant food AFTER the action."
     },
     {
       "trigger": "after_worker_space",
@@ -94,7 +96,9 @@
             "spaces": [
               "forest",
               "copse",
+              "grove",
               "clay_pit",
+              "hollow",
               "reed_bank",
               "western_quarry",
               "eastern_quarry"
@@ -130,7 +134,7 @@
       "snapshot": "before_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "Evaluate the number of resources on the material accumulation space BEFORE normal removal; grant food AFTER the action."
+      "notes": "Apply to any building-material accumulation space (including Grove and Hollow). Snapshot its resource count BEFORE the action removes the pile; grant food AFTER the action."
     },
     {
       "trigger": "after_worker_space",
@@ -141,7 +145,9 @@
             "spaces": [
               "forest",
               "copse",
+              "grove",
               "clay_pit",
+              "hollow",
               "reed_bank",
               "western_quarry",
               "eastern_quarry"
@@ -177,7 +183,7 @@
       "snapshot": "before_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "Evaluate the number of resources on the material accumulation space BEFORE normal removal; grant food AFTER the action."
+      "notes": "Apply to any building-material accumulation space (including Grove and Hollow). Snapshot its resource count BEFORE the action removes the pile; grant food AFTER the action."
     }
   ],
   "post_play": {
@@ -191,11 +197,16 @@
       "A107-not-triggered",
       "A107-boundary",
       "A107-food-space",
-      "A107-second-worker-correct"
+      "A107-second-worker-correct",
+      "A107-third-worker-correct",
+      "A107-third-worker-boundary",
+      "A107-grove-material-space",
+      "A107-hollow-material-space",
+      "A107-no-card-specific-cost"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "For 1st/2nd/3rd worker: compare the building-resource pile's PRE-use count with exactly 5/4/3, then give food after normal pickup."
+    "implementation_status": "tested",
+    "notes": "For 1st/2nd/3rd worker: compare the pre-use building-material pile with exactly 5/4/3, then give food after normal pickup. The generic printed material-accumulation scope includes Grove and Hollow."
   }
 }

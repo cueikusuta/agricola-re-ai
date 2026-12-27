@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-11-13",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against Rust CardDefinition in verified_round_and_harvest_cards(): MinorImprovement, cost Wood 1, points 0, AfterWorkerGainIfUsed { space: GrainSeeds, required_space: Farmland, good: Food, amount: 3 }. Zero diff."
   }
 }

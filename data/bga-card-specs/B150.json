@@ -98,7 +98,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Farm Expansion/Major Improvement used: pay food 1 to use the other empty space with same worker. Once per round max. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

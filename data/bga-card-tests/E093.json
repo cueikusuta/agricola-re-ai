@@ -45,14 +45,16 @@
       "action": {
         "play": "E093",
         "round_1_first_turn": true,
-        "place_person": true,
+        "round_1_place_person": true,
+        "round_1_returning_home": true,
         "round_2_first_turn": true,
-        "place_person": true
+        "round_2_place_person": true
       },
       "expected": {
-        "people_in_supply": 1,
+        "people_in_supply": 2,
         "total_placed": 2
-      }
+      },
+      "notes": "Observed right after the round 2 placement. The round 1 person returned to supply in the returning home phase, so supply goes 3 -> 2 -> 3 -> 2 and the family does not grow."
     }
   ]
 }

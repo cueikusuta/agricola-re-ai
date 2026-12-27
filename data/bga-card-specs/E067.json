@@ -106,7 +106,7 @@
     ],
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics settled against BGA wiki (?p=2686), Compendium v4.1, and Lookout 2016 Appendix p.2: 1 reed cost, 1 VP, no prerequisites; each time owner uses Grain Seeds, gain 1 additional grain per owned baking improvement (major or minor with Bake Bread conversion). Normalized trigger/predicate from non-standard on_use_grain_utilization/space_is to canonical after_worker_space/worker_space_used. Kept needs_resolution fail-closed due to V02 'baking_improvements' count source blocker."
   }
 }

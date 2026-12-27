@@ -101,7 +101,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
+  "implementation_status": "tested",
   "notes": "Min of counts of major_improvement (A031), minor_improvement (played minor improvements in front of owner, excluding hand/passed), and occupation (C004; includes B133 itself). Third-party BGA wiki check only; not official Lookout verification. Pre-scoring design fixed in docs/rule-decisions.md (Issue #699): resolve once in Game::next_worker_or_round after Round 14 harvest/round-end/pending completion and before finished=true, while keeping score_with_cards/standings_with_cards read-only so repeated UI/API calls never double-grant. Test contract expanded to 10 cases covering Issue #699 regressions."
  }
 }

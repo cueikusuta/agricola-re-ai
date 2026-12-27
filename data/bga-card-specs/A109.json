@@ -98,7 +98,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Decision (Issue #390, 2026-12-12, recorded in docs/rule-decisions.md): fires when a minor improvement is played from hand via a Major or Minor Improvement action (Major Improvement space, or the House Redevelopment follow-up). Not for the minor-improvement-only follow-ups (Meeting Place, Basic Wish for Children), for Lessons, for card-granted Minor-only actions, or for market purchases of major improvements. Meeting Place + PlayMinor, Major Improvement + PlayMinorChoice, and card-granted RoundSpaceGrantedAction::MinorImprovement flags (plus B049 gate separation) are fixed; the remaining open item is the House Redevelopment minor-from-hand path (tracked in Issue #2553)."
   }
 }

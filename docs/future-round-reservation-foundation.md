@@ -1,7 +1,7 @@
 # 未来ラウンド予約基盤（Issue #629）
 
-対象7枚は能力の検証例であり、カード定義の追加は対象外。以下のテストは
-既存カードをそのまま変更して実装するものではなく、同じ能力を持つ試験用定義を使う。
+対象7枚は能力の検証例であり、通常の配札対象への追加は対象外。A089は
+通常配札に入らない専用の職業定義を使い、ほかの例は同じ能力を持つ試験用定義を使う。
 
 | 対象 | 配置・発火に対応する能力 | テスト |
 |---|---|---|
@@ -80,3 +80,38 @@ PR #660 のレビュー指摘（新語彙が語彙正本に未追記）に対し
 実装上、`Game::start_round` は盤上の補充量を先に更新し、その後に自動回収を処理する。上の5枚は累積量も食料も参照せず、変更するのは所有者の建設資材だけなので、この内部順とルールの順で結果は変わらない。[C111の開始前判定](rule-decisions.md)は井戸の食料を足す前の食料で行う。これを他の割り込みや選択付き予約の一般的な優先順位とはしない。
 
 #1548 と `tests/ch04_round_space_e2e.rs` は、R4のC074・C118と別席のC077、R6のC078・C118・C079の同時回収、R14までの再演、井戸の判定境界を検証する。保存の形式とv5の両ハッシュは変えない。復元時は、銀行から同じ建設資材を繰り返し受け取る自動予約について、保存された所有者・ラウンド・カード・給付内容と件数をプレイ履歴から再現した結果に照合する。
+
+## 2026-12-23 追記：動物コスト将来ラウンドスペース配置バリアント（Issue #2283 / 旧 #2077 の 2/3）
+
+B157 塩作り（Salter）「いつでも、農場に飼っている羊/猪/牛を1頭払える。そうしたなら、その先3/5/7ラウンドスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」を支える語彙として、`AnytimeActionKind` に `PlaceOnFutureRoundSpacesAnimalCost { animal_choices, payload, targets, allow_batch_quantity }` を追加した（`src/cards/types.rs`）。
+
+- **ペイロード**: `AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal }`（`src/engine/types.rs`）。選択した家畜1頭を運ぶ。
+- **可用性判定** (`legal_anytime_actions`): `targets.resolve` が現在より後のラウンド（≤14）を1つ以上解決し、かつ `animal_choices` のいずれかを農場（牧場/厩舎）に1頭以上飼っている場合に、各家畜ごとに `FreeAction::CardAnytime` を生成する。
+- **適用** (`execute_card_anytime`): ペイロードから家畜を取り出し、`animal_choices` に含まれることを確認した上で `remove_one_animal_from_farm` で農場から1頭除去し、`targets` の各ラウンドに `schedule_round_space_delivery` で `payload` を配置する。`qty` は常に1（カード文「1頭払える」）。
+
+### OSS 公式資料との照合（同種の仕組み）
+
+| 項目 | 内容 |
+|---|---|
+| 参照先 | titanxxh/open-agricola（Apache-2.0、全888枚 Revised Edition 対応のオープンソースAgricola実装）B157 Salter: https://github.com/titanxxh/open-agricola/blob/main/shared/cards/B/B157_Salter.ts |
+| 同種の仕組み | いつでも農場の羊/豚/牛を1頭払い、将来ラウンドスペースに食料を配置し、ラウンド開始時に受け取る |
+| 採用した点 | 家畜コスト支払い → ラウンドスペース配置 → ラウンド開始受取という一連の流れ；配置先の解決は既存の `RoundSpaceTargets`（オフセット3/5/7 ＝ ラウンド+3/+5/+7）に寄せて配送メカニズムを共用 |
+| 採用しなかった点①（理由） | open-agricolaは選んだ家畜種ごとに配置ラウンドを分離（sheep→+3, boar→+5, cattle→+7 の `SCHEDULE` テーブル）。当実装ではどの家畜を払っても3/5/7の全スペースに各1食料を配置。理由：カード原文「その先3/5/7ラウンドスペースに食料1ずつ置く」は配置先スペースを3つ列挙したもので、家畜の種類で配置先を変える記述はなく、家畜選択はコストの支払いのみ。 |
+| 採用しなかった点②（理由） | open-agricolaはノードツリー＋リスナー＋アドホックアクションのカードごと命令型実装。当実装は既存の宣言的 `AnytimeSpec` / `FreeAction::CardAnytime` 語彙と、同基盤の `PlaceOnFutureRoundSpaces`（B069）と同じ engine の match アーム群に寄せる。理由：エンジンの再設計は本語彙追加のスコープ外であり、既存バリアントとの語彙整合を優先。 |
+| ルール典拠 | Lookout 2016年改訂版ルール pp.2、6–9 と付録 pp.3–4, 6（ラウンドスペースへの配置とラウンド開始時の受取）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf ; B157カード原文（BGA台帳）: https://agricola.cloudfree.jp/?p=3100 |
+
+## 2026-12-23 追記：A089 の各スペース任意確定と対応表・仕様・実装の整合確認（Issue #1969）
+
+印刷本文（`data/bga-card-base-ledger.csv` A089 行の原文転記および `bga.references[1]` の日本語印刷カード画像）に基づき、A089 厩設計士の +3/+6/+9 ラウンドスペース配置は**各スペース任意（部分集合選択、0〜3個、14以下、手元の残り厩数まで）**と確定している。上表の他6枚（B014/B018/B093/B096/D091/E028）の記述・仕様・実装は変更しない。
+
+- **先行統合済み（PR #2911、`Refs #1969`）**:
+  - `data/bga-card-specs/A089.json`: `effects[0]` を `optional: true` / `decision_owner: "owner"` / `selection: "any_subset"`（`offsets: [3, 6, 9]`, `relative_to: "current_play_round"`, `max_round: 14`, `overflow: "ignore"`）へ更新し、`review.test_case_ids` に `A089-decline-all` を追加。`review.status` は `bga_checked`、通常配札対象外。
+  - `data/bga-card-tests/A089.json`: `A089-normal`（部分集合 `[5, 11]`）、`A089-boundary`（`[9, 12]`、15無視）、`A089-decline-all`（`[]`）。
+  - `docs/rule-decisions.md`: 2026-12-04 節の A089 確定解釈を任意部分集合選択へ更新（14超非配置・手番外裁定は維持）。
+  - 実装・テスト: `src/hard_cluster_2_ops.rs`（`RoundSpaceTargets::ChooseOffsets { offsets: [3, 6, 9], min: 0, max: 3 }`、`on_play` の自動全件予約をエラー拒否）、`src/round_boundary.rs`、`src/web.rs`、`web/index.html`、`tests/ch04_round_space_e2e.rs`（`fixture_a089_owner_selects_stables_and_replay_recreates_selection`）。A089 についてはブラウザー UI の授業選択とラウンド開始時の無料建設・辞退オファーが接続済み（通常配札対象外のまま）。
+- **今回の非 Rust 補足整備**:
+  - `data/bga-card-specs/A089.json` の `review.checked_by` / `review.checked_on` を `bga.references[1]`（`A089.jpg`, `2026-12-23`）と同期（`implementation_status: "not_started"` は通常配札対象外のため `data/bga-card-base-ledger.csv` と一致させたまま維持）。
+  - `docs/bga-card-effect-vocabulary.md` の古い `needs_resolution` 記述を更新し、V09 節に `selection: "any_subset"` の契約（`ChooseOffsets` との対応）を追記。
+- **残論点・本 PR 対象外**:
+  - `docs/vocab-design/future-round-deliveries.md` の U4（4棟上限チェック時点）および U1（`overflow: "ignore"` と `"discard"` の表記統一）は既存のまま維持。
+  - `src/future_round_policy_ops.rs`（Issue #635 由来の `OffsetPlacementPolicy` パラメータ化ヘルパー）の doc コメント整理等は非 Rust PR の対象外として未変更。

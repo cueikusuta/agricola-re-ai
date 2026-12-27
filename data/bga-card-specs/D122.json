@@ -92,7 +92,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1] V10: docs/vocab-design/anytime-free-actions.md の購入窓共通案とD122個別例で給餌時の受付が一致しない。台帳の「いつでも」を狭めず、窓の割当と全窓共通のラウンド別回数管理は実装時に検証する。"
+      "effects[1] V10: docs/vocab-design/anytime-free-actions.md の購入窓共通案（§5.2、給餌時を含む）とD122個別例（§5.3、own_turn_before_work / own_turn_after_work のみ）が一致しない。main の実装（src/cards/per_card/d122.rs、PR #3275 / Issue #3260）は現行エンジンの V10 受付窓に合わせて [OwnTurnBeforeWork, OwnTurnAfterWork] を宣言している。給餌時・ラウンド境界・他プレイヤー手番中の受付は V10 境界配線（Issue #2636）未着のため未対応。全窓共通のラウンド別回数管理は public.card_uses（Game::start_round でクリア）で検証済み。"
     ],
     "test_case_ids": [
       "D122-on-play-gain-clay",
@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：2〜4人用。登場時にレンガ2を得る。各ラウンド1回まで、いつでも食料2でレンガ2を購入できる。"
+    "implementation_status": "tested",
+    "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：2〜4人用。登場時にレンガ2を得る。各ラウンド1回まで、いつでも食料2でレンガ2を購入できる。実装（PR #3275 / Issue #3260）: src/cards/per_card/d122.rs。効果0は CardEffect::OnPlayGain（レンガ=Good::Clay、Issue #423 正規化）、効果1は V10 CardEffect::Anytime 交換（allowed_windows: [OwnTurnBeforeWork, OwnTurnAfterWork]、food 2 -> clay 2、once_per_round、allow_batch_quantity: false、reversible_until_barrier）。登場時の獲得は購入回数に含めない（card_uses を書かない）。"
   }
 }

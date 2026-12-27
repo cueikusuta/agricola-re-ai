@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Lane-C Batch C0 (2026-12-14): BGA/Compendium/PlayAgricola/Appendix semantics resolved (cost 1 food, no prereq, 0 VP, immediate floor(clay/2) gain, traveling card passed to left neighbor's hand). Known Rust discrepancy (out of scope for spec PR): src/cards/presets.rs:705 currently sets post_play to PlayedArea instead of LeftNeighborHand. Official physical printed card check (2016 base A005) remains required before promoting docs/card-catalog-ae-audit.csv from unverified."
   }
 }

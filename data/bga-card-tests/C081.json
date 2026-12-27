@@ -5,13 +5,117 @@
     {
       "id": "C081-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "wood": 2,
+        "clay": 2,
+        "reed": 1,
+        "stone": 1
+      },
       "action": {
         "play": "C081"
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "markers": {
+          "wood": 2,
+          "clay": 2,
+          "reed": 2,
+          "stone": 2
+        }
+      },
+      "notes": "Play through the MajorImprovement space; cost wood 1 + clay 1 paid."
+    },
+    {
+      "id": "C081-trigger-wood",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "markers_wood": 2
+      },
+      "action": {
+        "other_player_takes": {
+          "good": "wood",
+          "amount": 6
+        }
+      },
+      "expected": {
+        "owner_wood_delta": 1,
+        "markers_wood": 1
       }
+    },
+    {
+      "id": "C081-threshold-not-met",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "markers_wood": 2
+      },
+      "action": {
+        "other_player_takes": {
+          "good": "wood",
+          "amount": 4
+        }
+      },
+      "expected": {
+        "owner_wood_delta": 0,
+        "markers_wood": 2
+      }
+    },
+    {
+      "id": "C081-owner-take",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "markers_wood": 2
+      },
+      "action": {
+        "owner_takes": {
+          "good": "wood",
+          "amount": 5
+        }
+      },
+      "expected": {
+        "owner_wood_delta": 6,
+        "markers_wood": 1
+      },
+      "notes": "The owner's own take counts (あなたを含む): 5 taken + 1 granted."
+    },
+    {
+      "id": "C081-exhausted",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "markers_wood": 0,
+        "markers_clay": 2,
+        "markers_reed": 2,
+        "markers_stone": 2
+      },
+      "action": {
+        "other_player_takes": {
+          "good": "wood",
+          "amount": 6
+        }
+      },
+      "expected": {
+        "owner_wood_delta": 0
+      },
+      "notes": "Only 2 markers per kind exist; an exhausted kind grants nothing."
+    },
+    {
+      "id": "C081-prerequisite-not-met",
+      "scope": "effect_only",
+      "setup": {
+        "wood": 2,
+        "clay": 2,
+        "reed": 0,
+        "stone": 1
+      },
+      "action": {
+        "play": "C081"
+      },
+      "expected": {
+        "play_rejected": true
+      },
+      "notes": "resource_at_least reed 1 (and stone 1) is all-of."
     }
   ]
 }

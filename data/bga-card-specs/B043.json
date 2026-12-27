@@ -153,7 +153,7 @@
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed payment is one choice: 2 wood or 2 clay. Grain Seeds schedules food for the next 3 rounds; Vegetable Seeds for the next 2. See the printed card and the existing slash-order ruling."
   }
 }

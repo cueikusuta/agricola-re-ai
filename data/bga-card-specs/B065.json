@@ -46,6 +46,35 @@
   "play": {
     "action": "minor_improvement",
     "cost": null,
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 2
+          }
+        }
+      ]
+    },
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": "2 木/2 レンガ/2 石"
@@ -112,7 +141,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Mapping confirmed (Compendium v4.1): paid wood/clay/stone places 1 grain on next 2/3/4 round spaces respectively. Kept needs_resolution due to OR-choice play.cost and paid-material-dependent vocabulary gap."
   }
 }

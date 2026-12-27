@@ -522,8 +522,17 @@ pub fn major_improvement_matches(imp: Improvement, filter: &ImprovementFilter) -
     true
 }
 
-/// Evaluate `improvement_matches` against a Minor Improvement [`CardDefinition`].
+/// Round-independent query. Use the round-aware variant for ByRound costs.
 pub fn minor_card_matches(def: &CardDefinition, filter: &ImprovementFilter) -> bool {
+    minor_card_matches_in_round(def, filter, 0)
+}
+
+/// Evaluate the printed alternatives available in the specified round.
+pub fn minor_card_matches_in_round(
+    def: &CardDefinition,
+    filter: &ImprovementFilter,
+    round: u8,
+) -> bool {
     if def.kind != CardKind::MinorImprovement {
         return false;
     }
@@ -534,13 +543,8 @@ pub fn minor_card_matches(def: &CardDefinition, filter: &ImprovementFilter) -> b
     }
     if let Some(good) = filter.cost_includes_good {
         let min_amt = filter.cost_min_amount.unwrap_or(1);
-        let paid: u32 = def
-            .cost
-            .iter()
-            .filter(|&&(g, _)| g == good)
-            .map(|&(_, amt)| amt)
-            .sum();
-        if paid < min_amt {
+        let printed = crate::cards::printed_minor_improvement_cost(def, round);
+        if !printed.iter().any(|&(g, n)| g == good && n >= min_amt) && min_amt > 0 {
             return false;
         }
     }
@@ -757,4 +761,39 @@ const fn is_accumulation_space(space: Space) -> bool {
             | Space::PigMarket
             | Space::CattleMarket
     )
+}
+
+#[cfg(test)]
+mod printed_cost_tests {
+    use super::*;
+    use crate::cards::{verified_band_a_cards, verified_band_d_cards};
+    use crate::model::{Config, Game};
+
+    #[test]
+    fn d080_counts_a064_clay_alternative_with_its_fixed_wood() {
+        let mill = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A064")
+            .unwrap();
+        let mut filter = ImprovementFilter {
+            cost_includes_good: Some(Good::Clay),
+            cost_min_amount: Some(2),
+            ..Default::default()
+        };
+        assert!(minor_card_matches(&mill, &filter));
+        filter.cost_min_amount = Some(5);
+        assert!(!minor_card_matches(&mill, &filter));
+
+        let cost = crate::cards::printed_minor_improvement_cost(&mill, 1);
+        assert!(cost.contains(&(Good::Wood, 1)));
+        assert!(cost.contains(&(Good::Clay, 4)));
+        assert!(cost.contains(&(Good::Stone, 2)));
+        let mut game = Game::new(Config::default());
+        let player = &mut game.public.players[0];
+        player.played_cards.push("D080".into());
+        let before = player.supply.get(Good::Stone);
+        let cards = verified_band_d_cards();
+        crate::engine::grant_after_improvement_printed_cost_gain(player, &cards, &cost).unwrap();
+        assert_eq!(player.supply.get(Good::Stone), before + 1);
+    }
 }

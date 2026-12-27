@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Semantics resolved (Compendium v4.1 + BGA wiki): no play prerequisite; when played as the owner's first occupation (0 own occupations before play), immediately gain 1 food per other occupation already in play by any player, capped at 7 food. If the owner already has >=1 occupation in play, the card can still be played for 0 food. Remains needs_resolution solely due to V02 count source and before_event condition timing in the engine."
   }
 }

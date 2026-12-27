@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Place 1 field tile on rounds +7/+8/+9; plow it at each marked round's start."
   }
 }

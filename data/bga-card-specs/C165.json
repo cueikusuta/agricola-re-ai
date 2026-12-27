@@ -68,7 +68,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA bug #200695)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2924), and BGA bug #200695: on play, in addition to the normal occupation cost, pay 1 food per remaining harvest (R4/7/9/11/13/14; 6 in R1..4 work phase down to 1 in R14 work phase) to immediately gain 1 cattle and 1 wild boar; if forced to play (e.g. via A003 Paper Knife) and unable to pay, it may not be played and is removed from the game. Kept effects:null and needs_resolution pending V02 remaining_harvests and mandatory on-play cost-gate vocabulary."
   }
 }

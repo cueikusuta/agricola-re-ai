@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "After each field phase: may bake exactly 1 grain into food; not a Bake Bread action."
   }
 }

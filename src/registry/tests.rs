@@ -182,30 +182,109 @@ fn registry_digest_changes_on_mutation() {
 }
 
 #[test]
-fn event_index_populated() {
-    let review = CardReview::unverified("A001");
-    let registry = CardRegistryBuilder::new()
-        .add_card(
-            "A001".into(),
-            CardKind::Occupation,
-            vec![],
-            0,
-            vec![crate::cards::CardEffect::AfterWorkerGain {
-                space: crate::model::Space::Forest,
-                good: crate::model::Good::Wood,
+fn add_card_indexes_exact_event_buckets() {
+    use crate::cards::{
+        CardEffect, HarvestFieldRule, PassiveRule, PlowFieldTrigger, SpendResourceTrigger,
+    };
+    use crate::model::{Good, Space};
+
+    let mut builder = CardRegistryBuilder::new();
+    for (id, effects) in [
+        (
+            "A001",
+            vec![CardEffect::AfterWorkerGain {
+                space: Space::Forest,
+                good: Good::Wood,
                 amount: 1,
             }],
-            None,
-            PostPlayDestination::PlayedArea,
-            review,
-        )
-        .unwrap()
-        .freeze()
-        .unwrap();
-
-    let candidates = registry.event_candidates(EventKind::WorkerPlaced);
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(candidates[0], CardId::from_raw(1));
+        ),
+        (
+            "A002",
+            vec![CardEffect::OnPlayGain {
+                good: Good::Food,
+                amount: 1,
+            }],
+        ),
+        (
+            "A003",
+            vec![CardEffect::StartRoundGain {
+                good: Good::Wood,
+                amount: 1,
+                house: None,
+                rooms: None,
+            }],
+        ),
+        (
+            "A004",
+            vec![CardEffect::HarvestFieldGain {
+                rule: HarvestFieldRule::MixedFields,
+                good: Good::Food,
+                amount: 1,
+            }],
+        ),
+        // Both effects register for worker placement. Granted sows also
+        // need their own dispatch when no worker was placed.
+        (
+            "A005",
+            vec![
+                CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount: 1 },
+                CardEffect::Passive {
+                    rule: PassiveRule::SpecialFoodFirstAccumulationLivestock,
+                },
+            ],
+        ),
+        (
+            "A006",
+            vec![CardEffect::Passive {
+                rule: PassiveRule::HousingSpace(1),
+            }],
+        ),
+        (
+            "A007",
+            vec![CardEffect::PlowField {
+                trigger: PlowFieldTrigger::AfterMajorImprovement,
+                amount: 1,
+                optional: false,
+                once_per_game: false,
+                cost: None,
+            }],
+        ),
+        (
+            "A008",
+            vec![CardEffect::SpendResource {
+                trigger: SpendResourceTrigger::AfterBakeBread,
+                options: vec![],
+                optional: true,
+            }],
+        ),
+    ] {
+        builder = builder
+            .add_card(
+                id.into(),
+                CardKind::Occupation,
+                vec![],
+                0,
+                effects,
+                None,
+                PostPlayDestination::PlayedArea,
+                CardReview::unverified(id),
+            )
+            .unwrap();
+    }
+    let registry = builder.freeze().unwrap();
+    for &kind in EventKind::all() {
+        let expected: &[CardId] = match kind {
+            EventKind::WorkerPlaced => &[CardId(1), CardId(5), CardId(5)],
+            EventKind::CardPlayed => &[CardId(2)],
+            EventKind::RoundStart => &[CardId(3)],
+            EventKind::Harvest => &[CardId(4)],
+            EventKind::AfterSow => &[CardId(5)],
+            EventKind::ClayConstruction => &[CardId(7)],
+            EventKind::AfterBakeBread => &[CardId(8)],
+            _ => &[],
+        };
+        assert_eq!(registry.event_candidates(kind), expected, "{kind:?}");
+    }
 }
 
 #[test]

@@ -49,7 +49,7 @@
           "params": {
             "action": "This card is an action space only you can use. If every other player has more rooms than you, you may take Day Laborer, Build Room, AND Major Improvement actions (all three)."
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "Owner-only personal action space (3+ players), usable only while every other player has strictly more rooms. Grants Day Laborer (+2 food without Space::DayLaborer triggers), optional Build Room at the ordinary round-based cost (C128 staircase and A123 substitution included), and an optional Major Improvement purchase (major only) that follows the ordinary purchase path (B067 before-bake gains fire before the purchase, E144 wares salesman fires after it)."
         }
       ],
       "optional": false,
@@ -65,21 +65,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: card becomes exclusive action space with compound action (3 actions in one) needs action-space formalization",
-      "effects: condition 'every other player has more rooms' needs precise room-count comparison predicate",
-      "effects: 'Day Laborer' action here does not trigger day-laborer combos (e.g., Furrow Assistant) per wiki note",
-      "effects: Major Improvement only (no Minor Improvement) restriction needs action-type filter"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D127-condition-met-take-all-three",
       "D127-condition-not-met-cannot-use",
       "D127-no-day-laborer-combo"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. Card acts as personal action space. Usable only if all other players have strictly more rooms. Grants Day Laborer + Build Room + Major Improvement as a combined action. Does not trigger Day Laborer combos. Only Major Improvements (not Minor). Status: needs_resolution due to complex action-space and condition formalization."
+    "checked_by": "AI source comparison & Rust implementation",
+    "checked_on": "2026-12-10",
+    "implementation_status": "tested",
+    "notes": "The existing HardworkingManPersonalSpace passive enables the owner-only space when all opponents have more rooms. Detail::HardworkingMan supports building rooms and buying a major improvement after gaining two food without Day Laborer triggers."
   }
 }

@@ -27,3 +27,9 @@
 ## 4. 観測隔離と互換性
 - AI 観測 API へは未公開手札・内部 RNG シード・未公開ラウンド順を渡さない。
 - `src/legal_action_api.rs` は `PublicState` / `PublicStateHashMaterialV5` を変更せず、既存セーブ・リプレイ・M1/M2/M7 ベンチマークと完全互換を保つ。
+
+## 5. describe / preview / commit（Issue #2651）
+
+`Episode`（`src/api.rs`）に段階契約を固定した: `describe_action_details` / `describe_free_action_details`（読み取り専用ヒント・窓・残回数）、`preview_action_details` / `preview_free_action_details` / `validate_free`（クローン上 `apply` / `apply_free` の読み取り専用検査）、`commit_action_details` / `commit_free_action_details`（`request_id` と `observation_version` を照合し、最新状態でエンジン再検証してから一度だけ適用。再送はレシート再利用）。HTTP 側は `POST /api/action_details/describe|preview|commit` で、既存の `/api/preview`・`/api/play`・`/api/free` と同一ハンドラに接続する。詳細は `docs/legal-detail-api.md` 第6〜8節。
+
+なお `src/legal_detail_api.rs` の `validate_detail_submission` は呼び出し側供給値に対する純粋ペイロード形状検証であり、エンジン合法性の権威ではない。`Game` に対する確定判定には本節の dry-run / validate / commit 経路を使う。

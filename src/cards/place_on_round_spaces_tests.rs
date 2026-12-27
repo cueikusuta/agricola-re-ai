@@ -1,8 +1,10 @@
 //! End-to-end tests for the `place_on_round_spaces` foundation and the 14
 //! solo-unlock cards (A046, C047, C166, D047, D057, D078, D120, E041–E046,
-//! E104), plus B043 料理店 (Chophouse) from the band B pool — the first
-//! after-worker-space user of the foundation with two spaces carrying
-//! different spans (Grain Seeds → next 3 rounds, Vegetable Seeds → next 2).
+//! E104), plus B043 料理店 (Chophouse) — the first after-worker-space user of
+//! the foundation with two spaces carrying different spans (Grain Seeds → next
+//! 3 rounds, Vegetable Seeds → next 2). B043's definition now lives in
+//! `src/cards/per_card/B043.rs` (Issue #3109) and reaches this harness through
+//! the per-card collector that `verified_band_a_cards` appends.
 //! A047 格子垣 (Trellises) covers the on-play variant whose target count is
 //! the fence total already built when the card is played.
 use super::*;
@@ -21,14 +23,13 @@ fn combined_set() -> CardSet {
     CardSet { definitions }
 }
 
-/// `combined_set` plus the band B pool for B043 料理店 (Chophouse). The deck
-/// letters are disjoint, so extending cannot duplicate an id; keeping the
-/// extension local leaves the shared `combined_set` harness untouched for
-/// the existing A/C/D/E tests.
+/// The B043 料理店 (Chophouse) harness. The card is a per-card file now
+/// (`src/cards/per_card/B043.rs`, Issue #3109), so it arrives through
+/// `verified_band_a_cards` -- `combined_set` already carries it and no band B
+/// extension is needed. The named helper stays so the four B043 tests below
+/// keep saying which card they exercise.
 fn b043_set() -> CardSet {
-    let mut definitions = combined_set().definitions;
-    definitions.extend(verified_band_b_cards());
-    CardSet { definitions }
+    combined_set()
 }
 
 fn dummy_occ(id: &str) -> CardDefinition {

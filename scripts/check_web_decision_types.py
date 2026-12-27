@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Check that Web decision types and pending payload types are wired.
+
+This script runs four static, deterministic checks:
+1. Every pending view "type" emitted by the Web layer has a branch in
+   web/index.html. Otherwise the stock Web UI stops with
+   "現在のWeb操作ではこの選択を扱えません".
+2. Every JSON "type" literal used by pending/engine source files is mentioned
+   in the Web layer (src/web.rs / src/web/*.rs) or explicitly allowlisted.
+3. Every PendingKind enum variant is referenced by the Web layer or
+   explicitly allowlisted.
+4. Every variant of Custom inner op enums (currently ReturningHomeOp) is
+   referenced by the Web layer or explicitly allowlisted.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+VIEW_SOURCES = (
+    "src/web.rs",
+    "src/paper_knife.rs",
+    "src/returning_home.rs",
+)
+VIEW_SOURCE_GLOBS = ("src/web/*.rs",)
+SKIP_SOURCES = {"src/web/tests.rs"}
+UNSUPPORTED_TYPE = "unsupported"
+UNHANDLED_ALLOWLIST = {
+    "apiary_sow": "existing unhandled view",
+    "c022_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
+    "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
+    "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
+    "return_stable_for_minor": "D102: existing unhandled view",
+    "spend_resource": "existing unhandled view (shared with C057 etc.)",
+}
+UNHANDLED_PENDING_ALLOWLIST = {
+    "a092_adopt_newborn": "existing custom pending without a Web view",
+    "a159_joiner_of_the_sea": "existing custom pending without a Web view",
+    "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
+    "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
+    "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
+    "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
+    "bake_bread_optional_exchange": "existing pending context without a Web view",
+    "before_work_phase_placement": "existing pending context without a Web view",
+    "boar_spear_convert": "existing custom pending without a Web view",
+    "buy_building_resource": "existing custom pending without a Web view",
+    "c022_move_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
+    "d093_return_placed_person_home": "existing custom pending without a Web view",
+    "d159_reed_seller": "existing custom pending without a Web view",
+    "day_laborer_choice": "existing custom pending without a Web view",
+    "e166_roastmaster": "existing custom pending without a Web view",
+    "e167_dairy_crier": "existing custom pending without a Web view",
+    "full_peasant_followup": "existing custom pending without a Web view",
+    "harvest_decision_window": "existing pending context without a Web view",
+    "harvest_field_optional_exchange": "existing custom pending without a Web view",
+    "item": "E030 card effect JSON, not a pending decision payload",
+    "junior_artist_followup": "existing custom pending without a Web view",
+    "night_school_fireplace": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
+    "night_school_site_manager": "handled through returning_home helper (ConstructionOffer) without a literal in the Web layer",
+    "one_of": "E030 card effect JSON, not a pending decision payload",
+    "optional_family_growth_after_room": "existing custom pending without a Web view",
+}
+PENDING_KIND_ALLOWLIST = {
+    "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
+    "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
+    "ChoosePayment": "existing pending kind without a Web view",
+    "DelayedWellRelief": "existing pending kind without a Web view",
+    "ChooseAnimalPlacement": "existing pending kind without a Web view",
+    "BuildStable": "existing pending kind without a Web view",
+    "Renovate": "existing pending kind without a Web view",
+    "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
+    "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",
+    "RenovationPayment": "existing pending kind without a Web view",
+    "ChooseAnimalDouble": "existing pending kind without a Web view",
+    "SowOneField": "existing pending kind without a Web view",
+    "ReturnStables": "existing pending kind without a Web view",
+    "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
+    "AfterWorkerBuildFencesReplacement": "existing pending kind without a Web view",
+    "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
+    "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
+    "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
+    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
+    "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
+    "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
+    "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
+    "C152PuppeteerInterrupt": "existing pending kind without a Web view",
+    "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
+    "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
+}
+RETURNING_HOME_OP_ALLOWLIST = {
+    "Gain": "existing ReturningHomeOp (backend execution only)",
+    "GainIf": "existing ReturningHomeOp (backend execution only)",
+    "OptionalPayment": "existing ReturningHomeOp (Web presentation mixed)",
+    "CopyRoundSpace": "existing ReturningHomeOp (Web presentation mixed)",
+    "NightSchoolOccupation": "existing ReturningHomeOp (Web presentation mixed)",
+    "Choice": "existing ReturningHomeOp (Web presentation mixed)",
+    "GrantToOthers": "existing ReturningHomeOp (backend execution only)",
+    "ExtraAction": "existing ReturningHomeOp (backend execution only)",
+    "WorkerlessSpaceUse": "existing ReturningHomeOp (backend execution only)",
+    "GainPointsPerNewbornFromSpace": "existing ReturningHomeOp (backend execution only)",
+    "PaidFarmlandUse": "existing ReturningHomeOp (Web presentation mixed)",
+    "RelocateArchwayWorker": "existing ReturningHomeOp (Web presentation missing)",
+    "ApiarySowOneField": "existing ReturningHomeOp (view type apiary_sow allowlisted separately)",
+}
+CUSTOM_OP_ENUMS = (
+    ("src/returning_home.rs", "ReturningHomeOp"),
+)
+PENDING_KIND_ENUM_RE = re.compile(r'pub enum PendingKind \{(.*?)\n\}', re.S)
+PENDING_KIND_REF_RE = re.compile(r'PendingKind::([A-Za-z0-9_]+)')
+EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
+DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
+CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
+STRING_LITERAL_RE = re.compile(r'"([a-z0-9_]+)"')
+
+
+def view_sources(root: Path) -> list[Path]:
+    paths = [root / name for name in VIEW_SOURCES]
+    for pattern in VIEW_SOURCE_GLOBS:
+        paths.extend(sorted(root.glob(pattern)))
+    return [path for path in paths if path.is_file() and str(path.relative_to(root)).replace("\\", "/") not in SKIP_SOURCES]
+
+
+def web_layer_sources(root: Path) -> list[Path]:
+    paths = [root / "src/web.rs"]
+    paths.extend(sorted(root.glob("src/web/*.rs")))
+    return [path for path in paths if path.is_file() and path.relative_to(root).as_posix() != "src/web/tests.rs"]
+
+
+def emitted_decision_types(root: Path) -> dict[str, str]:
+    types: dict[str, str] = {}
+    for path in view_sources(root):
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8")
+        for match in EMITTED_TYPE_RE.finditer(text):
+            name = match.group(1)
+            if name == UNSUPPORTED_TYPE:
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            types.setdefault(name, f"{rel}:{line}")
+        if rel == "src/web/paid_plow.rs":
+            for match in DYNAMIC_PLOW_TYPE_RE.finditer(text):
+                line = text.count("\n", 0, match.start()) + 1
+                types.setdefault(match.group(1), f"{rel}:{line}")
+    return types
+
+
+def handled_decision_types(root: Path) -> set[str]:
+    html = (root / "web/index.html").read_text(encoding="utf-8")
+    return set(CLIENT_TYPE_RE.findall(html))
+
+
+def check(root: Path) -> list[tuple[str, str]]:
+    handled = handled_decision_types(root)
+    return [
+        (name, location)
+        for name, location in sorted(emitted_decision_types(root).items())
+        if name not in handled and name not in UNHANDLED_ALLOWLIST
+    ]
+
+
+def pending_payload_types(root: Path) -> dict[str, str]:
+    types: dict[str, str] = {}
+    for path in sorted(root.glob("src/**/*.rs")):
+        rel = path.relative_to(root).as_posix()
+        if "test" in rel:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in EMITTED_TYPE_RE.finditer(text):
+            name = match.group(1)
+            if name == UNSUPPORTED_TYPE:
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            types.setdefault(name, f"{rel}:{line}")
+    return types
+
+
+def web_presentation_literals(root: Path) -> set[str]:
+    literals: set[str] = set()
+    for path in web_layer_sources(root):
+        literals.update(STRING_LITERAL_RE.findall(path.read_text(encoding="utf-8")))
+    return literals
+
+
+def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
+    referenced = web_presentation_literals(root)
+    return [
+        (name, location)
+        for name, location in sorted(pending_payload_types(root).items())
+        if name not in referenced and name not in UNHANDLED_PENDING_ALLOWLIST
+    ]
+
+
+def enum_variants(root: Path, rel: str, enum_name: str) -> dict[str, str]:
+    path = root / rel
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"pub enum {re.escape(enum_name)} \{{(.*?)\n\}}", re.S)
+    match = pattern.search(text)
+    if not match:
+        return {}
+    base_line = text.count("\n", 0, match.start(1)) + 1
+    variants: dict[str, str] = {}
+    depth = 0
+    for offset, line in enumerate(match.group(1).splitlines()):
+        if depth == 0:
+            variant_match = re.match(r"    ([A-Z][A-Za-z0-9_]*)\s*[({,]", line)
+            if variant_match:
+                variants.setdefault(variant_match.group(1), f"{rel}:{base_line + offset}")
+        depth += line.count("{") + line.count("(") + line.count("[") - line.count("}") - line.count(")") - line.count("]")
+    return variants
+
+
+def pending_kind_variants(root: Path) -> dict[str, str]:
+    return enum_variants(root, "src/pending.rs", "PendingKind")
+
+
+def pending_kind_references(root: Path) -> set[str]:
+    refs: set[str] = set()
+    for path in web_layer_sources(root):
+        refs.update(PENDING_KIND_REF_RE.findall(path.read_text(encoding="utf-8")))
+    return refs
+
+
+def check_pending_kind_variants(root: Path) -> list[tuple[str, str]]:
+    refs = pending_kind_references(root)
+    return [
+        (name, location)
+        for name, location in sorted(pending_kind_variants(root).items())
+        if name not in refs and name not in PENDING_KIND_ALLOWLIST
+    ]
+
+
+def check_custom_op_variants(root: Path) -> list[tuple[str, str]]:
+    layer_text = "\n".join(path.read_text(encoding="utf-8") for path in web_layer_sources(root))
+    missing: list[tuple[str, str]] = []
+    for rel, enum_name in CUSTOM_OP_ENUMS:
+        refs = set(re.findall(rf"{re.escape(enum_name)}::([A-Za-z0-9_]+)", layer_text))
+        allowlist = RETURNING_HOME_OP_ALLOWLIST if enum_name == "ReturningHomeOp" else {}
+        for name, location in sorted(enum_variants(root, rel, enum_name).items()):
+            if name not in refs and name not in allowlist:
+                missing.append((f"{enum_name}::{name}", location))
+    return missing
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args(argv)
+    missing = check(args.root)
+    pending_missing = check_pending_payload_types(args.root)
+    kind_missing = check_pending_kind_variants(args.root)
+    op_missing = check_custom_op_variants(args.root)
+    if missing or pending_missing or kind_missing or op_missing:
+        if missing:
+            print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
+            for name, location in missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a render/submit branch for each type in web/index.html, or add it to UNHANDLED_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if pending_missing:
+            print("Pending payload types without a Web presentation reference:", file=sys.stderr)
+            for name, location in pending_missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a Web view/resolution path, or add the type to UNHANDLED_PENDING_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if kind_missing:
+            print("PendingKind variants without a Web presentation reference:", file=sys.stderr)
+            for name, location in kind_missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a Web view/resolution path, or add the variant to PENDING_KIND_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if op_missing:
+            print("Custom inner op variants without a Web layer reference:", file=sys.stderr)
+            for name, location in op_missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a Web view/resolution path, or add the variant to RETURNING_HOME_OP_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        return 1
+    print("Web decision type wiring: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

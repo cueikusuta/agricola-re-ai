@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison and user rule decision",
     "checked_on": "2026-12-10",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Using Traveling Players grants an optional extra Build Rooms action. The owner may choose an ordered sequence of legal room sites and build each room for one fewer reed. Optionality follows the user's explicit rule decision; the 2016 rulebook does not independently settle it."
   }
 }

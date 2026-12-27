@@ -98,7 +98,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN BGA wiki and the BGG transcription) gives ONE effect: after each wood accumulation space use, may build exactly 1 pasture using only the wood just taken, with 1 fence free. The previous spec's 'wooden room cost -2 wood' effect is absent from the printed card (it belongs to B013 Carpenter's Parlor) and was removed; the stale test case was replaced. Rust implementation correction is out of scope for this spec-only PR. Vocabulary: trigger after_worker_space, predicate worker_space_used(spaces), operation other/kind build_pasture_from_gained_wood with payment_scope and free_fence_segments."
   }
 }

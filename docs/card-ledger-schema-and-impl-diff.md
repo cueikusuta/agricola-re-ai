@@ -55,7 +55,7 @@
 三者を突き合わせる。テストモジュールとコメントは読む前に除去する。
 
 ```sh
-python3 scripts/card_impl_diff.py                      # docs/card-implementation-diff.{json,md}
+python3 scripts/card_impl_diff.py                      # target/card-audit/card-implementation-diff.{json,md}
 python3 scripts/card_impl_diff.py --stdout             # 標準出力に JSON
 python3 scripts/card_impl_diff.py --check              # 台帳とコードが食い違えば exit 1
 python3 scripts/card_impl_diff.py --sample-size 40
@@ -130,7 +130,7 @@ python3 scripts/card_impl_diff.py --sample-size 40
 （hard / parser-gap / hook-differs / informational / clean）のラウンドロビンで選ぶ。
 デッキだけで層化すると全件が同じ `preliminary-says-unimplemented` を持ち、
 一致率について何も言えなかったため。選ばれたカードは
-`docs/card-implementation-diff.md` の 5 節に分類付きで並ぶ。
+生成された `target/card-audit/card-implementation-diff.md`（または Actions Artifact）の 5 節に分類付きで並ぶ。
 
 ## 3. main との統合（2026-12-11）
 

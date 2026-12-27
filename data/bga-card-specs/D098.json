@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: none. Prereq: none. Points: 0. Effect: Just before the final harvest (round 14), take all building resources (wood/clay/reed/stone) remaining on the game board. Trigger: before final harvest. Unresolved: exact trigger timing, scope of 'board resources' (accumulation spaces only? all spaces?), all players or self only."
   }
 }

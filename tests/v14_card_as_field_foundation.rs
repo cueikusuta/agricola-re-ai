@@ -5,7 +5,7 @@ use agricola_re_ai::card_field::{
 };
 use agricola_re_ai::model::{Config, Crop, Game, Good, Observation, Player, Space};
 use agricola_re_ai::policy::{play_to_end, GreedyPolicy, SimpleDetails, SpacePolicy};
-use agricola_re_ai::score::{score, standings_with_cards};
+use agricola_re_ai::score::{score, standings_for_game};
 use rand_chacha::ChaCha8Rng;
 
 #[test]
@@ -128,7 +128,7 @@ fn real_match_standings_exclude_card_fields_but_keep_their_crops() {
     let p = &game.public.players[0];
     assert_eq!(p.farm_fields(), 0);
     assert_eq!(p.fields(), 2);
-    let standings = standings_with_cards(&game.public.players, &game.card_set);
+    let standings = standings_for_game(&game).unwrap();
     assert_eq!(standings.scores[0].categories["fields"], -1);
     assert_eq!(standings.scores[1].categories["fields"], -1);
 }

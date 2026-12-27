@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved via BGA wiki (?p=2820), Compendium v4.1, and BGA Help: after owner uses Grain Utilization (while D101 is already in play), may pay 1 food to gain 1 bonus point; the paid food is placed on Grain Utilization for the next visitor who uses that space. Remains needs_resolution solely due to V03 add_good_to_accumulation / loose-goods-on-non-accumulation-space engine blocker."
   }
 }

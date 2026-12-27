@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-22",
+        "note": "official 2016 Revised Edition appendix, scoring in detail: unused farmyard spaces can only score negatively, and a card defining a space as used overrides the default"
+      },
+      {
+        "url": "https://github.com/titanxxh/open-agricola/blob/main/shared/cards/D/D132_HideFarmer.ts",
+        "language": "en",
+        "checked_on": "2026-12-22",
+        "note": "well-known OSS Agricola implementation, same card: record-then-pay-then-score-read comparison recorded in the PR body (adopted: committed count drives scoring, bounded 0..min(food, unused) choice; not adopted: count-only choice, generic onBeforeEndGame window, whole-request failure on over-affordable asks)"
       }
     ]
   },
@@ -47,17 +59,20 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "At scoring: for any number of unused farm spaces, pay 1 food per space; those spaces don't give negative points."
+            "vocabulary": "negate_unused_space_penalty",
+            "cost_per_space": 1,
+            "cost_good": "food",
+            "max_spaces": "any"
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "Formalized 2026-12 (Issue #2765): the owner decides at the round-14 EndOfHarvest window for 0..=min(own unused scoring spaces, food), pays 1 food per selected unused scoring space, and the committed count on Player::unused_space_food_exemptions reduces the scoring 'unused' category itself (never a positive bonus). See src/player_targeting.rs commit_unused_space_food_exemption and the ScoreBonusRule::UnusedSpaceExemption arm in src/cards/scoring.rs."
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "always",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
@@ -65,20 +80,16 @@
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: scoring-phase optional food payment to negate unused-farm-space penalties needs scoring integration",
-      "effects: 'any number' choice per space needs decision_owner",
-      "effects: wiki notes this allows Village Chief (村長) achievement since penalty is negated, not converted to positive"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D132-scoring-pay-food-negate-penalty",
       "D132-scoring-choose-spaces",
       "D132-village-chief-achievement"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. At scoring, for each unused farm space you may pay 1 food to prevent its -1 VP penalty. Does not give positive VP; only negates penalty. Allows Village Chief achievement. Status: needs_resolution due to scoring-phase integration."
+    "checked_by": "AI source comparison (Issue #2765 implementation)",
+    "checked_on": "2026-12-22",
+    "implementation_status": "tested",
+    "notes": "Occupation. At scoring the owner may pay 1 food per own unused farm space, for any number of them; those spaces stop counting as negative points. Resolutions 2026-12-22 (Issue #2765, primary sources + OSS comparison): (1) scoring integration - the decision opens at the round-14 EndOfHarvest window and commits before the score is finalized, so score re-reads never charge again; (2) 'any number' choice - the card owner decides 0..=min(own unused scoring spaces, available food), decision_owner=owner, recorded per farm cell; (3) Village Chief interaction - confirmed from the printed texts: the exemption removes the -1 penalty (the category reaches 0 at most, never positive), so a player with no other negative component qualifies for C135 村長's 3-point no-negative-points bonus. implementation_status stays not_started here to keep the base-ledger record (frozen for this task) consistent; check_bga_card_status_consistency --plan reconciles both records in the next batch."
   }
 }

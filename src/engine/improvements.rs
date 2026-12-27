@@ -59,17 +59,21 @@ pub(super) fn major_cost_with_cards(
     i: Improvement,
     via_minor: bool,
 ) -> Result<Vec<(Good, u32)>> {
-    let base = if via_minor {
-        match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)? {
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
-                return Ok(override_cost);
-            }
-            Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
-            None => i.cost(),
+    // E109 Braid Maker: the Basketry override (1 reed + 1 stone) is the
+    // printed alternative cost of building the workshop, so it prices the
+    // improvement on both the Minor and the Major Improvement action
+    // (spec contract E109-basketry-via-major-action). The override is
+    // still consulted only when some played card sets one; cards with a
+    // None override keep the printed cost on the major action as before.
+    let base = match crate::cards::major_via_minor_cost_override_for_defs(defs, &p.played_cards, i)?
+    {
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Fixed)) => {
+            return Ok(override_cost);
         }
-    } else {
-        i.cost()
+        Some((override_cost, crate::cards::MajorCostOverrideMode::Override)) => override_cost,
+        None => i.cost(),
     };
+    let _ = via_minor;
     let scoped_discounts = crate::cards::scoped_major_discounts_for_defs(defs, &p.played_cards, i);
     let after_scoped = if scoped_discounts.is_empty() {
         base
@@ -87,7 +91,7 @@ pub(super) fn major_cost_with_cards(
     Ok(apply_global_major_discounts(p, after_scoped))
 }
 
-fn payable_major_cost_with_cards(
+pub(crate) fn payable_major_cost_with_cards(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
     i: Improvement,
@@ -112,6 +116,17 @@ fn payable_major_cost_with_plan(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<BTreeMap<Good, u32>> {
     payable_major_cost_with_plan_on_space(defs, p, i, via_minor, plan, None)
+}
+
+#[allow(dead_code)]
+pub(crate) fn major_improvement_cost_on_space_for_e123(
+    defs: &[crate::cards::CardDefinition],
+    p: &Player,
+    i: Improvement,
+    via_minor: bool,
+    active_space: Option<Space>,
+) -> Result<BTreeMap<Good, u32>> {
+    major_improvement_cost_on_space(defs, p, i, via_minor, active_space)
 }
 
 pub(crate) fn major_improvement_cost_on_space(
@@ -258,6 +273,16 @@ impl Game {
             crate::card_events::building_resources_converted_to_food_by_improvement(item),
             None,
         );
+        // E156 粘土坑所有者: a granted-action build is a 「建設」 for
+        // other players' Claypit Owner (printed cost).
+        crate::card_events::trigger_claypit_owner_improvement(
+            player_id,
+            &mut self.public.players,
+            &item.cost(),
+        )?;
+        // C137 炭焼き: a baking major build is a 「建設」 event for every
+        // seat holding the card; the builder's own seat fires too.
+        crate::card_events::trigger_charcoal_burner_for_major(&mut self.public.players, item)?;
         Ok(())
     }
 }
@@ -346,6 +371,16 @@ pub(crate) fn buy_major_for_on_play(
         crate::card_events::building_resources_converted_to_food_by_improvement(item),
         None,
     );
+    // E156 粘土坑所有者: an on-play major build is a 「建設」 for
+    // other players' Claypit Owner (printed cost).
+    crate::card_events::trigger_claypit_owner_improvement(
+        player_id,
+        &mut game.public.players,
+        &item.cost(),
+    )?;
+    // C137 炭焼き: a baking major build is a 「建設」 event for every
+    // seat holding the card; the builder's own seat fires too.
+    crate::card_events::trigger_charcoal_burner_for_major(&mut game.public.players, item)?;
     Ok(exchanged)
 }
 
@@ -358,7 +393,7 @@ pub(super) fn buy_improvement(
     item: Improvement,
     options: PurchaseArgs<'_>,
 ) -> Result<()> {
-    buy_improvement_on_space(
+    buy_improvement_with_e123_stack(
         p,
         market,
         delayed_well,
@@ -367,11 +402,12 @@ pub(super) fn buy_improvement(
         item,
         options,
         None,
+        &mut Default::default(),
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn buy_improvement_on_space(
+pub(super) fn buy_improvement_with_e123_stack(
     p: &mut Player,
     market: &mut Vec<Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
@@ -380,6 +416,57 @@ pub(super) fn buy_improvement_on_space(
     item: Improvement,
     options: PurchaseArgs<'_>,
     active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn buy_improvement_on_space_with_e123_stack(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    buy_improvement_impl(
+        p,
+        market,
+        delayed_well,
+        well_food_schedule,
+        round,
+        item,
+        options,
+        active_space,
+        e123_stacks,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn buy_improvement_impl(
+    p: &mut Player,
+    market: &mut Vec<Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    well_food_schedule: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    item: Improvement,
+    options: PurchaseArgs<'_>,
+    active_space: Option<Space>,
+    e123_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
     let PurchaseArgs {
         instant_bake,
@@ -415,21 +502,78 @@ pub(super) fn buy_improvement_on_space(
     let paid_supply = {
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
-        if exchange.is_none() {
-            let costs = payable_major_cost_with_plan_on_space(
+        let costs = if exchange.is_none() {
+            let resolved = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
                 item,
                 via_minor,
                 substitution_plan,
                 active_space,
-            )?;
-            for (good, n) in costs {
-                supply.pay(good, n)?;
+            );
+            let mut stack_paid = false;
+            let costs = match resolved {
+                Ok(costs) => costs,
+                Err(err) => {
+                    // E123 Resource Hoarder: the stack may cover the shortfall
+                    // the personal supply cannot. Recompute the discounted
+                    // base costs and let the stack test try them atomically;
+                    // only when it cannot pay in full does the original
+                    // substitution error stand.
+                    let base = major_improvement_cost_on_space(
+                        card_defs,
+                        &credit,
+                        item,
+                        via_minor,
+                        active_space,
+                    )?;
+                    let paid = base
+                        .iter()
+                        .filter(|(_, n)| **n > 0)
+                        .map(|(g, n)| (*g, *n))
+                        .collect::<std::collections::BTreeMap<_, _>>();
+                    let mut trial_supply = supply.clone();
+                    if crate::cards::per_card_generated::e123::try_pay_with_e123(
+                        e123_stacks,
+                        p,
+                        &mut trial_supply,
+                        &paid,
+                    )
+                    .map_err(|e: String| e)?
+                    {
+                        supply = trial_supply;
+                        stack_paid = true;
+                    } else {
+                        return Err(err);
+                    }
+                    paid
+                }
+            };
+            // E123 Resource Hoarder: popped top goods pay into the
+            // already-discounted cost first; the remainder comes from the
+            // personal supply. `try_pay_with_e123` is a no-op (returns
+            // false) for owners without the card or a live stack.
+            if !stack_paid {
+                let paid_from_card = crate::cards::per_card_generated::e123::try_pay_with_e123(
+                    e123_stacks,
+                    p,
+                    &mut supply,
+                    &costs,
+                )
+                .map_err(|e: String| e)?;
+                if !paid_from_card {
+                    for (good, n) in &costs {
+                        supply.pay(*good, *n)?;
+                    }
+                }
             }
-        }
-        supply
+            costs
+        } else {
+            BTreeMap::new()
+        };
+        (supply, costs)
     };
+    let (paid_supply, paid_costs) = paid_supply;
     if let Some(old) = exchange {
         if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
             return Err(
@@ -448,6 +592,12 @@ pub(super) fn buy_improvement_on_space(
     p.supply = paid_supply;
     market.remove(pos);
     p.improvements.push(item);
+    // Emit V01 AfterImprovement trigger event for major improvements.
+    crate::trigger_phase::emit_after_improvement_event(
+        item,
+        true, // is_major
+        &paid_costs,
+    );
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
             delayed_well.entry(r).or_default().push(p.id);
@@ -464,6 +614,7 @@ pub(super) fn buy_improvement_on_space(
     } else {
         bake_bread(p, instant_bake)?;
     }
+    grant_after_improvement_printed_cost_gain(p, card_defs, &item.cost())?;
     grant_animals_after_major_improvement(p, card_defs)?;
     schedule_after_major_improvement(p, card_defs, round);
     Ok(())
@@ -510,6 +661,56 @@ pub(crate) fn schedule_after_major_improvement(
             }
         }
     }
+}
+
+/// D080 レンガハンマー (Brick Hammer): after the owner resolves an improvement
+/// whose PRINTED cost contains at least `cost_min_amount` of `cost_good`, grant
+/// `amount` of `good` (printed: printed clay >= 2 -> 1 stone).
+///
+/// `printed_cost` is the built improvement's printed cost —
+/// `Improvement::cost()` for a major, `cards::printed_minor_improvement_cost`
+/// for a minor. Discounts, substitutions and the goods actually handed over
+/// never change the judgment, and only the OWNER's cards are scanned. Called
+/// from the `buy_improvement` funnel (every paid major build) and from the
+/// granted/free major builds that bypass it, so a build is counted exactly
+/// once per improvement added to a player.
+pub(crate) fn grant_after_improvement_printed_cost_gain(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    printed_cost: &[(Good, u32)],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainIfPrintedCost {
+                good,
+                amount,
+                cost_good,
+                cost_min_amount,
+            } = *effect
+            else {
+                continue;
+            };
+            let mut printed = 0;
+            for (printed_good, printed_amount) in printed_cost {
+                if *printed_good == cost_good {
+                    printed = printed.max(*printed_amount);
+                }
+            }
+            if printed < cost_min_amount {
+                continue;
+            }
+            let next = player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn grant_animals_after_major_improvement(

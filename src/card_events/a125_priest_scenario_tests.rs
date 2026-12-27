@@ -275,6 +275,7 @@ fn a125_play_pays_no_cost_and_needs_no_purse() {
         food: 2,
         grain: 1,
         vegetable: 1,
+        ..Supply::default()
     };
     game.apply(play_occupation(CARD))
         .expect("A125 must be playable at Lessons");
@@ -288,6 +289,7 @@ fn a125_play_pays_no_cost_and_needs_no_purse() {
             food: 2,
             grain: 1,
             vegetable: 1,
+            ..Supply::default()
         },
         "only +3 clay / +2 reed / +2 stone; the free occupation spends nothing"
     );
@@ -307,6 +309,7 @@ fn a125_play_pays_no_cost_and_needs_no_purse() {
             food: 0,
             grain: 0,
             vegetable: 0,
+            ..Supply::default()
         },
         "nothing is paid even from an empty purse"
     );

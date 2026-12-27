@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Immediately fence a 1-space pasture without paying wood. If you already have a pasture, the new one must touch an existing pasture. Pass the card left."
   }
 }

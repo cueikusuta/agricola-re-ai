@@ -184,12 +184,14 @@ pub(crate) fn apply_policy_action(
 ) -> Result<(), String> {
     use crate::pending::{PendingKind, PendingResolution, Transition};
     let actor = game.public.active_player;
-    if action.space != Space::DayLaborer
-        || !game.public.players[actor]
+    let c126 = action.space == Space::DayLaborer
+        && game.public.players[actor]
             .played_cards
             .iter()
-            .any(|id| id == "C126")
-    {
+            .any(|id| id == "C126");
+    let original_error = if c126 {
+        "policy action needs a player decision".to_owned()
+    } else {
         if !game.public.players[actor]
             .played_cards
             .iter()
@@ -207,44 +209,13 @@ pub(crate) fn apply_policy_action(
         };
         // The strict path can commit one of its existing defaults and still
         // fail at a later pause. Retry from the original, not the trial.
-        // Harvest resume uses the built-in details. Do not substitute these
-        // for the caller's own feeding and breeding policy.
-        if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
-            return Err(original_error);
-        }
-        let mut next = game.clone();
-        let answer = match next.apply_with_plans(action, None, None, harvest_policy) {
-            Ok(Transition::Paused(decision)) if decision.player == actor => {
-                let PendingKind::ChooseGain {
-                    source_card,
-                    options,
-                } = &decision.kind
-                else {
-                    return Err(original_error);
-                };
-                if source_card != "E122" {
-                    return Err(original_error);
-                }
-                let supply = &next.public.players[actor].supply;
-                options
-                    .iter()
-                    .filter(|choice| matches!(choice.good, Good::Wood | Good::Clay))
-                    .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
-                    .cloned()
-            }
-            _ => return Err(original_error),
-        };
-        let Some(chosen) = answer else {
-            return Err(original_error);
-        };
-        return match next.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen }) {
-            Ok(Transition::Completed) => {
-                *game = next;
-                Ok(())
-            }
-            Ok(Transition::Paused(_)) => Err(original_error),
-            Err(error) => Err(error),
-        };
+        original_error
+    };
+
+    // Harvest resume uses the built-in details. Do not substitute these
+    // for the caller's own feeding and breeding policy.
+    if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
+        return Err(original_error);
     }
 
     // Commit only if the entire action can be resolved without another
@@ -257,6 +228,19 @@ pub(crate) fn apply_policy_action(
             return Ok(());
         };
         let answer = match &decision.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if decision.player == actor && source_card == "E122" => {
+                let supply = &next.public.players[actor].supply;
+                let chosen = options
+                    .iter()
+                    .filter(|c| matches!(c.good, Good::Wood | Good::Clay))
+                    .min_by_key(|c| (supply.get(c.good), c.good != Good::Wood))
+                    .cloned()
+                    .ok_or_else(|| original_error.clone())?;
+                PendingResolution::ChooseGain { chosen }
+            }
             PendingKind::ChooseTriggerOrder { triggers, .. }
                 if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
             {
@@ -278,9 +262,13 @@ pub(crate) fn apply_policy_action(
             }
             _ => decision
                 .headless_default_resolution()
-                .ok_or("policy action needs a player decision")?,
+                .ok_or_else(|| original_error.clone())?,
         };
         step = next.resolve_pending_and_resume(answer)?;
+    }
+    if matches!(step, Transition::Completed) {
+        *game = next;
+        return Ok(());
     }
     Err("policy action did not converge".into())
 }
@@ -326,16 +314,34 @@ pub(crate) fn resolve_decision_with_clock(
 ) -> Result<(Action, DecisionOutcome), String> {
     let decision_start = Instant::now();
     // A manual D066 bake is a real action, but its optional exchange is not
-    // a guaranteed source of grain for the automatic detail policy.
+    // a guaranteed source of grain for the automatic detail policy. The same
+    // holds for Cultivation when the engine's legality (`can_sow` also
+    // accepts card-field sow targets such as E072) exceeds the automatic
+    // detail generator's farmyard-only plantings: the declined space must
+    // stay out of the automatic choice instead of failing the game on the
+    // engine's empty-detail "must cultivate" guard.
+    // The same guard applies to every space the engine lists but the
+    // guaranteed-legal fallback generator cannot detail (e.g. Lessons /
+    // ExtraLessons / MajorImprovement when the only playable cards in
+    // hand have no producible detail): stay out of the automatic choice
+    // instead of failing the whole game with "detail policy declined".
+    // The space itself remains legal for explicit details.
+    let producible: Vec<Space> = legal
+        .iter()
+        .copied()
+        .filter(|&space| fallback_detail(obs, space).is_some())
+        .collect();
+
+    // D023 開拓者の魂 (Pioneering Spirit): the owner-only space stays listed
+    // for its whole R3-5 window, but its only action is the plain Renovation,
+    // so an owner who can pay no renovation quote holds a space whose details
+    // the automatic generator cannot produce. As with the two spaces above,
+    // the declined space must stay out of the automatic choice instead of
+    // failing the game; the space itself remains legal for explicit details.
+
     let filtered;
-    let legal = if legal.contains(&Space::GrainUtilization)
-        && fallback_detail(obs, Space::GrainUtilization).is_none()
-    {
-        filtered = legal
-            .iter()
-            .copied()
-            .filter(|space| *space != Space::GrainUtilization)
-            .collect::<Vec<_>>();
+    let legal = if producible.len() < legal.len() {
+        filtered = producible;
         filtered.as_slice()
     } else {
         legal

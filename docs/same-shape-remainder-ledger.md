@@ -33,7 +33,7 @@
 | C046 | マンドリン（Mandoline） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C047 | 園芸用熊手（Garden Claw） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C048 | 農園（Farmstead） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
-| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
+| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / implemented | 実装完了（src/cards/per_card/c049.rs） |
 | C050 | 厩の庭（Stable Yard） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 
 - 修正担当の提案: C帯小進歩バッチ（C031-050）の仕様確認担当。未修正。
@@ -80,7 +80,7 @@ A001 A002 A003 A004 A006 A007 A008 A009 B001 B002 B003 B004<br>B005 B006 B007 B0
 
 | ID | カード | kind | review.status / impl | 出現箇所 | 正しい値 | 状態 |
 |---|---|---|---|---|---|---|
-| B155 | Art Teacher(美術教師)（Art Teacher） | 職業（occupation） | bga_checked / not_started | effects[1].steps `use_cumulative_space_food` `space: small_theater`（職業費用の累積食料払い） | 候補: traveling_players（未確認） | 未修正 |
+| B155 | Art Teacher(美術教師)（Art Teacher） | 職業（occupation） | bga_checked / tested | effects[1].steps `register_board_space_occupation_payment` `space: small_theater`（職業費用の累積食料払い；実装は `OnPlayRegisterBoardSpaceOccPayment` + `BoardSpaceOccupationPaymentRule::b155_art_teacher` で `Space::TravelingPlayers` を使用） | verified: traveling_players（エンジン `field_sow_occ_ops::b155_art_teacher` が `Space::TravelingPlayers` で確定） | 実装済（Issue #2008） |
 | D143 | 木材裁断師（Tree Cutter） | 職業（occupation） | needs_resolution / not_started | effects[0].conditions `accumulation_has_at_least_3_of_non_wood_resource` の `params.resources` に small_theater を含む／review.notes にも言及 | 候補: traveling_players（未確認） | 未修正 |
 | D151 | スピンドクター（Spin Doctor） | 職業（occupation） | needs_resolution / not_started | effects[0].conditions `action_space_name` `params: {name: small_theater}`、steps に occupied スペースへの追加配置許可 | 候補: traveling_players（未確認） | 未修正 |
 | E166 | 肉焼き名人（Roastmaster） | 職業（occupation） | needs_resolution / not_started | effects[0].conditions `worker_space_used` `spaces: [small_theater, fishing]`、交換効果。review notes に小劇場/Traveling Players の同一性未確認フラグ | 候補: traveling_players（未確認） | 未修正 |

@@ -413,10 +413,7 @@ fn d154_chimney_sweep_discounts_stone_renovation_and_scores_other_stone_houses()
     let base_score = score(&game.public.players[0]).total;
     game.public.players[1].house = House::Stone;
     game.public.players[2].house = House::Stone;
-    let bonuses = agricola_re_ai::cards::compute_cross_player_end_game_bonuses(
-        &game.public.players,
-        &game.card_set.definitions,
-    );
+    let bonuses = agricola_re_ai::cards::compute_cross_player_end_game_bonuses(&agricola_re_ai::score::scoring_inputs_for_game(&game).unwrap(), &game.card_set.definitions);
     assert_eq!(bonuses[0], 2);
     assert_eq!(base_score + bonuses[0], base_score + 2);
 }

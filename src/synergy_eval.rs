@@ -18,7 +18,7 @@ use crate::eval_harness::first_credit;
 use crate::evaluation::EvaluationPolicy;
 use crate::model::{Config, Good, House, Observation, Space};
 use crate::policy::{play_to_end, CardChoiceDetails, GreedyPolicy, RandomPolicy, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -705,7 +705,7 @@ fn run_single_arm(
         opponent_policy: opponent_play,
     };
     play_to_end(&mut game, &policy, &CardChoiceDetails)?;
-    let standings = standings_with_cards(&game.public.players, &game.card_set);
+    let standings = standings_for_game(&game).map_err(|e| e.to_string())?;
     let score = standings
         .scores
         .get(focus_seat)
@@ -723,6 +723,55 @@ fn run_single_arm(
         first_credit: credit,
         hand_synergy,
     })
+}
+
+/// Run the symmetric all-baseline mirror game once per seed and extract each
+/// seat's `ArmResult`. Because all seats share `baseline_draft` and
+/// `baseline_play`, the draft and play trajectories are identical for every
+/// `focus_seat` in `0..player_count`.
+fn run_baseline_seed(
+    ctx: &EvalContext<'_>,
+    baseline_draft: DraftPolicyChoice,
+    baseline_play: MatchPlayPolicy,
+) -> Result<Vec<ArmResult>, String> {
+    let player_count = ctx.setup.player_count;
+    let baseline_draft_seats = vec![baseline_draft; player_count];
+    let draft_state = run_draft_with_policies(ctx.setup, &baseline_draft_seats, ctx.catalog)?;
+    let game_config = Config {
+        seed: ctx.game_seed,
+        additional_action_space_enabled: false,
+        players: player_count,
+    };
+    let mut game = start_game_from_draft(&draft_state, ctx.card_set.clone(), game_config)?;
+    let policy = SeatMatchPolicy {
+        focus_seat: 0,
+        focus_policy: baseline_play,
+        opponent_policy: baseline_play,
+    };
+    play_to_end(&mut game, &policy, &CardChoiceDetails)?;
+    let standings = standings_for_game(&game).map_err(|e| e.to_string())?;
+    let mut results = Vec::with_capacity(player_count);
+    for focus_seat in 0..player_count {
+        let hand_synergy = hand_synergy_for_seat(&draft_state, focus_seat, ctx.catalog_by_id)?;
+        let score = standings
+            .scores
+            .get(focus_seat)
+            .map(|s| s.total)
+            .ok_or_else(|| format!("missing final score for seat {focus_seat}"))?;
+        let rank = standings
+            .rank
+            .get(focus_seat)
+            .copied()
+            .ok_or_else(|| format!("missing final rank for seat {focus_seat}"))?;
+        let credit = first_credit(&standings.rank, focus_seat)?;
+        results.push(ArmResult {
+            score,
+            rank,
+            first_credit: credit,
+            hand_synergy,
+        });
+    }
+    Ok(results)
 }
 
 /// Run a paired, seat-rotated draft + match evaluation across all seeds in
@@ -776,17 +825,10 @@ pub fn run_seat_rotated_synergy_eval(
             catalog_by_id: &catalog_by_id,
             game_seed,
         };
-        let baseline_draft_seats = vec![config.baseline_draft; config.players];
+        let baseline_results =
+            run_baseline_seed(&ctx, config.baseline_draft, config.baseline_play)?;
 
-        for focus_seat in 0..config.players {
-            let baseline = run_single_arm(
-                &ctx,
-                &baseline_draft_seats,
-                focus_seat,
-                config.baseline_play,
-                config.baseline_play,
-            )?;
-
+        for (focus_seat, baseline) in baseline_results.into_iter().enumerate() {
             let mut candidate_draft_seats = vec![config.baseline_draft; config.players];
             candidate_draft_seats[focus_seat] = config.candidate_draft;
 

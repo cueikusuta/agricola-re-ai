@@ -103,7 +103,7 @@
     ],
     "checked_by": "AI primary-source verification (C4-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Per-field granularity resolved via Compendium v4.1 and BGA bug #100442 (owner independently selects any subset of grain fields during field phase to leave unharvested and gain 1 supply grain each); non-combination with E073 Scythe on the same field confirmed via BGA #119328. Stays needs_resolution for V11 harvest-replacement vocabulary/engine hook and secondary trigger interaction."
   }
 }

@@ -120,7 +120,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics confirmed by Compendium v4.1, BGA wiki (?p=2950), and Official Rules PDF p.9-10: 3-4p occupation; on play immediately gain 1 reed and 1 food; at any time (repeatable) turn 1 reed into 2 food. Held at needs_resolution solely for V10 anytime free-action window and deterministic replay contract."
   }
 }

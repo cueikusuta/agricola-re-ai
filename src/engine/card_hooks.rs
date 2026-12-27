@@ -201,8 +201,39 @@ impl Game {
         self.public
             .players
             .get(player_id)
-            .map(|p| crate::persistent_effects::effective_housing_capacity(p, self.public.round))
+            .map(|p| self.effective_housing_capacity_for(p))
             .unwrap_or(0)
+    }
+
+    /// D085 読書家 (Reader) live residence slots for `player`: 1 once the
+    /// owner has the threshold number of played occupations in front of
+    /// them (6 in a non-draft random-hand game, 7 in a draft-variant
+    /// game), else 0. Person capacity only — never a house room.
+    pub fn d085_residence_slots(&self, player: &Player) -> usize {
+        crate::housing_family_exceptions_ops::d085_reader_residence_slots_for_player(
+            player,
+            &self.card_set.definitions,
+            self.public.draft_variant_enabled,
+        ) as usize
+    }
+
+    /// Effective housing capacity for `player` in the current round: the
+    /// persistent-effects capacity (rooms and card housing modifiers) plus
+    /// the live D085 residence slot, which needs the game's card
+    /// definitions and selection mode and therefore lives at this level.
+    pub fn effective_housing_capacity_for(&self, player: &Player) -> usize {
+        crate::persistent_effects::effective_housing_capacity(player, self.public.round)
+            + self.d085_residence_slots(player)
+    }
+
+    /// Game-aware room-requiring family-growth check: the shared
+    /// persistent-effects gate plus the live D085 slot.
+    pub fn can_grow_family_with_room(&self, player: &Player) -> bool {
+        !crate::persistent_effects::is_action_prohibited(
+            player,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        ) && player.family < 5
+            && self.effective_housing_capacity_for(player) > usize::from(player.family)
     }
 
     /// Returns `true` if `player_id` is persistently prohibited from renovating
@@ -480,6 +511,32 @@ impl Game {
         )
     }
 
+    /// Settle automatic stable-build rewards after a free action that built
+    /// stables without a worker placement (C094).
+    pub(crate) fn dispatch_stable_build_rewards(
+        &mut self,
+        actor: usize,
+        previous: &Player,
+    ) -> Result<()> {
+        crate::card_events::dispatch_stable_build_rewards(
+            &self.card_set,
+            actor,
+            previous,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+        )
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -512,6 +569,8 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
             PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
@@ -530,7 +589,27 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        // A094 怠惰な種まき (Lazy Sowman): a board Sow the owner replaced with a
+        // bake or a plow is a declined unconditional Sow, so the follow-up
+        // placement is owed at the end of this turn. Only the committing path
+        // records it — the harvest preview runs on a throwaway projection.
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            self.note_a094_board_declined_sow(player, action);
+        }
         self.dispatch_room_build_rewards(player, previous)?;
+        if !previous.played_cards.iter().any(|id| id == "A003") {
+            if let Some(card_index) = self.public.players[player]
+                .played_cards
+                .iter()
+                .position(|id| id == "A003")
+            {
+                let decision = crate::paper_knife::start(self, player, card_index)?;
+                return Ok((
+                    Transition::Paused(Box::new(decision)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -541,14 +620,19 @@ impl Game {
         // triggers (D081, B016, B134, A120, etc.).
         let mut preview_fireplaces = None;
         let mut preview_site_manager_baked = false;
-        if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+        // A traveling minor that has already passed is still a played improvement.
+        let shelter_played = crate::on_play_real_actions::shelter_work_play(&self.card_set, action);
+        if previous.played_cards.len() < self.public.players[player].played_cards.len()
+            || shelter_played
+        {
             let prev_len = previous.played_cards.len();
             let played = self.public.players[player].played_cards.clone();
-            let played_minor_improvement = played.iter().skip(prev_len).any(|card_id| {
-                self.card_set
-                    .definition(card_id)
-                    .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
-            });
+            let played_minor_improvement = shelter_played
+                || played.iter().skip(prev_len).any(|card_id| {
+                    self.card_set
+                        .definition(card_id)
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+                });
             'new_cards: for (card_index, card_id) in played.iter().enumerate() {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
@@ -563,7 +647,7 @@ impl Game {
                                 options,
                             } = effect
                             {
-                                let decision = crate::pending::PendingDecision::new(
+                                let mut decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
                                     crate::pending::PendingKind::ChooseGain {
@@ -583,6 +667,9 @@ impl Game {
                                         "phase": "Interrupt",
                                     }),
                                 );
+                                if shelter_played && card_id == "E122" {
+                                    decision.context["shelter_followup"] = serde_json::json!(true);
+                                }
                                 return Ok((
                                     Transition::Paused(Box::new(decision)),
                                     Some(crate::pending::ChainStep::AfterCardPlay),
@@ -594,6 +681,51 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
+                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
+                            card,
+                            &mut self.public.players[player],
+                            action.space,
+                            card_index,
+                            effect_index,
+                        ) {
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
+                        // E022 ゲストルーム (Guest Room): immediately after the
+                        // card is played the owner places any amount of food
+                        // from the supply on it. The amount is the owner's
+                        // choice, so the play pauses on a `ChooseGain` offer of
+                        // every amount 0..=supply (the E022 branch in
+                        // `pending_resume` moves the chosen food onto the card's
+                        // counter). Like E138/E148 this rides the post-work
+                        // AfterCardPlay scan because the play executor cannot
+                        // pause (Issue #268 R2-P0-2).
+                        if card_id == "E022" {
+                            if let Some(mut decision) =
+                                crate::card_events::e022_food_on_card_decision(
+                                    &self.public.players[player],
+                                    player,
+                                )
+                            {
+                                // `commit_pause_decision` derives the post-work
+                                // resume position from these context fields;
+                                // without them the resume scan would re-queue
+                                // the same offer after it is resolved.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                    "source_card": "E022",
+                                    "place_on_card": true,
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
                         {
@@ -745,6 +877,44 @@ impl Game {
                                 ));
                             }
                         }
+                        // E148 怠け者: on play, reserve unbuilt stables on the
+                        // printed action spaces. Pauses like OnPlayRenovate above
+                        // (ChainStep::AfterCardPlay); with no available stable it
+                        // completes immediately without pausing.
+                        if let crate::cards::CardEffect::LazybonesReserveStables { spaces } = effect
+                        {
+                            let owner = &self.public.players[player];
+                            let max_stables = owner.available_stables().min(spaces.len());
+                            if max_stables > 0 {
+                                let candidate_spaces: Vec<Space> = spaces
+                                    .iter()
+                                    .copied()
+                                    .filter(|s| !owner.e148_reserved_spaces.contains(s))
+                                    .collect();
+                                if !candidate_spaces.is_empty() {
+                                    let max_stables = max_stables.min(candidate_spaces.len());
+                                    let decision = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::ReserveStablesOnActionSpaces {
+                                            source_card: card_id.clone(),
+                                            candidate_spaces,
+                                            max_stables,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    return Ok((
+                                        Transition::Paused(Box::new(decision)),
+                                        Some(crate::pending::ChainStep::AfterCardPlay),
+                                    ));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -805,6 +975,40 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterCardPlay),
             ));
         }
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                &mut self.public.card_uses_game,
+                &mut self.event_budget,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
+        // E054 密輸品: after a minor-improvement play, the owner may pay 1
+        // additional building resource of a type in that improvement's
+        // printed cost to gain 3 food. The decision rides the shared
+        // `SpendResource` carrier and pauses the same way E146's does.
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_pay_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -846,14 +1050,18 @@ impl Game {
                 return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
             }
         }
-        // Clay-construction trigger: `previous` is the pre-action player, so a
-        // longer improvements list means this action bought one.
-        let bought = if previous.improvements.len() < self.public.players[player].improvements.len()
-        {
-            self.public.players[player].improvements.last().copied()
-        } else {
-            None
-        };
+        // Clay-construction trigger: the improvement this action added,
+        // found by set difference against the pre-action snapshot. A plain
+        // purchase appends one card, but the Fireplace exchange swaps one
+        // card for another (list length unchanged) and a renovation can add
+        // its bonus improvement, so compare membership instead of lengths.
+        // `None` still dispatches (so the budget/limits apply), but
+        // improvement-gated effects cannot fire.
+        let bought = self.public.players[player]
+            .improvements
+            .iter()
+            .copied()
+            .find(|&i| !previous.improvements.contains(&i));
         let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
             &self.card_set,
             player,
@@ -879,6 +1087,12 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Legacy card actions carry a placeholder, not a visited board space.
+        if matches!(action.detail, Detail::UseCardActionSpace { .. })
+            && !action.space.is_card_action_space()
+        {
+            return Ok((Transition::Completed, None));
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
@@ -894,50 +1108,118 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
-        let previous_family = self.public.players[player].family;
-        let result =
-            crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
-                &self.card_set,
-                player,
-                action.space,
-                worker_detail,
-                &mut self.cards,
-                &mut self.public.players,
-                &mut self.public.card_accumulations,
-                &mut self.public.improvement_market,
-                &mut self.delayed_well,
-                self.public.round,
-                self.public.start_player,
-                &self.public.used,
-                &self.public.used_by_player,
-                self.config.players,
-                self.config.additional_action_space_enabled,
-                &mut self.public.accumulations,
-                &self.public.animal_accumulations,
-                &mut self.event_budget,
-                &mut self.public.card_uses,
-                &mut self.public.card_uses_game,
-                &self.card_use_limits,
-                &mut self.pending,
-                allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
-                &mut self.public.well_food_schedule,
-                Some(previous.clone()),
-                // t_128d1f02 pre-placement snapshots: the caller passes the
-                // PRE-action public accumulations (this method runs on the
-                // post-action clone), so the accumulation-count tier cards
-                // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
-                // standing before the action took it. The worker ordinal is the
-                // just-placed worker's position among this player's workers this
-                // round. This dispatch precedes `commit_worker_placement`.
-                Some(previous_accumulations),
-                Some(previous_animal_accumulations),
-                self.public.workers_placed[player] + 1,
-                action_accommodated_all_accumulated_animals(action),
-                self.public.revealed.clone(),
-            )?;
-        crate::card_events::settle_family_growth(self, player, previous_family)?;
-        if let Transition::Paused(_) = result {
-            return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
+        // An actual receipt can grow a seat other than the worker's owner, so
+        // snapshot every seat's family count before the dispatch.
+        let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
+        let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
+            &self.card_set,
+            player,
+            action.space,
+            worker_detail,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            self.public.start_player,
+            &self.public.used,
+            &self.public.used_by_player,
+            self.config.players,
+            self.config.additional_action_space_enabled,
+            &mut self.public.accumulations,
+            &mut self.public.animal_accumulations,
+            &mut self.public.space_extra_goods,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            &mut self.public.well_food_schedule,
+            Some(previous.clone()),
+            // t_128d1f02 pre-placement snapshots: the caller passes the
+            // PRE-action public accumulations (this method runs on the
+            // post-action clone), so the accumulation-count tier cards
+            // (A103/A107/A146/B162/D140/D143/D146/E055) can compare what was
+            // standing before the action took it. The worker ordinal is the
+            // just-placed worker's position among this player's workers this
+            // round. This dispatch precedes `commit_worker_placement`.
+            Some(previous_accumulations),
+            Some(previous_animal_accumulations),
+            self.public.workers_placed[player] + 1,
+            action_accommodated_all_accumulated_animals(action),
+            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
+            self.public.revealed.clone(),
+            // C081 資源拠点: the on-card multiset registry, so the
+            // dedicated after-worker scan can move a marker from the
+            // played card to its owner.
+            &mut self.public.card_stacks,
+        )?;
+        for (seat, before) in previous_family.into_iter().enumerate() {
+            crate::card_events::settle_family_growth(self, seat, before)?;
+        }
+        // B085 作手 (Farm Hand, Issue #3608): when the owner uses the
+        // Build Stables action (Farm Expansion building at least one
+        // stable) with four field tiles standing in a 2x2, build one
+        // stable in the centre of the 2x2, once per game. The centre is
+        // not a farmyard cell, so the stable is represented off-cell:
+        // one personal-stock stable is consumed and the "B085"
+        // card-housing latch grants +1 person capacity with no animal
+        // capacity (see `per_card/b085.rs`). Deterministic fixed policy:
+        // the printed "may" builds whenever every condition holds.
+        {
+            let built_stable_this_action = action.space == Space::FarmExpansion
+                && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
+            if built_stable_this_action
+                && matches!(mode, PostWorkMode::Commit(_))
+                && self
+                    .public
+                    .players
+                    .get(player)
+                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
+            {
+                crate::cards::per_card_generated::b085::maybe_build_center_stable(
+                    &mut self.public.players[player],
+                    true,
+                );
+            }
+        }
+        if let Transition::Paused(mut offer) = result {
+            crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
+            let step = if offer.is_cord_maker_offer() {
+                crate::pending::ChainStep::FinishPlacement
+            } else {
+                crate::pending::ChainStep::AfterWorker
+            };
+            return Ok((Transition::Paused(offer), Some(step)));
+        }
+        // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
+        // space, take the top good of the five-token pile the card loaded on
+        // play (bottom to top: vegetable, stone, grain, stone, grain). The
+        // printed "each time" makes the take mandatory, so there is no offer
+        // and no per-use cap; an exhausted pile simply takes nothing.
+        //
+        // The typed `CardEffect` vocabulary has no "after I use this space,
+        // take the top of my own ordered pile" variant - its neighbours are
+        // `AfterAnyTakeGainFromCardStack` (any player's take from an
+        // accumulation space, unordered multiset) and
+        // `AnytimeActionKind::TakeTopFromCardStack` (a voluntary purchase) - so
+        // the card declares only `CardStackLoad` and this hook owns the take,
+        // the same split D126 畑の耕作者 records for its harvest take. The hook
+        // sits in the post-After slot (before the placement-completion offers),
+        // so one placement takes exactly one token.
+        let e040_day_laborer = action.space == Space::DayLaborer
+            && self.card_set.enabled()
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner
+                    .played_cards
+                    .iter()
+                    .any(|id| id == crate::e040_bee_statue_ops::E040_CARD_ID)
+            });
+        if e040_day_laborer {
+            let _ =
+                crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
         }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised
@@ -1010,7 +1292,119 @@ impl Game {
                 }
             }
         }
+        // D150 信仰深い配偶者 (Godly Spouse): each time the owner's 2nd
+        // worker placed this round performs a Family Growth action, return
+        // the 1st worker placed this round to home (VacateSpace: the space
+        // empties once it is no longer occupied by anyone else and can be
+        // re-used the same round). Recall from MeetingPlace is forbidden
+        // (BGA bug #118212/#193508, fixed 2026-07-31). The effect fires at
+        // most once per round per owner; the cap lives in
+        // `public.card_uses` (cleared at round start).
+        if let PostWorkMode::Commit(_) = mode {
+            // The two printed Wish-for-Children spaces only; the
+            // engine-specific ModestFamilyGrowth (a 2-player extra action)
+            // is intentionally excluded, matching A026 Sleeping Corner.
+            let is_family_growth = matches!(
+                action.space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+            );
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d150 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D150");
+            let cap_key = format!("D150:once_per_round:{player}");
+            if is_family_growth
+                && worker_ordinal == 2
+                && owns_d150
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
+
+            // D094 恐妻家 (Henpecked Husband): each time the owner's 2nd
+            // worker placed this round performs a Build Rooms action,
+            // return the 1st worker placed this round home unless it is on
+            // MeetingPlace (VacateSpace — the space can be re-used the same
+            // round). The ledger card_text returns only the 1st person at
+            // action spaces other than Meeting Place ("unless it is on the
+            // Meeting Place"), confirmed by BGA's D094 entry and the Agricola
+            // compendium. At most once per round per owner; cap lives in
+            // public.card_uses (cleared at round start).
+            let is_build_room = action.space == Space::FarmExpansion;
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d094 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D094");
+            let cap_key = format!("D094:once_per_round:{player}");
+            if is_build_room
+                && worker_ordinal == 2
+                && owns_d094
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
+        }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &self.card_set,
+                &self.public.players,
+                player,
+                previous,
+                action,
+            ) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the
@@ -1022,6 +1416,152 @@ impl Game {
                     Transition::Paused(Box::new(offer)),
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
+            }
+            if let Some(mut offer) = self.a092_adopt_newborn_offer(player, previous) {
+                if !order_is_interactive {
+                    // A092 follows the entire After phase like the D093 offer
+                    // below: keep the headless marker so the one-shot `apply`
+                    // path resolves the printed optional with its decline
+                    // default instead of erroring on an unrepresentable pause.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.d093_return_placed_person_home_offer(player) {
+                if !order_is_interactive {
+                    // D093 follows the entire After phase like the two offers
+                    // above: keep the headless marker so the one-shot `apply`
+                    // path resolves the printed optional with its decline
+                    // default instead of erroring on an unrepresentable pause.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B094 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.e053_boar_spear_offer(player) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B130 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.junior_artist_offer(player, action.space) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B094/B130 offers
+                    // above: preserve the After phase's bypass mode so the
+                    // one-shot path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
+            // (a field tile or a card that gives one) they may buy 1 stone for
+            // 1 food. The typed vocabulary has no paid field/plow trigger, so
+            // the per-card file owns the offer and this hook supplies only the
+            // plow count of this action (`c080::plowed_fields`). It stays the
+            // LAST FinishPlacement offer so every offer above keeps its
+            // existing priority.
+            {
+                use crate::cards::per_card_generated::c080;
+                let owner = &self.public.players[player];
+                if let Some(mut offer) = c080::plow_purchase_offer(owner, previous) {
+                    if !order_is_interactive {
+                        // Same FinishPlacement contract as the offers above:
+                        // the one-shot path records the printed decline.
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
+            }
+        }
+        // Other-player action-space reactions (Issue #553): after all card
+        // effects for this worker placement have resolved, evaluate reactions
+        // from other players' cards that respond to this action space use.
+        // Renovation reactions are NOT handled here — they are the V01
+        // trigger vocabulary (`crate::renovation_reaction_ops`), dispatched
+        // from `dispatch_other_player_renovation` when the house material
+        // actually changed (Issue #2586).
+        if self.card_set.enabled() {
+            let performed_family_growth = matches!(
+                (action.space, &action.detail),
+                (
+                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
+                    Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
+                )
+            );
+            // Compute adjacent occupied spaces for C145-style adjacency conditions.
+            let adjacent_occupied_spaces = {
+                let mut adj = BTreeSet::new();
+                let neighbors = crate::model::action_board_orthogonal_neighbors(
+                    action.space,
+                    self.config.players,
+                    self.config.additional_action_space_enabled,
+                );
+                for neighbor in neighbors {
+                    if self.public.space_occupancy_ledger.is_occupied(neighbor) {
+                        adj.insert(neighbor);
+                    }
+                }
+                adj
+            };
+            let action_uid = format!(
+                "r{}-t{}-p{}",
+                self.public.round, self.public.workers_placed[player], player
+            );
+            let ctx = crate::other_player_reactions::ActionSpaceReactionContext {
+                action_uid,
+                round: self.public.round,
+                turn_index_in_round: self.public.workers_placed[player] as usize,
+                acting_player: player,
+                used_space: action.space,
+                performed_family_growth,
+                adjacent_occupied_spaces,
+            };
+            let rules = crate::other_player_reactions::collect_other_player_reaction_rules(
+                &self.card_set,
+                &self.public.players,
+            );
+            if !rules.is_empty() {
+                let _ = crate::other_player_reactions::apply_action_space_reactions(
+                    &mut self.public.players,
+                    &rules,
+                    &ctx,
+                    &mut self.public.reaction_execution_guard,
+                );
             }
         }
         Ok((Transition::Completed, None))
@@ -1049,6 +1589,317 @@ impl Game {
             crate::pending::PendingKind::Custom {
                 source_card: "B094".into(),
                 payload: serde_json::json!({"type":"b094_followup"}),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// D093 羊調査員 (Sheep Inspector): the printed optional
+    /// 「各労働フェイズに1回、人物のアクションを完了した後で、羊1と食料2を払って
+    /// すでに配置している他の人物を家に戻すことができる」 offer.
+    ///
+    /// Opened at the tail of the `PostWorkMode::Commit` block of
+    /// [`Self::apply_post_work_card_effects`], exactly like the B094 fencing
+    /// offer, so the answer lands after the acting player completed one of
+    /// their own people's actions and before the placement commits
+    /// (`ChainStep::FinishPlacement`).
+    ///
+    /// Candidates are the owner's other currently placed people
+    /// (`round_placement_history::active_spaces_for_player`, filtered through
+    /// `worker_relocation::can_retrieve_worker_from`). The person of the
+    /// triggering action is not among them: its record is written by
+    /// `commit_work_action` after this hook. The Meeting Place is never a
+    /// candidate — the official Lookout "15 Years of Agricola" appendix keeps
+    /// that space at one person per round and forbids card effects from
+    /// reopening it (`allow_meeting_place = false`).
+    ///
+    /// `public.card_uses["D093:once_per_work_phase:{player}"]` is the
+    /// once-per-work-phase cap and is recorded when the owner accepts, never
+    /// when the offer opens or is declined, so a declined offer can still be
+    /// taken on a later own turn of the same work phase. A round holds exactly
+    /// one work phase, which also satisfies the spec's `once_per_round`.
+    pub(crate) fn d093_return_placed_person_home_offer(
+        &self,
+        player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        let owner = self.public.players.get(player)?;
+        let (card_id, sheep_cost, food_cost) = owner.played_cards.iter().find_map(|id| {
+            let card = self.card_set.definition(id)?;
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::AfterWorkerOptionalReturnPlacedPersonHome {
+                    sheep_cost,
+                    food_cost,
+                } => Some((id.clone(), *sheep_cost, *food_cost)),
+                _ => None,
+            })
+        })?;
+        let cap_key = format!("{card_id}:once_per_work_phase:{player}");
+        if self.public.card_uses.contains_key(&cap_key) {
+            return None;
+        }
+        if owner.supply.food < food_cost
+            || owner.animal_count(crate::model::Animal::Sheep) < sheep_cost
+        {
+            return None;
+        }
+        let candidates: Vec<Space> = self
+            .public
+            .round_placement_history
+            .active_spaces_for_player(player)
+            .into_iter()
+            .filter(|space| {
+                crate::worker_relocation::can_retrieve_worker_from(
+                    &self.public,
+                    player,
+                    *space,
+                    false,
+                )
+            })
+            .collect();
+        if candidates.is_empty() {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id,
+                payload: serde_json::json!({
+                    "type": "d093_return_placed_person_home",
+                    "sheep_cost": sheep_cost,
+                    "food_cost": food_cost,
+                    "candidates": candidates,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "phase": "After",
+                "card_index": 0,
+                "effect_index": 0,
+                "type": "d093_return_placed_person_home",
+            }),
+        ))
+    }
+
+    /// A092 養父母 (Adoptive Parents): when the owner has just grown their
+    /// family during this placement, offer paying the printed food so the
+    /// newborn gained this round can act in the same round. Opened at the
+    /// tail of the `PostWorkMode::Commit` block of
+    /// [`Self::apply_post_work_card_effects`], exactly like the D093 offer,
+    /// so the answer lands after the growth resolved and before the
+    /// placement commits (`ChainStep::FinishPlacement`). `previous` is the
+    /// pre-action player snapshot, so the newborn-delta test names only the
+    /// member gained by THIS placement (a newborn retained from an earlier
+    /// growth this round is not re-offered). Accepting pays the food and
+    /// clears one newborn flag in `model::pending_resume`, which also
+    /// expands this round's quota by one and queues an immediate repeat
+    /// turn for the owner, so the adopted member places again this round
+    /// and requires the adult 2-food rate at harvest feeding.
+    pub(crate) fn a092_adopt_newborn_offer(
+        &self,
+        player: usize,
+        previous: &crate::model::Player,
+    ) -> Option<crate::pending::PendingDecision> {
+        let owner = self.public.players.get(player)?;
+        let (card_id, food_cost) = owner.played_cards.iter().find_map(|id| {
+            let card = self.card_set.definition(id)?;
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::AdoptNewbornPayToActSameRound { food_cost } => {
+                    Some((id.clone(), *food_cost))
+                }
+                _ => None,
+            })
+        })?;
+        // The growth must have happened on this very placement.
+        if owner.newborns <= previous.newborns {
+            return None;
+        }
+        if owner.supply.get(crate::model::Good::Food) < food_cost {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id,
+                payload: serde_json::json!({
+                    "type": "a092_adopt_newborn",
+                    "food_cost": food_cost,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "phase": "After",
+                "card_index": 0,
+                "effect_index": 0,
+                "type": "a092_adopt_newborn",
+            }),
+        ))
+    }
+
+    /// B130 汎農 (Full Peasant): after the owner used one space of the
+    /// printed pair, offer paying the printed food to move the SAME person
+    /// to the other space — only while that other space is still empty and
+    /// the once-per-turn cap for this placement has not been spent. The
+    /// offer pauses at FinishPlacement (the B094 shape); confirmation
+    /// rewrites the pending completion onto the sibling space in
+    /// `model::pending_resume`, so the first space is vacated.
+    pub(crate) fn full_peasant_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
+                        spaces,
+                        cost_good,
+                        cost_amount,
+                        max_per_turn,
+                    } => Some((spaces.clone(), *cost_good, *cost_amount, *max_per_turn)),
+                    _ => None,
+                })
+            })?;
+        if spaces.len() != 2 || !spaces.contains(&space) {
+            return None;
+        }
+        let other_space = *spaces.iter().find(|s| **s != space)?;
+        if self.public.used.contains(&other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
+            || self.public.players[player].supply.get(cost_good) < cost_amount
+        {
+            return None;
+        }
+        let ordinal = self.public.workers_placed[player] + 1;
+        let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
+        if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B130".into(),
+                payload: serde_json::json!({
+                    "type": "full_peasant_followup",
+                    "space": space,
+                    "other_space": other_space,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// E053 ボアスピア (Boar Spear): when the owner gained wild boars during
+    /// this work action — outside the harvest breeding phase, since breeding
+    /// births never reach `engine::place_animals` — offer the optional
+    /// conversion of any subset (0..=gained) of the newly gained boars at
+    /// 4 food each. The counter behind the offer is cleared at the start of
+    /// every work action, so it only ever holds boars gained by the action
+    /// currently executing.
+    pub(crate) fn e053_boar_spear_offer(
+        &self,
+        player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        if !self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E053")
+        {
+            return None;
+        }
+        let gained = self.public.players[player].boars_gained_pending_convert;
+        if gained == 0 {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E053".into(),
+                payload: serde_json::json!({
+                    "type": "boar_spear_convert",
+                    "max_boars": gained,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// B152 駆け出し画家 (Junior Artist): after the owner used the printed
+    /// trigger space (Day Laborer), offer paying the printed food to move
+    /// the SAME person to one of the printed target spaces — Small Theater
+    /// (the four-player Traveling Players space) or either Lessons space —
+    /// only while that target is still empty. The offer pauses at
+    /// FinishPlacement (the B130 汎農 shape); confirmation pays, executes
+    /// the chosen target with the confirmed detail, and rewrites the
+    /// pending completion onto the target in `model::pending_resume`, so
+    /// Day Laborer is vacated and stays usable again this round.
+    pub(crate) fn junior_artist_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let (trigger_space, target_spaces, cost_good, cost_amount) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToChoiceSpace {
+                        trigger_space,
+                        target_spaces,
+                        cost_good,
+                        cost_amount,
+                    } => Some((
+                        *trigger_space,
+                        target_spaces.clone(),
+                        *cost_good,
+                        *cost_amount,
+                    )),
+                    _ => None,
+                })
+            })?;
+        if space != trigger_space {
+            return None;
+        }
+        // 空いている: the target must neither have been used this round nor
+        // carry a worker right now. A mid-round vacated target stays usable
+        // (BGG Job-Contract & Junior Artist thread, Feb 2024, unofficial),
+        // an occupied one never opens the offer (fan-wiki Forest School
+        // incompatibility reading — the printed 空いている is a hard
+        // condition, A028's as-if-unoccupied passive does not lift it).
+        let targets: Vec<Space> = target_spaces
+            .into_iter()
+            .filter(|target| {
+                !self.public.used.contains(target)
+                    && !self.public.space_occupancy_ledger.is_occupied(*target)
+            })
+            .collect();
+        if targets.is_empty() || self.public.players[player].supply.get(cost_good) < cost_amount {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B152".into(),
+                payload: serde_json::json!({
+                    "type": "junior_artist_followup",
+                    "space": space,
+                    "targets": targets,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                }),
             },
             String::new(),
             serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),

@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-03",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://agricola.veronahe.no/8ef7c581-a54e-40c7-93b8-a2c9adbd7d6e",
+        "language": "en",
+        "checked_on": "2026-12-24",
+        "note": "Veronahe Agricola card database (Veggie Lover); confirms Harvest: at most 1 time 1 Grain + 1 Vegetable to 6 Food, Scoring: at most 1/2/3 Grain+Vegetable pairs to 2/4/6 bonus points"
       }
     ]
   },
@@ -102,17 +108,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 収穫時の1小麦+1野菜→6食料変換および終了時の非累積段階ボーナス（1/2/3組→2/4/6点）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E132-harvest",
       "E132-scoring"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA #98497）: 収穫時に小麦1と野菜1を食料6に変換可。終了時、小麦と野菜の組1/2/3組以上で非累積の2/4/6ボーナス点。残課題は語彙・基盤不足のみ。"
+    "checked_by": "BGA wiki card page cross-checked against the Veronahe Agricola card database and the Revised Edition Compendium v4.1",
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "解釈確定（BGA wiki ?p=2621 / Veronahe Veggie Lover / Compendium v4.1）: 収穫時に最大1回、サプライから小麦1と野菜1を食料6に変換できる。得点計算時に小麦と野菜のペア1/2/3組を非累積の2/4/6ボーナス点に変換できる（同じ資源の二重使用なし）。実装は既存語彙で配線済み: 収穫はHarvestFeedingOptionalExchange（サプライから支払い）、得点計算はHarvestFinalBonusExchange（AfterFinalHarvest、1組2点、上限3組）。Veronahe（2026-12-24確認）: Harvest: At most 1 time 1 Grain + 1 Vegetable to 6 Food; Scoring: At most 1 time (1 Grain + 1 Vegetable) / (2 Grain + 2 Vegetable) / (3 Grain + 3 Vegetable) to 2/4/6 bonus points."
   }
 }

@@ -1,38 +1,40 @@
+#[path = "support/card_deal.rs"]
+mod card_deal;
+
 use agricola_re_ai::accum_hetero_ops::good_on_space;
-use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Good, RoundCard, Space};
+use agricola_re_ai::model::{Game, Good, RoundCard, Space};
+use card_deal::{
+    assert_normally_dealt_in_standard_pool, find_round_order_seed, game_with_explicit_cards,
+};
 use std::collections::BTreeSet;
 
-fn normally_dealt_b122_to_first_player(players: usize) -> Game {
-    let deck = card_set_for_game(players, true);
-    // Try a known deal first, but require the late Stage 4 order. Adding
-    // cards can change both the selected seed and when the quarry appears.
-    let preferred = [19, 31, 7][players - 2];
-    for seed in std::iter::once(preferred).chain(1..=256) {
-        let game = Game::with_cards(
-            Config {
-                players,
-                seed,
-                additional_action_space_enabled: false,
-            },
-            deck.clone(),
-        )
-        .unwrap();
-        let first = game.public.active_player;
-        let eastern_at_round_11 =
-            game.hidden_round_deck.iter().rev().nth(9) == Some(&RoundCard::EasternQuarry);
-        if eastern_at_round_11 && game.cards.hands[first].iter().any(|id| id == "B122") {
-            return game;
-        }
+fn b122_game_with_eastern_quarry_in_round_11(players: usize) -> Game {
+    let seed = find_round_order_seed(players, |game| {
+        game.hidden_round_deck.iter().rev().nth(9) == Some(&RoundCard::EasternQuarry)
+    });
+    let mut required_hands: Vec<&[&str]> = vec![&[]; players];
+    required_hands[0] = &["B122"];
+    let game = game_with_explicit_cards(players, seed, 0, &required_hands);
+    assert_eq!(
+        game.hidden_round_deck.iter().rev().nth(9),
+        Some(&RoundCard::EasternQuarry)
+    );
+    game
+}
+
+#[test]
+fn b122_is_normally_dealt_in_standard_pool() {
+    for players in 2..=4 {
+        let (game, seat, _scanned) = assert_normally_dealt_in_standard_pool(players, "B122");
+        assert!(game.cards.hands[seat].iter().any(|id| id == "B122"));
     }
-    panic!("a standard {players}-player deal with B122 and the eastern quarry in round 11");
 }
 
 #[test]
 fn b122_rewards_only_its_owner_using_the_real_clay_and_stone_spaces() {
     for players in 2..=4 {
-        let mut game = normally_dealt_b122_to_first_player(players);
+        let mut game = b122_game_with_eastern_quarry_in_round_11(players);
         let owner = game.public.active_player;
         game.apply(Action {
             space: Space::Lessons,

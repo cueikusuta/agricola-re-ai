@@ -122,7 +122,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-22",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "On play: the highest 3/6/9+ complete-unstarted-round tier (unstarted = 14 - current round) grants 2/3/4 wood, single non-cumulative tier, 0-2 unstarted rounds grant nothing (same series interpretation as C135/D135/D136). At scoring: while C136 is in play, every player tied for the highest capacity in ONE fenced pasture gains 3 bonus points (holder or not, stables included, no summing over pastures; with no fenced pasture anywhere nobody qualifies). Not available in 2-player games."
   }
 }

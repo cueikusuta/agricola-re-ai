@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-21",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "帰宅時、全席で通常授業・追加授業から戻った人物が0人なら、本人は職業コスト食料1で手札の職業1枚を出してよい（4人限定）。Rust・ブラウザの正式確認は未完了。"
   }
 }

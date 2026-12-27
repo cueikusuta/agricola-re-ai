@@ -13,22 +13,78 @@
         "trade": true
       },
       "expected": {
-        "wood_delta": 1,
-        "food_delta": -2
-      }
+        "wood_delta": -1,
+        "other_wood_delta": 1,
+        "food_delta": 2
+      },
+      "notes": "Fishing pays 2 food from the common stock for the 1 wood handed to the acting player."
+    },
+    {
+      "id": "A159-reed",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "reed_bank",
+        "wood": 1
+      },
+      "action": {
+        "trade": true
+      },
+      "expected": {
+        "wood_delta": -1,
+        "other_wood_delta": 1,
+        "food_delta": 3
+      },
+      "notes": "Reed Bank pays 3 food; the rate follows the used accumulation space."
     },
     {
       "id": "A159-declined",
       "scope": "effect_only",
       "setup": {
+        "other_player_uses": "fishing",
         "wood": 1
       },
       "action": {
         "trade": false
       },
       "expected": {
-        "wood_delta": 0
-      }
+        "wood_delta": 0,
+        "other_wood_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Declining the printed 'may' changes nothing."
+    },
+    {
+      "id": "A159-self",
+      "scope": "effect_only",
+      "setup": {
+        "owner_uses": "fishing",
+        "wood": 1
+      },
+      "action": {
+        "trade": true
+      },
+      "expected": {
+        "wood_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "The owner's own Fishing use never triggers the effect."
+    },
+    {
+      "id": "A159-no-wood",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "fishing",
+        "wood": 0
+      },
+      "action": {
+        "trade": true
+      },
+      "expected": {
+        "wood_delta": 0,
+        "other_wood_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Without 1 wood in the owner's supply nothing is handed over and no food is taken."
     }
   ]
 }

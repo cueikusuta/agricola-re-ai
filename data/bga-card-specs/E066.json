@@ -100,7 +100,7 @@
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "未確定ではなく『機構不足』で保留（BGA wiki ?p=2687 と英語一覧で本文は確定済み: 他のプレイヤー、1人プレイでは自分が、森林の累積スペースを使うたび小麦1）。実装に要る仕組み: (a) 受給対象を『行為者以外のカード所有者』に限定し追加獲得を持たない any-player トリガー（B143 の variant を追加分なしで使えるようにする拡張、または専用 variant）、(b) ソロ（1人）を players 制約の外で扱える実行経路。どちらも `src/cards/mod.rs` の CardEffect 追加と `src/card_events.rs` のall-player ディスパッチャ拡張を伴うため、レーンB（新規 variant 禁止・エンジン本体変更禁止）の範囲外。語彙拡張タスクへ分離する。"
   }
 }

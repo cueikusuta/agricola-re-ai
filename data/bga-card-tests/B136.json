@@ -67,30 +67,100 @@
    "notes": "6 rounds remaining at play -> 3 wood"
   },
   {
-   "id": "B136-scoring-pending",
+   "id": "B136-3-rounds-left",
    "scope": "effect_only",
    "setup": {
     "player": "p1",
-    "cards_in_play": [
+    "hand": [
      "B136"
     ],
-    "room_counts": {
-     "p1": 5,
-     "p2": 5,
-     "p3": 3
-    }
+    "round": 12
    },
    "action": {
     "sequence": [
      {
-      "action": "end_scoring"
+      "action": "play_card",
+      "card": "B136",
+      "player": "p1"
+     },
+     {
+      "action": "resolve_effects",
+      "player": "p1"
      }
     ]
    },
    "expected": {
-    "note": "Global most-rooms bonus to all tied players not expressible with established vocabulary; marked needs_resolution"
+    "p1": {
+     "goods_delta": {
+      "wood": 2
+     }
+    }
    },
-   "notes": "Most-rooms shared bonus (needs_resolution gap)"
+   "notes": "3 rounds remaining at play -> 2 wood"
+  },
+  {
+   "id": "B136-1-round-left",
+   "scope": "effect_only",
+   "setup": {
+    "player": "p1",
+    "hand": [
+     "B136"
+    ],
+    "round": 14
+   },
+   "action": {
+    "sequence": [
+     {
+      "action": "play_card",
+      "card": "B136",
+      "player": "p1"
+     },
+     {
+      "action": "resolve_effects",
+      "player": "p1"
+     }
+    ]
+   },
+   "expected": {
+    "p1": {
+     "goods_delta": {
+      "wood": 1
+     }
+    }
+   },
+   "notes": "1 round remaining at play -> 1 wood"
+  },
+  {
+   "id": "B136-scoring-most-rooms",
+   "scope": "effect_only",
+   "setup": {
+    "card_played": true,
+    "rooms": 5,
+    "opponent_rooms": 3
+   },
+   "action": {
+    "end_scoring": {}
+   },
+   "expected": {
+    "points_delta": 3
+   },
+   "notes": "Most rooms = 3 bonus points"
+  },
+  {
+   "id": "B136-scoring-tie",
+   "scope": "effect_only",
+   "setup": {
+    "card_played": true,
+    "rooms": 5,
+    "opponent_rooms": 5
+   },
+   "action": {
+    "end_scoring": {}
+   },
+   "expected": {
+    "points_delta": 3
+   },
+   "notes": "Tie: every player tied for the most rooms gets the 3-point bonus (all_tied_most / most_rooms), holder or not."
   }
  ]
 }

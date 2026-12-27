@@ -9,8 +9,11 @@
 //!   player to reach 3 pastures / 5 field tiles takes the 3 reed / 4 clay (non-retroactive).
 //! - `A159` 海の指物師 (Sea Joiner): Whenever another player uses "Fishing" or "Reed Bank", you
 //!   may give them 1 wood to gain 2 or 3 food respectively from the general supply.
+//!   These helpers are the shared semantics the live engine calls:
+//!   `card_events::dispatch::dispatch_a159_joiner_offer` opens the owner's
+//!   decision and `model::pending_resume` applies the accepted trade.
 
-use crate::model::{Good, Supply};
+use crate::model::{Good, Space, Supply};
 
 /// Result of resolving `A007` 園芸用ナイフ (Gardening Knife).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +157,28 @@ pub enum MarineAccumSpace {
     Other,
 }
 
+impl MarineAccumSpace {
+    /// Maps an action space to the `A159` accumulation category: 漁 (Fishing),
+    /// 葦原 (Reed Bank), or anything else.
+    pub fn from_space(space: Space) -> Self {
+        match space {
+            Space::Fishing => MarineAccumSpace::Fishing,
+            Space::ReedBank => MarineAccumSpace::ReedBank,
+            _ => MarineAccumSpace::Other,
+        }
+    }
+
+    /// Food `A159` takes from the general supply for this space: 2 for 漁, 3 for
+    /// 葦原, and `None` outside the printed scope.
+    pub fn a159_food_reward(self) -> Option<u32> {
+        match self {
+            MarineAccumSpace::Fishing => Some(2),
+            MarineAccumSpace::ReedBank => Some(3),
+            MarineAccumSpace::Other => None,
+        }
+    }
+}
+
 /// Returns `true` if `A159` 海の指物師 (Sea Joiner) can trigger for `owner` when `actor` uses `space`.
 pub fn marine_carpenter_can_trigger(
     owner: usize,
@@ -182,10 +207,8 @@ pub fn apply_marine_carpenter_trade(
     if !accept_trade || actor == owner {
         return Ok(0);
     }
-    let food_reward = match space {
-        MarineAccumSpace::Fishing => 2,
-        MarineAccumSpace::ReedBank => 3,
-        MarineAccumSpace::Other => return Ok(0),
+    let Some(food_reward) = space.a159_food_reward() else {
+        return Ok(0);
     };
     owner_supply.pay(Good::Wood, 1)?;
     actor_supply.gain(Good::Wood, 1);

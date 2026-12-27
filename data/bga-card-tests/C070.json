@@ -97,7 +97,14 @@
         "convert_from_card": [
           {
             "good": "vegetable",
-            "amount": 2
+            "amount": 1
+          }
+        ],
+        "run_harvest_again": true,
+        "convert_from_card_again": [
+          {
+            "good": "vegetable",
+            "amount": 1
           }
         ]
       },
@@ -105,7 +112,7 @@
         "owner_food_delta": 8,
         "card_field_vegetable": 0
       },
-      "notes": "4 food per vegetable, so two vegetables give 8 food."
+      "notes": "4 food per vegetable, so two vegetables give 8 food. Corrected 2026-12-23 against the compendium wording (「このカードから収穫した野菜を、すぐに食料4に変換してもよい」) and the card's own plants_as_fields=1 encoding: one field yields one vegetable per field phase, so the two conversions resolve across two field phases (the fixture's single-harvest, convert-2 shape cannot occur)."
     },
     {
       "id": "C070-plow-adjacency",
@@ -119,12 +126,13 @@
         }
       },
       "action": {
-        "plow": 3
+        "plow": 8
       },
       "expected": {
-        "plow_adjacent_to_card_rejected": true
+        "plow_adjacent_to_card_rejected": true,
+        "plow_adjacent_to_board_field_allowed": true
       },
-      "notes": "The card field is not a farmyard tile, so it cannot serve as the adjacency source for a new field."
+      "notes": "The card field is not a farmyard tile, so it cannot serve as the adjacency source for a new field. Corrected 2026-12-23: cell 3 sits orthogonally next to the BOARD field at cell 2, so plowing it was always legal and could not exercise the rule; the checked plow target is cell 8 (no board-field neighbour), which stays rejected even though the C070 card field counts as 1 field, while cell 3 remains allowed via the board field."
     }
   ]
 }

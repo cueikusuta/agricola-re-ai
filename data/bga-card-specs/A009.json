@@ -113,7 +113,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "On play, exchange exactly 1 sheep for 1 cattle, then pass the card left; the sheep is the exchange input, not a second independent play cost."
   }
 }

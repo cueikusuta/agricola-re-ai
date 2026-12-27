@@ -46,6 +46,11 @@ pub fn is_cell_adjacent_to_pasture(player: &Player, cell: usize) -> bool {
 /// All farm indices where `player` may legally plow a field (empty, no stable,
 /// and orthogonally adjacent to an existing field if the player already owns one).
 pub fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
+    // C037 Dwelling Mound: with no food for the mandatory per-tile cost,
+    // no field tile may be placed, so no plow offer may be made.
+    if player.supply.food < player.field_tile_food_cost_per_tile {
+        return Vec::new();
+    }
     let mut valid_sites = Vec::new();
     let has_fields = player
         .farm
@@ -149,7 +154,7 @@ pub struct SowPayload {
     pub sown_grain_fields: usize,
     /// Number of fields planted with vegetables.
     pub sown_vegetable_fields: usize,
-    /// Number of distinct crop types sown (0, 1, or 2).
+    /// Number of distinct crop types sown (0 to 3).
     pub distinct_crop_types: usize,
     /// True when at least one vegetable was planted (A079 Garden Hoe).
     pub planted_vegetable: bool,
@@ -185,7 +190,15 @@ impl SowPayload {
         let mut sown_coords = Vec::with_capacity(plantings.len());
         let mut sown_fields = Vec::with_capacity(plantings.len());
 
+        let mut sown_wood = false;
         for plant in plantings {
+            // Wood contributes to the sow totals but has no board coordinate
+            // and must never appear in a grain or vegetable trigger.
+            if plant.is_wood() {
+                any_card_field_sown = true;
+                sown_wood = true;
+                continue;
+            }
             match plant.crop {
                 Crop::Grain => sown_grain_fields += 1,
                 Crop::Vegetable => sown_vegetable_fields += 1,
@@ -215,8 +228,9 @@ impl SowPayload {
             });
         }
 
-        let distinct_crop_types =
-            usize::from(sown_grain_fields > 0) + usize::from(sown_vegetable_fields > 0);
+        let distinct_crop_types = usize::from(sown_grain_fields > 0)
+            + usize::from(sown_vegetable_fields > 0)
+            + usize::from(sown_wood);
 
         Self {
             action_space,
@@ -1026,7 +1040,7 @@ mod tests {
         };
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(card_set);
+        game.replace_card_set(card_set);
         if !game
             .public
             .revealed

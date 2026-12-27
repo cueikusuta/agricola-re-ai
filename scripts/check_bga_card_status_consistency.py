@@ -95,6 +95,21 @@ def test_names(code: str) -> list[str]:
     return TEST_ITEM.findall(code)
 
 
+def _repository_definition_ids() -> set[str]:
+    """Card ids that ``card_impl_diff`` parses as actual ``CardDefinition`` values.
+
+    A literal id in an ops or helper file is not a card definition; only the
+    parsed definitions count as definition evidence.
+    """
+    root = str(ROOT)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from scripts.card_impl_diff import collect_sources, index_cards
+
+    definitions, _registry = index_cards(collect_sources())
+    return {definition["card_id"] for definition in definitions}
+
+
 class SourceIndex:
     """Card ids found in production Rust and the tests that own them."""
 
@@ -105,19 +120,41 @@ class SourceIndex:
         self._scan_integration(integration)
 
     def _scan_src(self, src: Path) -> None:
-        for path in sorted(src.rglob("*.rs")) if src.is_dir() else []:
-            relative = path.relative_to(ROOT).as_posix()
+        if not src.is_dir():
+            return
+        file_texts: dict[str, str] = {}
+        rel_keys: dict[str, str] = {}
+        for path in sorted(src.rglob("*.rs")):
+            try:
+                relative = path.relative_to(ROOT).as_posix()
+            except ValueError:
+                relative = path.relative_to(src.parent).as_posix()
+            scan_key = path.relative_to(src).as_posix()
             text = path.read_text(encoding="utf-8")
-            for card_id in sorted(set(CARD_ID_LITERAL.findall(production_code(text)))):
-                self.defined[card_id].append(relative)
+            file_texts[scan_key] = text
+            rel_keys[scan_key] = relative
+        test_only = _analyze_module().find_out_of_line_cfg_test_paths(file_texts)
+        allowed: set[str] | None = None
+        if src.resolve() == SRC.resolve():
+            allowed = _repository_definition_ids()
+        for scan_key, text in file_texts.items():
+            relative = rel_keys[scan_key]
+            if scan_key not in test_only:
+                for card_id in sorted(set(CARD_ID_LITERAL.findall(production_code(text)))):
+                    if allowed is None or card_id in allowed:
+                        self.defined[card_id].append(relative)
             for name in test_names(text):
                 match = OWNING_TEST.match(name)
                 if match:
                     self.tested[match.group(1).upper()].append(f"{relative}::{name}")
 
     def _scan_integration(self, integration: Path) -> None:
-        for path in sorted(integration.glob("*.rs")) if integration.is_dir() else []:
-            relative = path.relative_to(ROOT).as_posix()
+        # tests/card_scenarios/ のシナリオテストも所有テストとして数える。
+        for path in sorted(integration.rglob("*.rs")) if integration.is_dir() else []:
+            try:
+                relative = path.relative_to(ROOT).as_posix()
+            except ValueError:
+                relative = path.relative_to(integration.parent).as_posix()
             for name in test_names(path.read_text(encoding="utf-8")):
                 match = OWNING_TEST.match(name)
                 if match:

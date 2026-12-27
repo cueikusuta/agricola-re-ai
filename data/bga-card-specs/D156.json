@@ -49,15 +49,85 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_grain_on_card",
+            "amount": 3,
+            "source": "supply"
+          }
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_food_on_card",
+            "amount": 3,
+            "source": "supply"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Place 3 wheat (grain) and 3 food from the general supply onto this card when played (official appendix §5: goods placed on a card are not in the personal supply until taken)."
+    },
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "worker_space_used",
+          "params": {
+            "spaces": [
+              "resource_market"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": 1,
+            "source": "card"
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": 1,
+            "source": "card"
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none",
+      "notes": "Each time the owner uses the 資材市場 (Resource Market) action space, take 1 wheat (grain) and 1 food from this card into their supply (forced; capped by what remains, so the card is depleted after 3 uses and further uses pay nothing)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足（V07） — プレイ時に共通ストックからカード上へ小麦3・食料3を保管し、資材市場（resource_market）使用ごとにカード上から小麦1・食料1を枯渇（最大3回）まで強制取得するカード上複数品物保管基盤（add_to_card_storage / take_from_card_storage）が語彙・エンジンに未確定"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D156-initial-setup",
       "D156-building-materials-gain",
@@ -66,7 +136,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2765）: プレイ時に共通ストックから小麦3・食料3をカード上に置く。所有者が4人戦スペース「資材市場（Resource Market）」を使用するたび、カード上から小麦1・食料1を強制的に個人ストックへ移す（最大3回で枯渇）。カード上に残った小麦は個人ストック扱いにならず終了時得点に含めない。残課題は V07 カード上保管語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
+    "implementation_status": "tested",
+    "notes": "ルール意味論確定（公式付録§5・§6 / Compendium v4.1 / BGA wiki ?p=2765）: プレイ時に共通ストックから小麦3・食料3をカード上に置く（付録§5: カード上の品物は取得するまで個人ストック扱いでない）。所有者が4人戦スペース「資材市場（Resource Market）」を使用するたび、カード上から小麦1・食料1を強制的に個人ストックへ移す。1使用につき各1ずつ取り、3回で枯渇するため以後の使用は何も得ない。実装（src/cards/per_card/d156.rs、Issue #3256）は既存のカウンタ語彙（OnPlayPlaceOnCard 小麦3+食料3、AfterWorkerGainFromCard ResourceMarket×小麦1/食料1。所有者のみ・残量上限で枯渇）で印刷文どおりに働き、旧V07の「カード上複数品物保管基盤」未解決はこの語彙で解消。"
   }
 }

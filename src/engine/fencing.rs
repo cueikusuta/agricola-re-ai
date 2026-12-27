@@ -1,10 +1,73 @@
 use super::*;
 
-pub(super) fn can_fence(p: &Player) -> bool {
+pub(crate) fn can_fence(p: &Player) -> bool {
     single_cell_pasture(p).is_some()
         || split_candidate(p).is_some()
         || split_occupied_candidate(p).is_some()
         || general_split_candidate(p).is_some()
+}
+
+/// C016's field edges can make a plan payable even when the ordinary raw
+/// material budget is too small. Validate the ordinary split and single-cell
+/// candidates, then enumerate connected empty subsets only when a field exists
+/// and those candidates were not affordable. The farm has 15 cells, so this
+/// is bounded and only runs for this one-shot offer.
+pub(crate) fn can_fence_with_field_discount(p: &Player) -> bool {
+    if !p.free_field_fences_once {
+        return false;
+    }
+    // Include occupied splits and discounts such as C088, even with no wood.
+    if general_split_candidate(p).is_some() {
+        return true;
+    }
+    let empty = (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty) && !crate::cards::future_site_locked(p, i)
+        })
+        .collect::<Vec<_>>();
+    if empty
+        .iter()
+        .any(|&i| discounted_fence_wood(p, &[vec![i]], None).is_some())
+    {
+        return true;
+    }
+    if !p
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, Tile::Field { .. }))
+        || !empty.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        })
+    {
+        return false;
+    }
+    for mask in 1usize..(1usize << empty.len()) {
+        let region = empty
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &i)| (mask & (1usize << index) != 0).then_some(i))
+            .collect::<Vec<_>>();
+        if region.len() < 2 || !connected(&region) {
+            continue;
+        }
+        if !region.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        }) {
+            continue;
+        }
+        let edges = boundary(&region);
+        if !p.fence_layout_fits(p.fences.union(&edges).count()) {
+            continue;
+        }
+        if discounted_fence_wood(p, &[region], None).is_some() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether a fence edge borders at least one field tile (C016 畑の柵).
@@ -57,7 +120,7 @@ fn border(i: usize) -> [(u8, u8); 4] {
     ]
 }
 
-pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
+pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
     let mut edges = BTreeSet::new();
     for &cell in cells {
         for edge in border(cell) {
@@ -106,6 +169,18 @@ pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet
     Some(edges)
 }
 
+/// A granted fencing action can stack discounts that cannot be expressed
+/// as a raw segment budget. Quote exactly what the actual action would pay.
+fn discounted_fence_wood(
+    p: &Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+) -> Option<u32> {
+    let mut trial = p.clone();
+    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).ok()?;
+    Some(p.supply.wood.saturating_sub(trial.supply.wood))
+}
+
 /// A priced fencing proposal, or `None` if it is unaffordable or over the
 /// 15-segment limit.
 pub(super) fn fence_proposal(
@@ -115,11 +190,16 @@ pub(super) fn fence_proposal(
     occupancy: Option<Vec<PastureOccupancy>>,
     kind: &str,
 ) -> Option<crate::hints::FenceProposal> {
-    let edges = fence_edges(p, &regions)?;
-    let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || cost > budget || p.fence_budget_used() + cost as usize > 15 {
-        return None;
-    }
+    let cost = if p.free_field_fences_once {
+        discounted_fence_wood(p, &regions, occupancy.as_deref())?
+    } else {
+        let edges = fence_edges(p, &regions)?;
+        let cost = edges.difference(&p.fences).count() as u32;
+        if cost == 0 || cost > budget {
+            return None;
+        }
+        cost
+    };
     Some(crate::hints::FenceProposal {
         pastures: regions,
         occupancy,
@@ -148,6 +228,40 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
         extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
+    })
+}
+
+/// E149 真夜中の柵作り: find a legal single-cell pasture site for the
+/// midnight fence building effect. This is similar to `single_cell_pasture`
+/// but respects `allow_over_15_fences` and ignores the fence material budget
+/// (since the fences are built for free from stolen materials).
+/// Returns the first legal cell in farm order, or None if no site exists.
+pub fn find_free_fence_site_for_e149(p: &Player, allow_over_15_fences: bool) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
+        if !p.pastures.is_empty()
+            && !neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let edges = boundary(&[i]);
+        let extra = edges.difference(&p.fences).count();
+        if extra == 0 {
+            return false; // no new fence segments needed
+        }
+        // Check material budget (ignored for E149 since fences are free)
+        // Check 15-fence limit
+        if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
+            return false;
+        }
+        true
     })
 }
 
@@ -198,6 +312,31 @@ pub(crate) fn build_pastures_with_plan_on_space(
     substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
     active_space: Option<crate::model::Space>,
 ) -> Result<()> {
+    // C016's one-shot discount must survive a rejected fencing choice. The
+    // ordinary builder can fail after payment/occupancy checks, so discard
+    // all trial changes when that card's discount is active.
+    if p.free_field_fences_once {
+        let mut trial = p.clone();
+        build_pastures_inner(
+            &mut trial,
+            regions,
+            occupancy,
+            substitution_plan,
+            active_space,
+        )?;
+        *p = trial;
+        return Ok(());
+    }
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space)
+}
+
+fn build_pastures_inner(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<crate::model::Space>,
+) -> Result<()> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
     }
@@ -234,6 +373,14 @@ pub(crate) fn build_pastures_with_plan_on_space(
     for original in &p.pastures {
         if affected.contains(&original.id) && original.cells.iter().any(|c| !visited.contains(c)) {
             return Err("changed pasture must account for every old cell".into());
+        }
+        // A B072 pasture is also one field. Until subdivision is ruled,
+        // do not move the field or its capacity penalty to a new region.
+        if affected.contains(&original.id)
+            && p.b072_field(original).is_some()
+            && !regions.iter().any(|cells| original.has_same_cells(cells))
+        {
+            return Err("fencing cannot change the boundaries of a B072 field".into());
         }
     }
     // Every newly proposed region must connect to an existing pasture, or
@@ -328,7 +475,6 @@ pub(crate) fn build_pastures_with_plan_on_space(
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
     let field_free = p.free_field_fences_once;
-    p.free_field_fences_once = false;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
     let mut perimeter_edges = Vec::new();
@@ -488,6 +634,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     }
     // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
     take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
+    p.free_field_fences_once = false;
     Ok(())
 }
 
@@ -539,6 +686,53 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
     Ok(())
 }
 
+/// E149 真夜中の柵作り: build one single-cell pasture for free from the
+/// taken unbuilt fence materials. Mirrors `build_free_single_cell_pasture`
+/// but the 15-segment fence limit may be exceeded when
+/// `allow_over_15_fences` is set, per the printed card.
+pub(crate) fn build_free_single_cell_pasture_for_e149(
+    p: &mut Player,
+    cell: usize,
+    allow_over_15_fences: bool,
+) -> Result<()> {
+    if cell >= FARM_CELLS {
+        return Err("pasture cell out of range".into());
+    }
+    if !matches!(p.farm[cell].tile, Tile::Empty) {
+        return Err("a pasture can only be fenced on an empty farmyard cell".into());
+    }
+    if p.farm[cell].stable {
+        return Err("a stable cannot be fenced in by a free pasture build".into());
+    }
+    if !p.pastures.is_empty()
+        && !neighbors(cell)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+    {
+        return Err("a free pasture must be adjacent to an existing pasture".into());
+    }
+    let edges = boundary(&[cell]);
+    let extra = edges.iter().filter(|e| !p.fences.contains(*e)).count();
+    if extra == 0 {
+        return Err("fencing must place at least one new fence".into());
+    }
+    if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
+        return Err("fence limit 15".into());
+    }
+    let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {
+        n.checked_add(1).ok_or("pasture id overflow").unwrap()
+    });
+    p.farm[cell].tile = Tile::Pasture { id };
+    p.pastures.push(Pasture {
+        id,
+        cells: vec![cell],
+        animal: None,
+        quantity: 0,
+    });
+    p.fences.extend(edges);
+    Ok(())
+}
+
 /// Empty farmyard cells a free single-cell pasture (B002) may legally fence:
 /// empty, unstabled, and — when the player already owns a pasture — touching
 /// an existing pasture (2016 Lookout: new fences extend the fence network).
@@ -562,7 +756,7 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
         return None;
     }
     for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity > 0 {
+        if pasture.cells.len() < 2 || pasture.quantity > 0 || p.b072_field(pasture).is_some() {
             continue;
         }
         for &one in &pasture.cells {
@@ -595,12 +789,14 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
 pub fn general_split_candidate(
     player: &Player,
 ) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if player.fence_budget_used() >= 15 || player.fence_material_budget() == 0 {
+    let budget = player.fence_material_budget() as usize;
+    let discounted = player.free_field_fences_once;
+    if player.fence_budget_used() >= 15 || (!discounted && budget == 0) {
         return None;
     }
     for pasture in &player.pastures {
         let count = pasture.cells.len();
-        if count < 2 {
+        if count < 2 || player.b072_field(pasture).is_some() {
             continue;
         }
         for mask in 1..((1usize << count) - 1) {
@@ -622,9 +818,7 @@ pub fn general_split_candidate(
             let mut edges = boundary(&first);
             edges.extend(boundary(&second));
             let added = edges.difference(&player.fences).count();
-            if player.fence_budget_used() + added > 15
-                || added > player.fence_material_budget() as usize
-            {
+            if player.fence_budget_used() + added > 15 || (!discounted && added > budget) {
                 continue;
             }
             let first_capacity = player.pasture_capacity(&Pasture {
@@ -650,8 +844,15 @@ pub fn general_split_candidate(
                     animal: if quantity == 0 { None } else { pasture.animal },
                     quantity,
                 })
-                .collect();
-            return Some((vec![first, second], allocations));
+                .collect::<Vec<_>>();
+            let regions = vec![first, second];
+            if discounted {
+                let quote = discounted_fence_wood(player, &regions, Some(&allocations));
+                if quote.is_none() {
+                    continue;
+                }
+            }
+            return Some((regions, allocations));
         }
     }
     None
@@ -662,7 +863,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
         return None;
     }
     for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity == 0 {
+        if pasture.cells.len() < 2 || pasture.quantity == 0 || p.b072_field(pasture).is_some() {
             continue;
         }
         let species = pasture.animal?;
@@ -756,5 +957,211 @@ mod b002_free_pasture_legality_tests {
         let mut p = player_with_pasture_at(0);
         build_free_single_cell_pasture(&mut p, 1).expect("adjacent cell must be legal");
         assert_eq!(p.pastures.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod b072_pasture_boundary_tests {
+    use super::*;
+
+    fn fence(pastures: Vec<Vec<usize>>) -> Action {
+        Action {
+            space: Space::Fencing,
+            detail: Detail::Fence { pastures },
+        }
+    }
+
+    #[test]
+    fn b072_fencing_keeps_the_sown_region_in_both_split_orders() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("B072").is_some());
+        let mut hands = vec![vec!["B072".to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut filler = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "B072");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let take = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(filler.by_ref().take(take).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let plain = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B072".into(),
+            },
+        })
+        .unwrap();
+        for space in [Space::ReedBank, Space::GrainSeeds, Space::ClayPit] {
+            game.apply(plain(space)).unwrap();
+        }
+        for round in 2..4 {
+            assert_eq!(game.public.round, round);
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::ClayPit,
+            ] {
+                game.apply(plain(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        game.apply(fence(vec![vec![6, 7]])).unwrap();
+        game.apply(plain(Space::ReedBank)).unwrap();
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 7,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        })
+        .unwrap();
+        game.apply(plain(Space::ClayPit)).unwrap();
+        assert_eq!(game.public.round, 5);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 2);
+        assert_eq!(owner.fields(), 1);
+        assert!(owner.b072_field(&owner.pastures[0]).unwrap().slots[0].is_some());
+        assert!(split_candidate(owner).is_none());
+        assert!(general_split_candidate(owner).is_none());
+        let before = game.save_json().unwrap();
+        for regions in [vec![vec![6], vec![7]], vec![vec![7], vec![6]]] {
+            let mut branch = game.clone();
+            assert!(branch
+                .apply(fence(regions))
+                .unwrap_err()
+                .contains("B072 field"));
+            assert_eq!(branch.save_json().unwrap(), before);
+        }
+
+        // Adding a separate pasture remains legal, even if the full layout
+        // repeats the original region in its reverse cell order.
+        game.apply(fence(vec![vec![8], vec![7, 6]])).unwrap();
+        let owner = &game.public.players[0];
+        let sown = owner
+            .pastures
+            .iter()
+            .find(|p| p.cells.contains(&7))
+            .unwrap();
+        let other = owner.pastures.iter().find(|p| p.cells == vec![8]).unwrap();
+        assert_eq!(owner.pasture_capacity(sown), 2);
+        assert!(owner.b072_field(sown).unwrap().slots[0].is_some());
+        assert_eq!(owner.pasture_capacity(other), 2);
+        assert!(owner.b072_field(other).is_none());
+        assert_eq!(owner.fields(), 1);
+
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, game.public);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+
+        // C001 may rebuild the same regions with fresh numeric pasture IDs.
+        // It must remap the field by geometry, not move it to the first ID.
+        for regions in [vec![vec![8], vec![7, 6]], vec![vec![6, 7], vec![8]]] {
+            let mut rebuilt = owner.clone();
+            for pasture in &mut rebuilt.pastures {
+                pasture.animal = Some(Animal::Sheep);
+                pasture.quantity = if pasture.cells.contains(&7) { 1 } else { 2 };
+            }
+            crate::pass_left_special_ops::apply_c001_overhaul_with_regions(
+                &mut rebuilt,
+                3,
+                &regions,
+            )
+            .unwrap();
+            let sown = rebuilt
+                .pastures
+                .iter()
+                .find(|p| p.cells.contains(&7))
+                .unwrap();
+            let other = rebuilt
+                .pastures
+                .iter()
+                .find(|p| p.cells == vec![8])
+                .unwrap();
+            assert_eq!(rebuilt.pasture_capacity(sown), 2);
+            assert_eq!(rebuilt.fields(), 1);
+            assert!(rebuilt.b072_field(sown).unwrap().slots[0].is_some());
+            assert!(rebuilt.b072_field(other).is_none());
+            assert_eq!(rebuilt.animal_count(Animal::Sheep), 3);
+            assert!(rebuilt
+                .pastures
+                .iter()
+                .all(|pasture| pasture.quantity <= rebuilt.pasture_capacity(pasture)));
+        }
+        let mut rebuilt = owner.clone();
+        assert!(
+            crate::pass_left_special_ops::apply_c001_overhaul_with_regions(
+                &mut rebuilt,
+                3,
+                &[vec![6], vec![7], vec![8]],
+            )
+            .unwrap_err()
+            .contains("B072 field")
+        );
+        assert_eq!(&rebuilt, owner);
+    }
+
+    #[test]
+    fn b072_same_shape_rebuild_keeps_the_normal_modified_capacity() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 4;
+        build_pastures(&mut player, &[vec![6]], None).unwrap();
+        player.played_cards.push("B072".into());
+        player.lawn_fertilizer_size_one = true;
+        player.supply.grain = 1;
+        sow(
+            &mut player,
+            &[Plant {
+                cell: 6,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .unwrap();
+        player.pastures[0].animal = Some(Animal::Sheep);
+        player.pastures[0].quantity = 2;
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+
+        crate::pass_left_special_ops::apply_c001_overhaul_with_regions(&mut player, 0, &[vec![6]])
+            .unwrap();
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+        assert_eq!(player.pastures[0].quantity, 2);
+        assert!(player.b072_field(&player.pastures[0]).unwrap().slots[0].is_some());
     }
 }

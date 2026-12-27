@@ -83,7 +83,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "in_progress",
-    "notes": "C069 is wired as a CardAnytime ReplaceFieldGrainWithVegetable free action in the active player's OwnTurnBeforeWork window (exact 3 grain -> 1 vegetable in the same field, via apply_c069_land_consolidation). The full printed anytime timing across other turns and harvest phases is not supported by the current window model; keep this record in_progress and review.status needs_resolution until those windows and deterministic replay are supported (PR #681 review P1-3/P2-4, Issue #714)."
+    "implementation_status": "tested",
+    "notes": "C069 is defined in src/cards/per_card/c069.rs as a CardAnytime field-internal free action: exactly 3 grain stacked in one field are replaced with 1 vegetable in that same field. Four own-turn windows are declared (before work, after work, harvest feeding, before breeding), but the engine only reports OwnTurnBeforeWork: after-placement, harvest-feeding and before-breeding activation do not work yet. The printed anytime timing on other players' turns is also unsupported. Keep this record in_progress and unresolved until those windows and deterministic replay are supported (window vocabulary tracked in Issue #2758; timing analysis in PR #681 review P1-3/P2-4 and Issue #714)."
   }
 }

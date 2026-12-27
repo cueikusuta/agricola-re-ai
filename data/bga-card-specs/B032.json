@@ -48,20 +48,17 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "BGA text confirms three discrete, optional rates only: 1 grain -> 3 food + 0 points; 3 grain -> 4 food + 1 point; or 5 grain -> 5 food + 2 points. Intermediate amounts are not an exchange rate. `anytime` is a proposed trigger token absent from the canonical vocabulary; the timing window and tiered-exchange vocabulary remain proposed engine contracts."
+      "notes": "BGA text confirms three discrete, optional rates only: 1 grain -> 3 food + 0 points; 3 grain -> 4 food + 1 point; or 5 grain -> 5 food + 2 points. Intermediate amounts are not an exchange rate and one exchange never combines tiers. The `anytime` trigger is canonical vocabulary: implemented as the V10 anytime free action `AnytimeActionKind::ExchangeWithPoints` (enum-tail variant with per-rate bonus points in `AnytimeExchangeRateWithPoints`), declared windows own turn before/after work (`docs/vocab-design/anytime-free-actions.md`), frequency unlimited, commit boundary reversible_until_barrier, no batch mixing."
     }
   ],
   "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger: `anytime` is a proposed token absent from the canonical trigger vocabulary; source confirms an anytime option, but its legal action windows and replay/cancellation contract remain an unimplemented proposal",
-      "effects[0].steps[0].operation: the three source-confirmed discrete rates are recorded, but multi_rate_exchange with per-rate bonus points is not implemented by the engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": ["B032-exchange-1", "B032-exchange-3", "B032-exchange-5"],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 clay. Prerequisite: at least one grain field. 0 points. Source-confirmed effect: at any time, choose exactly one of 1 grain -> 3 food, 3 grain -> 4 food + 1 point, or 5 grain -> 5 food + 2 points; this is a discrete three-tier choice, not a continuous exchange range. Only anytime-window and engine implementation contracts remain unresolved."
+    "checked_on": "2026-12-23",
+    "implementation_status": "tested",
+    "notes": "Cost: 1 clay. Prerequisite: at least one grain field (ledger prerequisite column 小麦畑1; implemented as CardRequirement::MinimumCropFields{Grain,1}). 0 printed points. Effect: at any time, choose exactly one of 1 grain -> 3 food + 0 points, 3 grain -> 4 food + 1 point, or 5 grain -> 5 food + 2 points; a discrete three-tier choice, not a continuous exchange range. Both previously unresolved items are settled by the landed V10 engine contracts: the `anytime` trigger is the canonical vocabulary with the AnytimeSpec window/frequency/commit metadata, and the tiered exchange with per-rate bonus points is implemented (`AnytimeActionKind::ExchangeWithPoints` + `AnytimeExchangeRateWithPoints`, bonus points into Player::bonus_points counted at final scoring, never in card_points). The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the D162 レンガ焼き/A071 declaration shape. Implemented 2026-12 in src/cards/per_card/b032.rs with unit tests covering the three contract tiers; implementation_status stays in lockstep with the base ledger row."
   }
 }

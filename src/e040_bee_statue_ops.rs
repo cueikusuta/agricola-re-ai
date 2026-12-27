@@ -8,7 +8,7 @@
 use crate::card_stack::{
     get_or_create_stack, get_stack, get_stack_mut, remove_stack, CardStackMode, CardStackToken,
 };
-use crate::model::{Game, Good, Space, Supply};
+use crate::model::{Game, Good, Space};
 
 /// Card identifier for E040 (Bee Statue / 蜂の彫像).
 pub const E040_CARD_ID: &str = "E040";
@@ -22,18 +22,6 @@ pub const E040_STACK_BOTTOM_TO_TOP: [Good; 5] = [
     Good::Stone,
     Good::Grain,
 ];
-
-fn credit_good(supply: &mut Supply, good: Good, amount: u32) {
-    match good {
-        Good::Wood => supply.wood += amount,
-        Good::Clay => supply.clay += amount,
-        Good::Reed => supply.reed += amount,
-        Good::Stone => supply.stone += amount,
-        Good::Food => supply.food += amount,
-        Good::Grain => supply.grain += amount,
-        Good::Vegetable => supply.vegetable += amount,
-    }
-}
 
 /// Initialize E040's LIFO stack on `game.public.card_stacks` when played by `player`.
 /// Returns the number of tokens placed on the card (5).
@@ -88,7 +76,7 @@ pub fn on_after_worker_space_e040(
     }
     match popped {
         CardStackToken::Good(good) => {
-            credit_good(&mut game.public.players[player].supply, good, 1);
+            game.public.players[player].supply.gain(good, 1);
             Ok(Some(good))
         }
         other => Err(format!(

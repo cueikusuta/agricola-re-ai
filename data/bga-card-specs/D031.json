@@ -20,8 +20,8 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2890",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-23",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect. The page's own commentary (小麦4、野菜4でもプラス2点 / 切り上げだから奇数だと少しだけ効率がいい) pins the pair count and the single ceiling of the total half-point bonus"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -47,25 +47,70 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "end_scoring",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_points",
+          "target": "owner",
+          "params": {
+            "points": {
+              "op": "custom",
+              "args": [
+                "grain_vegetable_pairs_half_point",
+                {
+                  "pairs": {
+                    "op": "min",
+                    "args": [
+                      {
+                        "op": "custom",
+                        "args": [
+                          "total_crop",
+                          "grain"
+                        ]
+                      },
+                      {
+                        "op": "custom",
+                        "args": [
+                          "total_crop",
+                          "vegetable"
+                        ]
+                      }
+                    ]
+                  },
+                  "divisor": 2,
+                  "rounding": "ceil"
+                }
+              ]
+            }
+          },
+          "notes": "0.5 bonus point (rounded up as one total) per complete grain+vegetable pair; counts all crops in stock and on fields"
+        }
+      ],
+      "optional": false,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent end-game grain/vegetable pair bonus"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: \"小麦と野菜のペアごとにボーナス0.5点（切り上げ）\" - pair counting (min of grain and vegetable totals) and half-point rounding up need formalization",
-      "effects: \"ストックと畑の上にある全ての農作物を数える\" - stock + field crops both counted; scope definition needed",
-      "effects[0].steps: gain_points fractional amount with ceiling not directly in expression vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D031-pairs",
       "D031-no-crops"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost wood1 stone2. Effect: end-game scoring: 0.5 bonus point (rounded up) per grain+vegetable pair, counting all crops in stock and on fields. Fractional rounding and pair scope need resolution."
+    "checked_on": "2026-12-23",
+    "implementation_status": "tested",
+    "notes": "Cost wood1 stone2, 1 printed point, no prerequisites. Effect: end-game scoring, 0.5 bonus point (rounded up) per grain+vegetable pair, counting all crops in stock and on fields. Resolution of the former open points, from the BGA wiki card page (agricola.cloudfree.jp ?p=2890, re-checked 2026-12-23; the Consul Dirigens rules PDF referenced by the ledger covers deck structure only and carries no per-card text): (1) pair count = min(total grain, total vegetable), because a pair is one wheat plus one vegetable and the wiki commentary scores 4 grain + 4 vegetable as exactly +2 (4 pairs x 0.5); (2) scope = stock + fields via Player::total_crop, the same supply + planted-field + card-field total the standard grain/vegetable scoring categories read, so the bonus never disagrees with ordinary crop scoring about what counts as a crop; (3) rounding = the total half-point bonus is rounded up once (ceil_div(pairs, 2)), matching the wiki note that odd pair counts profit slightly from the rounding. Implemented as ScoreBonusRule::GrainVegetablePairsHalfPoint whose arm calls player_targeting::storeroom_grain_vegetable_pair_bonus, verified by Rust scenario tests."
   }
 }

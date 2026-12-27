@@ -16,10 +16,7 @@
 //! Printed authority: `data/bga-card-base-ledger.csv` (A096: 「このカードを
 //! 出したときと、準備フェイズに新たに石材の累積スペースが登場するたびに、
 //! 木材1と「小さい進歩」アクションを得る。」) and
-//! `data/bga-card-specs/A096.json`. The printed 「小さい進歩」アクション
-//! grant has no engine slot yet (recorded limitation in the spec notes);
-//! this file pins the implemented wood behaviour, and the grant itself is
-//! tracked in Issue #2573.
+//! `data/bga-card-specs/A096.json`.
 
 use crate::cards::{card_set_for_game, CardKind};
 use crate::engine::{Action, Detail};
@@ -47,6 +44,15 @@ fn game_with_a096_in_hand(seed: u64) -> Game {
         hand.retain(|id| id != "A096");
     }
     game.cards.undealt.retain(|id| id != "A096");
+    // Keep the wood-only scenarios independent of random playable minors.
+    for id in std::mem::take(&mut game.cards.hands[0]) {
+        let kind = game.card_set.definition(&id).unwrap().kind;
+        if kind == CardKind::Occupation {
+            game.cards.hands[0].push(id);
+        } else {
+            game.cards.undealt.push(id);
+        }
+    }
     game.cards.hands[0].push("A096".to_string());
     game
 }
@@ -56,7 +62,7 @@ fn game_with_a096_in_hand(seed: u64) -> Game {
 /// fires `OnPlayGain { Wood, 1 }`.
 fn play_a096(game: &mut Game) {
     game.public.active_player = 0;
-    game.apply(Action {
+    game.apply_with_decisions(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
             card_id: "A096".to_string(),
@@ -254,4 +260,52 @@ fn a096_grants_only_after_play_and_only_to_the_owner_across_quarry_rounds() {
     assert!(game.pending.is_none(), "A096 raises no decision");
     game.validate()
         .expect("the game must stay valid across rounds");
+}
+
+#[test]
+fn a096_minor_action_pays_and_resumes_on_play_and_quarry_reveal() {
+    use crate::pending::PendingResolution;
+
+    for on_play in [true, false] {
+        let mut game = game_with_a096_in_hand(42);
+        if !on_play {
+            play_a096(&mut game);
+            assert!(game.pending.is_none());
+            game.public.start_player = 1;
+            let deck = &mut game.hidden_round_deck;
+            let pos = deck
+                .iter()
+                .position(|c| *c == RoundCard::WesternQuarry)
+                .unwrap();
+            let last = deck.len() - 1;
+            deck.swap(pos, last);
+        }
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "A077");
+        }
+        game.cards.undealt.retain(|id| id != "A077");
+        game.cards.hands[0].push("A077".into());
+        game.public.players[0].supply.wood = 0;
+        let wood = game.public.players[0].supply.wood;
+        if on_play {
+            play_a096(&mut game);
+        } else {
+            game.start_round().unwrap();
+        }
+        assert_eq!(game.pending.as_ref().unwrap().player, 0);
+        assert_eq!(game.public.players[0].supply.wood, wood + 1);
+        game.resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(Detail::PlayMinor {
+                card_id: "A077".into(),
+            }),
+        })
+        .unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.clay, 1);
+        assert_eq!(owner.supply.wood, wood);
+        assert!(owner.played_cards.iter().any(|id| id == "A077"));
+        assert!(game.pending.is_none());
+        game.validate().unwrap();
+    }
 }

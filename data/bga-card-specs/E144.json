@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Resolved all semantics from Compendium v4.1, BGA card wiki (?p=2609, 27-card qualifying list and single-choice rule for multi-resource converters), and BGA bug #168281 (Not a bug, Jul 2026 developer confirmation on E054 Contraband). Other-player-triggered effects are treated as AI-executable. PR #954 split audit (docs/audit/e144-pr954-split-audit.md): the build-side trigger gap (all major improvement build paths but Detail::Buy/buy_major_for_on_play) and the converter-shape scan gap (A034/A138/B053/B109/D046) were fixed; multi-resource owner choice is tracked in the split Issue."
   }
 }

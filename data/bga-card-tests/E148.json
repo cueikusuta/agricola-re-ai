@@ -6,6 +6,7 @@
       "id": "E148-play",
       "scope": "legal_play",
       "setup": {
+        "players": 4,
         "card_in_hand": true
       },
       "action": {
@@ -16,7 +17,96 @@
         "cost_paid": [],
         "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "Verify 4+ player occupation can be played with no resource cost and 0 printed points."
+    },
+    {
+      "id": "E148-reserve-subset-and-supply-isolation",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "occupied_stables": 1,
+        "card_in_hand": true
+      },
+      "action": {
+        "play_occupation": {
+          "reserve_spaces": [
+            "grain_seeds",
+            "farmland",
+            "day_laborer"
+          ]
+        }
+      },
+      "expected": {
+        "reserved_spaces_count": 3,
+        "available_stables": 0,
+        "occupied_stables": 1
+      },
+      "notes": "With 1 built stable, up to 3 spaces can be reserved; reserving all 3 leaves 0 available unbuilt stables for other build paths while occupied_stables stays 1."
+    },
+    {
+      "id": "E148-opponent-trigger-free-stable-single-use",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "reserved_spaces": [
+          "grain_seeds",
+          "day_laborer"
+        ],
+        "wood": 0
+      },
+      "action": {
+        "other_player_uses": "grain_seeds",
+        "owner_places_stable_at": 14
+      },
+      "expected": {
+        "occupied_stables_delta": 1,
+        "wood_delta": 0,
+        "remaining_reserved_spaces": [
+          "day_laborer"
+        ]
+      },
+      "notes": "Opponent using a reserved space consumes only that space's stable and pauses for mandatory 0-wood placement onto an empty or unstabled pasture cell; later uses of grain_seeds do not trigger again."
+    },
+    {
+      "id": "E148-self-use-non-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "players": 4,
+        "reserved_spaces": [
+          "day_laborer"
+        ]
+      },
+      "action": {
+        "owner_uses": "day_laborer"
+      },
+      "expected": {
+        "occupied_stables_delta": 0,
+        "remaining_reserved_spaces": [
+          "day_laborer"
+        ]
+      },
+      "notes": "Owner using their own reserved space neither builds a stable nor consumes the reservation."
+    },
+    {
+      "id": "E148-full-board-fallback-returns-to-supply",
+      "scope": "integration",
+      "setup": {
+        "players": 4,
+        "reserved_spaces": [
+          "farmland"
+        ],
+        "legal_stable_sites": 0
+      },
+      "action": {
+        "other_player_uses": "farmland"
+      },
+      "expected": {
+        "paused": false,
+        "occupied_stables_delta": 0,
+        "available_stables_delta": 1,
+        "remaining_reserved_spaces": []
+      },
+      "notes": "When no empty or unstabled pasture cell exists on trigger, no pause or error occurs and the consumed stable returns to the owner's unbuilt supply."
     }
   ]
 }

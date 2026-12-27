@@ -11,7 +11,7 @@
 
 ## 2. 変更許可ファイル限定
 レーンBのPRで変更してよいファイルは次に限定する（1目的=1ブランチ=1PR）：
-- `src/cards/band_*.rs` のうち対象カードを収録するファイル（例：A006 は `src/cards/band_a.rs`）。対象カードの `CardDefinition` 定義と単体テストに限る。
+- 対象カードの定義ファイル。現行の1枚1ファイル実装では `src/cards/per_card/{ID}.rs`、旧レイアウトで残るカードは対象カードを収録する `src/cards/band_*.rs`（例：A006 は `src/cards/band_a.rs`）。対象カードの `CardDefinition` 定義と単体テストに限る。
 - `tests/` 配下の対象カード用テストファイル（必要な場合のみ）
 - 対象カードの `data/bga-card-specs/{ID}.json`（`review.implementation_status` 等の状態更新が必要な場合のみ）
 - プール数や検証台帳の整合更新が必要な場合の該当ドキュメント／CSV（対象カード分のみ）
@@ -40,3 +40,10 @@
 必要なら scripts/pre_pr_gate.py にカード名を渡して Python 検査のみ実行できる。Rust の検証結果は Actions のログで確認する。
 
 PRでは[変更パス別の実行条件](../ci-performance.md)に沿って `CI required` と `Pipeline gates (spec/catalog/blockers)`、該当する各ジョブを確認し、PR本文にチェック名・結論・run URLを記録する（AGENTS.md 第18項）。
+
+## 6. 提出前チェック（頻出指摘）
+
+- 同じカードが main に既に実装されていないか確認する（`git grep -nE '"<ID>"' origin/main -- src`。`src/cards/per_card/` だけで判断しない）。
+- 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` を実装状態に合わせる（別バッチで更新する場合は PR 本文に明記）。
+- 表示・操作が必要な効果はレーンBで近似せず §3 に従って分離し、レビュー時の「Web pending 配線」の対象として記録する。
+- 差分を対象カードのみに保ち、生成物・改行コード変更（CRLF 全行置換）・作業ツールの制御ファイルを混ぜない。

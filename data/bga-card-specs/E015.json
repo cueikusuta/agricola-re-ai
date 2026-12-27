@@ -92,7 +92,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action. The 2026-12-06 batch replaces the non-standard vocabulary: trigger on_use_wood_accumulation -> after_worker_space + worker_space_used space selector any_wood_accumulation (docs/bga-card-effect-vocabulary.md V03), and spend_resource destination: used_space -> return_to: accumulation_space (B017/A056/C036 family)."
+    "implementation_status": "tested",
+    "notes": "After you use a wood accumulation space, you can place 1 stone from your supply on that space (for the next player to take) and take a Build Fences action. The 2026-12-06 batch replaces the non-standard vocabulary: trigger on_use_wood_accumulation -> after_worker_space + worker_space_used space selector any_wood_accumulation (docs/bga-card-effect-vocabulary.md V03), and spend_resource destination: used_space -> return_to: accumulation_space (B017/A056/C036 family). Implemented 2026-12-22 (Issue #2263): the offer, the accept/decline decision (PendingKind::AfterWorkerPlaceStoneBuildFences) and the accepted body (stone onto space_extra_goods via place_good_on_space + canonical build_pastures_with_plan_on_space) all run through the normal after-worker dispatcher; player-count eligibility stays unknown, so the card remains outside the official pools."
   }
 }

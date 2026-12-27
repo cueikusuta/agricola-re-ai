@@ -100,6 +100,15 @@ pub fn place_animals(
             p.sheep_converted_to_food = true;
         }
     }
+    // E053 ボアスピア (Boar Spear): record the boars that stay boars after this
+    // placement (housed, not cooked into food and not discarded for lack of
+    // room) as eligible for the owner's optional 4-food-per-boar conversion.
+    // The counter is cleared at the start of every work action, and
+    // breeding-phase births never reach this funnel, so it only ever holds
+    // boars gained by the action currently executing.
+    if plan.animal == Animal::Boar {
+        p.boars_gained_pending_convert += n.saturating_sub(plan.cook).saturating_sub(plan.discard);
+    }
     let mut seen = BTreeSet::new();
     for (id, n) in &plan.to_pastures {
         if *n == 0 || !seen.insert(*id) {
@@ -117,15 +126,28 @@ pub fn place_animals(
         past.quantity += n;
     }
     for i in &plan.to_stables {
-        if *i >= FARM_CELLS
-            || !seen.insert(200 + *i as u8)
-            || !p.farm[*i].stable
-            || !matches!(p.farm[*i].tile, Tile::Empty)
-            || p.farm[*i].stable_animal.is_some()
-        {
+        if *i >= FARM_CELLS || !p.farm[*i].stable || !matches!(p.farm[*i].tile, Tile::Empty) {
             return Err("invalid stable assignment".into());
         }
-        p.farm[*i].stable_animal = Some(plan.animal)
+        // The first entry for a cell must claim an empty stable; repeat
+        // entries add one more animal of the same species up to the cell
+        // capacity (E012 / C089). Mixed species in one stable never pass:
+        // a cell with a different `stable_animal` fails the species check.
+        if p.farm[*i].stable_animal.is_none() {
+            if !seen.insert(200 + *i as u8) {
+                return Err("invalid stable assignment".into());
+            }
+            p.farm[*i].stable_animal = Some(plan.animal);
+            p.farm[*i].stable_extra = 0;
+        } else if p.farm[*i].stable_animal == Some(plan.animal) {
+            let held = 1 + p.farm[*i].stable_extra + 1;
+            if held > p.unfenced_stable_cell_capacity(*i) {
+                return Err("invalid stable assignment".into());
+            }
+            p.farm[*i].stable_extra += 1;
+        } else {
+            return Err("invalid stable assignment".into());
+        }
     }
     if plan.pet {
         if p.pet.is_some() {
@@ -154,6 +176,20 @@ pub fn place_animals(
         // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
         // market or granted by a card is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
+        // C053 三つ足やかん (Gypsy's Crock): the animals cooked in this one
+        // accommodation form one simultaneous batch (1 additional food per
+        // pair).
+        crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, plan.cook);
+        // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle lets the
+        // owner place 1 of that food on the card (best-effort from the yield
+        // that just landed in the supply).
+        crate::d_round_and_cooking_ops::place_e085_food_from_supply(p, plan.animal, plan.cook);
+        // B029 料理教室: accommodating overflow animals by cooking them is the
+        // pot-improvement half of the printed same-turn pair. Harvest breeding
+        // runs after the work phase's per-turn flags are cleared
+        // (`prepare_pre_harvest`), so a stale Lessons flag can never combine
+        // with it.
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
     }
     Ok(())
 }
@@ -222,7 +258,7 @@ pub(crate) fn rearrange_animals(
             || !p.farm[*i].stable
             || !matches!(p.farm[*i].tile, Tile::Empty)
             || p.farm[*i].stable_animal.is_none()
-            || *extra > p.unfenced_stable_capacity()
+            || *extra > p.unfenced_stable_cell_capacity(*i)
         {
             return Err("bad extra stable animal".into());
         }

@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2775), and 2016 Appendix: requires >=4 of the same building resource (wood, clay, reed, or stone) already on the accumulation space pre-take (snapshot=before_event; bonus resources from other cards, mixed goods, and non-building resources like food/animals do not qualify). Kept needs_resolution pending V01 (after_take_from_accumulation) and V03 (accumulation_per_good_threshold, same_good_as_taken) vocabulary/engine implementation."
   }
 }

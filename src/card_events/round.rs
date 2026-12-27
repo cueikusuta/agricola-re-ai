@@ -1,4 +1,8 @@
 use super::*;
+use crate::future_delivery_ops::{
+    execute_optional_payment_schedule, OptionalPaymentScheduleRule, RoundStartPlanChoice,
+};
+use crate::model::RoundSpacePayload;
 
 pub(super) fn handle_start_round_gain(
     ctx: &mut DispatchContext<'_>,
@@ -174,6 +178,109 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C157 資源分析者 (Resource Analyzer): before each round starts, if the owner
+// holds strictly more than EVERY other seat in at least `min_kinds` of the
+// four building-resource kinds (wood, clay, reed, stone), gain `amount` of
+// `good` from the general supply. The comparison reads the round-start
+// `all_players` snapshot and each seat's public supply; a tie in a kind means
+// the owner is not "more than every other player" for that kind, so the kind
+// does not count. Nothing is deducted from the other seats.
+pub(super) fn handle_start_round_gain_if_more_building_resources_than_all(
+    ctx: &mut DispatchContext<'_>,
+    owner: usize,
+    all_players: &[Player],
+    min_kinds: u32,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+    let Some(owner_player) = all_players.get(owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let kinds = BUILDING_RESOURCES
+        .iter()
+        .filter(|&&resource| {
+            let mine = owner_player.supply.get(resource);
+            all_players
+                .iter()
+                .enumerate()
+                .all(|(seat, other)| seat == owner || mine > other.supply.get(resource))
+        })
+        .count() as u32;
+    if kinds >= min_kinds {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// C159 漁師の友人 (Fisherman's Friend): at round start, if the goods standing
+// on the `higher` accumulation space exceed those on `lower`, gain the
+// positive difference in `good` from the general supply. The printed text
+// names food on the 小劇場 (Traveling Players) space versus food on 漁
+// (Fishing); both counts come from the public `accumulations` map threaded
+// read-only through `DispatchContext`. Dispatches without the map grant
+// nothing, and the standing goods on either space are never consumed.
+pub(super) fn handle_start_round_gain_accumulation_difference(
+    ctx: &mut DispatchContext<'_>,
+    higher: Space,
+    lower: Space,
+    good: &Good,
+) -> Result<EffectResult, String> {
+    let (higher_count, lower_count) = match ctx.accumulations.as_deref() {
+        Some(map) => (
+            map.get(&higher).copied().unwrap_or(0),
+            map.get(&lower).copied().unwrap_or(0),
+        ),
+        None => (0, 0),
+    };
+    let amount = higher_count.saturating_sub(lower_count);
+    if amount > 0 {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// D079 Carrot Museum: at the end of a listed round (`EventKind::RoundEnd`),
+/// gain one stone per vegetable field still growing vegetables and one wood
+/// per vegetable in the owner's personal supply. The field count uses the
+/// shared declared-field helper, so a farm field with several vegetables
+/// counts once and a declared card field counts only up to its declared
+/// field count; vegetables on fields and in supply are counted separately.
+/// The round set itself is judged by the condition scan
+/// (`effect_condition_holds`); this handler only grants.
+pub(super) fn handle_round_end_gain_from_vegetables(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let stone = crate::cards::declared_crop_fields_growing(ctx.player, Crop::Vegetable);
+    let wood = ctx.player.supply.get(Good::Vegetable);
+    let p = &mut ctx.player;
+    let next_stone = p
+        .supply
+        .get(Good::Stone)
+        .checked_add(stone)
+        .ok_or("resource overflow")?;
+    let next_wood = p
+        .supply
+        .get(Good::Wood)
+        .checked_add(wood)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Stone, next_stone);
+    p.supply.set(Good::Wood, next_wood);
+    Ok(EffectResult::Resolved)
+}
+
 /// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
 /// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
 /// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
@@ -254,11 +361,53 @@ pub(super) fn handle_start_round_gain_if_stone_stock(
     gain_good(ctx, gain, gain_amount)
 }
 
+/// Wood has already been credited. Queue only the action, so a hand minor
+/// can spend that wood and resolving the offer cannot credit it twice.
+pub(super) fn queue_task_artisan_minor(
+    ctx: &mut DispatchContext<'_>,
+) -> Option<crate::model::RoundSpaceDelivery> {
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+
+    // A hand play moves cards between zones. Do not open that transaction
+    // if the played source is also present in an unplayed zone (the move
+    // could never satisfy CardState::validate_location_invariant).
+    if ctx
+        .cards
+        .undealt
+        .iter()
+        .chain(ctx.cards.hands.iter().flatten())
+        .chain(ctx.cards.discarded.values().flatten())
+        .any(|id| id == "A096")
+    {
+        return None;
+    }
+    let playable = ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            card.kind == crate::cards::CardKind::MinorImprovement
+                && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        })
+    });
+    if !playable {
+        return None;
+    }
+    let entry = RoundSpaceDelivery {
+        card_id: "A096".into(),
+        payload: RoundSpacePayload::Marker,
+        action: Some(RoundSpaceAction::ChooseAction {
+            options: vec![RoundSpaceGrantedAction::MinorImprovement],
+        }),
+    };
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(entry.clone());
+    Some(entry)
+}
+
 /// A096 受注生産職人 (Task Artisan): each preparation phase in which a NEW
 /// stone accumulation space (Western/Eastern Quarry round card) appears
-/// grants 1 wood (plus one Minor Improvement action on the printed card;
-/// this engine has no action-grant slot at a round-start dispatch, which is
-/// recorded as a limitation instead of being guessed). `revealed_round_cards`
+/// grants 1 wood and a Minor Improvement action. `revealed_round_cards`
 /// is the round deck in reveal order, so its LAST entry is the card this
 /// round revealed - the space that has just appeared.
 pub(super) fn handle_start_round_gain_if_stone_space_revealed(
@@ -279,7 +428,43 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
     if !revealed_now {
         return Ok(EffectResult::Resolved);
     }
-    gain_good(ctx, *good, amount)
+    gain_good(ctx, *good, amount)?;
+    // The round opening collects all seats' due actions in start-player order.
+    queue_task_artisan_minor(ctx);
+    Ok(EffectResult::Resolved)
+}
+
+/// C021 石の心臓 (Heart of Stone): each preparation phase in which a NEW stone
+/// accumulation space (Western/Eastern Quarry round card) appears grows the
+/// owner's family by one member immediately without placing a person, while a
+/// room is free (`rooms + extra_housing > family`, family below the
+/// 5-member cap). `revealed_round_cards.last()` is the round card just
+/// revealed - the same reveal reading `handle_start_round_gain_if_stone_space_revealed`
+/// uses for A096. The round-start dispatch has no player-decision channel and
+/// the printed effect is mandatory (`optional: false`), so the growth lands
+/// deterministically whenever the room condition holds (B089 family).
+pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
+    ctx: &mut DispatchContext<'_>,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let revealed_now = trigger_data
+        .revealed_round_cards
+        .last()
+        .is_some_and(|card| {
+            matches!(
+                card,
+                crate::model::RoundCard::WesternQuarry | crate::model::RoundCard::EasternQuarry
+            )
+        });
+    if !revealed_now {
+        return Ok(EffectResult::Resolved);
+    }
+    let capacity = ctx.player.rooms() + usize::from(ctx.player.extra_housing);
+    if ctx.player.family < 5 && usize::from(ctx.player.family) < capacity {
+        ctx.player.family += 1;
+        ctx.player.newborns += 1;
+    }
+    Ok(EffectResult::Resolved)
 }
 
 /// B116 岸辺の林業者 (Shoreforester): each time the empty Reed Bank
@@ -289,6 +474,41 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
 /// always 1 reed at every player count, so a standing count of exactly 1 is
 /// precisely "the space was empty and received its reed this round" (the
 /// same grew-this-round reading A049 営巣地 uses).
+/// E168 Apprentice Animal Trainer: at the start of each round, gain 1
+/// animal per unoccupied room of the owner's house -- sheep for wood
+/// rooms, boar for clay rooms, cattle for stone rooms. Unoccupied
+/// rooms are rooms minus family (floored at 0); the house material is
+/// the single Player::house value, so every empty room yields the
+/// animal of that material. Animals are placed with the standard
+/// gained-animal auto plan (pasture, stable, pet, then discard), the
+/// same route round-space animal deliveries take
+/// (collect_round_deliveries), and acquisition bonuses are
+/// re-evaluated afterwards since a gain completes here.
+pub(super) fn handle_start_round_gain_animal_per_unoccupied_room_by_house(
+    ctx: &mut DispatchContext<'_>,
+    wood_animal: Animal,
+    clay_animal: Animal,
+    stone_animal: Animal,
+) -> Result<EffectResult, String> {
+    let player = &mut *ctx.player;
+    let unoccupied = player.rooms().saturating_sub(usize::from(player.family)) as u32;
+    if unoccupied == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let house = player.house;
+    let animal = match house {
+        House::Wood => wood_animal,
+        House::Clay => clay_animal,
+        House::Stone => stone_animal,
+    };
+    let plan = auto_animal_plan(player, animal, unoccupied);
+    let definitions = &ctx.card_set.definitions;
+    crate::engine::place_animals(player, &plan, unoccupied, definitions)?;
+    let card_set = ctx.card_set;
+    award_animal_acquisition_bonuses(card_set, player)?;
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     ctx: &mut DispatchContext<'_>,
     good: &Good,
@@ -369,6 +589,30 @@ pub(super) fn handle_start_round_choose_exchange(
     Ok(EffectResult::Resolved)
 }
 
+/// E126 収税官 (Tax Collector): once the owner lives in a stone house, at
+/// the start of each round they choose exactly one of the printed options
+/// (2 wood, 2 clay, 1 reed, 1 stone) and gain it. The stone-house gate is
+/// judged here, at the moment the new round opens, so renovating to stone
+/// during a round pays from the next round start onward. The round-start
+/// dispatch has no player-decision channel (`pause_permitted: false`), so
+/// — like C103's `handle_start_round_choose_exchange` and the
+/// `OnPlayGainChoice` deterministic default — the engine grants the first
+/// printed option (2 wood); the remaining printed options are carried in
+/// the definition and covered by
+/// `stone_house_and_alt_ops::apply_e126_tax_collector_round_start`.
+pub(super) fn handle_start_round_choose_gain_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(Good, u32)],
+) -> Result<EffectResult, String> {
+    if ctx.player.house != House::Stone {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some((good, amount)) = options.first() else {
+        return Ok(EffectResult::Resolved);
+    };
+    gain_good(ctx, *good, *amount)
+}
+
 /// E102 獲得者 (Acquirer): at the start of each round the owner may pay food
 /// equal to their family size to buy 1 good of their choice from the general
 /// supply. PR #490's E102 fix is honored: an unaffordable payment spends
@@ -396,6 +640,16 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     };
     purchased.set(good, new_amount);
     ctx.player.supply = purchased;
+    if good == Good::Grain {
+        settle_grain_receipt(
+            ctx.player,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -544,7 +798,63 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
         .get(*gain)
         .checked_add(amount)
         .ok_or("resource overflow")?;
-    p.supply.set(*gain, next);
+    // Printed "after each work phase", so A053 must not count it. Gains "at
+    // the end of" the phase share this event and do count.
+    p.supply.set_uncounted(*gain, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E158 Stone Custodian: at the end of each work phase, gain `amount` of
+// `good` per listed accumulation space currently holding at least 1 unit
+// (counted per space, not per unit). The condition scan already gated the
+// site to `EventKind::WorkPhaseEnd` with the live accumulation snapshot;
+// re-counted here for defense in depth (chosen-order executor parity).
+pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let Some(board) = ctx.accumulations.as_deref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let count = spaces
+        .iter()
+        .filter(|space| board.get(*space).copied().unwrap_or(0) > 0)
+        .count() as u32;
+    let gain = amount.checked_mul(count).ok_or("resource overflow")?;
+    if gain == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(gain)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// B140 農場労働者 (Farmyard Worker): the end-of-work-phase gain. The condition
+// scan already gated the site to `EventKind::WorkPhaseEnd` and required at
+// least one farmyard good placed by a worker action this phase; re-checked
+// here for defense in depth.
+pub(super) fn handle_end_of_work_phase_gain_if_farmyard_good_placed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.work_phase_farmyard_goods_placed == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -573,6 +883,39 @@ pub(super) fn handle_end_of_work_phase_gain_if_spaces_occupied(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// E143 炭鉱夫 (Hewer): from round 3 onward, if every clay accumulation
+// space is unoccupied at the work-phase end, gain the printed goods.
+// The condition scan already gated the site to WorkPhaseEnd, the round
+// floor and the all-unoccupied check; re-checked here for defense in
+// depth (chosen-order executor parity), mirroring the B160 handler.
+pub(super) fn handle_end_of_work_phase_gain_if_spaces_unoccupied(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    min_round: u8,
+    gains: &[(Good, u32)],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if ctx.round < min_round {
+        return Ok(EffectResult::Resolved);
+    }
+    if spaces
+        .iter()
+        .any(|space| trigger.used_spaces.contains(space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    for (good, amount) in gains {
+        let next = ctx
+            .player
+            .supply
+            .get(*good)
+            .checked_add(*amount)
+            .ok_or("resource overflow")?;
+        ctx.player.supply.set(*good, next);
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -619,16 +962,52 @@ pub(super) fn handle_start_round_copy_unused_round_space(
 // cost to play a minor improvement from hand. Optional; two distinct choices.
 // ENGINE LIMITATION: dormant — needs a hand-card choice channel.
 pub(super) fn handle_start_round_play_card_if_stone_house(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _occupation_food_cost: u32,
-    _trigger_data: &PhaseTriggerData,
+    occupation_food_cost: u32,
+    trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: either choice plays a hand card (occupation for 1
-    // food, or a minor for its normal cost), a card-selection decision the
-    // round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    use crate::cards::CardKind;
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+    if trigger_data.site != crate::registry::EventKind::RoundStart
+        || ctx.player.house != House::Stone
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let hand = ctx.cards.hands.get(owner).map(Vec::as_slice).unwrap_or(&[]);
+    let occupation_playable = ctx.player.supply.get(Good::Food) >= occupation_food_cost
+        && hand.iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.kind == CardKind::Occupation
+                    && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+            })
+        });
+    let minor_playable = hand.iter().any(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            card.kind == CardKind::MinorImprovement
+                && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        })
+    });
+    if !occupation_playable && !minor_playable {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut options = Vec::new();
+    if occupation_playable {
+        options.push(RoundSpaceGrantedAction::FreeOccupation);
+    }
+    if minor_playable {
+        options.push(RoundSpaceGrantedAction::MinorImprovement);
+    }
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(RoundSpaceDelivery {
+            card_id: "B097".to_owned(),
+            payload: RoundSpacePayload::Marker,
+            action: Some(RoundSpaceAction::ChooseAction { options }),
+        });
     Ok(EffectResult::Resolved)
 }
 
@@ -699,24 +1078,54 @@ pub(super) fn handle_start_round_exchange_for_food_and_points(
 // may pay 1 grain to place 1 food on each of the next 4 round action
 // spaces. The food would be added to those spaces' accumulations and be
 // available when those rounds are reached. Optional.
-// ENGINE LIMITATION: dormant — needs a spend-vs-keep decision channel.
+// The spend-vs-keep decision cannot be paused for here: `GameState::
+// start_round` discards the dispatch Transition, so a pending created in
+// the round-start dispatch would brick the next round boundary (PR #385
+// finding (c)). Instead the owner's choice is pre-recorded in
+// `Player::round_start_plans` (the round-start plan channel, see
+// `future_delivery_ops.rs`) and consumed below; without a recorded plan
+// the card stays dormant: no payment, no pending, no state change.
 pub(super) fn handle_start_round_place_food_on_next_round_spaces(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _grain_cost: u32,
-    _food_per_space: u32,
-    _num_spaces: u8,
+    grain_cost: u32,
+    food_per_space: u32,
+    num_spaces: u8,
     _trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: the effect is optional and needs the spend-vs-keep
-    // grain decision the round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    let current_round = ctx.round;
+
+    // Dormant unless the owner pre-recorded a pay decision for this round.
+    // The plan is consumed either way so a stale Pay never repeats later.
+    let Some(RoundStartPlanChoice::Pay) = ctx.player.take_round_start_plan("C064", current_round)
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+
+    // Build the payment rule: pay grain_cost, schedule food on next num_spaces rounds.
+    let rule = OptionalPaymentScheduleRule {
+        card_id: "C064".to_owned(),
+        cost_good: Good::Grain,
+        cost_amount: grain_cost,
+        max_uses_per_round: 1,
+        offsets: (1..=num_spaces).collect(),
+        payload: RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: food_per_space,
+        },
+        action: None,
+        require_at_least_one_valid_round: true,
+    };
+
+    // Atomically pay and schedule. Insufficient grain or a round past the
+    // four-space horizon rejects the whole operation, leaving the owner
+    // unchanged — never a partial payment.
+    let _ = execute_optional_payment_schedule(ctx.player, &rule, current_round);
     Ok(EffectResult::Resolved)
 }
 
-/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B020 spec steps
-/// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B018 草地鍬's field tile;
+/// A044/A047/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///
@@ -725,51 +1134,77 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched. Action-bearing
-/// reservations (A019 手押し鋤's free plow choice since Issue #2723, D091's
+/// reservations (the free plow choice of A019 手押し鋤 / B020 鎖状農具, D091's
 /// paid plow, the granted-action grants) are never collected here: they ride
 /// the `PendingKind::RoundSpace` owner-choice queue instead.
 pub(super) fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
 ) -> Result<EffectResult, String> {
-    let round = ctx.round;
-    let entries = ctx
-        .player
+    collect_round_deliveries(
+        ctx.player,
+        ctx.round,
+        Some(card_id),
+        ctx.card_set,
+        ctx.card_accumulations,
+        ctx.card_uses_game,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
+pub(crate) fn collect_round_deliveries(
+    player: &mut crate::model::Player,
+    round: u8,
+    card_id: Option<&str>,
+    card_set: &crate::cards::CardSet,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+) -> Result<(), String> {
+    let entries = player
         .round_space_deliveries
         .remove(&round)
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if delivery.card_id != card_id || delivery.action.is_some() {
+        if card_id.is_some_and(|id| delivery.card_id != id) || delivery.action.is_some() {
             others.push(delivery);
             continue;
         }
         match delivery.payload {
             crate::model::RoundSpacePayload::Good { good, amount } => {
-                let next = ctx
-                    .player
+                let next = player
                     .supply
                     .get(good)
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
-                ctx.player.supply.set(good, next);
+                player.supply.set(good, next);
+                if good == Good::Grain {
+                    settle_grain_receipt(
+                        player,
+                        card_accumulations,
+                        card_uses_game,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::Other,
+                    )?;
+                }
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
-                let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
+                let plan = auto_animal_plan(player, animal, amount);
+                crate::engine::place_animals(player, &plan, amount, &card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch. Only the action-less B020
-                // 鎖状農具 deliveries reach this arm (A019 手押し鋤's free
-                // plow is an owner choice since Issue #2723); they share the
-                // up-to helper with A020 (PR #813) so placement follows the
-                // same legal-cell and adjacency rules as the other plow
-                // placements.
-                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
+                // the round-start dispatch. Only action-less deliveries
+                // (B018 草地鍬, and B020 鎖状農具 in games saved before Issue
+                // #2610) reach this arm; the free plow of A019 手押し鋤 /
+                // B020 is an owner choice. They share the up-to helper with
+                // A020 (PR #813) so placement follows the same legal-cell
+                // and adjacency rules as the other plow placements.
+                let _ = crate::engine::auto_plow_up_to_fields(player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -779,13 +1214,13 @@ pub(super) fn handle_start_round_collect_own_round_space(
         }
     }
     if !others.is_empty() {
-        ctx.player
+        player
             .round_space_deliveries
             .entry(round)
             .or_default()
             .extend(others);
     }
-    Ok(EffectResult::Resolved)
+    Ok(())
 }
 
 /// B049 天秤 (Scales): grant `amount` of `good` when the owner's
@@ -823,4 +1258,127 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
         .ok_or("resource overflow")?;
     ctx.player.supply.set(good, next);
     Ok(())
+}
+
+pub(super) fn handle_work_phase_start_take_building_material_from_rich_space(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    const SPACES: [Space; 8] = [
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ];
+    let threshold_for = |g: Good| -> Option<u32> {
+        match g {
+            Good::Wood => Some(6),
+            Good::Clay => Some(5),
+            Good::Reed => Some(4),
+            Good::Stone => Some(4),
+            _ => None,
+        }
+    };
+    let mut best: Option<(Space, Good, u32)> = None;
+    for space in SPACES {
+        let Some((good, _)) = space.accumulation_for(ctx.player_count) else {
+            continue;
+        };
+        let Some(threshold) = threshold_for(good) else {
+            continue;
+        };
+        let native = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0);
+        let extra = ctx
+            .space_extra_goods
+            .as_deref()
+            .and_then(|m| m.get(&space))
+            .and_then(|m| m.get(&good).copied())
+            .unwrap_or(0);
+        let total = native.saturating_add(extra);
+        if total >= threshold && best.is_none_or(|(_, _, b)| total > b) {
+            best = Some((space, good, total));
+        }
+    }
+    if let Some((space, good, _)) = best {
+        let native = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0);
+        if native > 0 {
+            if let Some(accums) = ctx.accumulations.as_deref_mut() {
+                if let Some(v) = accums.get_mut(&space) {
+                    *v -= 1;
+                    if *v == 0 {
+                        accums.remove(&space);
+                    }
+                }
+            }
+            ctx.player.supply.gain(good, 1);
+        } else if let Some(extra_map) = ctx.space_extra_goods.as_deref_mut() {
+            if let Some(goods) = extra_map.get_mut(&space) {
+                if let Some(v) = goods.get_mut(&good) {
+                    if *v > 0 {
+                        *v -= 1;
+                        if *v == 0 {
+                            goods.remove(&good);
+                        }
+                        ctx.player.supply.gain(good, 1);
+                    }
+                }
+                if goods.is_empty() {
+                    extra_map.remove(&space);
+                }
+            }
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_start_round_place_food_and_play_minor(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    food_amount: u32,
+) -> Result<EffectResult, String> {
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+
+    // Only a table with the printed accumulation space can receive the food.
+    if !Space::regular_for(ctx.player_count).contains(&space)
+        || ctx.player.supply.food < food_amount
+        || !ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::MinorImprovement
+                    && crate::cards::can_play(
+                        ctx.card_set,
+                        card,
+                        ctx.player,
+                        ctx.round,
+                        food_amount,
+                    )
+            })
+        })
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    // Reserve only the choice. The owner may decline or spend resources
+    // on another due reservation before resolving this one.
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(RoundSpaceDelivery {
+            card_id: "E152".into(),
+            payload: RoundSpacePayload::Marker,
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::MinorImprovement],
+            }),
+        });
+    Ok(EffectResult::Resolved)
 }

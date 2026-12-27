@@ -1,0 +1,147 @@
+name: Rustfmt autofix
+
+# Same-repository PRs only. Formats Rust changes with cargo fmt and pushes a
+# bot commit back to the PR branch. Fork PRs are skipped (no head write access
+# and no secrets). Never force-pushes: if the branch moved during the run the
+# push is rejected and the next push retries. With GITHUB_TOKEN the bot
+# commit carries "[skip ci]" so no approval-gated pull_request runs are
+# created; the workflow dispatches ci.yml once for the new head instead.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '**/*.rs'
+  workflow_dispatch:
+    inputs:
+      apply_clippy_fixes:
+        description: 'Apply cargo clippy --fix and push a bot commit'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  # Deliberately not ci.yml's rust-ci-<PR> group: sharing it with
+  # cancel-in-progress would cancel the lint/test run even when there is no
+  # formatting diff. This group still serializes duplicate autofix runs.
+  group: rustfmt-autofix-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rustfmt:
+    name: rustfmt autofix
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
+      - name: Format Rust sources
+        id: fmt
+        shell: bash
+        run: |
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No formatting changes; skipping push."
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --stat
+      - name: Commit and push formatting changes
+        if: steps.fmt.outputs.changed == 'true'
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
+          AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Avoid an endless loop when the bot commit is already at HEAD.
+          if git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'; then
+            echo "HEAD is already a formatting commit; nothing to do."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -u
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            # A PAT push triggers the normal pull_request workflows.
+            git commit -m 'chore(fmt): apply rustfmt'
+          else
+            # GITHUB_TOKEN pushes would create approval-gated pull_request runs
+            # (action_required) that duplicate the explicit dispatch below.
+            git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+          fi
+          NEW_SHA=$(git rev-parse HEAD)
+          git push origin "HEAD:${HEAD_REF}"
+          if [ -z "$AUTOFIX_TOKEN" ]; then
+            # Dispatch ci.yml once for the new head unless a run already exists.
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
+          fi
+
+  clippy-opt-in:
+    name: clippy autofix (opt-in)
+    if: github.event_name == 'workflow_dispatch' && inputs.apply_clippy_fixes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
+      - name: Apply clippy fixes
+        shell: bash
+        run: |
+          cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "No clippy or formatting changes; nothing to push."
+            exit 0
+          fi
+          git diff --stat
+      - name: Commit and push clippy fixes
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            exit 0
+          fi
+          if git log -1 --format=%s | grep -q '^chore(clippy): apply clippy fixes'; then
+            echo "HEAD is already a clippy fix commit; nothing to do."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -u
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            git commit -m 'chore(clippy): apply clippy fixes'
+          else
+            git commit -m 'chore(clippy): apply clippy fixes [skip ci]'
+          fi
+          NEW_SHA=$(git rev-parse HEAD)
+          git push origin "HEAD:${HEAD_REF}"
+          if [ -z "$AUTOFIX_TOKEN" ]; then
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
+          fi
