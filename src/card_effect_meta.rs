@@ -360,6 +360,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOccupationGain { .. } => {
             row(TriggerPhase::After, "after_occupation_gain", &[CardPlayed])
         }
+        // E163 女パトロン: the mandatory building-resource choice follows the
+        // owner's later occupation play (dispatch_play's after-occupation scan).
+        CardEffect::AfterOccupationChooseGain { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_choose_gain",
+            &[CardPlayed],
+        ),
         CardEffect::AfterOccupationGainPerFoodCost { .. } => row(
             TriggerPhase::After,
             "after_occupation_gain_per_food_cost",
