@@ -1243,7 +1243,10 @@ fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         return None;
     };
     let mut choices = payload["good_options"].as_array()?.clone();
-    if let Some(animal) = payload.get("animal_option").filter(|choice| !choice.is_null()) {
+    if let Some(animal) = payload
+        .get("animal_option")
+        .filter(|choice| !choice.is_null())
+    {
         choices.push(animal.clone());
     }
     Some(json!({
@@ -2083,7 +2086,12 @@ impl Session {
         // decision; the Web CPU loop below answers only its own seats.
         if !self.game.will_harvest_after_work()
             && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "E167")
-            && self.game.probe_action(&action)?.1.pending().is_some_and(|p| p.is_e167_dairy_offer())
+            && self
+                .game
+                .probe_action(&action)?
+                .1
+                .pending()
+                .is_some_and(|p| p.is_e167_dairy_offer())
         {
             self.game.apply_with_decisions(action)?;
             return Ok(());
@@ -4159,7 +4167,10 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection.pending().is_some_and(|p| e167_offer(p, p.id).is_some()) {
+        if projection
+            .pending()
+            .is_some_and(|p| e167_offer(p, p.id).is_some())
+        {
             if self.game.will_harvest_after_work() {
                 if !self.stage_e167_final_worker(&action)? {
                     return Err("酪農家の選択を再現できません。".into());

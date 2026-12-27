@@ -6869,7 +6869,10 @@ fn e167_real_cpu_occupation_preserves_affected_human_choice_and_save() {
     assert_eq!(decision["type"], "e167_dairy_crier");
     assert_eq!(session.game.pending().unwrap().player, 0);
     assert_eq!(session.game.public.active_player, 1);
-    assert_eq!(decision["options"], json!([{"good":"food","amount":2},{"animal":"sheep","amount":2}]));
+    assert_eq!(
+        decision["options"],
+        json!([{"good":"food","amount":2},{"animal":"sheep","amount":2}])
+    );
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&saved).unwrap();
@@ -6887,8 +6890,14 @@ fn e167_real_cpu_occupation_preserves_affected_human_choice_and_save() {
         .unwrap();
     assert_eq!(restored.game.public.active_player, 0);
     assert_eq!(restored.game.public.players[0].supply.food, before + 2);
-    assert_eq!(restored.game.public.players[0].animal_count(Animal::Sheep), 0);
-    assert_eq!(restored.game.public.players[1].animal_count(Animal::Sheep), 1);
+    assert_eq!(
+        restored.game.public.players[0].animal_count(Animal::Sheep),
+        0
+    );
+    assert_eq!(
+        restored.game.public.players[1].animal_count(Animal::Sheep),
+        1
+    );
     let saved = restored.export_save().unwrap();
     let mut replay = Session::new(restored.game.config.clone()).unwrap();
     replay.import_save(&saved).unwrap();
@@ -6903,7 +6912,11 @@ fn e167_real_final_worker_queue_resolves_before_manual_feeding_for_either_owner(
         let mut game = e167_real_web_game(owner, start);
         let work = |game: &mut Game, seat, space| {
             assert_eq!(game.public.active_player, seat);
-            game.apply(Action { space, detail: Detail::None }).unwrap();
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
         };
         for _ in 1..=3 {
             work(&mut game, start, Space::Forest);
@@ -6919,12 +6932,16 @@ fn e167_real_final_worker_queue_resolves_before_manual_feeding_for_either_owner(
         let before = game.public.players[0].supply.food;
         let action = Action {
             space: Space::Lessons,
-            detail: Detail::PlayOccupation { card_id: "E167".into() },
+            detail: Detail::PlayOccupation {
+                card_id: "E167".into(),
+            },
         };
         let mut session = Session::new(game.config.clone()).unwrap();
         session.game = game;
         if owner == 0 {
-            session.play(&serde_json::to_value(&action).unwrap()).unwrap();
+            session
+                .play(&serde_json::to_value(&action).unwrap())
+                .unwrap();
         } else {
             assert!(session.try_cpu_candidate(&action));
         }
@@ -6948,14 +6965,21 @@ fn e167_real_final_worker_queue_resolves_before_manual_feeding_for_either_owner(
                 assert_eq!(human.animal_count(Animal::Cattle), 1);
             }
             assert_eq!(projected.players[1].animal_count(Animal::Sheep), 1);
-            branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+            branch
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
             let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
                 panic!("ordinary manual breeding");
             };
             let projected = work.preview(&branch.game, Some(feeding)).unwrap();
-            branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
+            branch
+                .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+                .unwrap();
             assert_eq!(branch.game.public.round, 5);
-            assert_eq!(branch.game.public.players[0].supply, projected.players[0].supply);
+            assert_eq!(
+                branch.game.public.players[0].supply,
+                projected.players[0].supply
+            );
             let saved = branch.export_save().unwrap();
             let mut replay = Session::new(branch.game.config.clone()).unwrap();
             replay.import_save(&saved).unwrap();
