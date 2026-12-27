@@ -4,40 +4,44 @@
 use super::super::*;
 
 impl Game {
+    fn check_continuation_space(
+        &self,
+        player: usize,
+        space: Space,
+        space_applied: bool,
+        allow_occupied: bool,
+    ) -> Result<(), String> {
+        let available = self.available_spaces_for_resume();
+        let space_available = if space.is_card_action_space() {
+            self.card_space_enterable_for_resume(space, player)
+        } else {
+            available.contains(&space)
+        };
+        let occupied_reentry_allowed = allow_occupied
+            && self.public.used.contains(&space)
+            && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
+        if space_applied {
+            if !self.public.used.contains(&space) {
+                return Err(format!(
+                    "resume claims space {space:?} already applied, but it is not marked used"
+                ));
+            }
+        } else if !space_available
+            && !occupied_reentry_allowed
+            && !self.passive_shared_space_allowed(player, space)
+        {
+            return Err(format!(
+                "resume cannot use space {space:?}: not available at resume time"
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_continuation_space_availability(
         &self,
         continuation: &crate::pending::Continuation,
         allow_occupied: bool,
     ) -> Result<(), String> {
-        let check_space = |player: usize,
-                           space: Space,
-                           space_applied: bool|
-         -> Result<(), String> {
-            let available = self.available_spaces_for_resume();
-            let space_available = if space.is_card_action_space() {
-                self.card_space_enterable_for_resume(space, player)
-            } else {
-                available.contains(&space)
-            };
-            let occupied_reentry_allowed = allow_occupied
-                && self.public.used.contains(&space)
-                && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
-            if space_applied {
-                if !self.public.used.contains(&space) {
-                    return Err(format!(
-                        "resume claims space {space:?} already applied, but it is not marked used"
-                    ));
-                }
-            } else if !space_available
-                && !occupied_reentry_allowed
-                && !self.passive_shared_space_allowed(player, space)
-            {
-                return Err(format!(
-                    "resume cannot use space {space:?}: not available at resume time"
-                ));
-            }
-            Ok(())
-        };
         match continuation {
             crate::pending::Continuation::PostWork {
                 player,
@@ -47,7 +51,7 @@ impl Game {
                 let space = self
                     .canonical_typed_action(&completion.action)?
                     .map_or(completion.action.space, |action| action.space);
-                check_space(*player, space, resume.space_applied)
+                self.check_continuation_space(*player, space, resume.space_applied, allow_occupied)
             }
             crate::pending::Continuation::BeforeWork {
                 player, completion, ..
@@ -56,7 +60,7 @@ impl Game {
                 let space = self
                     .canonical_typed_action(&completion.action)?
                     .map_or(completion.action.space, |action| action.space);
-                check_space(*player, space, false)
+                self.check_continuation_space(*player, space, false, allow_occupied)
             }
             crate::pending::Continuation::Nested {
                 inner,
