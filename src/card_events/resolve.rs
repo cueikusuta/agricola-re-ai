@@ -456,6 +456,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
+        | CardEffect::AfterRoomBuildDiscountedImprovementAction { .. }
         | CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries

@@ -2147,6 +2147,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D096 家具調達人: after building one or more new rooms, may take one
+    /// Major or Minor Improvement action per room built, with the wood cost
+    /// reduced by `discount` (wood-free improvements remain eligible).
+    AfterRoomBuildDiscountedImprovementAction {
+        discount: u32,
+    },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
