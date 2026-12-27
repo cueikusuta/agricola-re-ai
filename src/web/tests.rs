@@ -13103,7 +13103,7 @@ fn c060_web_before_bake_offer_builds_and_declines() {
     game.public.used.clear();
     let player = &mut game.public.players[0];
     player.supply.clay = 3;
-    player.supply.stone = 1;
+    player.supply.stone = 3;
     player.supply.grain = 1;
     player.supply.food = 0;
     let transition = game
