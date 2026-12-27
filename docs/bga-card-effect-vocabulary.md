@@ -948,6 +948,7 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - C156 の定義は `src/cards/per_card/c156.rs`、実行テストは同ファイルの `c156_adds_one_cattle_and_grants_one_grain_and_one_food_on_empty_market` と `c156_counts_pre_existing_and_newly_added_cattle_for_both_grain_and_food`。
 - 一次出典: `data/bga-card-specs/C156.json` の `bga.references`（非公式 Compendium v4.1 の照合）と台帳 `card_text`。公式裁定ではなく二次資料の照合であることは spec の `review.checked_by` に記録済み。
 
+
 ## 2026-12-27追補：C131 個人教師 — 授業スペース占有の述語と1食料の職業プレイ
 
 ### 追加した predicate
@@ -959,3 +960,14 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 ### 実装と受け入れ
 - 実装: `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { card_id, space, food_cost }` を C131 の定義に追加（`src/cards/per_card/c131.rs`）。`card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が「ラウンド共有の使用済みスペースに授業スペースがあるとき」だけ任意の食料1払いの職業プレイを提示し、プレイした職業の小麦の種トリガーは同じ行動の After スキャンで発火する。
 - 出典: `data/bga-card-specs/C131.json` の `bga.references`（非公式 Compendium v4.1、BGA wiki ?p=2958、BGA フォーラム p=119236、BGA bug #136771）。一次出典（公式裁定）は確認されておらず、取得順の細部（BGA bug #136771）は二次資料の記載に従う。
+
+
+## 2026-12-27追補：C165 獲物捕り — 残り収穫数だけ食料を払って牛1と猪1を得る任意でない on_play 効果
+
+### 追加した `operation: other` の kind
+- `pay_food_per_remaining_harvest_and_gain_animals`（`food_per_remaining_harvest`、`count_source: "remaining_harvests"`、`animals`）: 印刷された通常の職業コストに追加して、残り収穫数（収穫ラウンド R4/7/9/11/13/14 のうち現在ラウンド以降の数）だけ食料を必ず支払い、指定の家畜をすぐに得る。C168 の置換食料とは別に、C165 は追加支払い。仕様JSON では支払いを `spend_resource`、家畜取得を `gain_resource` の step に分けて表す。
+
+### 実装と受け入れ
+- 実装: `CardEffect::OnPlayImmediateAction`（`ImmediateOnPlayKind::C165GameCatcher`）を `src/cards/per_card/c165.rs` に定義。支払いと家畜取得は `on_play_immediate_batch_ops::apply_c165_game_catcher`、プレイ可否のゲートは `cards/play_cost.rs` の `projected_card_supply` が `remaining_harvests` 食料を確認する（食料不足なら `cannot pay C165 remaining-harvest food`）。
+- 残る未解決: 強制プレイ経路（A003 ペーパーナイフ等の `handle_moonshine` 自動プレイ）で食料が足りない場合、エンジンはカードを場に出さず隣へ渡す（`moonshine_play_affordable` が偽）。非公式 Compendium v4.1 は「出せず、ゲームから取り除く」としており、除去ゾーンの扱いが未実装なので `unresolved_fields` に残す。通常のプレイ経路（職業アクション）では食料不足のとき提示されない。
+
