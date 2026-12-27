@@ -330,6 +330,8 @@ impl Game {
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -421,6 +423,7 @@ impl Game {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
+                let curator = crate::returning_home::is_curator_offer(&pending);
                 // D097 無心する学生 and C097 種子研究者 answer the same fee-0
                 // free-occupation op, so one predicate covers both.
                 let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
@@ -577,6 +580,7 @@ impl Game {
                         || night_school
                         || farmland
                         || apiary
+                        || curator
                         || free_occ
                         || paper_maker
                         || follow_up)
@@ -593,7 +597,13 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || apiary || free_occ || copy || archway)
+                            if !(night_school
+                                || farmland
+                                || apiary
+                                || curator
+                                || free_occ
+                                || copy
+                                || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

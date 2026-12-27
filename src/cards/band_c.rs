@@ -1889,7 +1889,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.
-        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`; the
+        // card is unplayable when that payment or growth is impossible.
         CardDefinition {
             use_limit: None,
             id: "C127".to_owned(),
@@ -1973,6 +1974,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 #[path = "band_c_tests.rs"]
 mod band_c_tests;
+
+#[cfg(test)]
+#[path = "band_c_c127_tests.rs"]
+mod band_c_c127_tests;
 
 #[cfg(test)]
 mod c154_high_count_tests {

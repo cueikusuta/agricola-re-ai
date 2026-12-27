@@ -52,16 +52,8 @@
   },
   "effects": [
     {
-      "trigger": "after_harvest",
-      "conditions": [
-        {
-          "predicate": "resource_count",
-          "params": {
-            "good": "food",
-            "n": 0
-          }
-        }
-      ],
+      "trigger": "harvest_feeding_end",
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
@@ -85,7 +77,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Immediately after each harvest's feeding phase, if the owner has no food, gain 1 wood and 1 clay. Implemented as CardEffect::HarvestFeedingEndGainIfNoFood."
     }
   ],
   "post_play": {
@@ -93,12 +86,8 @@
     "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: 'food count = 0 after feeding phase' needs precise timing - after_harvest vs dedicated feeding_end trigger",
-      "effects[0].conditions: resource_count with n=0 for 'no food left' needs confirmation",
-      "play.prerequisites: occupation_count max=1 for '職業最大1' needs confirmation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D076-no-food-gain-wood-clay",
       "D076-has-food-no-gain",
@@ -106,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "in_progress",
-    "notes": "Cost: 1 reed. Prereq: at most 1 occupation. Effect: After each harvest's feeding phase, if player has 0 food, gain 1 wood and 1 clay."
+    "implementation_status": "tested",
+    "notes": "Cost: 1 reed. Prereq: at most 1 occupation. Effect: After each harvest's feeding phase, if player has 0 food, gain 1 wood and 1 clay. Implemented in src/cards/per_card/d076.rs as CardEffect::HarvestFeedingEndGainIfNoFood with 1-food prerequisite MaximumOccupations(1)."
   }
 }

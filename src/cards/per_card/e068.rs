@@ -111,8 +111,8 @@ mod tests {
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         assert_eq!(
-            spec["review"]["implementation_status"], "in_progress",
-            "ledger CSV is untouched in this wave; the batch sync promotes it"
+            spec["review"]["implementation_status"], "tested",
+            "ledger and spec are accepted as tested"
         );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E068 contract");

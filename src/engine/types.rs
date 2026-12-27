@@ -365,6 +365,11 @@ pub enum Detail {
     CardActionSpaceChoice {
         option: usize,
     },
+    /// Explicit bake-only action using physical and/or registered minor oven
+    /// slots. Appended to preserve every old detail's encoding.
+    BakeWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
 }
 
 impl Detail {
@@ -563,6 +568,13 @@ pub enum FreeAction {
     /// `sow` is consumed from the actor's `granted_actions` store.
     Sow {
         plantings: Vec<Plant>,
+    },
+    /// Eat grain or vegetables directly at the printed one food per crop,
+    /// even when a cooking improvement is available. Distinct from using
+    /// the improvement in ConvertCrop; no cooking-card triggers apply.
+    ConvertRawCrop {
+        good: Good,
+        quantity: u32,
     },
 }
 
