@@ -280,8 +280,8 @@ mod tests {
         .expect("renovate choice resolves");
         let player = &game.public.players[0];
         assert_eq!(player.house, House::Clay);
-        assert_eq!(player.supply.get(Good::Wood), 1, "2 wood paid");
-        assert_eq!(player.supply.get(Good::Clay), 1, "3 clay paid");
+        assert_eq!(player.supply.get(Good::Wood), 3, "renovation to clay pays no wood");
+        assert_eq!(player.supply.get(Good::Clay), 2, "clay equal to the room count (2) paid");
         assert_eq!(player.supply.get(Good::Reed), 0, "1 reed paid");
         assert_eq!(room_count(&game, 0), 2, "no room built");
     }
