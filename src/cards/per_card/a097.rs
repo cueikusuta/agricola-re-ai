@@ -252,6 +252,15 @@ mod tests {
         assert_eq!(player.supply.grain, 1, "no grain was consumed by baking");
         assert_eq!(player.supply.food, food_before, "the printed cost is waived");
         assert_eq!(game.public.workers_placed, vec![1, 0]);
+        // The accepted replacement consumes both caps for this turn and
+        // harvest window (the keys the dispatch scan consults).
+        let turn_key = crate::pending::a097_turn_key(0, game.public.round, 1);
+        assert_eq!(game.public.card_uses.get(&turn_key).copied(), Some(1));
+        let harvest_key = crate::pending::a097_harvest_key(
+            0,
+            crate::cards::completed_harvest_count(game.public.round) as u8,
+        );
+        assert_eq!(game.public.card_uses_game.get(&harvest_key).copied(), Some(1));
         game.validate().expect("the replacement leaves a valid state");
     }
 
@@ -290,7 +299,7 @@ mod tests {
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         let food_before = game.public.players[0].supply.food;
-        let turn_key = crate::pending::a097_turn_key(0, 1, 1);
+        let turn_key = crate::pending::a097_turn_key(0, game.public.round, 1);
         game.public.card_uses.insert(turn_key, 1);
         let transition = game
             .apply_with_decisions(bake_only_action())
@@ -313,7 +322,10 @@ mod tests {
         reveal(&mut game, RoundCard::GrainUtilization);
         prepare_baker(&mut game);
         let food_before = game.public.players[0].supply.food;
-        let harvest_key = crate::pending::a097_harvest_key(0, 0);
+        let harvest_key = crate::pending::a097_harvest_key(
+            0,
+            crate::cards::completed_harvest_count(game.public.round) as u8,
+        );
         game.public.card_uses_game.insert(harvest_key, 1);
         // Consume seat 0's first placement elsewhere so the bake happens on
         // a later turn of the same round/harvest window (turn ordinal 2).
