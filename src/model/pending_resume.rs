@@ -1582,11 +1582,9 @@ impl Game {
         let good = crate::cards::per_card_generated::e103::good_from_name(good_name)
             .ok_or("E103 offer carries an unknown good")?;
         let player_idx = pending.player;
-        let top = crate::cards::per_card_generated::e103::top_good(
-            &self.public.card_stacks,
-            player_idx,
-        )
-        .ok_or("E103 pile is empty")?;
+        let top =
+            crate::cards::per_card_generated::e103::top_good(&self.public.card_stacks, player_idx)
+                .ok_or("E103 pile is empty")?;
         if top != good {
             return Err("E103 top good changed since the offer".into());
         }
@@ -1608,7 +1606,11 @@ impl Game {
             self.public.card_stacks.remove(&key);
         }
         let owner = &mut self.public.players[player_idx];
-        let next = owner.supply.get(good).checked_add(1).ok_or("resource overflow")?;
+        let next = owner
+            .supply
+            .get(good)
+            .checked_add(1)
+            .ok_or("resource overflow")?;
         owner.supply.set(good, next);
         let plan = crate::card_events::auto_animal_plan(owner, crate::model::Animal::Boar, 1);
         crate::engine::place_animals(owner, &plan, 1, &self.card_set.definitions)

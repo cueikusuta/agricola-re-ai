@@ -1030,7 +1030,6 @@ impl Game {
                     &completion,
                 );
             }
-
         }
 
         if let Some(expected_space) = stop_before_harvest {
