@@ -371,7 +371,10 @@ fn validate_grant_action_compatibility(
         (&payload, action),
         (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
             | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
-            | (RoundSpacePayload::Good { .. }, RoundSpaceAction::BuyPayload { .. })
+            | (
+                RoundSpacePayload::Good { .. },
+                RoundSpaceAction::BuyPayload { .. }
+            )
             | (
                 RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                 RoundSpaceAction::ChooseAction { .. }
