@@ -10554,7 +10554,10 @@ fn b015_web_live_offer_can_decline_or_build() {
         let mut restored = Session::new(session.game.config.clone()).unwrap();
         restored.import_save(&saved).unwrap();
         assert_eq!(restored.game.state_hash(), session.game.state_hash());
-        assert_eq!(restored.game.integrity_hash(), session.game.integrity_hash());
+        assert_eq!(
+            restored.game.integrity_hash(),
+            session.game.integrity_hash()
+        );
         assert_eq!(restored.game.public, session.game.public);
     }
 }
