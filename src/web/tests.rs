@@ -10468,13 +10468,7 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         hands[0].push("AW_WEB_OCC".into());
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             for (seat, hand) in hands.iter_mut().enumerate() {
-                let count = if kind == CardKind::Occupation && seat == 0 {
-                    6
-                } else if kind == CardKind::MinorImprovement && seat == 0 {
-                    6
-                } else {
-                    7
-                };
+                let count = if seat == 0 { 6 } else { 7 };
                 for index in 0..count {
                     let id = format!("AW_WEB_{kind:?}_{seat}_{index}");
                     definitions.push(CardDefinition {
