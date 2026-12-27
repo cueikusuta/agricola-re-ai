@@ -189,6 +189,16 @@ pub struct FeedingPlan {
     /// the owner may exchange exactly 1 stone for 3 food.
     #[serde(default)]
     pub d108_exchange: bool,
+    /// C049 ビール屋台 (Beer Stall): during the feeding phase of each
+    /// harvest the owner may convert 1 grain into 5 food for each empty
+    /// unfenced stable. Carries how many conversions to perform; the
+    /// engine clamps at the actual number of unfenced empty stables
+    /// (`cell.stable && Tile::Empty && stable_animal.is_none()`, at most
+    /// 4 in the revised edition). 0 declines. Skipped while 0 (the
+    /// `is_zero_u32` pattern) so saves and fixtures stamped before this
+    /// field existed keep byte-identical JSON.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub c049_buys: u32,
     /// C034 ナピアグラス培養機 (Elephantgrass Plant): immediately after each
     /// harvest the owner may exchange exactly 1 reed for 1 bonus point.
     /// `false` declines. The printed effect is a single unit (「ちょうど葦1」),
@@ -326,6 +336,7 @@ impl Default for FeedingPlan {
             e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
             c109_cook: false,
             d108_exchange: false,
+            c049_buys: 0,
             c034_reed_exchange: false,
             d070_fields: vec![],
             d071_replants: vec![],
@@ -374,6 +385,9 @@ impl FeedingPlan {
         }
         if !matches!(self.d062_grain, 0 | 2 | 3 | 4) {
             return Err("d062 grain exchange must be 0, 2, 3 or 4".into());
+        }
+        if self.c049_buys > 4 {
+            return Err("c049 buys exceed the maximum stable count of 4".into());
         }
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
@@ -1426,6 +1440,15 @@ impl Game {
         breeding: &[BreedingPlan],
         c063_field_cell: &[Option<usize>],
     ) -> Result<bool> {
+        // C071 is derived only once from actual kept births. Public queued
+        // offers cannot fabricate a sow or repeat the same birth receipt.
+        if self
+            .queued_harvest_offers
+            .iter()
+            .any(|queued| queued.offer.card_id == "C071")
+        {
+            return Err("C071 sow must come from actual breeding".into());
+        }
         let mut due = Vec::new();
         let mut rest = Vec::new();
         for queued in std::mem::take(&mut self.queued_harvest_offers) {
@@ -1583,6 +1606,9 @@ impl Game {
                 let round = self.public.round;
                 for (idx, player) in self.public.players.iter().enumerate() {
                     if player.c108_next_harvest_skip.armed
+                        || feeding
+                            .get(idx)
+                            .is_some_and(|plan| plan.e058_skip_field_and_breeding)
                         || !player.played_cards.iter().any(|id| id == "C071")
                         || self.card_set.definition("C071").is_none()
                     {
@@ -1593,7 +1619,7 @@ impl Game {
                     };
                     let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
                     if types < 2
-                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                        || crate::cards::per_card_generated::c071::sow_options(player).is_empty()
                     {
                         continue;
                     }
@@ -2678,7 +2704,13 @@ fn animal_food(p: &Player, animal: Animal) -> Option<u32> {
         None
     }
 }
-fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: bool) {
+fn feed_animals(
+    p: &mut Player,
+    owed: &mut u32,
+    species: Animal,
+    preserve_pair: bool,
+    c062_used: &mut u32,
+) {
     if *owed == 0 {
         return;
     }
@@ -2707,6 +2739,17 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         p.animal_count(species)
             .saturating_sub(if preserve_pair { 2 } else { 0 });
     let mut removable = initially_removable;
+    // C062 調理場の拡張: the first animal cooked through each cooking
+    // improvement this harvest yields its base rate a second time. The
+    // extra joins the yield before the owed split, like the D056 bonus.
+    // E085 still reserves 1 food from the base yield only, so the C062
+    // extra is paid after the base loop from the converted-animal count.
+    // Precomputed before the mutable loops borrow p: per-conversion
+    // C062 doubling below cannot re-read played_cards/improvements.
+    let c062_slots = crate::c_cooking_and_bundle_ops::c062_doubling_slots(p);
+    let c062_base_food = food;
+    // Slots are consumed immediately per conversion below (no
+    // post-loop batch), so the extra yield can stop later conversions.
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
             break;
@@ -2725,6 +2768,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
     }
     for pasture in &mut p.pastures {
@@ -2743,6 +2795,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
                 let spent = (*owed).min(yield_food);
                 *owed -= spent;
                 p.supply.food += yield_food - spent;
+                // C062: consume an unused slot immediately for this
+                // conversion, so the extra base yield joins this yield
+                // before the next conversion is considered.
+                if *c062_used < c062_slots {
+                    *c062_used += 1;
+                    let spent_extra = (*owed).min(c062_base_food);
+                    *owed -= spent_extra;
+                    p.supply.food += c062_base_food - spent_extra;
+                }
             }
             if pasture.quantity == 0 {
                 pasture.animal = None;
@@ -2757,6 +2818,12 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
         e085_allowance -= e085_placed;
         p.e085_food_on_card += e085_placed;
         use_food(p, owed, food - e085_placed);
+        if *c062_used < c062_slots {
+            *c062_used += 1;
+            let spent_extra = (*owed).min(c062_base_food);
+            *owed -= spent_extra;
+            p.supply.food += c062_base_food - spent_extra;
+        }
     }
     for stable in &mut p.farm {
         if *owed == 0 || removable == 0 {
@@ -2773,6 +2840,15 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
             let spent = (*owed).min(yield_food);
             *owed -= spent;
             p.supply.food += yield_food - spent;
+            // C062: consume an unused slot immediately for this
+            // conversion, so the extra base yield joins this yield
+            // before the next conversion is considered.
+            if *c062_used < c062_slots {
+                *c062_used += 1;
+                let spent_extra = (*owed).min(c062_base_food);
+                *owed -= spent_extra;
+                p.supply.food += c062_base_food - spent_extra;
+            }
         }
     }
     // D036 counts an actual feeding conversion, not a skipped priority or discard.
@@ -2807,6 +2883,9 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     let sheep_at_feed_start = p.animal_count(Animal::Sheep);
     let boar_at_feed_start = p.animal_count(Animal::Boar);
     let cattle_at_feed_start = p.animal_count(Animal::Cattle);
+    // C062 調理場の拡張: improvement slots already doubled this feeding
+    // phase, shared between the vegetable pass and every animal pass.
+    let mut c062_used: u32 = 0;
 
     for source in &plan.priorities {
         if owed == 0 {
@@ -2849,6 +2928,19 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
                     use_food(p, &mut owed, value);
+                    // C062 調理場の拡張: the first vegetable converted through
+                    // each cooking improvement this harvest yields its base
+                    // rate a second time. Only a cooking rate (>1) counts, so
+                    // a raw 1:1 vegetable conversion never doubles.
+                    if value > 1 {
+                        let extra = crate::c_cooking_and_bundle_ops::c062_doubled_food(
+                            p, 1, c062_used, value,
+                        );
+                        if extra > 0 {
+                            c062_used += extra / value;
+                        }
+                        use_food(p, &mut owed, extra);
+                    }
                 }
             }
             FeedSource::Grain => {
@@ -2857,22 +2949,40 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                     owed -= 1;
                 }
             }
-            FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
-            }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
-            FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
-            }
+            FeedSource::Sheep => feed_animals(
+                p,
+                &mut owed,
+                Animal::Sheep,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Boar => feed_animals(
+                p,
+                &mut owed,
+                Animal::Boar,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
+            FeedSource::Cattle => feed_animals(
+                p,
+                &mut owed,
+                Animal::Cattle,
+                plan.preserve_pairs_first,
+                &mut c062_used,
+            ),
         }
     }
     if owed > 0 && plan.preserve_pairs_first {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    feed_animals(p, &mut owed, Animal::Sheep, false, &mut c062_used)
+                }
+                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false, &mut c062_used),
+                FeedSource::Cattle => {
+                    feed_animals(p, &mut owed, Animal::Cattle, false, &mut c062_used)
+                }
                 _ => (),
             }
         }
@@ -3280,6 +3390,32 @@ fn execute_harvest_feeding_exchanges(
         if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
+        }
+
+        // C049 ビール屋台 (Beer Stall): for each empty unfenced stable,
+        // optionally convert 1 grain into 5 food. The plan carries the
+        // requested count; execution clamps at the actual number of
+        // unfenced empty stables (a stable on Tile::Empty with no animal,
+        // same predicate as animal_bonuses.rs). Best-effort: a request
+        // that exceeds available grain or unfenced empty stables resolves
+        // to the affordable count rather than aborting the harvest.
+        if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
+            let unfenced_empty: u32 = player
+                .farm
+                .iter()
+                .filter(|cell| {
+                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+                })
+                .count() as u32;
+            let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
+            if conversions > 0 {
+                player.supply.grain -= conversions;
+                player.supply.food = player
+                    .supply
+                    .food
+                    .checked_add(conversions * 5)
+                    .ok_or("food overflow")?;
+            }
         }
 
         // E142 密輸業者 (Smuggler): up to 2 exchanges per harvest feeding

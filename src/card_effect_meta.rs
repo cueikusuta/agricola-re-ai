@@ -360,6 +360,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOccupationGain { .. } => {
             row(TriggerPhase::After, "after_occupation_gain", &[CardPlayed])
         }
+        // E163 女パトロン: the mandatory building-resource choice follows the
+        // owner's later occupation play (dispatch_play's after-occupation scan).
+        CardEffect::AfterOccupationChooseGain { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_choose_gain",
+            &[CardPlayed],
+        ),
         CardEffect::AfterOccupationGainPerFoodCost { .. } => row(
             TriggerPhase::After,
             "after_occupation_gain_per_food_cost",
@@ -572,6 +579,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerAccumulationCountGain { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_count_gain",
+            &[WorkerPlaced],
+        ),
+        // C154 双子の研究者: the optional point purchase is offered after an
+        // accumulation-space placement (the handler re-checks the pair).
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => row(
+            TriggerPhase::After,
+            "after_worker_accumulation_pair_buy_points",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => row(
@@ -1562,6 +1576,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_return_worker_from_space",
             &[CardPlayed],
         ),
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => row(
+            TriggerPhase::Before,
+            "on_play_move_first_person_to_card_and_extra_turn",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => row(
             TriggerPhase::Before,
             "on_play_schedule_non_wood_house",
@@ -1671,6 +1690,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundChooseExchange { .. } => row(
             TriggerPhase::After,
             "start_round_choose_exchange",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundChooseGainIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_choose_gain_if_stone_house",
             &[RoundStart],
         ),
         CardEffect::StartRoundCollectOwnRoundSpace => row(
@@ -1803,6 +1827,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => row(
             TriggerPhase::After,
             "return_first_person_on_second_family_growth",
+            &[WorkerPlaced],
+        ),
+        // D094 恐妻家 (Henpecked Husband): same shape as D150 but tied to the
+        // Build Rooms action space; resolved by the inline post-work hook.
+        CardEffect::ReturnFirstPersonOnSecondBuildRoom => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_build_room",
             &[WorkerPlaced],
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => row(

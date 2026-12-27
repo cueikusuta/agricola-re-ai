@@ -357,6 +357,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AllPlayerEndGameBonus { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterOccupationChooseGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread
         | CardEffect::OnPlayBakeBread => {
@@ -443,6 +444,7 @@ pub(super) fn effect_condition_holds(
         // post-work offer owns it.
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
@@ -547,6 +549,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
@@ -597,6 +600,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. }
@@ -694,6 +698,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1046,7 +1051,8 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
-        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => false,
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom => false,
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.
@@ -1107,6 +1113,12 @@ fn worker_condition_holds(
         }
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C154: fires when the owner places on any accumulation space; the
+        // dynamic pair/snapshot evidence is re-checked in the handler.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s.accumulation().is_some())
         }
         // C168 動物捕り: the generic scan reports the Day Laborer use; the
         // handler performs the affordability check (replaced food plus the
@@ -1415,6 +1427,7 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,
@@ -1579,6 +1592,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
@@ -1716,6 +1730,10 @@ fn farm_and_other_condition_holds(
         CardEffect::AllPlayerEndGameBonus { .. } => false,
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         CardEffect::AfterOccupationGain { .. } => false,
+        // E163 女パトロン: dispatch_play's after-occupation scan owns the
+        // building-resource choice (PendingKind::ChooseGain), so the generic
+        // phase scan never fires it.
+        CardEffect::AfterOccupationChooseGain { .. } => false,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B025: dispatch_play's occupation-play scan owns the bake grant
         // (PendingKind::BakeBread), so the generic phase scan never fires it.
