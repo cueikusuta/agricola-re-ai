@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Check that Web decision view types emitted by the server have a client handler.
+"""Check that Web decision types and pending payload types are wired.
 
-The Web layer emits pending decisions with a "type" string. web/index.html must
-branch on every emitted type; otherwise the stock Web UI stops with
-"現在のWeb操作ではこの選択を扱えません". This is a static, deterministic check.
-Pending decisions that never produce a Web view ("unsupported") and dynamic
-pending types are covered separately by the reviewer checklist.
+This script runs two static, deterministic checks:
+1. Every pending view "type" emitted by the Web layer has a branch in
+   web/index.html. Otherwise the stock Web UI stops with
+   "現在のWeb操作ではこの選択を扱えません".
+2. Every JSON "type" literal used by pending/engine source files is mentioned
+   in the Web presentation layer or explicitly allowlisted. Otherwise a new
+   PendingKind::Custom payload type falls through to "unsupported" without any
+   Web view.
 """
 from __future__ import annotations
 
@@ -29,9 +32,34 @@ UNHANDLED_ALLOWLIST = {
     "return_stable_for_minor": "D102: existing unhandled view",
     "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
+UNHANDLED_PENDING_ALLOWLIST = {
+    "a092_adopt_newborn": "existing custom pending without a Web view",
+    "a159_joiner_of_the_sea": "existing custom pending without a Web view",
+    "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
+    "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
+    "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
+    "after_worker_optional_take_other_accumulation": "existing custom pending without a Web view",
+    "bake_bread_optional_exchange": "existing pending context without a Web view",
+    "before_work_phase_placement": "existing pending context without a Web view",
+    "boar_spear_convert": "existing custom pending without a Web view",
+    "buy_building_resource": "existing custom pending without a Web view",
+    "d093_return_placed_person_home": "existing custom pending without a Web view",
+    "d159_reed_seller": "existing custom pending without a Web view",
+    "day_laborer_choice": "existing custom pending without a Web view",
+    "e166_roastmaster": "existing custom pending without a Web view",
+    "e167_dairy_crier": "existing custom pending without a Web view",
+    "full_peasant_followup": "existing custom pending without a Web view",
+    "harvest_decision_window": "existing pending context without a Web view",
+    "harvest_field_optional_exchange": "existing custom pending without a Web view",
+    "item": "E030 card effect JSON, not a pending decision payload",
+    "junior_artist_followup": "existing custom pending without a Web view",
+    "one_of": "E030 card effect JSON, not a pending decision payload",
+    "optional_family_growth_after_room": "existing custom pending without a Web view",
+}
 EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
+STRING_LITERAL_RE = re.compile(r'"([a-z0-9_]+)"')
 
 
 def view_sources(root: Path) -> list[Path]:
@@ -39,6 +67,14 @@ def view_sources(root: Path) -> list[Path]:
     for pattern in VIEW_SOURCE_GLOBS:
         paths.extend(sorted(root.glob(pattern)))
     return [path for path in paths if path.is_file() and str(path.relative_to(root)).replace("\\", "/") not in SKIP_SOURCES]
+
+
+def web_presentation_sources(root: Path) -> list[Path]:
+    paths = view_sources(root)
+    round_boundary = root / "src/round_boundary.rs"
+    if round_boundary.is_file():
+        paths.append(round_boundary)
+    return paths
 
 
 def emitted_decision_types(root: Path) -> dict[str, str]:
@@ -73,19 +109,61 @@ def check(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def pending_payload_types(root: Path) -> dict[str, str]:
+    types: dict[str, str] = {}
+    for path in sorted(root.glob("src/**/*.rs")):
+        rel = path.relative_to(root).as_posix()
+        if "test" in rel:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in EMITTED_TYPE_RE.finditer(text):
+            name = match.group(1)
+            if name == UNSUPPORTED_TYPE:
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            types.setdefault(name, f"{rel}:{line}")
+    return types
+
+
+def web_presentation_literals(root: Path) -> set[str]:
+    literals: set[str] = set()
+    for path in web_presentation_sources(root):
+        literals.update(STRING_LITERAL_RE.findall(path.read_text(encoding="utf-8")))
+    return literals
+
+
+def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
+    referenced = web_presentation_literals(root)
+    return [
+        (name, location)
+        for name, location in sorted(pending_payload_types(root).items())
+        if name not in referenced and name not in UNHANDLED_PENDING_ALLOWLIST
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     missing = check(args.root)
-    if missing:
-        print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
-        for name, location in missing:
-            print(f"  - {name} ({location})", file=sys.stderr)
-        print(
-            "Add a render/submit branch for each type in web/index.html, or add it to UNHANDLED_ALLOWLIST in this script with the unresolved spec record.",
-            file=sys.stderr,
-        )
+    pending_missing = check_pending_payload_types(args.root)
+    if missing or pending_missing:
+        if missing:
+            print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
+            for name, location in missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a render/submit branch for each type in web/index.html, or add it to UNHANDLED_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if pending_missing:
+            print("Pending payload types without a Web presentation reference:", file=sys.stderr)
+            for name, location in pending_missing:
+                print(f"  - {name} ({location})", file=sys.stderr)
+            print(
+                "Add a Web view/resolution path, or add the type to UNHANDLED_PENDING_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
         return 1
     print("Web decision type wiring: ok")
     return 0
