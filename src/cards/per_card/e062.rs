@@ -683,7 +683,7 @@ mod tests {
         let quota_before = game.public.work_quota[0];
         game.apply_free(0, action.clone()).expect("E062 activation");
 
-        assert_eq!(game.public.players[0].workers_placed[0], 0);
+        assert_eq!(game.public.workers_placed[0], 0);
         assert_eq!(game.public.work_quota[0], quota_before);
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert!(game.public.players[0].supply.food > food_before);
