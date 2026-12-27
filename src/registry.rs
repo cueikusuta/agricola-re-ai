@@ -146,7 +146,10 @@ impl RegisteredCard {
             // The typed oven capability and allocation kernel exist, but the
             // ordinary work/granted on-play routes are not yet complete.
             // Keep these definitions catalog-visible and out of normal deals.
+            // D059 掘り土窯 keeps its minor-card-back deal from Issue #3983 and
+            // its own Earth Oven slot, so it stays out of this hold.
             if self.external_id != "A060"
+                && self.external_id != "D059"
                 && matches!(
                     effect,
                     Passive {

@@ -1106,3 +1106,11 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 状態は `RoundPlacementHistory` から導出する（2番目の配置スペース＝対象、それ以降の自分の同スペース配置＝使用済み）。専用の Player フラグは持たない。
 - ゲート: `engine::a130_shared_space` が対象を返し、`available_spaces_with_sharing`・配置の apply ゲート・`passive_shared_space_allowed` が同じ判定を使う。Meeting Place と仮想スペースは対象外（C150 と同じ読み）。
 - 実装: `src/cards/per_card/a130.rs`（Issue #3532 の blocked を解消）。実行テスト4件（3番目の再使用／1番目スペース不可／2人未満では不可／カード無しでは不可）。
+
+## 2026-12-28追補：D059 掘り土窯 — MinorBakingSlot::EarthOven の追加
+
+### 追加した語彙
+- `BakingSource::Minor(MinorBakingSlot::EarthOven)`（external id `D059`）を追加（`src/baking_capability.rs`）。プロファイルは小麦無制限・1 小麦→食料 2・cooking symbol あり（いつでも野菜・家畜を食料に替える施設である点を A060 `OrientalFireplace` と同じ読みで揃えた）。
+- `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
+- D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
+- E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。
