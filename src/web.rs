@@ -696,6 +696,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || nail_basket_fences(p, 0)
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1110,6 +1111,9 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game.pending().is_some_and(|p| nail_basket_fences(p, 0)) {
+        return game.preview_resume_nail_basket(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1267,6 +1271,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
     }
+    if nail_basket_fences(decision, 0) {
+        return Some(nail_basket_view(game, id, true));
+    }
     if let Some(offer) = shelter_offer(game, decision, id) {
         return Some(offer);
     }
@@ -1420,6 +1427,7 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("e015_fences") => nail_basket_answer(input, *id)?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -1888,6 +1896,42 @@ fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
         Some(detail)
     };
     Ok(PendingResolution::GrantedAction { detail })
+}
+
+fn nail_basket_fences(pending: &PendingDecision, player: usize) -> bool {
+    pending.player == player
+        && matches!(&pending.kind, PendingKind::AfterWorkerPlaceStoneBuildFences {
+            source_card, trigger_space: Space::Forest | Space::Copse | Space::Grove,
+        } if source_card == "E015")
+}
+
+fn nail_basket_view(game: &Game, id: u64, cancellable: bool) -> Value {
+    // Offer the actual fence budget AFTER the printed stone payment.
+    // This projection neither spends nor moves any material on the live board.
+    let mut payer = game.public.players[0].clone();
+    if payer.supply.pay(Good::Stone, 1).is_err() {
+        return Value::Null;
+    }
+    json!({"type":"e015_fences", "player":0, "source_card":"E015", "decision_id":id,
+        "cancellable":cancellable, "hints":Game::fence_hints_for_payer(&payer)})
+}
+
+fn nail_basket_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input,id)?;
+    if !input.as_object().is_some_and(|object| object.len()==2 && object.contains_key("detail")) {
+        return Err("牧場を選ぶか、辞退してください。".into());
+    }
+    let detail: Option<Detail> = serde_json::from_value(input["detail"].clone())
+        .map_err(|_| "柵の指定が不正です。")?;
+    if detail.as_ref().is_some_and(|d| match d {
+        Detail::Fence { .. } | Detail::FenceDetailed { .. } => false,
+        Detail::WithCostSubstitution { detail, .. } =>
+            !matches!(detail.as_ref(), Detail::Fence { .. } | Detail::FenceDetailed { .. }),
+        _ => true,
+    }) {
+        return Err("柵を建てる牧場を指定してください。".into());
+    }
+    Ok(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail })
 }
 
 fn a073_sow(pending: &crate::pending::PendingDecision, player: usize) -> bool {
@@ -2843,6 +2887,8 @@ impl Session {
                 }),
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
+                PendingKind::AfterWorkerPlaceStoneBuildFences { .. } if nail_basket_fences(pending, 0) =>
+                    nail_basket_view(&self.game, pending.id, false),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c022_offer() =>
@@ -4130,6 +4176,20 @@ impl Session {
             }
             return Ok(());
         }
+        if projection.pending().is_some_and(|p| nail_basket_fences(p, 0)) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("釘入れかごの選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection.pending().is_some_and(|p| c016_fences(p, 0)) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -5145,6 +5205,14 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if nail_basket_fences(pending,0) {
+            let answer = nail_basket_answer(input, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.c071_sow_options().is_some() {
             if pending.player != 0
                 || input["decision_id"].as_u64() != Some(pending.id)
