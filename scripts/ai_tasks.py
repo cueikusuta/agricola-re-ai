@@ -46,6 +46,27 @@ def gh(endpoint, *options):
     return json.loads(data)
 
 
+def outside_fences(body):
+    """Keep top-level Markdown prose, separating it across code blocks."""
+    prose = []
+    fence = None
+    for line in body.splitlines():
+        if fence:
+            closing = re.fullmatch(r" {0,3}(`{3,}|~{3,})[ \t]*", line)
+            if closing and closing[1].startswith(fence):
+                fence = None
+            continue
+        opening = re.fullmatch(r" {0,3}(`{3,}|~{3,})(.*)", line)
+        if opening and (opening[1][0] == "~" or "`" not in opening[2]):
+            fence = opening[1]
+            # A blank line would still match the whitespace in "Closes #N".
+            prose.append("---")
+        else:
+            prose.append(line)
+    return "\n".join(prose)
+
+
+
 def card_id(value):
     if not re.fullmatch(r"[A-Za-z][0-9]{3}", value):
         raise argparse.ArgumentTypeError("expected a card ID such as E126")
@@ -67,7 +88,9 @@ def queue(rows):
         if row.get("state", "").lower() != "open":
             continue
         number = int(row.get("number") or row["issue_number"])
-        body = re.sub(r"<!--.*?-->", " ", row.get("body") or "", flags=re.DOTALL)
+        if number in tasks:
+            raise ValueError(f"duplicate open PR #{number} in queue input; refresh the PR list and retry")
+        body = outside_fences(re.sub(r"<!--.*?-->", " ", row.get("body") or "", flags=re.DOTALL))
         issues = sorted(set(map(int, re.findall(
             r"(?i)\b(?:clos(?:e[sd]?)|fix(?:e[sd])?|resolv(?:e[sd]?)):?\s+#(\d+)\b", body))))
         for target in issues:

@@ -230,6 +230,12 @@ ENGINE_WIRED_EFFECTS = {
         "cards::play_cost::prerequisites_met_in_context "
         "(src/d_round_and_cooking_ops.rs; src/cards/per_card/d048.rs)"
     ),
+    "C062": (
+        "c_cooking_and_bundle_ops::c062_doubled_food fires from harvest "
+        "feeding (src/harvest.rs feed/feed_animals): one additional base "
+        "yield per cooking improvement per harvest, for 1 animal or "
+        "1 vegetable (src/cards/per_card/c062.rs; ledger status tested)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
@@ -268,6 +274,15 @@ ENGINE_WIRED_EFFECTS = {
         "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
         "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
         "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
+    ),
+    "D085": (
+        "Game::d085_residence_slots reads the live played-occupation count "
+        "(6, or 7 in a draft-variant game) through "
+        "housing_family_exceptions_ops::d085_reader_residence_slots_for_player, "
+        "and Game::can_grow_family_with_room / grow_with_extra_capacity spend "
+        "the slot on room-requiring family growth without changing "
+        "Player::rooms() (src/engine/card_hooks.rs; src/engine.rs; "
+        "src/cards/per_card/d085.rs)"
     ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "

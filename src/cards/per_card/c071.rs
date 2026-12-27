@@ -66,6 +66,38 @@ pub fn kept_newborn_types(plan: &BreedingPlan) -> usize {
     types.len()
 }
 
+/// Standard Sow also reaches the owner's eligible virtual card fields.
+/// Reuse the same canonical sow validator for every quoted Plant; never
+/// treat wood as grain or as a physical farmyard field.
+pub(crate) fn sow_options(player: &crate::model::Player) -> Vec<crate::engine::Plant> {
+    use crate::card_field::CardFieldCrop;
+    use crate::engine::{card_field_sow_cell, Plant};
+    let mut options=crate::on_play_real_actions::furrows_sow_options(player);
+    for (index,field) in player.card_fields.iter().enumerate() {
+        for (slot,existing) in field.slots.iter().enumerate() {
+            if existing.is_some() {continue;}
+            let cell=card_field_sow_cell(index,slot);
+            for crop in &field.spec.allowed_crops {
+                let Some(base)= (match crop {
+                    CardFieldCrop::Grain => Some(Plant {cell,crop:crate::model::Crop::Grain,extra:false}),
+                    CardFieldCrop::Vegetable => Some(Plant {cell,crop:crate::model::Crop::Vegetable,extra:false}),
+                    CardFieldCrop::Wood => Plant::wood(cell),
+                    CardFieldCrop::Stone => None,
+                }) else {continue;};
+                for extra in [false,true] {
+                    if extra && player.extra_sow_crop_per_field==0 {continue;}
+                    let mut planting=base.clone();
+                    planting.extra=extra;
+                    if crate::engine::sow(&mut player.clone(),std::slice::from_ref(&planting)).is_ok() {
+                        options.push(planting);
+                    }
+                }
+            }
+        }
+    }
+    options
+}
+
 #[cfg(test)]
 mod tests {
     use super::{card_definition, kept_newborn_types};
@@ -302,6 +334,45 @@ mod tests {
     }
 
     #[test]
+    fn c071_does_not_sow_when_e058_skips_actual_breeding() {
+        let mut game = game_with_c071();
+        game.card_set = std::sync::Arc::new(
+            (CardSet {
+                definitions: vec![
+                    card_definition(),
+                    crate::cards::per_card_generated::e058::card_definition(),
+                ],
+            })
+            .into(),
+        );
+        owner_ready(&mut game.public.players[0]);
+        game.public.players[0].played_cards.push("E058".into());
+        let mut feeding = vec![crate::harvest::FeedingPlan::default(); 2];
+        feeding[0].e058_skip_field_and_breeding = true;
+        let breeding: Vec<BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect();
+        assert_eq!(kept_newborn_types(&breeding[0]), 2);
+        game.run_harvest_from_stage(HarvestSubStage::FieldPhase, &feeding, &breeding, None, false)
+            .unwrap();
+        assert!(game.pending().is_none());
+        let owner = &game.public.players[0];
+        assert_eq!(owner.animal_count(Animal::Sheep), 2);
+        assert_eq!(owner.animal_count(Animal::Boar), 2);
+        assert_eq!(owner.supply.grain, 1);
+        assert_eq!(
+            owner.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        );
+    }
+
+    #[test]
     fn c071_declining_the_granted_sow_plants_nothing() {
         let mut game = game_with_c071();
         owner_ready(&mut game.public.players[0]);
@@ -400,5 +471,25 @@ mod tests {
         let owner = &game.public.players[0];
         assert_eq!(owner.animal_count(Animal::Sheep), 3);
         assert_eq!(owner.animal_count(Animal::Boar), 3);
+    }
+    #[test]
+    fn c071_explicit_crop_is_not_replaced_by_first_grain_option() {
+        use crate::engine::Plant;
+        let mut game=game_with_c071();
+        owner_ready(&mut game.public.players[0]);
+        game.public.players[0].supply.vegetable=1;
+        assert!(run_harvest_paused(&mut game));
+        let choice=Plant {cell:1,crop:Crop::Vegetable,extra:false};
+        assert!(game.pending().unwrap().c071_sow_options().unwrap().contains(&choice));
+        let before=game.save_json().unwrap();
+        for bad in [vec![Plant {cell:0,crop:Crop::Vegetable,extra:false}],vec![choice.clone(),choice.clone()]] {
+            assert!(game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"plantings":bad})}).is_err());
+            assert_eq!(game.save_json().unwrap(),before);
+        }
+        game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({"plantings":[choice]})}).unwrap();
+        let owner=&game.public.players[0];
+        assert_eq!(owner.supply.grain,1);
+        assert_eq!(owner.supply.vegetable,0);
+        assert_eq!(owner.farm[1].tile,Tile::Field {crop:Some(Crop::Vegetable),remaining:2});
     }
 }
