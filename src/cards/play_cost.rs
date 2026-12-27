@@ -1466,8 +1466,8 @@ fn prerequisite_rules_met_in_context(
     use crate::multi_role_card_ops::CardRole;
     let d025_played = player.played_cards.iter().any(|id| id == "D025");
     let base_occupations = occupation_count(set, player);
-    let occupations = base_occupations
-        + usize::from(d025_played && d025_role == Some(CardRole::Occupation));
+    let occupations =
+        base_occupations + usize::from(d025_played && d025_role == Some(CardRole::Occupation));
     let d025_field_slots: usize = player
         .card_fields
         .iter()
@@ -1480,10 +1480,9 @@ fn prerequisite_rules_met_in_context(
         } else {
             0
         };
-    let major_improvements = crate::multi_role_card_ops::major_improvement_count(
-        &set.definitions,
-        player,
-    ) + u32::from(d025_played && d025_role == Some(CardRole::MajorImprovement));
+    let major_improvements =
+        crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+            + u32::from(d025_played && d025_role == Some(CardRole::MajorImprovement));
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
             return true;
@@ -1514,9 +1513,7 @@ fn prerequisite_rules_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
-            CardRequirement::MinimumMajorImprovements(min) => {
-                major_improvements >= u32::from(*min)
-            }
+            CardRequirement::MinimumMajorImprovements(min) => major_improvements >= u32::from(*min),
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context
@@ -1569,8 +1566,7 @@ fn prerequisite_rules_met_in_context(
                 has_any_improvement(player, improvements)
             }
             CardRequirement::MinimumCardsInFront(min) => {
-                base_occupations as u32 + improvement_count_in_front(set, player)
-                    >= u32::from(*min)
+                base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::FarmyardAllUsed => player
                 .farm
@@ -1933,7 +1929,10 @@ mod d025_role_tests {
     fn d025_counts_at_most_one_role_in_a_single_prerequisite_check() {
         let set = test_set();
         let mut player = Player::new(0, 0);
-        player.farm[0].tile = Tile::Field { crop: None, remaining: 0 };
+        player.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
         player.played_cards.push("D025".to_owned());
         crate::multi_role_card_ops::register_on_play_card_field(&mut player, "D025")
             .expect("register D025 field");

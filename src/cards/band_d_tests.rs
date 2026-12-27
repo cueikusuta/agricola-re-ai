@@ -5400,8 +5400,11 @@ mod verified_band_d_tests {
         }
         game.public.active_player = 0;
         game.public.players[0].played_cards.push("D025".into());
-        crate::multi_role_card_ops::register_on_play_card_field(&mut game.public.players[0], "D025")
-            .expect("register D025 field");
+        crate::multi_role_card_ops::register_on_play_card_field(
+            &mut game.public.players[0],
+            "D025",
+        )
+        .expect("register D025 field");
         assert!(
             !crate::vocab_ext_ops::has_cooking_improvement(&game.public.players[0]),
             "D025 has no Fireplace cooking or baking effect"
@@ -5419,7 +5422,10 @@ mod verified_band_d_tests {
         let player = &game.public.players[0];
         assert!(player.improvements.contains(&Improvement::Hearth4));
         assert!(!player.played_cards.iter().any(|id| id == "D025"));
-        assert!(player.card_fields.iter().all(|field| field.spec.card_id != "D025"));
+        assert!(player
+            .card_fields
+            .iter()
+            .all(|field| field.spec.card_id != "D025"));
         assert!(game.cards.undealt.iter().any(|id| id == "D025"));
     }
 }
