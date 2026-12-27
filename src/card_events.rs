@@ -1536,6 +1536,11 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
+// granted when an owned action space is used next to the owner's own worker.
+#[cfg(test)]
+mod c117_legworker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 
