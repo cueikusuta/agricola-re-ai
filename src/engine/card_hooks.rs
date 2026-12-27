@@ -927,6 +927,24 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterMinorFromHand),
             ));
         }
+        // E054 密輸品: after a minor-improvement play, the owner may pay 1
+        // additional building resource of a type in that improvement's
+        // printed cost to gain 3 food. The decision rides the shared
+        // `SpendResource` carrier and pauses the same way E146's does.
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_pay_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
