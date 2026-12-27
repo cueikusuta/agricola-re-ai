@@ -3084,7 +3084,7 @@ fn c147_animal_options(
     else {
         return None;
     };
-    if pending.player != 0 || source_card != "C147" {
+    if pending.player != 0 || !matches!(source_card.as_str(), "C147" | "A167") {
         return None;
     }
     let p = &game.public.players[0];
