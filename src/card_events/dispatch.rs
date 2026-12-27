@@ -1295,9 +1295,13 @@ pub fn dispatch_before_work_step(
                         start_owner,
                     )));
                 }
-                if let Some(decision) =
-                    before_space_optional_stable(effect, card_id, actor, &players[actor], action.space)
-                {
+                if let Some(decision) = before_space_optional_stable(
+                    effect,
+                    card_id,
+                    actor,
+                    &players[actor],
+                    action.space,
+                ) {
                     consume_budget(event_budget)?;
                     return Ok(Some((
                         decision,
