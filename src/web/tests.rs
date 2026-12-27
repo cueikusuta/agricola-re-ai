@@ -573,6 +573,7 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
             gain_points: 1,
             extra_action: None,
             workerless_space: None,
+            discard_all_clay: false,
         }],
         allow_decline: true,
     });

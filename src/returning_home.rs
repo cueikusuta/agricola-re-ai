@@ -669,6 +669,10 @@ pub struct ReturningHomeChoiceOption {
     pub extra_action: Option<ExtraHomeAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
+    /// D107: discard clay from the supply and every card-storage container,
+    /// not only the personal-supply amount frozen in `cost`.
+    #[serde(default)]
+    pub discard_all_clay: bool,
 }
 
 /// Execution primitive executed by the returning-home / round-end foundation.
@@ -953,20 +957,20 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             workerless_space: None,
                         }
                     }
-                    // D107 釣鐘鋳造師: the printed 「レンガ全てを破棄して」
-                    // discard-all is frozen into the choice costs from the
-                    // owner's supply clay count at scheduling time. The
-                    // queue executes immediately after scheduling, no
-                    // RoundEnd sibling spends or grants clay, and the
-                    // pending decision blocks further supply changes, so
-                    // the frozen amount is the amount the resolution pays.
-                    // An owner without clay never pauses (spec case
+                    // D107 釣鐘鋳造師: 「レンガ全て」 includes clay in the
+                    // personal supply and on the owner's cards (official
+                    // Appendix holding principle). The amount is frozen at
+                    // scheduling for display; resolution clears supply and
+                    // all card-storage containers through the discard-all flag.
+                    // An owner without clay anywhere never pauses (spec case
                     // `D107-no-brick`).
                     CardEffect::ReturningHomeDiscardAllClayChoice {
                         food_amount,
                         bonus_points,
                     } => {
-                        let clay = player.supply.get(Good::Clay);
+                        let clay = game
+                            .public
+                            .count_owned_good_including_card_storage(owner, Good::Clay);
                         if clay == 0 {
                             continue;
                         }
@@ -979,6 +983,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     gain_points: 0,
                                     extra_action: None,
                                     workerless_space: None,
+                                    discard_all_clay: true,
                                 },
                                 ReturningHomeChoiceOption {
                                     label: "discard_all_clay_for_points".to_owned(),
@@ -987,6 +992,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     gain_points: *bonus_points,
                                     extra_action: None,
                                     workerless_space: None,
+                                    discard_all_clay: true,
                                 },
                             ],
                             allow_decline: true,
@@ -1031,6 +1037,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     gain_goods: gain_goods.clone(),
                                 }),
                                 workerless_space: None,
+                                discard_all_clay: false,
                             })
                             .collect();
                         if options.is_empty() {
@@ -2798,9 +2805,15 @@ pub fn apply_returning_home_resolution(
             let opt = options
                 .get(index)
                 .ok_or_else(|| format!("choice index {index} out of bounds"))?;
-            {
+            if opt.discard_all_clay {
+                game.public
+                    .discard_all_owned_good_including_card_storage(effect.owner, Good::Clay);
+            } else {
                 let p = &mut game.public.players[effect.owner];
                 pay_cost(p, &opt.cost)?;
+            }
+            {
+                let p = &mut game.public.players[effect.owner];
                 grant_goods(p, &opt.gain_goods);
                 p.bonus_points += opt.gain_points;
             }

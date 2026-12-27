@@ -1775,6 +1775,98 @@ impl PublicState {
             })
             .unwrap_or(0)
     }
+
+    /// Count `good` in the personal supply plus every card-storage container
+    /// owned by `player` (bag, irretrievable bank, LIFO stack, unique types,
+    /// and heterogeneous pairs). D107 釣鐘鋳造師 uses this for 「レンガ全て」.
+    pub fn count_owned_good_including_card_storage(
+        &self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut total = self
+            .players
+            .get(player)
+            .map(|p| p.supply.get(good))
+            .unwrap_or(0);
+        if let Some(cards) = self.card_storage.get(&player) {
+            for state in cards.values() {
+                total = total.saturating_add(state.bag_count(good));
+                total = total.saturating_add(state.bank_count(good));
+                total = total.saturating_add(
+                    state
+                        .stack
+                        .iter()
+                        .filter(|item| matches!(item, CardStorageItem::Good(g) if *g == good))
+                        .count() as u32,
+                );
+                total = total.saturating_add(u32::from(
+                    state.unique_types.contains(&CardStorageItem::Good(good)),
+                ));
+                total = total.saturating_add(
+                    state
+                        .pairs
+                        .iter()
+                        .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                        .sum::<u32>(),
+                );
+            }
+        }
+        total
+    }
+
+    /// Discard every `good` from the personal supply and every card-storage
+    /// container owned by `player`, returning the total discarded count.
+    pub fn discard_all_owned_good_including_card_storage(
+        &mut self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut discarded = 0;
+        if let Some(p) = self.players.get_mut(player) {
+            let amount = p.supply.get(good);
+            if amount > 0 {
+                let _ = p.supply.pay(good, amount);
+                discarded = discarded.saturating_add(amount);
+            }
+        }
+        let remove_player = if let Some(cards) = self.card_storage.get_mut(&player) {
+            for state in cards.values_mut() {
+                discarded = discarded.saturating_add(state.take_all_bag(good));
+                let bank = state.bank_count(good);
+                if bank > 0 {
+                    let _ = state.discard_from_bank(good, bank);
+                    discarded = discarded.saturating_add(bank);
+                }
+                let before_stack = state.stack.len();
+                state
+                    .stack
+                    .retain(|item| *item != CardStorageItem::Good(good));
+                discarded = discarded
+                    .saturating_add((before_stack.saturating_sub(state.stack.len())) as u32);
+                if state.unique_types.remove(&CardStorageItem::Good(good)) {
+                    discarded = discarded.saturating_add(1);
+                }
+                let pair_hits = state
+                    .pairs
+                    .iter()
+                    .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                    .sum::<u32>();
+                state.pairs.retain(|(a, b)| *a != good && *b != good);
+                discarded = discarded.saturating_add(pair_hits);
+            }
+            cards.retain(|_, state| !state.is_empty_for_pruning());
+            cards.is_empty()
+        } else {
+            false
+        };
+        if remove_player {
+            self.card_storage.remove(&player);
+        }
+        discarded
+    }
 }
 
 impl PublicState {
