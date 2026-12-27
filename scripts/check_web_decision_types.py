@@ -102,6 +102,7 @@ RETURNING_HOME_OP_ALLOWLIST = {
     "GainPointsPerNewbornFromSpace": "existing ReturningHomeOp (backend execution only)",
     "PaidFarmlandUse": "existing ReturningHomeOp (Web presentation mixed)",
     "RelocateArchwayWorker": "existing ReturningHomeOp (Web presentation missing)",
+    "RelocateFarmlandWorkerOrFood": "E010: ReturningHomeOp without a Web view (spec unresolved_fields), same as D051 RelocateArchwayWorker",
     "ApiarySowOneField": "existing ReturningHomeOp (view type apiary_sow allowlisted separately)",
 }
 CUSTOM_OP_ENUMS = (

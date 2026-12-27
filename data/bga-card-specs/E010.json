@@ -89,7 +89,9 @@
   },
   "review": {
     "status": "bga_checked",
-    "unresolved_fields": [],
+    "unresolved_fields": [
+      "Web UI: E010 の帰宅開始時オファー（ReturningHomeOp::RelocateFarmlandWorkerOrFood）は src/web.rs の pending ビュー/回答処理と web/index.html の描画分岐が未配線のため、Web 対局では unsupported として提示され進行が止まりうる（D051 RelocateArchwayWorker と同じ既知の制約。scripts/check_web_decision_types.py の allowlist で追跡）。ヘッドレス経路は辞退が既定で、カード効果の実装・テストは完了している。"
+    ],
     "test_case_ids": [
       "E010-move",
       "E010-food",
