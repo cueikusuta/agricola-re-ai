@@ -236,7 +236,6 @@ pub fn apply_after_worker_optional_decision_with_board(
                 .get("other_space")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .ok_or("after-worker optional decision missing other_space")?;
-            player.supply.pay(cost_good, cost_amount)?;
             let extra = space_extra_goods.ok_or("space_extra_goods required")?;
             let space_map = extra.entry(other_space).or_default();
             *space_map.entry(cost_good).or_insert(0) += cost_amount;

@@ -1797,7 +1797,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                 card_id: "C093".to_owned(),
                 pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
-                give_good: Good::Food,
+                give_good: Good::Stone,
                 give_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

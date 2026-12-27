@@ -6616,4 +6616,233 @@ mod c094_stable_cleaner_tests {
             assert_eq!(replayed.integrity_hash(), game.integrity_hash());
         }
     }
+
+    mod c093_after_worker_tests {
+        use crate::cards::Good;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingResolution, Transition};
+        use serde_json::json;
+
+        fn opening_c093() -> Game {
+            let mut game = Game::with_cards(
+                Config {
+                    players: 2,
+                    seed: 0,
+                    additional_action_space_enabled: false,
+                },
+                crate::cards::card_set_for_game(2, true),
+            )
+            .expect("game setup");
+            let seat = game.public.active_player;
+            game.public.players[seat]
+                .played_cards
+                .push("C093".to_string());
+            game
+        }
+
+        fn extra_on(game: &Game, space: Space, good: Good) -> u32 {
+            game.public
+                .space_extra_goods
+                .get(&space)
+                .and_then(|goods| goods.get(&good))
+                .copied()
+                .unwrap_or(0)
+        }
+
+        #[test]
+        fn c093_forest_puts_general_supply_stone_on_clay_pit_and_repeats_turn() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            let stone_before = game.public.players[seat].supply.stone;
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .expect("use Forest");
+            let Transition::Paused(pending) = transition else {
+                panic!("C093 must offer the optional placement");
+            };
+            assert_eq!(pending.player, seat);
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm C093");
+            assert_eq!(
+                game.public.players[seat].supply.stone, stone_before,
+                "the stone must come from the general supply"
+            );
+            assert_eq!(extra_on(&game, Space::ClayPit, Good::Stone), 1);
+            assert_eq!(
+                game.public.active_player, seat,
+                "the owner immediately places another person"
+            );
+            assert_eq!(game.immediate_extra_worker_player, None);
+        }
+
+        #[test]
+        fn c093_clay_pit_collects_extra_stone_and_puts_stone_on_forest() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            let stone_before = game.public.players[seat].supply.stone;
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .expect("use Forest");
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm Forest stone placement");
+
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                })
+                .expect("use ClayPit");
+            let Transition::Paused(pending) = transition else {
+                panic!("C093 must offer the second optional placement");
+            };
+            assert_eq!(pending.player, seat);
+            assert_eq!(
+                game.public.players[seat].supply.stone,
+                stone_before + 1,
+                "ClayPit collects the stored stone in addition to its clay"
+            );
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm ClayPit stone placement");
+            assert_eq!(extra_on(&game, Space::Forest, Good::Stone), 1);
+        }
+
+        #[test]
+        fn c093_clay_pit_puts_stone_on_forest_and_repeats_turn() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            let stone_before = game.public.players[seat].supply.stone;
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                })
+                .expect("use ClayPit");
+            let Transition::Paused(pending) = transition else {
+                panic!("C093 must offer the optional placement");
+            };
+            assert_eq!(pending.player, seat);
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm C093");
+            assert_eq!(game.public.players[seat].supply.stone, stone_before);
+            assert_eq!(extra_on(&game, Space::Forest, Good::Stone), 1);
+            assert_eq!(game.public.active_player, seat);
+        }
+
+        #[test]
+        fn c093_decline_leaves_spaces_unchanged_and_passes_turn() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .expect("use Forest");
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": false}),
+            })
+            .expect("decline C093");
+            assert_eq!(extra_on(&game, Space::ClayPit, Good::Stone), 0);
+            assert_eq!(game.public.active_player, 1 - seat);
+        }
+
+        #[test]
+        fn c093_with_no_unplaced_person_still_places_stone_but_does_not_repeat_turn() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            game.public.work_quota[seat] = 1;
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .expect("use Forest");
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm C093");
+            assert_eq!(extra_on(&game, Space::ClayPit, Good::Stone), 1);
+            assert_eq!(game.public.active_player, 1 - seat);
+        }
+
+        #[test]
+        fn c093_chains_forest_and_clay_pit_with_two_extra_placements() {
+            let mut game = opening_c093();
+            let seat = game.public.active_player;
+            game.public.work_quota[seat] = 3;
+            let stone_before = game.public.players[seat].supply.stone;
+
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .expect("use Forest");
+            assert!(matches!(transition, Transition::Paused(_)));
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm Forest stone placement");
+            assert_eq!(game.public.active_player, seat);
+
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                })
+                .expect("use ClayPit on the extra placement");
+            assert!(matches!(transition, Transition::Paused(_)));
+            assert_eq!(
+                game.public.players[seat].supply.stone,
+                stone_before + 1,
+                "the first extra placement collects the stone on ClayPit"
+            );
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": true}),
+            })
+            .expect("confirm ClayPit stone placement");
+            assert_eq!(extra_on(&game, Space::Forest, Good::Stone), 1);
+            assert_eq!(game.public.active_player, seat);
+
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                })
+                .expect("use the second extra placement");
+            assert!(matches!(transition, Transition::Completed));
+            assert_eq!(game.public.workers_placed[seat], 3);
+        }
+
+        #[test]
+        fn c093_does_not_trigger_outside_forest_and_clay_pit() {
+            let mut game = opening_c093();
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                })
+                .expect("use DayLaborer");
+            assert!(matches!(transition, Transition::Completed));
+            assert!(!game.has_pending());
+        }
+    }
 }
