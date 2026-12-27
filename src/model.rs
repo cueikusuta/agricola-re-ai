@@ -946,6 +946,17 @@ pub struct Player {
     /// E012 家畜の寝床: +1 animal per unfenced stable.
     #[serde(default)]
     pub unfenced_stable_bonus: u32,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched by
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
+    /// derived live from board state (see
+    /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
+    /// serialization so existing saves and the LOG_VERSION=5 state hash
+    /// stay byte-identical; deliberately absent from
+    /// `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c089_stable_master: bool,
     /// E012 家畜の寝床: +2 animals per pasture that contains a stable.
     #[serde(default)]
     pub pasture_with_stable_bonus: u32,
@@ -3091,6 +3102,28 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        // B140's work-phase receipt is not part of the legacy v5 hash,
+        // but determines a later end-of-work food reward. A player can
+        // learn B140 after placing goods in the same phase, so compare every
+        // seat whenever this effect is available, not only current owners.
+        if effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
+            )
+        }) && result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.work_phase_farmyard_goods_placed != actual.work_phase_farmyard_goods_placed
+            })
+        {
+            return Err(
+                "saved B140 farmyard placement receipt differs from logged action replay".into(),
+            );
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
@@ -3168,6 +3201,26 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        let references_c071 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id=="C071")
+            || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                if window.remaining_offers.iter().any(|offer| offer.offer.card_id=="C071"))
+        })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "C071")
+        {
+            return Err("saved external C071 sow offer is not allowed".into());
+        }
+        if (references_c071(&result) || references_c071(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
