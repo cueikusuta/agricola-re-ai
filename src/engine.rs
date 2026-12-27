@@ -4015,6 +4015,16 @@ impl Game {
             return false;
         }
         let me = &self.public.players[player];
+        if me.played_cards.iter().any(|id| id == "C060")
+            && [Improvement::ClayOven, Improvement::StoneOven]
+                .into_iter()
+                .any(|oven| {
+                    self.public.improvement_market.contains(&oven)
+                        && crate::engine::payable_major_cost(me, oven).is_some()
+                })
+        {
+            return true;
+        }
         let has_bake_imp = me.improvements.iter().any(|i| {
             matches!(
                 i,

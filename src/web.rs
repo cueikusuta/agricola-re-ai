@@ -1836,6 +1836,39 @@ fn c152_answer(
     Ok(PendingResolution::C152PuppeteerInterrupt { detail })
 }
 
+fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "C060"
+        || payload.get("type").and_then(Value::as_str) != Some("c060_before_bake_build")
+    {
+        return None;
+    }
+    let options: Vec<Improvement> = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+    let options: Vec<&str> = options
+        .iter()
+        .filter_map(|improvement| match improvement {
+            Improvement::ClayOven => Some("clay_oven"),
+            Improvement::StoneOven => Some("stone_oven"),
+            _ => None,
+        })
+        .collect();
+    Some(json!({
+        "type": "c060_before_bake_build",
+        "decision_id": id,
+        "source_card": "C060",
+        "options": options,
+    }))
+}
+
 fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_c138_day_laborer_offer() {
         return None;
@@ -4005,6 +4038,9 @@ impl Session {
                 },
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::Custom { .. } if c060_before_bake_offer(pending, pending.id).is_some() => {
+                    c060_before_bake_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if c138_offer(pending, pending.id).is_some() => {
                     c138_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -6629,6 +6665,27 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("c060_build").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の陶工の小窯の選択ではありません。")?;
+            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                return Err("現在の陶工の小窯の選択ではありません。".into());
+            }
+            let build = input.get("c060_build").cloned().unwrap_or(Value::Null);
+            if !build.is_null() && !build.is_string() {
+                return Err("陶工の小窯で建てる窯を指定してください。".into());
+            }
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({ "build": build }),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

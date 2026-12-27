@@ -13062,3 +13062,96 @@ fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
     assert_eq!(decline.game.public.players[0].supply.food, 1);
     assert_eq!(decline.game.public.players[0].supply.vegetable, 0);
 }
+
+#[test]
+fn c060_web_before_bake_offer_builds_and_declines() {
+    use crate::cards::per_card_generated::c060::card_definition;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Improvement, Space};
+    use crate::pending::{PendingKind, Transition};
+
+    let config = Config {
+        players: 2,
+        seed: 60,
+        additional_action_space_enabled: false,
+    };
+    let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+    set.definitions.push(card_definition());
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "C060");
+    }
+    game.cards.undealt.retain(|id| id != "C060");
+    for oven in [Improvement::ClayOven, Improvement::StoneOven] {
+        for player in &mut game.public.players {
+            player
+                .improvements
+                .retain(|improvement| *improvement != oven);
+        }
+        if !game.public.improvement_market.contains(&oven) {
+            game.public.improvement_market.push(oven);
+        }
+    }
+    game.public.players[0].played_cards.push("C060".to_owned());
+    game.public.start_player = 0;
+    game.public.active_player = 0;
+    while game.public.round < 5 {
+        game.start_round().unwrap();
+    }
+    game.public.active_player = 0;
+    game.public.workers_placed = vec![0; 2];
+    game.public.used.clear();
+    let player = &mut game.public.players[0];
+    player.supply.clay = 3;
+    player.supply.stone = 3;
+    player.supply.grain = 1;
+    player.supply.food = 0;
+    player.improvements.push(Improvement::Hearth4);
+    game.public
+        .improvement_market
+        .retain(|improvement| *improvement != Improvement::Hearth4);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            },
+        })
+        .unwrap();
+    let Transition::Paused(decision) = transition else {
+        panic!("expected C060 before-bake offer");
+    };
+    assert!(matches!(
+        decision.kind,
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if source_card == "C060" && payload["type"] == "c060_before_bake_build"
+    ));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c060_before_bake_build");
+    assert_eq!(view["source_card"], "C060");
+    assert_eq!(view["options"], json!(["clay_oven", "stone_oven"]));
+    let id = view["decision_id"].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "c060_build": "clay_oven"}))
+        .unwrap();
+    assert!(accept.game.public.players[0]
+        .improvements
+        .contains(&Improvement::ClayOven));
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "c060_build": null}))
+        .unwrap();
+    assert!(!decline.game.public.players[0]
+        .improvements
+        .contains(&Improvement::ClayOven));
+    assert!(decline.game.public.players[0].supply.food > 0);
+}
