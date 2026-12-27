@@ -2382,10 +2382,7 @@ impl Game {
             "stone_oven" => crate::model::Improvement::StoneOven,
             _ => return Err("unsupported C060 oven choice".into()),
         };
-        let crate::pending::PendingKind::Custom {
-            payload: offer, ..
-        } = &pending.kind
-        else {
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
             return Err("C060 decision is not a custom pending".into());
         };
         let options: Vec<crate::model::Improvement> =

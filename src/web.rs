@@ -1852,8 +1852,7 @@ fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     {
         return None;
     }
-    let options: Vec<Improvement> =
-        serde_json::from_value(payload.get("options")?.clone()).ok()?;
+    let options: Vec<Improvement> = serde_json::from_value(payload.get("options")?.clone()).ok()?;
     let options: Vec<&str> = options
         .iter()
         .filter_map(|improvement| match improvement {
