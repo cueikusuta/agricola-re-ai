@@ -1707,7 +1707,7 @@ impl Game {
                 crate::worker_placement_ops::grant_temporary_worker_to_seat(
                     &mut self.public,
                     id,
-                    card_id.clone(),
+                    card_id,
                     crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
                 );
             }
