@@ -3734,7 +3734,8 @@ CARDS = {
                 "effects": [
                     effect("on_play",
                            [special("place_unplaced_person", amount=1, destination="work_phase", immediately=True)],
-                           notes="When played during the work phase, immediately place another unplaced person (counts as a consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."),
+                           optional=True,
+                           notes="When played during the work phase, the owner may immediately place another unplaced person (an immediate consecutive turn). If played outside the work phase, no extra placement occurs. Card passes to the left neighbor's hand."),
                 ],
                 "extra_references": [
                     {
@@ -3750,7 +3751,7 @@ CARDS = {
                         "note": "PlayAgricola card DB noting Revised Edition work-phase restriction",
                     },
                 ],
-                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: immediately place another unplaced person; card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
+                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
                 "tests": [
                     case("C003-normal",
                          {"phase": "work", "unplaced_persons": 1, "persons": 3},
@@ -3779,8 +3780,8 @@ CARDS = {
                 ],
                 "status": "needs_resolution",
                 "unresolved": [
-                    "play.prerequisites[0]: V02 proposed predicate has_unplaced_person (1 person yet to place) is not yet registered in the established vocabulary or engine.",
-                    "effects[0]: requires work-phase condition predicate and B5 consecutive-turn placement engine hook; additionally, English Revised text allows optional placement ('can') whereas Japanese BGA wiki reads mandatory ('する') — BGA runtime decline behavior is unconfirmed.",
+                    "play.prerequisites[0]: has_unplaced_person (owner still has an unplaced person) is not registered as a CardRequirement nor enforced by the engine; the play dispatcher also has no gate for it.",
+                    "effects[0]: the immediate extra placement is not wired into the game engine. CardEffect::OnPlayCarriageTrip is a no-op in dispatch and the registry keeps C003 out of dealt games while dormant; only the helper anytime_free_action_ops::apply_carriage_trip_on_play and its band_c_tests unit test exist. The consecutive-placement hook (immediate_extra_worker_player or the A094-style follow-up stage) is still missing, and the prerequisite must be evaluated after the current placement consumes its person.",
                 ],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
