@@ -78,7 +78,15 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     )
     .expect("2697 fixture game");
     let moved: Vec<String> = hand.iter().map(|id| id.to_string()).collect();
+    // Move (not copy) the requested cards into seat 0: cards that were
+    // dealt into either hand return to `undealt` first, so every card
+    // keeps exactly one zone and the previous hand is fully replaced.
+    let mut displaced: Vec<String> = Vec::new();
+    for seat_hand in &mut game.cards.hands {
+        displaced.append(seat_hand);
+    }
     game.cards.undealt.retain(|id| !moved.contains(id));
+    game.cards.undealt.extend(displaced.into_iter().filter(|id| !moved.contains(id)));
     game.cards.hands[0] = moved;
     let owner = &mut game.public.players[0];
     owner.played_cards.push(SOURCE.to_string());
