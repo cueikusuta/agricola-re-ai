@@ -660,6 +660,17 @@ mod tests {
         give_pottery(&mut game);
         game.public.players[0].supply.set(Good::Clay, 2);
         game.public.players[0].supply.set(Good::Stone, 2);
+        // Round 1 reveals the Major Improvement round card; swap it with the
+        // card that was face up so the 14-card round deck stays intact.
+        assert!(!game.public.revealed.contains(&RoundCard::MajorImprovement));
+        let hidden = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::MajorImprovement)
+            .expect("Major Improvement is in the round deck");
+        game.hidden_round_deck.remove(hidden);
+        let swapped = game.public.revealed.remove(0);
+        game.hidden_round_deck.push(swapped);
         game.public.revealed.push(RoundCard::MajorImprovement);
         assert!(game.legal_spaces().contains(&Space::MajorImprovement));
         assert!(
