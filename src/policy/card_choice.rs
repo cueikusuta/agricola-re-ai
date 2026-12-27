@@ -1355,6 +1355,7 @@ fn card_priority(
                                 // declined on automatic/headless paths, so
                                 // this static projection adds no value.
                                 CardEffect::ReturningHomeRelocateArchwayWorker => 0,
+                                CardEffect::ReturningHomeCurator => 0,
                                 // D097 無心する学生: one free occupation play
                                 // per harvest (the owner answers the offer, so
                                 // the value is real) — the same granted-action
