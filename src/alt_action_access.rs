@@ -1079,6 +1079,51 @@ mod tests {
         assert!(validate_occupation_substitution_plan(&player, 0, &zero_bad).is_err());
     }
 
+    #[test]
+    fn c140_game_apply_replaces_a_minor_improvement_action_with_bake_bread() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0].played_cards.push("C140".to_owned());
+        game.public.players[0].improvements.push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 1;
+        let food_before = game.public.players[0].supply.food;
+        assert_eq!(
+            serde_json::from_value::<Detail>(serde_json::json!("substitute_bake_bread")).unwrap(),
+            Detail::SubstituteBakeBread
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::SubstituteBakeBread,
+        })
+        .expect("C140 substitution must execute through Game::apply");
+
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, food_before + 2);
+        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.start_player, 0);
+    }
+
+    #[test]
+    fn c140_substitute_is_rejected_without_the_rule() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0].improvements.push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 1;
+        assert!(game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::SubstituteBakeBread,
+            })
+            .is_err());
+    }
+
     // -----------------------------------------------------------------------
     // 4. Serde Round-Trip & LOG_VERSION=5 state_hash Stability
     // -----------------------------------------------------------------------

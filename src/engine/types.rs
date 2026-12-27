@@ -373,6 +373,10 @@ pub enum Detail {
     BakeWithSources {
         baking: Vec<crate::baking_capability::BakingSourceAllocation>,
     },
+    /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
+    /// a Minor Improvement action. Appended at the enum tail so existing
+    /// serialized details stay unchanged.
+    SubstituteBakeBread,
 }
 
 impl Detail {

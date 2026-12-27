@@ -112,6 +112,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::BakeWithSources { baking } => !baking.is_empty(),
+        Detail::SubstituteBakeBread => true,
         Detail::SowDetailed { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
