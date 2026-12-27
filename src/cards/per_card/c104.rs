@@ -1,6 +1,9 @@
 // Issue #3459. Ledger C104 and BGA wiki /cardlist_440/ (secondary).
 // Lookout Revised Appendix, Goods. See docs/rule-decisions.md C104:
-// no fifth reward is specified, so only the four documented uses are enabled.
+// the 1st-4th uses grant 6/7/8/9 distinct goods and 1 begging marker.
+// The 2026-12-27 user-approved provisional ruling allows a 5th+ use with
+// 1 begging marker and 0 goods, but the engine currently stops at uses == 4
+// (implementation gap tracked by the spec's implementation_status).
 use crate::card_action_space_ops::{
     CardSpaceEffect, SpaceAccess, SpaceAvailability, SpaceUseBlockReason,
 };
