@@ -63,7 +63,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
 PENDING_KIND_ALLOWLIST = {
-    "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",

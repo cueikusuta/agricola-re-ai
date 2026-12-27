@@ -13412,3 +13412,113 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
     assert_eq!(decline.game.public.players[0].supply.wood, 1);
     assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
 }
+
+fn e148_web_session(seed: u64) -> Session {
+    use crate::cards::card_set_for_game;
+
+    let config = Config {
+        players: 4,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards(config.clone(), card_set_for_game(4, true)).expect("E148 web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E148");
+    }
+    game.cards.undealt.retain(|id| id != "E148");
+    game.cards.hands[0].push("E148".to_owned());
+    game.public.active_player = 0;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn e148_web_offer_reserves_spaces_and_declines() {
+    let mut session = e148_web_session(1481);
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "E148".into() },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e148_reserve_stables");
+    assert_eq!(offer["source_card"], "E148");
+    assert_eq!(offer["player"], 0);
+    assert_eq!(offer["max_stables"], 4);
+    let candidates = offer["candidate_spaces"].as_array().unwrap().clone();
+    assert_eq!(candidates.len(), 4);
+    assert_eq!(candidates[0], json!(Space::GrainSeeds));
+    assert_eq!(candidates[1], json!(Space::Farmland));
+    assert_eq!(candidates[2], json!(Space::DayLaborer));
+    assert_eq!(candidates[3], json!(Space::FarmExpansion));
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert_eq!(session.game.public.players[0].available_stables(), 4);
+
+    // Out-of-range indices, duplicates and non-arrays are rejected unchanged.
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [4]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 0]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": "grain_seeds"}))
+        .is_err());
+    let owner = &session.game.public.players[0];
+    assert!(owner.e148_reserved_spaces.is_empty());
+
+    let mut reserve = session.clone();
+    reserve
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 2]}))
+        .unwrap();
+    let owner = &reserve.game.public.players[0];
+    assert_eq!(owner.e148_reserved_spaces.len(), 2);
+    assert_eq!(owner.e148_reserved_spaces[0], Space::GrainSeeds);
+    assert_eq!(owner.e148_reserved_spaces[1], Space::DayLaborer);
+    assert_eq!(owner.available_stables(), 2);
+    assert!(!reserve.game.has_pending());
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": []}))
+        .unwrap();
+    let owner = &decline.game.public.players[0];
+    assert!(owner.e148_reserved_spaces.is_empty());
+    assert_eq!(owner.available_stables(), 4);
+    assert!(!decline.game.has_pending());
+}
+
+#[test]
+fn e148_web_offer_accepts_reservations_up_to_max_stables() {
+    let mut session = e148_web_session(1482);
+    // Two built stables leave two unbuilt stables, so at most two spaces fit.
+    for cell in [2usize, 3] {
+        session.game.public.players[0].farm[cell].stable = true;
+    }
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "E148".into() },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e148_reserve_stables");
+    assert_eq!(offer["max_stables"], 2);
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 1, 2]}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [1, 3]}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.e148_reserved_spaces.len(), 2);
+    assert_eq!(owner.e148_reserved_spaces[0], Space::Farmland);
+    assert_eq!(owner.e148_reserved_spaces[1], Space::FarmExpansion);
+    assert_eq!(owner.occupied_stables(), 2);
+    assert_eq!(owner.available_stables(), 0);
+}

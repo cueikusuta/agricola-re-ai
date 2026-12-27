@@ -1887,6 +1887,28 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     }))
 }
 
+fn e148_reserve_stables_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::ReserveStablesOnActionSpaces {
+        source_card,
+        candidate_spaces,
+        max_stables,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "e148_reserve_stables",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "candidate_spaces": candidate_spaces,
+        "max_stables": max_stables,
+    }))
+}
+
 fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4227,6 +4249,11 @@ impl Session {
                     if build_stable_before_space_offer(pending, pending.id).is_some() =>
                 {
                     build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::ReserveStablesOnActionSpaces { .. }
+                    if e148_reserve_stables_offer(pending, pending.id).is_some() =>
+                {
+                    e148_reserve_stables_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if c060_before_bake_offer(pending, pending.id).is_some() => {
                     c060_before_bake_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -6958,6 +6985,51 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("e148_reserve_stables") {
+            let not_offer = "現在の怠け者の予約選択ではありません。";
+            let Some(pending) = self.game.pending() else {
+                return Err(not_offer.into());
+            };
+            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                return Err(not_offer.into());
+            }
+            let PendingKind::ReserveStablesOnActionSpaces {
+                candidate_spaces,
+                max_stables,
+                ..
+            } = &pending.kind
+            else {
+                return Err(not_offer.into());
+            };
+            let Some(selected) = value.as_array() else {
+                return Err("予約するアクションスペースを指定してください。".into());
+            };
+            if selected.len() > *max_stables {
+                return Err("選べるアクションスペースの数を超えています。".into());
+            }
+            let mut spaces: Vec<Space> = Vec::with_capacity(selected.len());
+            for selected_index in selected {
+                let Some(raw_index) = selected_index.as_u64() else {
+                    return Err("予約するアクションスペースを指定してください。".into());
+                };
+                let Ok(index) = usize::try_from(raw_index) else {
+                    return Err("予約するアクションスペースを指定してください。".into());
+                };
+                let Some(space) = candidate_spaces.get(index).copied() else {
+                    return Err("提示されたアクションスペースを選んでください。".into());
+                };
+                if spaces.contains(&space) {
+                    return Err("同じアクションスペースは1回だけ予約できます。".into());
+                }
+                spaces.push(space);
+            }
+            let resolution = PendingResolution::ReserveStablesOnActionSpaces { spaces };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
