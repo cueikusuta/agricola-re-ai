@@ -28,7 +28,6 @@ VIEW_SOURCE_GLOBS = ("src/web/*.rs",)
 SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
-    "apiary_sow": "existing unhandled view",
     "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
     "return_stable_for_minor": "D102: existing unhandled view",
