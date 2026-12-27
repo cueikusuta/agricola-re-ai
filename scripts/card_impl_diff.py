@@ -314,6 +314,15 @@ ENGINE_WIRED_EFFECTS = {
         "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
         "e073_* tests)"
     ),
+    "E058": (
+        "the owner's skip-field-and-breeding-for-food choice rides "
+        "FeedingPlan::e058_skip_field_and_breeding, validated in the "
+        "field-phase loop (played card check) and applied via "
+        "apply_e058_harvest_choice, which grants exactly 1 food and skips "
+        "the field and breeding phases while the feeding phase still runs "
+        "(src/harvest.rs; src/field_crop_batch4_ops.rs; "
+        "src/cards/per_card/e058.rs e058_* tests)"
+    ),
     "E092": (
         "Game::can_grow_on_room_space admits the room-less growth through "
         "field_doctor_allows, and execute_growth_checked_worker spends the "
