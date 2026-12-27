@@ -769,7 +769,8 @@ fn card_priority(
                                 }
                                 CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
                                 | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
-                                | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
+                                | CardEffect::AfterWorkerDayLaborerChoice { .. }
+                                | CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. } => {
                                     horizon * 3
                                 }
                                 CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => {

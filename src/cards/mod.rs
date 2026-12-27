@@ -4300,6 +4300,18 @@ pub enum CardEffect {
     BeforeBakeBuildMajorImprovement {
         options: Vec<Improvement>,
     },
+    /// B087 日雇い農夫 (Cottager): each time the owner uses the Day Laborer
+    /// space, the owner may build exactly `max_rooms` room (printed: 1) at
+    /// the normal payment, or renovate once at the normal payment. The
+    /// owner's choice pauses the after-worker chain through
+    /// `PendingKind::Custom` (payload type `b087_build_or_renovate`); the
+    /// build or renovation happens at resolution (`model::pending_resume`).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerDayLaborerBuildOrRenovate {
+        max_rooms: u32,
+    },
 }
 
 impl CardEffect {
@@ -4590,6 +4602,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
             | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
             | CardEffect::AfterWorkerDayLaborerChoice { .. }
+            | CardEffect::AfterWorkerDayLaborerBuildOrRenovate { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
             | CardEffect::StartRoundGainAccumulationDifference { .. }
