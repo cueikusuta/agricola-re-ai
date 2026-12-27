@@ -11,10 +11,10 @@
 //
 // Cost: none. Printed points: 0. Post-play: played_area.
 // Spec: data/bga-card-specs/C137.json (review.status `bga_checked`,
-// `unresolved_fields` empty, review.implementation_status left at
-// `not_started` because the base ledger row is out of this Issue's scope and
-// the ledger/spec pair must stay identical - the same treatment E156 粘土坑所有者
-// gets). Test contract: data/bga-card-tests/C137.json.
+// `unresolved_fields` empty, review.implementation_status synced to
+// `in_progress` by scripts/sync_card_ledger.py; the ledger/spec pair stays
+// identical - the same treatment E156 粘土坑所有者 gets).
+// Test contract: data/bga-card-tests/C137.json.
 //
 // MECHANISM (the E156 粘土坑所有者 pattern): the printed definition carries no
 // vocabulary effect (`effects: vec![]`) because the existing `CardEffect`
@@ -383,9 +383,9 @@ mod tests {
         assert_eq!(steps[0]["params"]["amount"].as_u64(), Some(1));
         assert_eq!(steps[1]["params"]["good"], "food");
         assert_eq!(steps[1]["params"]["amount"].as_u64(), Some(1));
-        // The base ledger row is out of this Issue's scope, so the ledger/spec
-        // pair stays `not_started` (the E156 粘土坑所有者 treatment).
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        // The ledger/spec pair is machine-synced to `in_progress`
+        // (the E156 粘土坑所有者 treatment).
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("contract");
         let cases = contract["cases"].as_array().expect("contract cases");

@@ -7269,3 +7269,74 @@ fn c071_real_breeding_vegetable_sow_dispatches_d058_once() {
         );
     }
 }
+
+#[test]
+fn d130_web_last_worker_and_manual_harvest() {
+    for (round, owner, build) in [(1, 0, false), (1, 1, true), (4, 0, true), (4, 1, true)] {
+        let config = Config {
+            players: 3,
+            seed: 3727,
+            ..Config::default()
+        };
+        let mut session = Session::new(config.clone()).unwrap();
+        let game = &mut session.game;
+        *game = Game::with_cards(config, crate::cards::card_set_for_game(3, true)).unwrap();
+        let action = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        for r in 1..=round {
+            for space in [
+                Space::Forest,
+                Space::ReedBank,
+                Space::Fishing,
+                Space::ClayPit,
+                Space::GrainSeeds,
+            ] {
+                game.apply(action(space)).unwrap();
+            }
+            if r < round {
+                game.apply(action(Space::DayLaborer)).unwrap();
+            }
+        }
+        assert!(crate::returning_home::may_open_pre_harvest_offer(game));
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D130");
+        }
+        game.cards.undealt.retain(|id| id != "D130");
+        let player = &mut game.public.players[owner];
+        player.played_cards.push("D130".into());
+        player.supply.wood = 5;
+        player.supply.reed = 2;
+        let last = action(Space::DayLaborer);
+        if round == 4 {
+            session.queue_harvest(HarvestWork::Ordinary(last)).unwrap();
+        } else {
+            game.apply_web_round_boundary(last, &SimpleHarvestDetails)
+                .unwrap();
+        }
+        if owner == 0 {
+            let offer = &session.view()["decision"];
+            assert_eq!(offer["source_card"], "D130");
+            let sites = if build {
+                offer["default_sites"].clone()
+            } else {
+                json!([])
+            };
+            session
+                .resolve_decision(&json!({"decision_id":offer["decision_id"], "sites":sites}))
+                .unwrap();
+        } else {
+            session.advance_cpu().unwrap();
+        }
+        assert_eq!(
+            session.game.public.players[owner].rooms(),
+            if build { 3 } else { 2 }
+        );
+        if round == 4 {
+            assert!(matches!(session.pending, Some(PendingHarvest::Feeding(_))));
+        } else {
+            assert_eq!(session.game.public.round, 2);
+        }
+    }
+}
