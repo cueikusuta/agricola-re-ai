@@ -1792,6 +1792,11 @@
       "tag": "returning_home_copy_effect"
     },
     {
+      "variant": "ReturningHomeCurator",
+      "phase": "after",
+      "tag": "returning_home_curator"
+    },
+    {
       "variant": "ReturningHomeDiscardAllClayChoice",
       "phase": "after",
       "tag": "returning_home_discard_all_clay_choice"

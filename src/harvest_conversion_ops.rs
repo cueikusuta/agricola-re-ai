@@ -18,6 +18,81 @@ pub enum HarvestConversionStage {
     AfterHarvest,
 }
 
+/// E142 choices are ordered; a grain gained by the first may pay the second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmugglerExchange {
+    WoodForGrain,
+    GrainForStone,
+}
+
+impl SmugglerExchange {
+    fn pair(self) -> (Good, Good) {
+        match self {
+            Self::WoodForGrain => (Good::Wood, Good::Grain),
+            Self::GrainForStone => (Good::Grain, Good::Stone),
+        }
+    }
+}
+
+/// Apply one owner's complete feeding-phase exchange selection atomically.
+/// The feeding plan is per harvest, so no mutable/resettable counter survives
+/// into future harvests. The caller validates ownership and the feeding window.
+pub(crate) fn settle_smuggler_exchanges(
+    stock: &mut Supply,
+    choices: &[SmugglerExchange],
+) -> Result<(), String> {
+    if choices.len() > 2 {
+        return Err("E142 allows at most two exchanges per harvest".into());
+    }
+    let mut after = stock.clone();
+    for choice in choices {
+        let (give, receive) = choice.pair();
+        after.pay(give, 1)?;
+        let next = after
+            .get(receive)
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+        after.set_uncounted(receive, next);
+    }
+    *stock = after;
+    Ok(())
+}
+
+#[cfg(test)]
+mod smuggler_tests {
+    use super::*;
+
+    #[test]
+    fn e142_order_limit_and_full_rollback() {
+        use SmugglerExchange::{GrainForStone, WoodForGrain};
+        let initial = Supply {
+            wood: 1,
+            ..Default::default()
+        };
+        for invalid in [
+            vec![GrainForStone, WoodForGrain],
+            vec![WoodForGrain, WoodForGrain],
+            vec![WoodForGrain, GrainForStone, WoodForGrain],
+        ] {
+            let mut stock = initial.clone();
+            assert!(settle_smuggler_exchanges(&mut stock, &invalid).is_err());
+            assert_eq!(stock, initial);
+        }
+        let mut stock = initial;
+        settle_smuggler_exchanges(&mut stock, &[WoodForGrain, GrainForStone]).unwrap();
+        assert_eq!((stock.wood, stock.grain, stock.stone), (0, 0, 1));
+        let mut overflow = Supply {
+            grain: 1,
+            stone: u32::MAX,
+            ..Default::default()
+        };
+        let before = overflow.clone();
+        assert!(settle_smuggler_exchanges(&mut overflow, &[GrainForStone]).is_err());
+        assert_eq!(overflow, before);
+    }
+}
+
 /// Eligibility and obligation for A059 (Potato Ridger) after harvesting vegetables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PotatoRidgerDecision {

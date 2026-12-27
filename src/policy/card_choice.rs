@@ -996,6 +996,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
                                     horizon * 5
                                 }
+                                CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => {
+                                    horizon * 5
+                                }
                                 // B128 配管工: an optional renovation that costs 2
                                 // fewer building resources after the Major Improvement
                                 // space; valued like the sibling granted actions, net of

@@ -18,7 +18,7 @@ use crate::model::{Animal, Good};
 ///
 /// Spec: data/bga-card-specs/E167.json, test contract:
 /// data/bga-card-tests/E167.json. The base ledger and the spec JSON share
-/// `implementation_status: in_progress` (ledger machine sync #3681);
+/// `implementation_status: tested`;
 /// `scripts/validate_bga_card_specs.py` keeps them in agreement.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
@@ -94,7 +94,7 @@ mod tests {
             effect["decision_owner"], "affected_player",
             "each affected player decides for themselves"
         );
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         assert!(
             spec["review"]["unresolved_fields"]
                 .as_array()
