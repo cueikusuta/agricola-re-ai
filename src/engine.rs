@@ -658,6 +658,19 @@ impl Game {
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
+        // B023 最終章: the owner may use round 14's action space early while
+        // the round card is still in the owner's area; other players gain
+        // access only when round 14 reveals it to the board.
+        if self.card_set.enabled()
+            && self.public.round < 14
+            && self.public.players[self.public.active_player]
+                .played_cards
+                .iter()
+                .any(|id| id == "B023")
+            && !list.contains(&Space::FarmRedevelopment)
+        {
+            list.push(Space::FarmRedevelopment);
+        }
         list.extend(self.public.card_action_spaces.registered_spaces());
         if self.card_set.enabled()
             && (crate::card_action_space_ops::a162_gap_open(
