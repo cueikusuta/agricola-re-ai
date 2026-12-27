@@ -33,10 +33,7 @@ fn c132_game() -> Game {
         for hand in hands.iter_mut() {
             let fixed = hand
                 .iter()
-                .filter(|id| {
-                    set.definition(id)
-                        .is_some_and(|card| card.kind == kind)
-                })
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                 .count();
             for id in deck.by_ref().take(7 - fixed) {
                 hand.push(id);
@@ -60,14 +57,7 @@ fn fill_turn(game: &mut Game) {
     use Space::*;
     let legal = game.legal_spaces();
     let space = [
-        Fishing,
-        DayLaborer,
-        GrainSeeds,
-        ClayPit,
-        ReedBank,
-        Forest,
-        Grove,
-        Hollow,
+        Fishing, DayLaborer, GrainSeeds, ClayPit, ReedBank, Forest, Grove, Hollow,
     ]
     .into_iter()
     .find(|space| legal.contains(space))
@@ -189,7 +179,11 @@ fn c132_stone_renovation_places_one_wood_per_room_from_supply() {
     renovate_seat0_to_stone(&mut game);
 
     let owner = &game.public.players[0];
-    assert_eq!(owner.house, House::Stone, "the renovation to stone completed");
+    assert_eq!(
+        owner.house,
+        House::Stone,
+        "the renovation to stone completed"
+    );
     assert_eq!(
         room_cells_with_wood(owner),
         rooms,
