@@ -3432,6 +3432,7 @@ impl Game {
                 matches!(
                     effect,
                     CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::AfterAnyWorkerBonusPoints { .. }
                         | CardEffect::OnPlayUnstartedStageBonus
                 )
             });
@@ -3596,6 +3597,20 @@ impl Game {
             if !old_shape_matches {
                 return Err("saved returning-home ledger differs from logged action replay".into());
             }
+        }
+        // D134 changes who acts next, but special_ops is outside the v5
+        // projection. Check every seat even without the card or a stamp.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.special_ops.d134_skip_next_placements
+                    != actual.special_ops.d134_skip_next_placements
+            })
+        {
+            return Err("saved D134 skip debt differs from logged action replay".into());
         }
         // C024's one-shot reservation changes the next harvest even when
         // the saved board and the v5 state hash are otherwise identical.

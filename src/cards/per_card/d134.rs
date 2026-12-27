@@ -55,9 +55,7 @@
 // `D134-skip-next-placement`, `D134-multiple-fishing-combo`,
 // `D134-no-person-left-gain-point`); contract:
 // data/bga-card-tests/D134.json. The spec keeps
-// `implementation_status: in_progress` while the skip duty is unwired; the
-// bonus-point half (including the no-person-left ruling) is implemented and
-// pinned by the tests below.
+// `implementation_status: in_progress` pending separate acceptance review.
 //
 // Registered through build.rs's per-card collector: `verified_band_a_cards`
 // appends `all_per_card_definitions()`, so D134 joins the default registry
@@ -583,23 +581,91 @@ mod tests {
         game.validate().expect("state stays valid");
     }
 
-    #[test]
-    fn d134_game_save_and_reload_round_trips() {
+    fn game_with_pending_skip() -> Game {
         let set = card_set_for_game(3, true);
-        assert!(set.definition(CARD).is_some());
-        let game = Game::with_cards(
+        let mut hands = vec![vec![CARD.to_owned()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD)
+                .map(|card| card.id.clone());
+            for hand in &mut hands {
+                let target = if kind == CardKind::Occupation { 7 } else { 14 };
+                hand.extend(ids.by_ref().take(target - hand.len()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 3,
                 seed: 134,
                 additional_action_space_enabled: false,
             },
             set,
+            hands,
+            0,
         )
-        .expect("game with cards");
-        let before = game.state_hash();
-        let saved = game.save_json().expect("save");
-        let restored: Game = serde_json::from_str(&saved).expect("deserialize");
-        assert_eq!(restored.state_hash(), before, "save/reload preserves state hash");
-        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+        .unwrap();
+        game.start_round().unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        place(&mut game, 1, Space::Fishing);
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        assert_eq!(game.public.players[0].special_ops.d134_skip_next_placements, 1);
+        game
+    }
+
+    #[test]
+    fn d134_pending_skip_replays_and_is_consumed_once() {
+        let mut original = game_with_pending_skip();
+        let mut restored = Game::load_json(&original.save_json().unwrap()).unwrap();
+        for game in [&mut original, &mut restored] {
+            assert_eq!(game.public.players[0].special_ops.d134_skip_next_placements, 1);
+            place(game, 2, Space::Forest);
+            assert_eq!(game.public.players[0].special_ops.d134_skip_next_placements, 0);
+            assert_eq!(game.public.workers_placed[0], 1);
+            place(game, 1, Space::DayLaborer);
+            place(game, 2, Space::GrainSeeds);
+            assert_eq!(game.public.active_player, 0);
+        }
+        assert_eq!(restored.save_json().unwrap(), original.save_json().unwrap());
+        Game::load_json(&restored.save_json().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn d134_rejects_restamped_skip_and_point_edits() {
+        let game = game_with_pending_skip();
+        for (owner, other) in [(0, 0), (2, 0), (0, 1), (1, 1)] {
+            let mut edited = game.clone();
+            edited.public.players[0].special_ops.d134_skip_next_placements = owner;
+            edited.public.players[1].special_ops.d134_skip_next_placements = other;
+            assert_eq!(edited.state_hash(), game.state_hash());
+            let error = Game::load_json(&edited.save_json().unwrap()).unwrap_err();
+            assert!(error.contains("D134 skip debt"), "{error}");
+        }
+        let mut edited = game;
+        edited.public.players[0].bonus_points = 0;
+        let error = Game::load_json(&edited.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("bonus points"), "{error}");
+    }
+
+    #[test]
+    fn d134_legacy_v5_fixture_rejects_injected_skip_without_integrity_stamp() {
+        let fixture = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/v5/cards_2p_seed7_r3.json"
+        ));
+        let mut game = Game::load_json(fixture).unwrap();
+        assert!(game.log.integrity_hash.is_none());
+        let hash = game.state_hash();
+        game.public.players[1].special_ops.d134_skip_next_placements = 1;
+        assert_eq!(game.state_hash(), hash);
+        let error = Game::load_json(&serde_json::to_string(&game).unwrap()).unwrap_err();
+        assert!(error.contains("D134 skip debt"), "{error}");
     }
 }

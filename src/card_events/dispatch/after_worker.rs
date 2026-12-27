@@ -380,12 +380,9 @@ fn dispatch_after_worker_any_player(
                         // NOT `card_points`: `card_points` must always equal
                         // the printed-points sum of played cards
                         // (`validate_card_points`), so mid-game grants live
-                        // on `bonus_points` (the B132 pattern). The printed
-                        // companion duty (skip the next person placement this
-                        // round, place that person on a later turn) is NOT
-                        // resolved here: the live work phase never consults a
-                        // deferral, so it stays open in
-                        // data/bga-card-specs/D134.json unresolved_fields.
+                        // on `bonus_points` (the B132 pattern).
+                        // next_worker_or_round consumes the owner's skip
+                        // when clockwise rotation reaches that seat.
                         let owner = &mut players[card_owner];
                         owner.bonus_points = owner
                             .bonus_points

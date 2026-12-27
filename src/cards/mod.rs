@@ -3816,12 +3816,8 @@ pub enum CardEffect {
     /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
     /// (counted at final scoring, the B132 pattern; `card_points` must stay
     /// equal to the printed-points sum).
-    /// The printed companion duty - the owner must skip their next person
-    /// placement that round and may place that person on a later turn - has no
-    /// engine wiring yet (the `DeferredSkip` turn-order exception in
-    /// `worker_placement_ops` is never consulted by the live work phase), so
-    /// it is tracked as an implementation gap in
-    /// `data/bga-card-specs/D134.json` instead of being faked here. Resolved by the dedicated all-players
+    /// D134 also defers the owner's next placement this round without
+    /// spending the person. Both effects are recorded by the dedicated
     /// after-worker scan `dispatch_after_worker_any_player`, after the
     /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
     /// phase scan no-ops it. Appended at the enum tail so existing serde
