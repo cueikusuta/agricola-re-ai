@@ -1176,6 +1176,15 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="e146_printed_cost_gain"){
+  const gains=decision.gains.map(([good,amount])=>(goods[good]||good)+amount).join("、");
+  $("notice").textContent="転売人："+(improvements[decision.improvement]||cardLabel(decision.improvement))+"の印刷コスト "+gains+" を受領しますか？（ゲーム中1回）";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.id="e146Choice_"+confirmed;
+   b.textContent=confirmed?gains+"を得る":"辞退";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
