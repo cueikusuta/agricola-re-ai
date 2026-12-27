@@ -13014,11 +13014,12 @@ fn d119_web_session() -> Session {
     for discarded in session.game.cards.discarded.values_mut() {
         discarded.retain(|id| id != "D119");
     }
-    let seat = session.game.public.active_player;
-    session.game.public.players[seat]
+    session.game.public.active_player = 0;
+    session.game.public.start_player = 0;
+    session.game.public.players[0]
         .played_cards
         .push("D119".to_owned());
-    session.game.public.players[seat].supply.wood = 6;
+    session.game.public.players[0].supply.wood = 6;
     if !session
         .game
         .public

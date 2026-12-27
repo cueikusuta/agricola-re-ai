@@ -486,9 +486,10 @@ mod tests {
         for discarded in game.cards.discarded.values_mut() {
             discarded.retain(|id| id != ID);
         }
-        let seat = game.public.active_player;
-        game.public.players[seat].played_cards.push(ID.to_owned());
-        game.public.players[seat].supply.wood = wood;
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        game.public.players[0].played_cards.push(ID.to_owned());
+        game.public.players[0].supply.wood = wood;
         if !game.public.revealed.contains(&RoundCard::Fencing) {
             if let Some(pos) = game
                 .hidden_round_deck
@@ -514,7 +515,7 @@ mod tests {
 
     #[test]
     fn d119_live_offer_resolves_the_owner_exchange_choice_before_fencing() {
-        let mut game = live_game(4);
+        let mut game = live_game(5);
         let transition = game
             .apply_with_decisions(fencing_action())
             .expect("D119 opens before Fencing");
@@ -541,7 +542,7 @@ mod tests {
 
     #[test]
     fn d119_headless_apply_defaults_to_the_two_wood_gain() {
-        let mut game = live_game(1);
+        let mut game = live_game(2);
         game.apply(fencing_action())
             .expect("the default gain makes Fencing affordable");
         assert!(!game.has_pending());
