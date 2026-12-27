@@ -29,8 +29,9 @@
 //
 // Deliberately NOT claimed here - each stays in the spec's
 // `review.unresolved_fields`, so the card keeps `review.status:
-// needs_resolution` and the ledger keeps `implementation_status: not_started`
-// (scripts/sync_card_ledger.py owns that column):
+// needs_resolution` and the ledger keeps `implementation_status: in_progress`
+// (machine-synced to this partial per-card implementation, whose open parts
+// stay recorded in the spec):
 // - Executing the return itself. The prerequisite only requires *owning* a
 //   Fireplace; no engine path removes it from the owner and pushes it back to
 //   the supply board yet (V08 `return_improvement`). A060 and D060 are held open

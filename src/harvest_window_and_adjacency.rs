@@ -237,6 +237,11 @@ pub struct HarvestDecisionWindowPayload {
     pub valid_room_sites: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub valid_stable_sites: Vec<usize>,
+    /// C071: legal (field, crop) plantings offered to the owner at offer time.
+    /// `sites` in the resolution addresses this list by cell+crop, so a stale
+    /// decision can never plant something the offer did not contain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub valid_sow_plantings: Vec<crate::engine::Plant>,
 }
 
 /// Resumable continuation stored inside `Continuation::HarvestWindow(Box<...>)`
@@ -342,6 +347,13 @@ pub fn build_harvest_window_pending_decision(
     } else {
         Vec::new()
     };
+    let valid_sow_plantings = if queued.offer.card_id == "C071"
+        && offers_follow_up(queued, &HarvestFollowUpAction::Sow)
+    {
+        crate::on_play_real_actions::furrows_sow_options(player)
+    } else {
+        Vec::new()
+    };
     PendingDecision {
         id: decision_id,
         player: queued.offer.player,
@@ -350,6 +362,7 @@ pub fn build_harvest_window_pending_decision(
             follow_up_choices: queued.follow_up_choices.clone(),
             valid_room_sites,
             valid_stable_sites,
+            valid_sow_plantings,
         })),
         state_hash_before: game.state_hash(),
         context: serde_json::json!({

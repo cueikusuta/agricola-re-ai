@@ -25,9 +25,10 @@
 // - Points: 5, played_area destination.
 //
 // Deliberately NOT claimed here (each stays in the spec's
-// `review.unresolved_fields`, so the card keeps `needs_resolution` and the
-// ledger keeps `implementation_status: not_started`, which
-// scripts/sync_card_ledger.py owns):
+// `review.unresolved_fields`, so the card keeps `needs_resolution`; the
+// ledger's `implementation_status: in_progress` is machine-synced to this
+// partial per-card implementation, whose open parts stay recorded in the
+// spec):
 // - Executing the return itself (V08): the prerequisite only requires
 //   owning a Clay Oven or Stone Oven; no engine path removes it and
 //   returns it to the major-improvement supply board yet. A060/D059/D060

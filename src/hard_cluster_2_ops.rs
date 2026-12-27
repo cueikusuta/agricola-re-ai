@@ -313,28 +313,25 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "B085".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B085FarmHand,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B093".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B093Confidant,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B085 作手 (Farm Hand) moved to src/cards/per_card/b085.rs
+        // (Issue #3608): a literal here would be a duplicate definition
+        // site that scripts/audit_card_reachability.py --check rejects.
+        // The per-card file rejoins the band-A output through the build.rs
+        // chain, so the default registry keeps registering the card
+        // exactly once. The legacy `B085FarmHand` arm and helpers stay for
+        // serde/replay compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "B085")
+            .expect("B085 per-card definition"),
+        // B093 腹心の友 (Confidant) moved to src/cards/per_card/b093.rs
+        // (Issue #3609); this experimental set re-exports the same single
+        // definition as A039/A089, and the legacy `B093Confidant` arm and
+        // helpers stay only for serde/replay compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "B093")
+            .expect("B093 per-card definition"),
         // B096 養樹園の指物師 (Tree Farm Joiner) moved to
         // src/cards/per_card/b096.rs (Issue #3341): a literal here would be a
         // duplicate definition site that

@@ -201,6 +201,8 @@ pub enum Continuation {
         previous: Box<Player>,
         resume_interrupt: bool,
     },
+    /// Work-phase gains have settled. Start returning home after the room decision.
+    AfterWorkPhaseRooms,
 }
 
 /// The kind of decision pending.
@@ -1078,6 +1080,11 @@ pub enum PendingResolution {
     WorkPhaseEndOptionalAction {
         accepted: bool,
     },
+    /// Like BuildRooms, but return control for manual feeding on harvest rounds.
+    WorkPhaseRoomsManual {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1249,10 +1256,30 @@ impl PendingDecision {
     /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
     /// The decision belongs to the affected player (`pending.player`),
     /// never to the card owner acting for the table.
+    /// D159 葦売り (Reed Seller): one step of the printed buyout queue stamped
+    /// by the anytime declaration (offer -> volunteer(s) -> choose).
+    pub(crate) fn is_d159_reed_seller_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "D159")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("d159_reed_seller")
+    }
+
     pub(crate) fn is_e167_dairy_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("e167_dairy_crier")
+    }
+
+    /// C138 家畜餌やり (Animal Feeder): the owner's one-of-four choice after
+    /// using Day Laborer (sheep, grain, buy boar, buy cattle).
+    pub(crate) fn is_c138_day_laborer_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "C138"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("day_laborer_choice")
+        )
     }
 
     /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
@@ -1287,6 +1314,7 @@ impl PendingDecision {
         }
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)
+            || crate::returning_home::is_archway_offer(self)
         {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -1525,6 +1553,10 @@ impl PendingDecision {
                 && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
                 && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
                 && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
+    pub(crate) fn is_work_phase_rooms(&self) -> bool {
+        matches!(self.continuation, Continuation::AfterWorkPhaseRooms)
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
@@ -1767,6 +1799,37 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"confirmed": false}),
+                })
+            }
+            // C138 家畜餌やり (Animal Feeder): the printed 「〜できる」 choice
+            // includes free gains, so the one-shot headless path takes the
+            // first available option in printed order (sheep, grain, boar,
+            // cattle) instead of declining; interactive callers still get the
+            // owner's choice.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C138"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("day_laborer_choice") =>
+            {
+                let choice = ["sheep", "grain", "buy_boar", "buy_cattle"]
+                    .into_iter()
+                    .find(|choice| {
+                        let flag = match *choice {
+                            "buy_boar" => "can_boar",
+                            "buy_cattle" => "can_cattle",
+                            "sheep" => "can_sheep",
+                            _ => "can_grain",
+                        };
+                        payload
+                            .get(flag)
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false)
+                    })
+                    .unwrap_or("none");
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": choice }),
                 })
             }
             // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
@@ -2278,8 +2341,14 @@ impl PendingDecision {
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
+                if matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. })
+                    && !self.is_work_phase_rooms()
+                {
+                    return Err("expected work-phase room offer".into());
+                }
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the
                 // resolver checks sequential adjacency and per-room payment.
@@ -2325,6 +2394,7 @@ impl PendingDecision {
                 let follow_up_choices = &payload.follow_up_choices;
                 let valid_room_sites = &payload.valid_room_sites;
                 let valid_stable_sites = &payload.valid_stable_sites;
+                let valid_sow_plantings = &payload.valid_sow_plantings;
                 use crate::harvest_window_and_adjacency::{
                     HarvestDecisionChoice, HarvestFollowUpAction,
                 };
@@ -2408,6 +2478,17 @@ impl PendingDecision {
                     }
                     Some(HarvestFollowUpAction::BonusPointExchange) if !sites.is_empty() => {
                         return Err("a bonus-point exchange does not take farm sites".into());
+                    }
+                    Some(HarvestFollowUpAction::Sow) => {
+                        // C071: every chosen site must be an offered planting cell.
+                        for site in sites {
+                            if !valid_sow_plantings.iter().any(|p| &p.cell == site) {
+                                return Err(
+                                    "chosen sow site was not offered by the harvest decision"
+                                        .into(),
+                                );
+                            }
+                        }
                     }
                     Some(_) => {}
                 }

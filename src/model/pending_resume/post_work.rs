@@ -73,6 +73,7 @@ impl Game {
                     // Same shared bookkeeping as the one-shot apply path (A025
                     // chronological-first record, occupant counts, used set).
                     next.consume_bassinet_share(player, completion.action.space);
+                    next.consume_c150_share(player, completion.action.space);
                     next.commit_work_action(player, &completion.action)?;
                     next.record_work_phase_commit(
                         player,
@@ -371,6 +372,36 @@ impl Game {
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
                         return self.commit_second_pause(next, &dec, player, step, &completion);
+                    }
+                    // E054 密輸品: the same resume path offers the pay-1-
+                    // building-resource-for-food decision after a minor play
+                    // whose own on-play decision paused the chain first.
+                    // Skipped when this resume IS the continuation of the
+                    // E054 offer itself (its cursor carries the sentinel):
+                    // E054 is repeatable, so re-offering would pause forever.
+                    let e054_already_offered = after.is_some_and(|pos| {
+                        pos.effect_index == crate::card_events::E054_OFFER_CURSOR_EFFECT_INDEX
+                    });
+                    if !e054_already_offered {
+                        if let Some(dec) = crate::card_events::
+                            maybe_offer_after_improvement_pay_printed_cost_for_action(
+                                &completion.action.detail,
+                                &mut players,
+                                player,
+                                &card_set,
+                                round,
+                            )?
+                        {
+                            next.public.players = players;
+                            next.cards = cards;
+                            next.public.improvement_market = improvement_market;
+                            next.delayed_well = delayed_well;
+                            next.public.well_food_schedule = well_food_schedule;
+                            next.event_budget = event_budget;
+                            next.public.card_uses = card_uses;
+                            next.public.card_uses_game = card_uses_game;
+                            return self.commit_second_pause(next, &dec, player, step, &completion);
+                        }
                     }
                 }
                 crate::pending::ChainStep::AfterHarvestBake

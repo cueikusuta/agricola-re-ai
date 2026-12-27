@@ -241,8 +241,25 @@ ENGINE_WIRED_EFFECTS = {
         "play-cost cooking and cooking-improvement baking "
         "(src/engine/anytime.rs; src/engine/animals.rs; "
         "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
-        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "harvest feeding settles one cooked batch through gypsy_crock_bonus_food "
         "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
+    "C080": (
+        "c080::plow_purchase_offer opens the printed optional 1-food/1-stone "
+        "purchase at the post-work FinishPlacement window of the owner's "
+        "action that plows, counted by c080::plowed_fields (new field tiles "
+        "plus new virtual card fields) and answered through "
+        "PendingKind::SpendResource (src/cards/per_card/c080.rs; "
+        "src/engine/card_hooks.rs apply_post_work_card_effects). The current "
+        "scope covers plows inside the owner's work action; the round-start "
+        "paid plows (A090/D091) are recorded as a remaining gap in the file."
+    ),
+    "C051": (
+        "c051::collect_toll_before_using runs at the Fishing worker placement "
+        "(src/engine/work.rs) and the night placement (src/engine.rs), "
+        "c051::can_use_space gates availability and sharing (src/engine.rs), and "
+        "c051::return_home_refill places the 2 food at the start of the returning "
+        "home stages (src/engine.rs; src/cards/per_card/c051.rs tests)"
     ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
@@ -296,6 +313,15 @@ ENGINE_WIRED_EFFECTS = {
         "chosen planted field while every other field keeps the normal "
         "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
         "e073_* tests)"
+    ),
+    "E058": (
+        "the owner's skip-field-and-breeding-for-food choice rides "
+        "FeedingPlan::e058_skip_field_and_breeding, validated in the "
+        "field-phase loop (played card check) and applied via "
+        "apply_e058_harvest_choice, which grants exactly 1 food and skips "
+        "the field and breeding phases while the feeding phase still runs "
+        "(src/harvest.rs; src/field_crop_batch4_ops.rs; "
+        "src/cards/per_card/e058.rs e058_* tests)"
     ),
     "E092": (
         "Game::can_grow_on_room_space admits the room-less growth through "
@@ -371,6 +397,11 @@ SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
         "data/bga-card-specs/D025.json review.unresolved_fields keeps "
         "play.printed_points null pending the official printed card "
         "(BGG #2592254 errata confirms 0 VP; ledger row carries unknown)"
+    ),
+    "D159": (
+        "data/bga-card-specs/D159.json review.unresolved_fields keeps "
+        "play.printed_points null pending the official printed card "
+        "(secondary sources confirm 0 VP; ledger row carries unknown)"
     ),
 }
 # Calls that only forward an expression; expanding them as card builders would

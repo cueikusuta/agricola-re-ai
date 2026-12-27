@@ -17,7 +17,7 @@
 | 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
 | --- | --- | --- | --- | --- |
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
-| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストのみ | スキップ |
+| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 | `tests/**`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
 | `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
@@ -35,8 +35,21 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 失敗時の確定は、整形違反で約25秒、clippy 違反で約50〜100秒。以前は重いジョブが並走したまま `cargo test` / `benchmark` の完了（200〜500秒）を待ってから実行全体が失敗になっていた。
 - 2026-12-26 時点の直近100実行では失敗27件のうち整形8件・clippy 8件。これら16件で本来不要だった重いジョブの実行時間は整形失敗分 1,757秒、clippy 失敗分 3,534秒（合計約88 job-min／100実行）。失敗分の `lint` 所要は整形 6〜18秒、clippy 35〜82秒。
 - 成功した実行では `cargo test`（unit/integration）の開始が `lint` の完了（60〜85秒）だけ後ろにずれ、実行全体の壁時計は約60〜75秒伸びる（例: 214秒→283秒）。ジョブの総実行時間は変わらない。
-- `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` で従来どおり仕様テストだけを実行する。
+- `data/bga-card-specs/**` のみの変更では `rust` が false で `lint` がスキップされ、`test` は `needs.lint.result == 'skipped'` のまま `scripts/run_spec_tests.py` が仕様統合テストと `--lib` ユニットテストを実行する。per-card のユニットテストは仕様JSONの `implementation_status` などを直接検証するため、台帳同期だけの変更でも実行しないと、PRのCIは通るのに main の `cargo test (unit)` が落ちる（2026-12-26 の #3681 → #3690: C060 の `implementation_status` 変更で、ユニットテストを実行しないPR 6実行と main push 1実行が失敗し、21分後に修正）。
+- 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
+- 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動しないため、`ledger-sync.yml` は bot ブランチ更新後に `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` を実行する（`actions: write` が必要）。`ci.yml` はこの入力で `rust=false / data_specs=true` として data-specs 経路だけを走らせる。これで台帳同期 PR でも `CI required` が自然に満たされる。
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
+
+## rustfmt 自動整形（PR ブランチへの bot コミット）
+
+`.github/workflows/rustfmt-autofix.yml` は同一リポジトリの PR で `**/*.rs` が変更されたときに `cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
+
+- 対象: `pull_request`（opened / synchronize / reopened / ready_for_review、`**/*.rs` 変更時）。head が fork（`head.repo.full_name != github.repository`）の PR と、head がデフォルトブランチの場合は実行しない。権限は `contents: write` と `actions: write` のみ。
+- ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` の場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の synchronize 実行に任せる。
+- トークン: 既定は `GITHUB_TOKEN`（`github.token`）。`GITHUB_TOKEN` による push は他のワークフローを起動しないため、その場合は push 後に `gh workflow run ci.yml --ref <head>` で最新 HEAD の ci.yml を起動する。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合はそれで push し、通常どおり synchronize イベントで ci.yml が走る。
+- concurrency: `rustfmt-autofix-<PR番号>` で同じ PR の自動整形ワークフローのみを直列化・キャンセルする。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。
+- 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。
+- 運用上の注意: 失敗 run の所要は中央値 12 秒（2026-12-26 の実測）で検出自体は既に速い。このワークフローの目的は検出の高速化ではなく、失敗 run と修正の往復そのものを減らすことにある。
 
 ## 重いカードなし評価ワークフローの起動条件
 

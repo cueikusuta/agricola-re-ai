@@ -558,6 +558,13 @@ impl Game {
         {
             return Ok((Transition::Completed, None));
         }
+        // A094 怠惰な種まき (Lazy Sowman): a board Sow the owner replaced with a
+        // bake or a plow is a declined unconditional Sow, so the follow-up
+        // placement is owed at the end of this turn. Only the committing path
+        // records it — the harvest preview runs on a throwaway projection.
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            self.note_a094_board_declined_sow(player, action);
+        }
         self.dispatch_room_build_rewards(player, previous)?;
         if !previous.played_cards.iter().any(|id| id == "A003") {
             if let Some(card_index) = self.public.players[player]
@@ -920,6 +927,24 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterMinorFromHand),
             ));
         }
+        // E054 密輸品: after a minor-improvement play, the owner may pay 1
+        // additional building resource of a type in that improvement's
+        // printed cost to gain 3 food. The decision rides the shared
+        // `SpendResource` carrier and pauses the same way E146's does.
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_pay_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -1069,6 +1094,32 @@ impl Game {
         )?;
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
+        }
+        // B085 作手 (Farm Hand, Issue #3608): when the owner uses the
+        // Build Stables action (Farm Expansion building at least one
+        // stable) with four field tiles standing in a 2x2, build one
+        // stable in the centre of the 2x2, once per game. The centre is
+        // not a farmyard cell, so the stable is represented off-cell:
+        // one personal-stock stable is consumed and the "B085"
+        // card-housing latch grants +1 person capacity with no animal
+        // capacity (see `per_card/b085.rs`). Deterministic fixed policy:
+        // the printed "may" builds whenever every condition holds.
+        {
+            let built_stable_this_action = action.space == Space::FarmExpansion
+                && matches!(&action.detail, Detail::Build { stables, .. } if !stables.is_empty());
+            if built_stable_this_action
+                && matches!(mode, PostWorkMode::Commit(_))
+                && self
+                    .public
+                    .players
+                    .get(player)
+                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
+            {
+                crate::cards::per_card_generated::b085::maybe_build_center_stable(
+                    &mut self.public.players[player],
+                    true,
+                );
+            }
         }
         if let Transition::Paused(mut offer) = result {
             crate::cards::per_card_generated::d151::populate_targets(self, &mut offer);
@@ -1323,6 +1374,29 @@ impl Game {
                     Transition::Paused(Box::new(offer)),
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
+            }
+            // C080 岩石地帯 (Rocky Terrain): each time the owner plows a field
+            // (a field tile or a card that gives one) they may buy 1 stone for
+            // 1 food. The typed vocabulary has no paid field/plow trigger, so
+            // the per-card file owns the offer and this hook supplies only the
+            // plow count of this action (`c080::plowed_fields`). It stays the
+            // LAST FinishPlacement offer so every offer above keeps its
+            // existing priority.
+            {
+                use crate::cards::per_card_generated::c080;
+                let owner = &self.public.players[player];
+                if let Some(mut offer) = c080::plow_purchase_offer(owner, previous) {
+                    if !order_is_interactive {
+                        // Same FinishPlacement contract as the offers above:
+                        // the one-shot path records the printed decline.
+                        offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                            serde_json::Value::Bool(true);
+                    }
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
             }
         }
         // Other-player action-space reactions (Issue #553): after all card

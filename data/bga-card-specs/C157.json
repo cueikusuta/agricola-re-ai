@@ -78,17 +78,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "V02: cross-player stock comparison predicate (「他の全てのプレイヤーより多ければ」x building-material kinds >= 2) is unregistered vocabulary — the condition is carried as raw_text until the 2026-12-04追補 proposals are adopted",
-      "BGA台帳の全員との資材比較を実行する述語と、比較元の非公開情報を漏らさず食料獲得を観測する契約が未整備。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "C157-normal"
+      "C157-normal",
+      "C157-not-met"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. Kept needs_resolution due to missing trigger/predicate. [2026-12-06 verify] Collated against ledger card_text (text is the norm): the 「strictly more than ALL other players」 reading is settled by the printed wording itself; trigger reads 「開始前に」 and is judged at the round-start dispatch (B070-parallel). Condition encoded with the registered raw_text escape (C117 precedent); status stays needs_resolution per the 2026-11-16 rule (no engine implementation yet). Not implemented per instruction."
+    "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. [2026-12-26 implementation] The cross-player stock comparison vocabulary gap is closed by CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { min_kinds, good, amount }, gated to RoundStart and resolved in src/card_events/resolve/start_round.rs against the round-start all-players snapshot (owner stock strictly greater than every other seat; a tie disqualifies that kind); src/cards/per_card/c157.rs implements the card with unit tests. Spec promoted to bga_checked because the only unresolved fields were the missing vocabulary. implementation_status stays not_started here because the issue scope forbids editing the ledger CSV; ledger sync is left to the repository's sync mechanism."
   }
 }

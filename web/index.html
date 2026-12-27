@@ -1282,13 +1282,21 @@ if(decision.type==="b097_play"){
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){
-  $("notice").textContent="旅芸人の追加アクション：部屋を建てるか、辞退できます。";
-  const b=document.createElement("button");b.textContent="塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
+  $("notice").textContent=decision.source_card==="D130"?"日曜大工：通常の費用で部屋を建てるか、辞退できます。":"旅芸人の追加アクション：部屋を建てるか、辞退できます。";
+  const b=document.createElement("button");b.textContent=decision.source_card==="D130"?"日曜大工：部屋を建てる":"塗装美術家：部屋を建てる";b.onclick=()=>openBuildRooms();$("actions").append(b);
  }else if(decision.type==="paid_plow"||freePlow){
   const name=plowOfferName(decision);
   $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":"種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
   const b=document.createElement("button");b.id="paidPlowDecision";b.textContent=name+"：畑を選ぶ";b.onclick=openPaidPlow;
   $("actions").append(b);
+ }else if(decision.type==="b027_workshop"){
+  const choose=option=>request("/api/decision",{decision_id:decision.decision_id,option});
+  decision.options.forEach((item,index)=>{
+   const b=document.createElement("button");b.textContent="工具箱："+improvements[item]+"を購入";
+   b.onclick=()=>choose(index);$("actions").append(b);
+  });
+  const d=document.createElement("button");d.textContent="購入を辞退する";
+  d.onclick=()=>choose(null);$("actions").append(d);
  }else if(decision.type==="c016_fences"){
   $("notice").textContent="畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
   const b=document.createElement("button");b.id="c016FencesDecision";b.textContent="牧場を選ぶ";
@@ -1842,9 +1850,9 @@ function openBuildRooms(){
  const player=state.public.players[decision.player];
  if(!player)return;
  roomBuildSelection=[];woodRoomSites.clear();
- openEditor("塗装美術家：部屋を建てる","マスをクリックした順に建築します。何も選ばず確定すると追加アクションを辞退します。","build_rooms",null);
+ openEditor(decision.source_card==="D130"?"日曜大工：部屋を建てる":"塗装美術家：部屋を建てる","マスをクリックした順に建築します。何も選ばず確定すると追加アクションを辞退します。","build_rooms",null);
  const note=document.createElement("p");note.className="minor";
- note.textContent="部屋ごとに葦"+decision.reed_discount_per_room+"個分が割引されます。部屋の材料は家の種類と現在の割引に従います。";
+ note.textContent=decision.source_card==="D130"?"人物は配置しません。建設費用は現在の家の種類と割引に従います。":"部屋ごとに葦"+decision.reed_discount_per_room+"個分が割引されます。部屋の材料は家の種類と現在の割引に従います。";
  $("fields").append(note);
  const picker=document.createElement("section");picker.className="farmPicker";
  const title=document.createElement("h3");title.textContent="建築する順に農場マスを選択";picker.append(title);
