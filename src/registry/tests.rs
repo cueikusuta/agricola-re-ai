@@ -367,6 +367,29 @@ fn default_registry_builds() {
 }
 
 #[test]
+fn e026_stays_in_the_catalog_but_not_in_normal_deals_until_the_offer_is_live() {
+    let registry = build_default_registry().unwrap();
+    let sundial = registry
+        .get_by_external("E026")
+        .expect("keep the Sundial definition in the registry");
+    assert!(sundial.effects.iter().any(|effect| matches!(
+        effect,
+        crate::cards::CardEffect::WorkPhaseEndOfferSow { .. }
+    )));
+    assert!(crate::cards::card_set_full_catalog()
+        .definition("E026")
+        .is_some());
+    for players in 2..=4 {
+        assert!(!CardPool::new(&registry, players)
+            .eligible()
+            .contains(&sundial.id));
+        assert!(crate::cards::card_set_for_game(players, true)
+            .definition("E026")
+            .is_none());
+    }
+}
+
+#[test]
 fn card_set_compat_adapters() {
     let registry = build_default_registry().unwrap();
     let pool = CardPool::new(&registry, 2);
