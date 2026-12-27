@@ -32,8 +32,9 @@
 // Spec: data/bga-card-specs/B131.json; contract cases:
 // data/bga-card-tests/B131.json (`B131-forest`, `B131-declined`,
 // `B131-other-space`, `B131-not-minor-improvement-action`). The ledger
-// and spec JSON record `implementation_status: in_progress`; the two
-// values must stay in sync (`scripts/validate_bga_card_specs.py`).
+// keeps `implementation_status: not_started` for this issue and the spec
+// JSON must match the ledger (`scripts/validate_bga_card_specs.py`), so
+// the status flip is left to the batch step that owns the ledger CSV.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::Space;
