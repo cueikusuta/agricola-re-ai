@@ -1097,3 +1097,12 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 ### 受け入れ
 - 実装: `src/cards/per_card/c060.rs`（Issue #3512）。実行テスト4件（C060-normal ほか）。
 - 出典: Compendium v4.1 脚注25 と BGA wiki ?p=3029（いずれも非公式）。
+
+## 2026-12-28追補：A130 ママっ子 — 2人目スペース再使用の語彙
+
+### 追加した `passive` 語彙
+- `PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound`（`CardEffect::Passive`）: ラウンドに1回、自分の3番目以降の人物を配置するとき、同じラウンドに自分の2番目の人物を置いたアクションスペース（使用済み・自占有）をもう一度使える。
+- spec の `operation: other` / `reuse_second_person_space`（`once_per_round: true`）がこの語彙に対応する。
+- 状態は `RoundPlacementHistory` から導出する（2番目の配置スペース＝対象、それ以降の自分の同スペース配置＝使用済み）。専用の Player フラグは持たない。
+- ゲート: `engine::a130_shared_space` が対象を返し、`available_spaces_with_sharing`・配置の apply ゲート・`passive_shared_space_allowed` が同じ判定を使う。Meeting Place と仮想スペースは対象外（C150 と同じ読み）。
+- 実装: `src/cards/per_card/a130.rs`（Issue #3532 の blocked を解消）。実行テスト4件（3番目の再使用／1番目スペース不可／2人未満では不可／カード無しでは不可）。
