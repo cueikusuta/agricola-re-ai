@@ -274,4 +274,10 @@ fn c096_card_definition_is_registered() {
             .is_none(),
         "C096 stays out of the A/B basic preset"
     );
+    assert!(
+        crate::registry::default_registry()
+            .get_by_external("C096")
+            .is_some(),
+        "C096 registered in the default registry"
+    );
 }
