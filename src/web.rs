@@ -1948,8 +1948,67 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
+fn is_before_worker_gain_or_exchange_pending(decision: &crate::pending::PendingDecision) -> bool {
+    matches!(
+        &decision.kind,
+        PendingKind::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange"
+    )
+}
+
+fn before_worker_gain_or_exchange_offer(
+    decision: &crate::pending::PendingDecision,
+    id: u64,
+) -> Option<Value> {
+    if !is_before_worker_gain_or_exchange_pending(decision) {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "before_worker_gain_or_exchange",
+        "decision_id": id,
+        "player": decision.player,
+        "source_card": source_card,
+        "gain_good": payload["gain_good"],
+        "gain_amount": payload["gain_amount"],
+        "give_good": payload["give_good"],
+        "receive_good": payload["receive_good"],
+        "max_exchanges": payload["max_exchanges"],
+    }))
+}
+
+fn before_worker_gain_or_exchange_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let choice = match input.get("choice").and_then(Value::as_str) {
+        Some("gain") => json!("gain"),
+        Some("decline") => json!("decline"),
+        Some("exchange") => {
+            let count = input
+                .get("count")
+                .and_then(Value::as_u64)
+                .ok_or("交換する木材の個数を指定してください。")?;
+            json!({"exchange": {"count": count}})
+        }
+        _ => return Err("木材2を得るか、交換するかを選んでください。".into()),
+    };
+    Ok(PendingResolution::Custom {
+        payload: json!({
+            "type": "before_worker_gain_or_exchange",
+            "choice": choice,
+        }),
+    })
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = before_worker_gain_or_exchange_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
         return Some(offer);
     }
@@ -2457,6 +2516,9 @@ impl Session {
                         payload: json!({"confirmed":confirmed}),
                     }
                 }
+            }
+            Some("before_worker_gain_or_exchange") => {
+                before_worker_gain_or_exchange_answer(input, *id)?
             }
             Some("c022_first_person") => {
                 let confirmed = input
@@ -5517,6 +5579,29 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection.pending().is_some_and(|p| {
+            p.player == 0 && is_before_worker_gain_or_exchange_pending(p)
+        }) {
+            let mut staged = self.game.clone();
+            let Transition::Paused(pending) = staged.apply_with_decisions(action.clone())? else {
+                return Err("森の労役者の選択を再現できません。".into());
+            };
+            if pending.player != 0 || !is_before_worker_gain_or_exchange_pending(&pending) {
+                return Err("森の労役者の選択を再現できません。".into());
+            }
+            if self.game.will_harvest_after_work() {
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+            } else {
+                self.game = staged;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .is_some_and(|p| c138_offer(p, p.id).is_some())
@@ -7438,25 +7523,7 @@ impl Session {
             PendingKind::Custom { payload, .. }
                 if payload["type"] == "before_worker_gain_or_exchange" =>
             {
-                check_construction_id(input, pending.id)?;
-                let choice = match input.get("choice").and_then(Value::as_str) {
-                    Some("gain") => json!("gain"),
-                    Some("decline") => json!("decline"),
-                    Some("exchange") => {
-                        let count = input
-                            .get("count")
-                            .and_then(Value::as_u64)
-                            .ok_or("交換する木材の個数を指定してください。")?;
-                        json!({"exchange": {"count": count}})
-                    }
-                    _ => return Err("木材2を得るか、交換するかを選んでください。".into()),
-                };
-                PendingResolution::Custom {
-                    payload: json!({
-                        "type": "before_worker_gain_or_exchange",
-                        "choice": choice,
-                    }),
-                }
+                before_worker_gain_or_exchange_answer(input, pending.id)?
             }
             PendingKind::SpendResource { .. } => {
                 let option_index: Option<usize> = match input.get("option_index") {

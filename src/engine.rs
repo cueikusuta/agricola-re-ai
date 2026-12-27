@@ -3954,7 +3954,13 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
-                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some())
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { payload, .. }
+                                if payload["type"] == "before_worker_gain_or_exchange"
+                        )))
             {
                 return Ok(step);
             }
