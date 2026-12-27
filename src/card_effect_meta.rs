@@ -894,6 +894,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_optional_improvement_action",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_pay_food_repeat_improvement_action",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",

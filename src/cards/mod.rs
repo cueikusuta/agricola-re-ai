@@ -4273,6 +4273,11 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and CardSet::content_hash stay byte-identical.
     OnPlayRunFieldPhaseOnlyOwner,
+    /// C096 商人 (Merchant): after the owner takes the Major-or-Minor Improvement action (Space::MajorImprovement) or the Minor Improvement action (Space::MeetingPlace, minors only), may pay food_cost food to take the same action a second time. Offered through the shared MajorOrMinorImprovementAction pending, narrowed to minors only after MeetingPlace; food is paid and the improvement is resolved at pending resolution, declining changes nothing. Appended at the enum tail so existing serde variants stay byte-identical.
+    AfterWorkerSpacePayFoodRepeatImprovementAction {
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
     /// A097 Freshman: before a Bake Bread action, may replace it with playing
     /// 1 occupation without paying its occupation cost. Capped once per turn
     /// and once per harvest. Appended at enum tail.
