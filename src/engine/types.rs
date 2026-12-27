@@ -564,6 +564,13 @@ pub enum FreeAction {
     Sow {
         plantings: Vec<Plant>,
     },
+    /// Eat grain or vegetables directly at the printed one food per crop,
+    /// even when a cooking improvement is available. Distinct from using
+    /// the improvement in ConvertCrop; no cooking-card triggers apply.
+    ConvertRawCrop {
+        good: Good,
+        quantity: u32,
+    },
 }
 
 /// Hard per-turn cap on free actions to prevent infinite replay/search loops
