@@ -2695,6 +2695,13 @@ impl Game {
         ) {
             return false;
         }
+        // A130 ママっ子: the owner's own 2nd-person space of this round,
+        // reused once by their 3rd-or-later person. The occupant is the owner
+        // themselves, so this must stay ahead of the self-share rejection
+        // below; the shared common gates above still apply.
+        if self.a130_shared_space(player) == Some(space) {
+            return true;
+        }
         if space == Space::ForestClayGap {
             return self.a162_bassinet_share_allowed(player);
         }
@@ -2751,11 +2758,6 @@ impl Game {
             return true;
         }
         if self.c150_shared_space(player) == Some(space) {
-            return true;
-        }
-        // A130 ママっ子: the owner's own 2nd-person space of this round,
-        // reused once by their 3rd-or-later person.
-        if self.a130_shared_space(player) == Some(space) {
             return true;
         }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)

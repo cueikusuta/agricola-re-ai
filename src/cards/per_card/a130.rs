@@ -139,21 +139,22 @@ mod tests {
     }
 
     /// Play out the first two persons of every seat so seat 1's 3rd-person
-    /// turn starts with Farmland as its own 2nd-person space.
+    /// turn starts with DayLaborer as its own 2nd-person space. Every space
+    /// needs no extra detail, so a refusal can only come from the A130 gate.
     fn reach_third_person(game: &mut Game) {
         work(game, Space::Forest);
         work(game, Space::ClayPit);
         work(game, Space::ReedBank);
         work(game, Space::GrainSeeds);
-        work(game, Space::Farmland);
         work(game, Space::DayLaborer);
+        work(game, Space::Fishing);
         assert_eq!(game.public.workers_placed, vec![2, 2, 2]);
         assert_eq!(game.public.active_player, 1);
         assert_eq!(
             game.public
                 .round_placement_history
                 .player_nth_space(1, 2),
-            Some(Space::Farmland)
+            Some(Space::DayLaborer)
         );
     }
 
@@ -233,39 +234,39 @@ mod tests {
     fn a130_third_person_reuses_own_second_person_space_once_per_round() {
         let mut game = a130_game(3130, true);
         reach_third_person(&mut game);
-        assert_eq!(game.a130_shared_space(1), Some(Space::Farmland));
+        assert_eq!(game.a130_shared_space(1), Some(Space::DayLaborer));
         assert_eq!(
             game.a130_shared_space(0),
             None,
             "only the card owner gets the reuse"
         );
         assert!(
-            game.available_spaces().contains(&Space::Farmland),
+            game.available_spaces().contains(&Space::DayLaborer),
             "the own 2nd-person space is offered to the 3rd person"
         );
-        assert!(game.legal_spaces().contains(&Space::Farmland));
+        assert!(game.legal_spaces().contains(&Space::DayLaborer));
 
-        let fields_before = game.public.players[1].farm_fields();
-        work(&mut game, Space::Farmland);
+        let food_before = game.public.players[1].supply.food;
+        work(&mut game, Space::DayLaborer);
         assert_eq!(game.public.workers_placed[1], 3, "3rd person placed");
         assert_eq!(
-            game.public.space_occupants.get(&Space::Farmland).copied(),
+            game.public.space_occupants.get(&Space::DayLaborer).copied(),
             Some(2),
             "the 3rd person re-enters the occupied 2nd-person space"
         );
         assert_eq!(
-            game.public.players[1].farm_fields(),
-            fields_before + 1,
-            "the reused Farmland action is executed again"
+            game.public.players[1].supply.food,
+            food_before + 2,
+            "the reused DayLaborer action is executed again"
         );
         game.validate().expect("valid state after the A130 reuse");
 
         // Once per round: the 4th person may not reuse the same space.
         assert_eq!(game.a130_shared_space(1), None);
-        assert!(!game.available_spaces().contains(&Space::Farmland));
+        assert!(!game.available_spaces().contains(&Space::DayLaborer));
         assert!(
             game.apply(Action {
-                space: Space::Farmland,
+                space: Space::DayLaborer,
                 detail: Detail::None,
             })
             .is_err(),
@@ -278,8 +279,8 @@ mod tests {
         let mut game = a130_game(3131, true);
         reach_third_person(&mut game);
         // Seat 1's 1st person sits on ClayPit; only the 2nd person's space
-        // (Farmland) is reusable.
-        assert_eq!(game.a130_shared_space(1), Some(Space::Farmland));
+        // (DayLaborer) is reusable.
+        assert_eq!(game.a130_shared_space(1), Some(Space::DayLaborer));
         assert!(!game.available_spaces().contains(&Space::ClayPit));
         assert!(
             game.apply(Action {
@@ -312,10 +313,10 @@ mod tests {
         let mut game = a130_game(3133, false);
         reach_third_person(&mut game);
         assert_eq!(game.a130_shared_space(1), None);
-        assert!(!game.available_spaces().contains(&Space::Farmland));
+        assert!(!game.available_spaces().contains(&Space::DayLaborer));
         assert!(
             game.apply(Action {
-                space: Space::Farmland,
+                space: Space::DayLaborer,
                 detail: Detail::None,
             })
             .is_err(),
