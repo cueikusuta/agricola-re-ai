@@ -501,13 +501,8 @@ mod tests {
             panic!("D096 must pause for the web offer");
         };
         let decision_id = pending.id;
-        let game_value: serde_json::Value =
-            serde_json::from_str(&game.save_json().expect("D096 save")).expect("save JSON");
-        let mut session = crate::web::Session::new(game.config.clone()).expect("web session");
-        let mut save = session.export_save().expect("session save template");
-        save["game"] = game_value;
-        session.import_save(&save).expect("import D096 save");
-        let decision = session.view()["decision"].clone();
+        let decision =
+            crate::web::major_or_minor_improvement_view(&pending, decision_id).expect("web view");
         assert_eq!(decision["type"], "major_or_minor_improvement");
         assert_eq!(decision["source_card"], CARD);
         assert_eq!(decision["declinable"], true);
@@ -515,11 +510,17 @@ mod tests {
             .as_array()
             .expect("offered improvements")
             .is_empty());
-        session
-            .resolve_decision(&serde_json::json!({
+        let answer = crate::web::major_or_minor_improvement_answer(
+            &serde_json::json!({
                 "decision_id": decision_id,
                 "option": null
-            }))
-            .expect("the web can decline the D096 offer");
+            }),
+            &pending,
+        )
+        .expect("the web can decline the D096 offer");
+        assert_eq!(
+            answer,
+            PendingResolution::MajorOrMinorImprovementAction { option: None }
+        );
     }
 }
