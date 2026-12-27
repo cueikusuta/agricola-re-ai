@@ -29,13 +29,14 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 /// (`is_returning_home_choice_offer`), so simulations never discard clay
 /// without a decision (the A029 precedent).
 ///
-/// 「レンガ全て」 is read over the personal supply only. This occupation
-/// never stores goods on itself, the spec steps spend
-/// `resource_count(clay)` from the owner's supply, and the standalone
-/// helper `hard_cluster_5_ops::d107_discard_all_clay` reads supply only;
-/// the spec JSON keeps the on-card-storage scope noted in its
-/// `review.unresolved_fields` and stays `needs_resolution` untouched
-/// (the A029 precedent: ledger/spec status sync is mechanical).
+/// 「レンガ全て」 follows the official Appendix holding principle: clay in
+/// the personal supply and clay on the owner's played cards (bag, bank,
+/// stack, unique set, or pair storage) all count and are all discarded.
+/// The live engine path uses
+/// `PublicState::count_owned_good_including_card_storage` at scheduling and
+/// `PublicState::discard_all_owned_good_including_card_storage` at
+/// resolution. The standalone `hard_cluster_5_ops::d107_discard_all_clay`
+/// helper remains a supply-only primitive and is not the engine path.
 ///
 /// Registration: build.rs auto-collects this file into
 /// `all_per_card_definitions()`, which `verified_band_a_cards()` chains,
@@ -406,6 +407,37 @@ mod tests {
         assert_eq!(game.public.players[0].bonus_points, 0);
         assert_eq!(game.public.round, 2, "the round advances after the pause");
         assert!(game.pending.is_none());
+    }
+
+    /// D107 「レンガ全て」 includes clay stored on the owner's played cards,
+    /// not only clay in the personal supply (official Appendix holding rule).
+    #[test]
+    fn d107_discards_clay_stored_on_played_cards() {
+        let mut game = game_with_d107(1);
+        game.public
+            .card_storage_mut(0, "D107")
+            .add_bag(Good::Clay, 2)
+            .unwrap();
+        let effects = scheduled_round_end_effects(&game);
+        let ReturningHomeOp::Choice { options, .. } = &effects[0].op else {
+            panic!("expected D107 choice");
+        };
+        assert_eq!(
+            options[0].cost,
+            BTreeMap::from([(Good::Clay, 3)]),
+            "the frozen cost includes supply and card-stored clay"
+        );
+        let (food_before, _) = paused_d107_choice(&mut game);
+        let step = game
+            .resolve_pending_and_resume(resolution(ReturningHomeResolution::ChooseOption {
+                index: 0,
+            }))
+            .expect("the food choice resumes and finishes the round");
+        assert_eq!(step, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.get(Good::Clay), 0);
+        assert_eq!(game.public.card_storage(0, "D107"), None);
+        assert_eq!(owner.supply.get(Good::Food), food_before + 3);
     }
 
     /// D107-choose-vp: discarding the single clay gains exactly 1 bonus
