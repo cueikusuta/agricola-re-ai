@@ -10443,7 +10443,6 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
     }
 }
 
-
 #[test]
 fn b015_web_live_offer_can_decline_or_build() {
     use crate::cards::{card_set_for_game, CardKind};
@@ -10558,12 +10557,14 @@ fn b015_web_live_offer_can_decline_or_build() {
         assert!(session.view()["decision"].is_null());
         let owner = &session.game.public.players[0];
         assert_eq!(owner.pastures.len(), if accepted { 3 } else { 2 });
-        assert!(
-            matches!(owner.farm[4].tile, Tile::Pasture { .. }) == accepted
-        );
+        assert!(matches!(owner.farm[4].tile, Tile::Pasture { .. }) == accepted);
         assert_eq!(
             owner.supply.wood,
-            if accepted { wood_at_offer - 2 } else { wood_at_offer }
+            if accepted {
+                wood_at_offer - 2
+            } else {
+                wood_at_offer
+            }
         );
         assert_eq!(owner.free_fence_wood, 0);
         let saved = session.export_save().unwrap();

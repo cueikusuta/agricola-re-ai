@@ -3117,7 +3117,12 @@ fn b015_pasture_pending(pending: &PendingDecision, player: usize) -> bool {
         )
 }
 
-fn b015_pasture_view(game: &Game, pending: &PendingDecision, id: u64, cancellable: bool) -> Option<Value> {
+fn b015_pasture_view(
+    game: &Game,
+    pending: &PendingDecision,
+    id: u64,
+    cancellable: bool,
+) -> Option<Value> {
     let PendingKind::AfterWorkerBuildPastureFromGainedWood {
         source_card,
         trigger_space,
@@ -3128,20 +3133,20 @@ fn b015_pasture_view(game: &Game, pending: &PendingDecision, id: u64, cancellabl
         return None;
     };
     if pending.player != 0
-        || !game
-            .public
-            .players[0]
+        || !game.public.players[0]
             .played_cards
             .iter()
             .any(|id| id == source_card)
     {
         return None;
     }
-    Some(json!({"type":"b015_pasture", "player":0, "source_card":source_card,
+    Some(
+        json!({"type":"b015_pasture", "player":0, "source_card":source_card,
         "decision_id":id, "cancellable":cancellable,
         "trigger_space":serde_json::to_value(trigger_space).ok()?,
         "wood_budget":wood_budget, "free_fence_segments":free_fence_segments,
-        "hints":Game::fence_hints_for_payer(&game.public.players[0])}))
+        "hints":Game::fence_hints_for_payer(&game.public.players[0])}),
+    )
 }
 
 fn b015_pasture_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -3157,10 +3162,7 @@ fn b015_pasture_answer(input: &Value, id: u64) -> Result<PendingResolution, Stri
     } else {
         let detail = serde_json::from_value::<Detail>(value.clone())
             .map_err(|_| "柵を建てる牧場の指定が不正です。".to_string())?;
-        if !matches!(
-            detail,
-            Detail::Fence { .. } | Detail::FenceDetailed { .. }
-        ) {
+        if !matches!(detail, Detail::Fence { .. } | Detail::FenceDetailed { .. }) {
             return Err("柵を建てる牧場を指定してください。".into());
         }
         Some(detail)
@@ -6015,7 +6017,10 @@ impl Session {
             }
             return Ok(());
         }
-        if projection.pending().is_some_and(|p| b015_pasture_pending(p, 0)) {
+        if projection
+            .pending()
+            .is_some_and(|p| b015_pasture_pending(p, 0))
+        {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
