@@ -3159,7 +3159,9 @@ fn b026_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
         return Err("現在の耕地の垣根の選択ではありません".into());
     }
-    let value = input.get("detail").ok_or("柵を建てるか、辞退してください")?;
+    let value = input
+        .get("detail")
+        .ok_or("柵を建てるか、辞退してください")?;
     let detail = if value.is_null() {
         None
     } else {

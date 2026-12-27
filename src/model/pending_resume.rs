@@ -173,10 +173,11 @@ impl Game {
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
-        if !self.pending().is_some_and(|pending| matches!(&pending.kind,
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind,
             PendingKind::AfterWorkerBuildFencesReplacement { source_card, .. }
-                if source_card == "B026"))
-        {
+                if source_card == "B026")
+        }) {
             return Err("expected a B026 agrarian fences choice".into());
         }
         self.resume_pending_with_room_event(
