@@ -3826,6 +3826,15 @@ impl Game {
                 let Some(position) = option else {
                     return Ok(());
                 };
+                // C096: the repeat costs its printed 1 food, paid only on
+                // acceptance (spec spend_resource step). Declining above
+                // returns before this charge.
+                if matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "C096")
+                {
+                    self.public.players[pending.player]
+                        .supply
+                        .pay(crate::model::Good::Food, 1)?;
+                }
                 let candidate = options
                     .get(*position)
                     .ok_or("invalid major-or-minor improvement index")?;
