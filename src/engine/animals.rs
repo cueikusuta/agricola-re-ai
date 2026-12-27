@@ -126,8 +126,7 @@ pub fn place_animals(
         past.quantity += n;
     }
     for i in &plan.to_stables {
-        if *i >= FARM_CELLS || !p.farm[*i].stable || !matches!(p.farm[*i].tile, Tile::Empty)
-        {
+        if *i >= FARM_CELLS || !p.farm[*i].stable || !matches!(p.farm[*i].tile, Tile::Empty) {
             return Err("invalid stable assignment".into());
         }
         // The first entry for a cell must claim an empty stable; repeat
