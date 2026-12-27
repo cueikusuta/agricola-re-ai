@@ -28,6 +28,7 @@ fn livestock_market(space: Space) -> bool {
 }
 
 impl Game {
+
     /// D025 魔女の踊り場 may be returned as a no-effect Fireplace when
     /// building a Cooking Hearth. Remove it from the played area and its
     /// virtual card field, and park the physical card in the undealt zone.
@@ -36,7 +37,7 @@ impl Game {
         player: usize,
         improvement: Improvement,
         mode: PurchaseMode,
-    ) -> Result<(), String> {
+    ) -> Result<()> {
         if !matches!(mode, PurchaseMode::ExchangeD025) {
             return Ok(());
         }
@@ -54,7 +55,8 @@ impl Game {
             .position(|id| id == "D025")
             .ok_or("D025 is not in play")?;
         p.played_cards.remove(index);
-        p.card_fields.retain(|field| field.spec.card_id != "D025");
+        p.card_fields
+            .retain(|field| field.spec.card_id != "D025");
         self.cards.undealt.push("D025".to_owned());
         Ok(())
     }
@@ -2085,7 +2087,6 @@ impl Game {
         {
             self.take_d025_for_exchange(id, *improvement, *mode)?;
         }
-        self.take_d025_for_exchange(id, *improvement, *mode)?;
         let p = &mut self.public.players[id];
         match space {
             Space::Chapel
@@ -2478,8 +2479,7 @@ impl Game {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
                         }
-                        self.take_d025_for_exchange(id, *improvement, *mode)?;
-                        let p = &mut self.public.players[id];
+                    let p = &mut self.public.players[id];
                         buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
@@ -2736,8 +2736,7 @@ impl Game {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
                         }
-                        self.take_d025_for_exchange(id, *improvement, *mode)?;
-                        let p = &mut self.public.players[id];
+                    let p = &mut self.public.players[id];
                         buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
@@ -2923,8 +2922,7 @@ impl Game {
                 // Get player reference first for grow check
                 let round = self.public.round;
                 let extra_residence_slots = self.d085_residence_slots(&self.public.players[id]);
-                self.take_d025_for_exchange(id, *improvement, *mode)?;
-                let p = &mut self.public.players[id];
+                    let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
@@ -3010,8 +3008,7 @@ impl Game {
             }
             Space::FamilyGrowthNoRoom => {
                 let round = self.public.round;
-                self.take_d025_for_exchange(id, *improvement, *mode)?;
-                let p = &mut self.public.players[id];
+                    let p = &mut self.public.players[id];
                 require_none(detail)?;
                 grow(p, false, round)?;
             }
@@ -3423,7 +3420,6 @@ impl Game {
                     if *instant_bake > 0 {
                         self.apply_before_bake_gains_for(id)?;
                     }
-                    self.take_d025_for_exchange(id, *improvement, *mode)?;
                     let p = &mut self.public.players[id];
                     buy_improvement_with_e123_stack(
                         p,
@@ -3472,7 +3468,6 @@ impl Game {
                     if !instant_baking.is_empty() {
                         self.apply_before_bake_gains_for(id)?;
                     }
-                    self.take_d025_for_exchange(id, *improvement, *mode)?;
                     let p = &mut self.public.players[id];
                     buy_improvement_with_e123_stack(
                         p,
