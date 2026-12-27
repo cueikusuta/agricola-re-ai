@@ -665,7 +665,7 @@ impl Game {
                     &mut projected,
                     site,
                     0,
-                    Some(&self.card_set),
+                    None,
                 )
                 .map_err(|e| format!("B087 room build failed: {e}"))?;
                 crate::card_events::award_pending_room_build_gains(
