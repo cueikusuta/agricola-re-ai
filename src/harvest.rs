@@ -3097,7 +3097,11 @@ fn apply_d062_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Resul
             4 => 9,
             _ => return Err("d062_grain is validated to 0/2/3/4".into()),
         };
-        let next = player.supply.food.checked_add(food).ok_or("food overflow")?;
+        let next = player
+            .supply
+            .food
+            .checked_add(food)
+            .ok_or("food overflow")?;
         player.supply.grain -= plan.d062_grain;
         player.supply.food = next;
     }

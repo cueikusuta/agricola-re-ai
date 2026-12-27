@@ -6860,7 +6860,10 @@ fn d062_real_web_feeding_preserves_linked_amounts_and_replay() {
         work(&mut game, space, Detail::None);
     }
     assert_eq!(game.public.players[0].supply.grain, 4);
-    assert!(game.public.players[0].played_cards.iter().any(|id| id == "D062"));
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "D062"));
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     assert!(session.try_cpu_candidate(&Action {
