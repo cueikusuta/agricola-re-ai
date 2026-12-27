@@ -90,6 +90,7 @@
 | `require_empty_pasture` | `count`。空の牧場を維持する制約 |
 | `place_up_to_two_wood_on_card` | カード上に木材を置く |
 | `use_two_spaces_one_person` | `spaces`, `order`, `requires_both_unoccupied`。隣接する2つのスペースが両方未占有なら、1人の人物で順に両方を使用できる。C023 で使用。|
+| `play_occupation_from_hand` | `count`, `occupation_food_cost`, `trigger_played_occ_on_current_space`。手札から職業を `count` 枚（C131 は1枚）プレイし、`occupation_food_cost`（C131 は食料1）を職業の通常コストに追加で払う。`trigger_played_occ_on_current_space: true` は、プレイした職業自身の現在スペースのトリガー（C131 は「小麦の種」）を同じ行動で発動させること。C131 個人教師で使用。|
 | `pick_random_from_hand` | `pool`, `sample_size`, `then`。手札から `pool` のカードを `sample_size` 枚無作為に引く。`then` は後続指示（`play_free`＝無料でプレイ / `play_for_2_food_or_pass_left`＝飯2でプレイ、払えなければ左隣の手札へ渡す）。A003/B003 で使用。決定主体は `decision_owner: "random"`。|
 
 #### 支払いを伴う `choice`（E102）
@@ -137,6 +138,7 @@
 |---|---|---|
 | `improvement_matches` | `cost_includes_good`, `cost_min_amount`（既定1） | 大小進歩の印刷コストで指定資源が下限以上かを判定する。固定分に選択肢ごとの合計の最大値を加え、実際の支払いや割引には依存しない。D080 はレンガ2以上（#2596）。 |
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
+| `action_space_occupied` | `space`（`lessons_any`） | 指定のアクションスペースがラウンド中に誰か（自分・他者を問わない）が使用済みかを判定する。`lessons_any` は基本の「授業」と3人以上で加わる「授業」の両方を指す。C131 個人教師で使用（実装は `card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が `space_use_extra_action_ops::is_lessons_space` で確認）。 |
 | `is_space_revealed_before_latest_completed_harvest` | なし | 使用マスが、直近に完了した収穫のラウンドで公開されたカードかを判定する。最初の収穫前は偽（B112）。 |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
 | `other_player_only` | — | 所有者以外のプレイヤーに限定 |
@@ -945,3 +947,15 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 ### 実装と受け入れ
 - C156 の定義は `src/cards/per_card/c156.rs`、実行テストは同ファイルの `c156_adds_one_cattle_and_grants_one_grain_and_one_food_on_empty_market` と `c156_counts_pre_existing_and_newly_added_cattle_for_both_grain_and_food`。
 - 一次出典: `data/bga-card-specs/C156.json` の `bga.references`（非公式 Compendium v4.1 の照合）と台帳 `card_text`。公式裁定ではなく二次資料の照合であることは spec の `review.checked_by` に記録済み。
+
+## 2026-12-27追補：C131 個人教師 — 授業スペース占有の述語と1食料の職業プレイ
+
+### 追加した predicate
+- `action_space_occupied`（`space: "lessons_any"`）: ラウンド中に誰かが「授業」スペース（基本の `Lessons` と3人以上で加わる `ExtraLessons`）を使ったかを判定する。C131 は「いずれかの授業スペースが使われているとき」に発動する。
+
+### 追加した `operation: other` の kind
+- `play_occupation_from_hand`（`count: 1`, `occupation_food_cost: 1`, `trigger_played_occ_on_current_space: true`）: 手札から職業1を、印刷コストに追加して食料1を払って出す。プレイした職業自身が「小麦の種」にトリガーを持つ場合は同じ行動で発動する。
+
+### 実装と受け入れ
+- 実装: `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { card_id, space, food_cost }` を C131 の定義に追加（`src/cards/per_card/c131.rs`）。`card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が「ラウンド共有の使用済みスペースに授業スペースがあるとき」だけ任意の食料1払いの職業プレイを提示し、プレイした職業の小麦の種トリガーは同じ行動の After スキャンで発火する。
+- 出典: `data/bga-card-specs/C131.json` の `bga.references`（非公式 Compendium v4.1、BGA wiki ?p=2958、BGA フォーラム p=119236、BGA bug #136771）。一次出典（公式裁定）は確認されておらず、取得順の細部（BGA bug #136771）は二次資料の記載に従う。
