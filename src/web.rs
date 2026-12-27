@@ -779,6 +779,7 @@ impl HarvestWork {
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
+                            || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
                             || crate::baking_capability::registered_legacy_bake_pending(
@@ -1250,6 +1251,12 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| p.is_d093_return_placed_person_home_offer())
+    {
+        return game.preview_resume_d093_return(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1601,6 +1608,46 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn d093_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_d093_return_placed_person_home_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "d093_return_placed_person_home",
+        "decision_id": id,
+        "candidates": payload["candidates"],
+        "sheep_cost": payload["sheep_cost"],
+        "food_cost": payload["food_cost"],
+    }))
+}
+
+fn d093_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = d093_offer(pending, id).ok_or("現在の人物帰宅の選択ではありません。")?;
+    let space = input
+        .get("return_space")
+        .ok_or("人物を選ぶか、辞退してください。")?;
+    if !space.is_null() {
+        let choice: Space = serde_json::from_value(space.clone())
+            .map_err(|_| "提示されたアクションスペースを選んでください。")?;
+        let candidates: Vec<Space> = serde_json::from_value(offer["candidates"].clone())
+            .map_err(|_| "人物の候補を確認できません。")?;
+        if !candidates.contains(&choice) {
+            return Err("その人物は帰宅できません。".into());
+        }
+    }
+    Ok(PendingResolution::Custom {
+        payload: json!({"space":space}),
+    })
+}
+
 fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -1659,6 +1706,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             })),
             _ => None,
         };
+    }
+    if let Some(offer) = d093_offer(decision, id) {
+        return Some(offer);
     }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
@@ -1880,6 +1930,11 @@ impl Session {
                     .ok_or("家畜の置き先を指定してください。")?;
                 PendingResolution::ChooseAnimalPlacement { plan }
             }
+            Some("d093_return_placed_person_home") => d093_answer(
+                input,
+                game.pending().ok_or("人物帰宅の選択がありません。")?,
+                *id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -2132,8 +2187,24 @@ impl Session {
             }
             _ => return Err("未対応の追加選択です。".into()),
         };
+        let returning_worker = offer["type"] == "d093_return_placed_person_home"
+            && matches!(&choice, PendingResolution::Custom { payload } if !payload["space"].is_null());
         let mut trial = (**game).clone();
-        let harvesting = self.game.will_harvest_after_work();
+        // Accepting D093 makes a formerly last placement non-final. Commit
+        // the native continuation normally, not the pre-harvest projection.
+        // If an earlier staged answer was previewed, replay the prefix on
+        // the actual pre-work game before promoting the committed result.
+        if returning_worker && !answers.is_empty() {
+            trial = self.game.clone();
+            trial.apply_with_decisions(action.clone())?;
+            for answer in answers {
+                trial.resolve_pending_and_resume(answer.clone())?;
+            }
+            if trial.pending().map(|p| &p.kind) != game.pending().map(|p| &p.kind) {
+                return Err("人物帰宅の選択を再現できません。".into());
+            }
+        }
+        let harvesting = self.game.will_harvest_after_work() && !returning_worker;
         let mut step = if harvesting {
             preview_resume_post_work_sequence(&mut trial, action.space, choice.clone())?
         } else {
@@ -3418,6 +3489,9 @@ impl Session {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
                 },
+                PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
+                    d093_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -4999,6 +5073,26 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection
+            .pending()
+            .is_some_and(|p| d093_offer(p, p.id).is_some())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("人物帰宅の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .and_then(|p| shelter_offer(&projection, p, 0))
@@ -6728,6 +6822,9 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
+            _ if pending.is_d093_return_placed_person_home_offer() => {
+                d093_answer(input, pending, pending.id)?
+            }
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
             PendingKind::ChooseGain { options, .. }
                 if pending.context["paper_knife_gain"] == true =>
