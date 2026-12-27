@@ -1059,3 +1059,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - 裁定（`docs/rule-decisions.md` 2026-12-28）: 発火は `harvest_start`（畑フェイズ前の収穫開始時）、木の部屋建設には木の家条件が必要。
 - 実装: `src/cards/per_card/d129.rs` の定義（3人以上前提）と harvest エンジンの収穫窓（`maybe_pause_harvest_window` / `apply_harvest_window_resolution`）。実行テスト9件。
 - 出典: BGA wiki ?p=2792、Unofficial Compendium v4.1、BGA bug #162615、BGA forum t=51060（いずれも非公式）。
+
+## 2026-12-28追補：E154 辺境伯 — 改築ごとの食料2と木・レンガの家の人数だけ得点
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: 所有者自身が石の家へ改築したその改築でも after_event として食料2を得る（日本語 BGA の「あなたを含む」に整合）。
+- 実装: `CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse`（`src/card_events/dispatch/construction.rs` の改築ディスパッチ、`src/renovation_reaction_ops.rs`）と `ScoreBonusRule::StoneHouseWoodClayOpponents`（`src/cards/scoring.rs` のプレイヤー横断カウント）。`src/cards/per_card/e154.rs` に実行テスト9件（他者改築・石到達前・自己改築・カード不在時・家変なし・得点2種）。
+- 出典: BGA wiki ?p=2599、Unofficial Compendium v4.1（いずれも非公式）。
