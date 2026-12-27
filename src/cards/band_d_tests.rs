@@ -5392,8 +5392,7 @@ mod verified_band_d_tests {
     fn d025_can_be_returned_as_a_fireplace_for_a_cooking_hearth() {
         use crate::engine::PurchaseMode;
 
-        let mut game = Game::new(Config::default());
-        game.replace_card_set(set());
+        let (mut game, _set) = d007_engine_game(3, 2, 0);
         game.cards.undealt.retain(|id| id != "D025");
         for hand in &mut game.cards.hands {
             hand.retain(|id| id != "D025");
