@@ -2453,6 +2453,9 @@ impl Session {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("c147_animal_placement") => {
+                if !input.as_object().is_some_and(|input| input.len() == 2) {
+                    return Err("現在の家畜追加選択ではありません。".into());
+                }
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
                     c147_animal_options(game, pending).ok_or("家畜追加の選択がありません。")?;
@@ -6703,6 +6706,9 @@ impl Session {
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
         if let Some(value) = input.get("c147_animal_option") {
+            if !input.as_object().is_some_and(|input| input.len() == 2) {
+                return Err("現在の家畜追加選択ではありません。".into());
+            }
             if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
                 if game
                     .pending()
