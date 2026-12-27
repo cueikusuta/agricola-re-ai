@@ -376,6 +376,7 @@ pub enum Detail {
     /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
     /// a Minor Improvement action. Appended at the enum tail so existing
     /// serialized details stay unchanged.
+    #[serde(rename = "substitute_bake_bread", alias = "SubstituteBakeBread")]
     SubstituteBakeBread,
 }
 
