@@ -744,6 +744,8 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
                     | crate::model::Improvement::ClayOven
                     | crate::model::Improvement::StoneOven
@@ -1180,6 +1182,8 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
                 item,
                 crate::model::Improvement::Fireplace2
                     | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Hearth4
+                    | crate::model::Improvement::Hearth5
                     | crate::model::Improvement::Pottery
                     | crate::model::Improvement::ClayOven
                     | crate::model::Improvement::StoneOven
