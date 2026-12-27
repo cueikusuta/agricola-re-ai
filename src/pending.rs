@@ -1713,6 +1713,7 @@ impl PendingDecision {
     /// Issue #2697: the generic nested hand-card play offer. Any source card
     /// may open it; the decision belongs to the offer's owner and carries the
     /// frozen hand-card options.
+    #[expect(dead_code, reason = "#2697 vocabulary: consumed when B097/A152 dormant handlers wire their offers")]
     pub(crate) fn is_play_one_hand_card_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::PlayOneHandCard { .. })
     }
