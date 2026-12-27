@@ -8013,6 +8013,7 @@ fn c071_actual_e058_skip_does_not_offer_sow_for_unrealized_births() {
         );
     }
 }
+#[test]
 fn held_minor_oven_web_has_real_source_hints_and_validated_work_commit() {
     use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     let game = crate::baking_capability::tests::real_oven_game(4, false);
