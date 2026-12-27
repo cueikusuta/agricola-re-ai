@@ -456,4 +456,93 @@ mod tests {
         assert_eq!(owner.housing_capacity(), capacity_before);
         assert_eq!(owner.stables_removed_from_stock, 0);
     }
+
+    #[test]
+    fn b085_actual_r5_headless_stable_build_preserves_rooms_and_replay() {
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let n = if seat == 0 && kind == CardKind::Occupation {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(deck.by_ref().take(n).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 85,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        place(&mut game, Space::DayLaborer);
+        game.apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 1 },
+        })
+        .unwrap();
+        place(&mut game, Space::Forest);
+        for (round, cell, second) in [
+            (2, 2, Space::Forest),
+            (3, 6, Space::DayLaborer),
+            (4, 7, Space::DayLaborer),
+        ] {
+            assert_eq!(game.public.round, round);
+            assert_eq!(game.public.active_player, 0);
+            game.apply(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            })
+            .unwrap();
+            place(&mut game, Space::Fishing);
+            place(&mut game, second);
+            place(&mut game, Space::ClayPit);
+        }
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.active_player, 0);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.occupied_stables(), 0);
+        assert_eq!(owner.stables_removed_from_stock, 0);
+        assert!(owner.supply.wood >= 2);
+        let capacity_before = owner.housing_capacity();
+        let wood_before = owner.supply.wood;
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, game.public);
+        // Preserve the existing headless default independently from the
+        // unresolved question of interactive owner selection.
+        game.apply(build_stables(&[3])).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.housing_capacity(), capacity_before + 1);
+        assert_eq!(owner.occupied_stables(), 1);
+        assert_eq!(owner.stables_removed_from_stock, 1);
+        assert_eq!(owner.available_stables(), 2);
+        assert_eq!(owner.supply.wood, wood_before - 2);
+        for cell in [1, 2, 6, 7] {
+            assert!(matches!(owner.farm[cell].tile, Tile::Field { .. }));
+        }
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
 }

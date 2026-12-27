@@ -241,6 +241,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
@@ -423,6 +424,10 @@ pub fn apply_on_play_effects_legacy(
             // the granted improvement action belongs to the production
             // `dispatch_play` scan).
             CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }

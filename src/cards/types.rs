@@ -1507,6 +1507,9 @@ pub enum PassiveRule {
     /// board state (first unfenced stable holding a single type). Appended
     /// at enum tail for serde stability.
     OneUnfencedStableCapacity3,
+    /// An immutable minor-card oven capability, read from the actual played
+    /// card definition; never converted into a physical market piece.
+    MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

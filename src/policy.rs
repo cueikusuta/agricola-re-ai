@@ -10,6 +10,8 @@ use std::time::Instant;
 mod budget;
 mod card_choice;
 #[cfg(test)]
+mod d085_diagnostic;
+#[cfg(test)]
 mod tests;
 
 pub use budget::*;
@@ -858,6 +860,39 @@ impl SimpleDetails {
             }
             Space::GrainUtilization => {
                 let plant = plantings(p, None);
+                // Held minor ovens use the same public typed source profiles.
+                // Keep ordinary sowing precedence and legacy major-only policy.
+                if plant.is_empty() && p.supply.grain > 0 {
+                    use crate::baking_capability::{
+                        owned_baking_sources, BakingSource, BakingSourceAllocation,
+                    };
+                    let mut sources = owned_baking_sources(&obs.card_definitions, p);
+                    if sources
+                        .iter()
+                        .any(|source| matches!(source, BakingSource::Minor(_)))
+                    {
+                        sources.sort_by_key(|source| {
+                            std::cmp::Reverse(
+                                source.profile().map_or(0, |profile| profile.food_per_grain),
+                            )
+                        });
+                        let mut left = p.supply.grain;
+                        let mut baking = Vec::new();
+                        for source in sources {
+                            let grain = left.min(source.profile()?.max_grain);
+                            if grain > 0 {
+                                left -= grain;
+                                baking.push(BakingSourceAllocation { source, grain });
+                            }
+                        }
+                        if !baking.is_empty() {
+                            return Some(Action {
+                                space,
+                                detail: Detail::BakeWithSources { baking },
+                            });
+                        }
+                    }
+                }
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.

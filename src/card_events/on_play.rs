@@ -500,7 +500,12 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
-        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::MajorImprovements => {
+            crate::multi_role_card_ops::major_improvement_count(
+                &ctx.card_set.definitions,
+                ctx.player,
+            )
+        }
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
@@ -730,6 +735,25 @@ pub(super) fn handle_on_play_draw_play_or_pass_occupation(
     handle_moonshine(ctx, food_cost, num_players, MoonshineDecision::Auto)
 }
 
+// Auto plays the drawn occupation only when the owner can pay the fee and then
+// whatever the occupation itself demands (C127 愛人); otherwise it is passed.
+fn moonshine_play_affordable(
+    card: &crate::cards::CardDefinition,
+    payer: &Player,
+    food_cost: u32,
+    round: u8,
+) -> bool {
+    let Some(food) = payer.supply.food.checked_sub(food_cost) else {
+        return false;
+    };
+    crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        food,
+        round,
+    )
+}
+
 // Moonshine resolution shared by the dispatcher path (Auto) and the spec
 // test contract (explicit Pay/Pass).
 pub fn handle_moonshine(
@@ -775,7 +799,8 @@ pub fn handle_moonshine(
             }
             Err(error) => return Err(error.into()),
             Ok(payer)
-                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+                if matches!(decision, MoonshineDecision::Auto)
+                    && !moonshine_play_affordable(card, &payer, food_cost, ctx.round) =>
             {
                 None
             }

@@ -640,6 +640,14 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    if !crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        supply.food,
+        context.round(),
+    ) {
+        return Err(crate::on_play_immediate_batch_ops::C127_NOT_EXECUTABLE.into());
+    }
     // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
     // harvest comes on top of the normal occupation cost (Compendium v4.1,
     // BGA bug #200695). Gate play legality and payment here so the card cannot
@@ -1466,7 +1474,8 @@ fn prerequisites_met_in_context(
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::MinimumMajorImprovements(min) => {
-                player.improvements.len() >= usize::from(*min)
+                crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+                    >= u32::from(*min)
             }
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),

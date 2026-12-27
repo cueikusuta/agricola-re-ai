@@ -242,14 +242,14 @@ mod tests {
         assert_eq!(steps[1]["params"]["good"], "clay");
         assert_eq!(steps[1]["params"]["amount"].as_u64(), Some(1));
 
-        // The ledger (card_text) is authoritative and unchanged; the spec
-        // keeps needs_resolution because the vocabulary gap it records is
-        // closed by this card-specific engine wiring, not by a spec edit.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert_eq!(spec["review"]["implementation_status"], "in_progress");
+        // The ledger (card_text) is authoritative and unchanged; the former
+        // vocabulary gap is closed by the engine wiring and the spec review
+        // now records that verified, tested state.
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         assert!(spec["review"]["unresolved_fields"]
             .as_array()
-            .is_some_and(|fields| !fields.is_empty()));
+            .is_some_and(|fields| fields.is_empty()));
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E156 contract");
         let contract: Vec<&str> = tests["cases"]
