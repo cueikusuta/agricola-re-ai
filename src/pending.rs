@@ -201,6 +201,8 @@ pub enum Continuation {
         previous: Box<Player>,
         resume_interrupt: bool,
     },
+    /// Work-phase gains have settled. Start returning home after the room decision.
+    AfterWorkPhaseRooms,
 }
 
 /// The kind of decision pending.
@@ -1078,6 +1080,11 @@ pub enum PendingResolution {
     WorkPhaseEndOptionalAction {
         accepted: bool,
     },
+    /// Like BuildRooms, but return control for manual feeding on harvest rounds.
+    WorkPhaseRoomsManual {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1290,6 +1297,28 @@ impl PendingDecision {
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
+        }
+        // E022 ゲストルーム (Guest Room): the on-play "place any amount of food
+        // on this card" offer is a real strategic choice, but it must not
+        // strand a simulation. The one-shot headless path answers "place 0" —
+        // the option list always contains `(food, 0)` — following the E115 /
+        // B016 "never spend without a decision" precedent, so a card whose
+        // owner keeps the food stays exactly as before and only the
+        // interactive (or policy-driven) caller stores any. The full offer is
+        // untouched for `apply_with_decisions` and the web UI.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E022" {
+                return options
+                    .iter()
+                    .find(|option| option.amount == 0)
+                    .or_else(|| options.first())
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
         }
         if self.context["paper_knife_gain"] == true {
             if let PendingKind::ChooseGain {
@@ -1546,6 +1575,10 @@ impl PendingDecision {
                 && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
                 && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
                 && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
+    pub(crate) fn is_work_phase_rooms(&self) -> bool {
+        matches!(self.continuation, Continuation::AfterWorkPhaseRooms)
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
@@ -2330,8 +2363,14 @@ impl PendingDecision {
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
+                if matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. })
+                    && !self.is_work_phase_rooms()
+                {
+                    return Err("expected work-phase room offer".into());
+                }
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the
                 // resolver checks sequential adjacency and per-room payment.

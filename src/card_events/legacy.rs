@@ -404,6 +404,10 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
+            // E054 密輸品: the pay-1-building-resource-for-food offer is opened
+            // by the dedicated minor-play hook and the clay-construction scan,
+            // never as an on-play effect.
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {}
             CardEffect::SpendResource { .. } => {}
             // D153 裕福な男: the harvest-start bonus point is resolved by the
             // generic Harvest dispatcher scan
@@ -462,6 +466,8 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            CardEffect::OnPlayBakeBread => {}
+            CardEffect::HarvestFeedingBakeBread => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's
@@ -534,11 +540,17 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // C157 資源分析者: the round-start cross-player stock comparison
+            // belongs to the round-start dispatch; playing the card never
+            // grants anything. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             // E143 炭鉱夫: the work-phase-end gain belongs to the
             // EventKind::WorkPhaseEnd dispatcher, never to the on-play
             // projection. Listed explicitly so the legacy coverage guard
             // sees the variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             _ => {}
         }
     }

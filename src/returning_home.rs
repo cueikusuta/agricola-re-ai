@@ -1690,6 +1690,7 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
     is_pre_harvest_offer(pending)
+        || pending.is_work_phase_rooms()
         || is_copy_offer(pending)
         || is_archway_offer(pending)
         || is_ale_benches_offer(pending)
@@ -1782,7 +1783,10 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !apiary_sow_effects(game).is_empty()
+    // The last placement can itself play D130. Probe before that action,
+    // but check ownership and Meeting Place history only after it commits.
+    game.card_set.definition("D130").is_some()
+        || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()
         || !free_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()

@@ -2420,6 +2420,15 @@ pub enum CardEffect {
     AfterSowGainPerDistinctCropIncludingGrants {
         amount: u32,
     },
+    /// D058 (Gritter): at the end of an action in which the owner sowed
+    /// vegetables, gain `amount` of `good` per vegetable field the owner
+    /// then has (farm tiles and card fields with a vegetable planted,
+    /// including fields sown by that very action). Appended at the enum
+    /// tail region so existing serde variants stay unchanged.
+    AfterSowGainPerVegetableField {
+        good: Good,
+        amount: u32,
+    },
     /// E147 家畜追い立て人 (Livestock Driver): at the start of each harvest,
     /// gain 1 sheep / 1 wild boar / 1 cattle for 1 / 2 / 3+ fenced stables
     /// respectively (non-cumulative).
@@ -3305,6 +3314,18 @@ pub enum CardEffect {
     AfterWorkerSpaceGrantSowOnSpace {
         space: Space,
     },
+    /// B128 配管工 (Plumber): each time the owner uses the printed action
+    /// space, grant a discounted renovation through the shared card-triggered
+    /// renovation decision (`RenovateCost::MaterialDiscount`). The discount
+    /// covers that one offer only, never a permanent modifier. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerSpaceGrantRenovation {
+        /// Action space whose use grants the discounted renovation.
+        space: Space,
+        /// Building-resource discount applied to the granted renovation.
+        discount: u32,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -4090,6 +4111,20 @@ pub enum CardEffect {
     /// saved-game bytes and CardSet::content_hash stay byte-identical for
     /// unaffected cards.
     ReturningHomeApiarySowOneField,
+    /// C157 資源分析者 (Resource Analyzer): before each round starts, if the
+    /// owner has strictly more than every other player of at least `min_kinds`
+    /// building-resource kinds (wood, clay, reed, stone), gain `amount` of
+    /// `good` from the general supply (printed: 建築資材2種類以上が他の全ての
+    /// プレイヤーより多ければ食料1を得る). Judged at the round-start dispatch
+    /// against every seat's public supply; a kind counts only when the owner
+    /// exceeds ALL other seats (ties disqualify the kind). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainIfMoreBuildingResourcesThanAll {
+        min_kinds: u32,
+        good: Good,
+        amount: u32,
+    },
     /// C048 農園 (Farmstead): after each of the owner's own turns in which
     /// at least one previously unused farmyard space became used — a room
     /// or field tile placed, a stable built, or a cell fenced into a
@@ -4109,6 +4144,49 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D142 Potato Planter: at the end of the work phase, if the owner
+    /// occupies exactly one of spaces and the other space is unoccupied
+    /// by any player, gain amount of good. Settled by the owner-usage
+    /// pass (dispatch_work_phase_owner_usage), which sees both per-player
+    /// and board-wide occupancy. Appended at the enum tail so existing
+    /// serde variants and saved-game bytes stay unchanged.
+    EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone {
+        spaces: Vec<Space>,
+        good: Good,
+        amount: u32,
+    },
+    /// B140 農場労働者 (Farmyard Worker): at the end of each work phase in
+    /// which the owner placed at least one good (crop sown or animal placed
+    /// from supply) on a farmyard space by a worker action, gain `amount` of
+    /// `good`. Gated by `Player::work_phase_farmyard_goods_placed` (animal
+    /// moves excluded). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    EndOfWorkPhaseGainIfFarmyardGoodPlaced {
+        good: Good,
+        amount: u32,
+    },
+    /// E054 密輸品 (Contraband): each time the owner plays a minor improvement
+    /// from hand or builds a major improvement (including the Fireplace-to-
+    /// Cooking-Hearth exchange), the owner may pay 1 additional building
+    /// resource (wood/clay/reed/stone) of a type listed in that improvement's
+    /// PRINTED cost to gain `food` food. The offered resources are derived at
+    /// trigger time from the printed cost, so the variant carries only the
+    /// food amount; the decision rides the shared
+    /// [`crate::pending::PendingKind::SpendResource`] carrier (one option per
+    /// qualifying building resource, each paying 1 for `food`). Wiring mirrors
+    /// E146 転売人: the minor-play hook in `engine::apply_post_work_card_effects`
+    /// (plus its `AfterMinorFromHand` resume path) and the `EventKind::
+    /// ClayConstruction` After scan for major builds. Appended at the enum tail
+    /// so existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterImprovementPayPrintedCostBuildingResourceForFood {
+        food: u32,
+    },
+    /// C107 Baker: on playing THIS card, may take a Bake Bread action (dispatch_play dedicated scan, shared PendingKind::BakeBread, can_bake_bread gate). Appended at enum tail.
+    OnPlayBakeBread,
+    /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
+    HarvestFeedingBakeBread,
 }
 
 impl CardEffect {
@@ -4392,7 +4470,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerDayLaborerChoice { .. }
             | CardEffect::OnPlayBeneficiaryPlay
             | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
-            | CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            | CardEffect::StartRoundGainAccumulationDifference { .. }
+            | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -5074,7 +5153,10 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
             // These offers resolve on worker placement, never when played.
             CardEffect::AfterWorkerSpaceOptionalPlow { .. }
-            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+            // B128 配管工's granted renovation resolves on worker placement,
+            // never when played, so the on-play projection applies nothing here.
+            | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by
@@ -5133,6 +5215,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            CardEffect::OnPlayBakeBread => {}
+            CardEffect::HarvestFeedingBakeBread => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
@@ -5149,6 +5233,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

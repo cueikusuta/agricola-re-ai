@@ -337,6 +337,7 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
+            | crate::pending::Continuation::AfterWorkPhaseRooms
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
@@ -1971,6 +1972,38 @@ impl Game {
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
                 }
+                Ok(())
+            }
+            // E022 ゲストルーム (Guest Room): the on-play answer moves the chosen
+            // food from the owner's supply ONTO the card's own counter
+            // (`public.card_accumulations`) instead of gaining it, so it must
+            // not fall through to the gain arm below. "Place 0" changes
+            // nothing and writes no zero counter (the validators reject those).
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) if source_card == "E022" => {
+                if chosen.good != Good::Food {
+                    return Err("E022 only places food on the card".into());
+                }
+                if chosen.amount == 0 {
+                    return Ok(());
+                }
+                self.public.players[pending.player]
+                    .supply
+                    .pay(Good::Food, chosen.amount)?;
+                let entry = self
+                    .public
+                    .card_accumulations
+                    .entry(pending.player)
+                    .or_default()
+                    .entry("E022".to_owned())
+                    .or_default()
+                    .entry(Good::Food)
+                    .or_insert(0);
+                *entry = entry
+                    .checked_add(chosen.amount)
+                    .ok_or("card counter overflow")?;
                 Ok(())
             }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
@@ -4095,9 +4128,16 @@ impl Game {
                     ..
                 },
                 choice @ (PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. }),
             ) => {
                 let wood_sites = match choice {
+                    PendingResolution::WorkPhaseRoomsManual { wood_sites, .. } => {
+                        if !wood_sites.is_empty() {
+                            crate::engine::check_wood_sites(sites, wood_sites)?;
+                        }
+                        wood_sites.as_slice()
+                    }
                     PendingResolution::BuildRoomsWithWood { wood_sites, .. } => {
                         crate::engine::check_wood_sites(sites, wood_sites)?;
                         wood_sites.as_slice()
