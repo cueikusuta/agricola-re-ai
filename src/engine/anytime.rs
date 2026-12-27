@@ -150,6 +150,20 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d053(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D053".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
+        if self.can_declare_d159(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D159".into(),
+                effect_index: 1,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -222,7 +236,12 @@ impl Game {
                             }
                         }
                     }
+                    // D159's Exchange is enumerated only via can_declare_d159
+                    // above; the generic enumeration would bypass the buyout.
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                        if card_id == "D159" {
+                            continue;
+                        }
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
@@ -274,6 +293,23 @@ impl Game {
                                 card_id: card_id.clone(),
                                 effect_index,
                                 payload: AnytimePayload::Quantity(1),
+                            });
+                        }
+                    }
+                    // E022 ゲストルーム: offer the discard only while the card
+                    // still holds the food AND a person token is left in the
+                    // personal supply (`family < 5`, the E093/E125 bound).
+                    crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker {
+                        good,
+                        cost,
+                    } => {
+                        if self.card_counter_amount(player, card_id, *good) >= *cost
+                            && p.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                        {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
                             });
                         }
                     }
@@ -588,6 +624,21 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                        match condition {
+                            crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                                if crate::action_timing_ops::can_use_anytime_room_build(
+                                    self, player,
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::Simple,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
                         // One canonical free action per purchasable rate: the
                         // rate's cost must fit the supply and its single gain
@@ -648,6 +699,132 @@ impl Game {
                                 card_id: card_id.clone(),
                                 effect_index,
                                 payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::MultiAnimalExchange {
+                        payments,
+                        receive_animal,
+                        receive_amount,
+                    } => {
+                        // Multi-species payment: expand `payments` into one
+                        // required slot per unit, then offer every choice of
+                        // payment location per slot plus a receive destination
+                        // iff the whole trade succeeds on a projection.
+                        let mut slots: Vec<Animal> = Vec::new();
+                        for &(animal, amount) in payments {
+                            for _ in 0..amount {
+                                slots.push(animal);
+                            }
+                        }
+                        if !slots.is_empty() && *receive_amount > 0 {
+                            let mut combos: Vec<Vec<AnimalLocation>> = vec![Vec::new()];
+                            for slot_animal in &slots {
+                                let locations: Vec<AnimalLocation> =
+                                    crate::hints::animal_locations(p, *slot_animal)
+                                        .iter()
+                                        .map(|(loc, _)| loc.clone())
+                                        .collect();
+                                let mut next_combos = Vec::new();
+                                for combo in &combos {
+                                    for loc in &locations {
+                                        let mut extended = combo.clone();
+                                        extended.push(loc.clone());
+                                        next_combos.push(extended);
+                                    }
+                                }
+                                combos = next_combos;
+                                if combos.is_empty() {
+                                    break;
+                                }
+                            }
+                            for payment_locations in combos {
+                                let mut projected = p.clone();
+                                let mut feasible = true;
+                                for (slot_animal, loc) in slots.iter().zip(&payment_locations) {
+                                    if crate::action_timing_ops::remove_farm_animal_at(
+                                        &mut projected,
+                                        *slot_animal,
+                                        Some(loc),
+                                    )
+                                    .is_err()
+                                    {
+                                        feasible = false;
+                                        break;
+                                    }
+                                }
+                                if !feasible {
+                                    continue;
+                                }
+                                for destination in
+                                    multi_animal_receive_destinations(&projected, *receive_amount)
+                                {
+                                    if multi_animal_apply(
+                                        &mut p.clone(),
+                                        *receive_animal,
+                                        *receive_amount,
+                                        &payment_locations,
+                                        &slots,
+                                        &destination,
+                                        &self.card_set.definitions,
+                                    )
+                                    .is_ok()
+                                    {
+                                        out.push(FreeAction::CardAnytime {
+                                            card_id: card_id.clone(),
+                                            effect_index,
+                                            payload: AnytimePayload::MultiAnimalExchange {
+                                                payment_locations: payment_locations.clone(),
+                                                receive_destination: destination,
+                                            },
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                        let distinct = self
+                            .public
+                            .card_storage(player, card_id)
+                            .map(|s| {
+                                let mut seen = std::collections::BTreeSet::new();
+                                for it in &s.stack {
+                                    seen.insert(*it);
+                                }
+                                seen.len() as u32
+                            })
+                            .unwrap_or(0);
+                        if tiers.iter().any(|(n, _)| *n == distinct) {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                        allowed_goods,
+                        ..
+                    } => {
+                        // D124 密使 (Emissary): offer one canonical free action
+                        // per distinct eligible personal-supply good that is
+                        // currently affordable and not yet placed on this card.
+                        let mut seen = BTreeSet::new();
+                        let storage = self.public.card_storage(player, card_id);
+                        for &good in allowed_goods {
+                            if !seen.insert(good) {
+                                continue;
+                            }
+                            let item = crate::card_storage::CardStorageItem::Good(good);
+                            let already_placed = storage.is_some_and(|s| s.contains_unique(item));
+                            if already_placed || p.supply.get(good) == 0 {
+                                continue;
+                            }
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::PlaceGoodOnCard { good },
                             });
                         }
                     }
@@ -714,6 +891,18 @@ impl Game {
             .get(&player)
             .and_then(|cards| cards.get(card_id))
             .map(|goods| goods.values().copied().sum())
+            .unwrap_or(0)
+    }
+
+    /// Units of one `good` held on `card_id`'s own counter for `player`
+    /// (E022 ゲストルーム's stored food reads exactly this).
+    fn card_counter_amount(&self, player: usize, card_id: &str, good: Good) -> u32 {
+        self.public
+            .card_accumulations
+            .get(&player)
+            .and_then(|cards| cards.get(card_id))
+            .and_then(|goods| goods.get(&good))
+            .copied()
             .unwrap_or(0)
     }
 
@@ -845,7 +1034,8 @@ impl Game {
             return Ok(transition);
         };
         let can_resume = match &child.kind {
-            PendingKind::AfterRenovationBuildStable { .. } => true,
+            PendingKind::RenovationExchange { .. }
+            | PendingKind::AfterRenovationBuildStable { .. } => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list
@@ -958,6 +1148,14 @@ impl Game {
                 if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
                     crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
                 }
+                // C053 三つ足やかん (Gypsy's Crock): converting 2+ vegetables
+                // through the fireplace/hearth in this one use gains 1
+                // additional food per pair converted at the same time (raw
+                // 1:1 conversions never count, because no cooking
+                // improvement was used).
+                if *good == Good::Vegetable && food_per_good > 1 {
+                    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -994,6 +1192,10 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // C053 三つ足やかん (Gypsy's Crock): the animals cooked in
+                // this one use of the cooking improvement form one
+                // simultaneous batch (1 additional food per pair).
+                crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
                 // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle
                 // lets the owner place 1 of that food on the card (best-effort
                 // from the yield that just landed in the supply).
@@ -1056,6 +1258,95 @@ impl Game {
         Ok(())
     }
 
+    /// D159 葦売り (Reed Seller): declare the printed exchange. With no other
+    /// player able to pay the 2-food buyout, the 1 reed -> 3 food conversion
+    /// resolves immediately. Otherwise a Custom decision queue pauses the
+    /// free action: the owner is asked whether to offer the reed, each
+    /// other player who can pay is asked in clockwise order whether to
+    /// volunteer, and -- when several volunteer -- the owner chooses the
+    /// buyer (Compendium v4.1, secondary). Resolution lives in
+    /// `model::pending_resume::apply_d159_reed_seller` (E167 queue shape).
+    // D159 legality probe for legal_anytime_actions: the dedicated
+    // Simple declaration below (not the generic Exchange Quantity(1)
+    // enumeration, which would bypass the buyout queue).
+    pub(crate) fn can_declare_d159(&self, player: usize) -> bool {
+        self.current_action_window(player) != crate::engine::ActionWindow::Closed
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner.played_cards.iter().any(|c| c == "D159")
+                    && owner.supply.get(crate::model::Good::Reed) >= 1
+            })
+    }
+
+    pub(super) fn declare_d159(&mut self, player: usize) -> Result<()> {
+        if crate::engine::ActionWindow::Closed == self.current_action_window(player) {
+            return Err("D159 anytime window is closed for this player".into());
+        }
+        if player >= self.public.players.len()
+            || !self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|c| c == "D159")
+        {
+            return Err(format!("player {player} does not own played card D159"));
+        }
+        if self.public.players[player]
+            .supply
+            .get(crate::model::Good::Reed)
+            < 1
+        {
+            return Err("D159 requires 1 reed".into());
+        }
+        let n = self.public.players.len();
+        let candidates: Vec<usize> = (1..n)
+            .map(|step| (player + step) % n)
+            .filter(|&seat| {
+                self.public.players[seat]
+                    .supply
+                    .get(crate::model::Good::Food)
+                    >= 2
+            })
+            .collect();
+        if candidates.is_empty() {
+            let owner = &mut self.public.players[player];
+            owner.supply.pay(crate::model::Good::Reed, 1)?;
+            owner.supply.gain(crate::model::Good::Food, 3);
+            return Ok(());
+        }
+        let (next_player, rest) = candidates
+            .split_first()
+            .expect("candidates checked non-empty");
+        let context = serde_json::json!({
+            "type": "d159_reed_seller",
+            "phase": "offer_reed",
+            "owner": player,
+            "first_candidate": *next_player,
+            "remaining_players": rest,
+            "volunteers": [],
+        });
+        let mut child = PendingDecision::new(
+            self.next_decision_id,
+            player,
+            PendingKind::Custom {
+                source_card: "D159".to_owned(),
+                payload: serde_json::json!({
+                    "action": "offer_reed",
+                    "cost_reed": 1,
+                    "gain_food": 3,
+                    "buyout_food": 2,
+                }),
+            },
+            String::new(),
+            context.clone(),
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        self.pending = Some(child);
+        Ok(())
+    }
+
     fn execute_card_anytime(
         &mut self,
         id: usize,
@@ -1068,6 +1359,12 @@ impl Game {
         }
         if card_id == "D024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d024(id);
+        }
+        if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d053(id);
+        }
+        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d159(id);
         }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
@@ -1363,6 +1660,57 @@ impl Game {
                     .or_insert(0);
                 *entry = entry.checked_add(qty).ok_or("card counter overflow")?;
             }
+            // E022 ゲストルーム (Guest Room): discard `cost` units of the stored
+            // `good` from this card's own counter and place one person from the
+            // personal supply in the current round. The grant keeps the E093 /
+            // E125 shape exactly — `work_quota += 1` plus a ReturnToSupply
+            // ledger entry — so the round boundary rebuilds the quota from
+            // `Player::family` and nothing has to be undone at the harvest.
+            crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker { good, cost } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("unexpected payload for a temporary worker placement".into());
+                }
+                if *cost == 0 {
+                    return Err("temporary worker cost must be positive".into());
+                }
+                let family = self.public.players[id].family;
+                let stored = self.card_counter_amount(id, card_id, *good);
+                if stored < *cost {
+                    return Err(format!("not enough {good:?} stored on {card_id}"));
+                }
+                if family >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS {
+                    return Err("no person left in the personal supply".into());
+                }
+                // Discard the stored units; the empty maps are pruned so the
+                // validators never see a zero-amount counter.
+                let mut empty_player = false;
+                if let Some(cards) = self.public.card_accumulations.get_mut(&id) {
+                    let goods = cards.entry(card_id.to_owned()).or_default();
+                    let entry = goods.entry(*good).or_insert(0);
+                    *entry = entry.saturating_sub(*cost);
+                    if *entry == 0 {
+                        goods.remove(good);
+                    }
+                    if goods.is_empty() {
+                        cards.remove(card_id);
+                    }
+                    empty_player = cards.is_empty();
+                }
+                if empty_player {
+                    self.public.card_accumulations.remove(&id);
+                }
+                // One round-only person: quota + 1 and the ledger entry the
+                // round boundary clears (E093/E125 `grant_*_extra_person`).
+                if let Some(quota) = self.public.work_quota.get_mut(id) {
+                    *quota = (*quota).saturating_add(1);
+                }
+                crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                    &mut self.public,
+                    id,
+                    card_id,
+                    crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                );
+            }
             crate::cards::AnytimeActionKind::SpendCardCounterForMajorImprovement { cost } => {
                 let imp = match payload {
                     AnytimePayload::ActionDetail(detail) => match detail.as_ref() {
@@ -1447,6 +1795,19 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(imp),
                     None,
                 );
+                // E156 粘土坑所有者: an anytime free build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    id,
+                    &mut self.public.players,
+                    &imp.cost(),
+                )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    imp,
+                )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                 cost,
@@ -1769,6 +2130,16 @@ impl Game {
                     _ => return Err("expected crudite field vegetable discard payload".into()),
                 }
             }
+            crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for granted build room".into());
+                }
+                match condition {
+                    crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                    }
+                }
+            }
             crate::cards::AnytimeActionKind::RenovateClayToStone => {
                 if !matches!(payload, AnytimePayload::Simple) {
                     return Err(
@@ -2003,7 +2374,23 @@ impl Game {
                     self.public.card_stacks.remove(&key);
                 }
                 match top {
-                    crate::card_stack::CardStackToken::Good(good) => p.supply.gain(good, 1),
+                    crate::card_stack::CardStackToken::Good(good) => {
+                        p.supply.gain(good, 1);
+                        // A102 小売人 (Grocer) stacks grain among its goods: a
+                        // bought grain entering the supply is a card-effect
+                        // grain receipt, same as the anytime counter purchase
+                        // above.
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
+                    }
                     crate::card_stack::CardStackToken::Animal(animal) => {
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
@@ -2012,6 +2399,120 @@ impl Game {
                         return Err("a card-stack marker cannot be taken".into());
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::ExchangeStoredDistinctForPoints { tiers } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for E134 exchange".into());
+                }
+                let storage = self
+                    .public
+                    .card_storage(id, card_id)
+                    .cloned()
+                    .unwrap_or_default();
+                let mut distinct_items: Vec<crate::card_storage::CardStorageItem> = Vec::new();
+                for it in &storage.stack {
+                    if !distinct_items.contains(it) {
+                        distinct_items.push(*it);
+                    }
+                }
+                let count = distinct_items.len() as u32;
+                let Some(&(_, points)) = tiers.iter().find(|(n, _)| *n == count) else {
+                    return Err("e134 exchange requires 2..=5 distinct stored types".into());
+                };
+                let mut next_storage = storage.clone();
+                for it in &distinct_items {
+                    if let Some(pos) = next_storage.stack.iter().position(|x| x == it) {
+                        next_storage.stack.remove(pos);
+                    }
+                }
+                let next_points = self.public.players[id]
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("e134 bonus overflow")?;
+                self.public.players[id].bonus_points = next_points;
+                *self.public.card_storage_mut(id, card_id) = next_storage;
+                self.public.prune_empty_card_storage(id, card_id);
+            }
+            crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                // D124 密使 (Emissary): place 1 distinct personal-supply good
+                // onto this card's V07 `unique_types` set (irretrievable,
+                // excluded from supply and scoring) and gain `gain` into the
+                // owner's supply. All validation and overflow checks run on
+                // cloned supply/storage state before committing.
+                let AnytimePayload::PlaceGoodOnCard { good } = payload else {
+                    return Err("expected PlaceGoodOnCard payload for card good placement".into());
+                };
+                if !allowed_goods.contains(good) {
+                    return Err(format!("good {good:?} is not eligible for card {card_id}"));
+                }
+                let mut next_player = self.public.players[id].clone();
+                let existing_storage = self.public.card_storage(id, card_id);
+                let mut candidate_storage = existing_storage.cloned().unwrap_or_default();
+                candidate_storage.insert_unique_from_owner(&mut next_player, *good)?;
+                let mut merged_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                for &(gain_good, gain_amount) in gain {
+                    if gain_amount == 0 {
+                        return Err("anytime card gain amount must be positive".into());
+                    }
+                    let entry = merged_gain.entry(gain_good).or_insert(0);
+                    let updated = entry.checked_add(gain_amount).ok_or("gain overflow")?;
+                    *entry = updated;
+                }
+                for (&gain_good, &gain_amount) in &merged_gain {
+                    let current = next_player.supply.get(gain_good);
+                    let next_amount = current.checked_add(gain_amount).ok_or("supply overflow")?;
+                    next_player.supply.set(gain_good, next_amount);
+                }
+                self.public.players[id].supply = next_player.supply;
+                *self.public.card_storage_mut(id, card_id) = candidate_storage;
+            }
+            crate::cards::AnytimeActionKind::MultiAnimalExchange {
+                payments,
+                receive_animal,
+                receive_amount,
+            } => {
+                // Multi-species farm exchange: the payload fixes one located
+                // payment per payment unit (in `payments` order) and the
+                // receive destination. Payable/resolvable state is checked on
+                // a clone first, so a failure changes nothing.
+                let AnytimePayload::MultiAnimalExchange {
+                    payment_locations,
+                    receive_destination,
+                } = payload
+                else {
+                    return Err("expected MultiAnimalExchange payload".into());
+                };
+                let mut slots: Vec<Animal> = Vec::new();
+                let mut total: u32 = 0;
+                for &(animal, amount) in payments {
+                    if amount == 0 {
+                        return Err("multi-animal payment amount must be positive".into());
+                    }
+                    total = total.checked_add(amount).ok_or("payment overflow")?;
+                    for _ in 0..amount {
+                        slots.push(animal);
+                    }
+                }
+                if slots.is_empty() || *receive_amount == 0 {
+                    return Err("multi-animal exchange configuration is empty".into());
+                }
+                if payment_locations.len() != slots.len() {
+                    return Err("multi-animal payment locations do not match payments".into());
+                }
+                let mut next = self.public.players[id].clone();
+                multi_animal_apply(
+                    &mut next,
+                    *receive_animal,
+                    *receive_amount,
+                    payment_locations,
+                    &slots,
+                    receive_destination,
+                    &self.card_set.definitions,
+                )?;
+                self.public.players[id] = next;
             }
         }
 
@@ -2036,6 +2537,67 @@ impl Game {
         }
         Ok(())
     }
+}
+
+/// Animal locations that can receive `amount` of `receive_animal` on `p`:
+/// the pet slot for a single animal, an empty stable cell (for one animal),
+/// a pasture holding the same species or an empty pasture (expanded to
+/// per-unit `AnimalPlan` destinations by the caller), and single-animal
+/// card holding spaces. Mirrors the destination enumeration of
+/// `FarmAnimalExchangeRule::legal_choices`.
+fn multi_animal_receive_destinations(
+    p: &Player,
+    amount: u32,
+) -> Vec<crate::engine::AnimalLocation> {
+    use crate::engine::AnimalLocation;
+    let mut out = Vec::new();
+    if amount == 1 {
+        out.push(AnimalLocation::Pet);
+        for (i, cell) in p.farm.iter().enumerate() {
+            if cell.stable && cell.stable_animal.is_none() {
+                out.push(AnimalLocation::Stable(i));
+            }
+        }
+        for h in &p.card_animal_holdings {
+            out.push(AnimalLocation::Card(h.card_id.clone()));
+        }
+    }
+    for pasture in &p.pastures {
+        out.push(AnimalLocation::Pasture(pasture.id));
+    }
+    out
+}
+
+/// Applies a multi-species farm exchange on `p`: remove one located payment
+/// per slot, then place the received animals at `receive_destination`.
+/// Returns `Err` (leaving removals in place for the caller's clone to
+/// discard) when any payment or placement is illegal.
+fn multi_animal_apply(
+    p: &mut Player,
+    receive_animal: Animal,
+    receive_amount: u32,
+    payment_locations: &[crate::engine::AnimalLocation],
+    slots: &[Animal],
+    receive_destination: &crate::engine::AnimalLocation,
+    definitions: &[crate::cards::CardDefinition],
+) -> std::result::Result<(), String> {
+    use crate::engine::AnimalLocation;
+    for (slot_animal, loc) in slots.iter().zip(payment_locations) {
+        crate::action_timing_ops::remove_farm_animal_at(p, *slot_animal, Some(loc))?;
+    }
+    let mut plan = AnimalPlan::discard_all(receive_animal, 0);
+    match receive_destination {
+        AnimalLocation::Pet => plan.pet = true,
+        AnimalLocation::Stable(i) => plan.to_stables.push(*i),
+        AnimalLocation::Pasture(id) => plan.to_pastures.push((*id, receive_amount)),
+        AnimalLocation::Card(card_id) => {
+            plan.to_cards.push(CardAnimalMove {
+                card_id: card_id.clone(),
+                quantity: receive_amount,
+            });
+        }
+    }
+    place_animals(p, &plan, receive_amount, definitions).map_err(|e| e.to_string())
 }
 
 fn material_renovation_cost(
@@ -2087,8 +2649,12 @@ fn finish_anytime_stone_renovation(p: &mut Player) {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::ActionWindow;
-    use crate::model::{Config, Game};
+    use crate::cards::{
+        verified_basic_card_set, AnytimeActionKind, AnytimeFrequency, AnytimeSpec,
+        AnytimeWindowKind, CardDefinition, CardEffect, CardKind, PostPlayDestination,
+    };
+    use crate::engine::{ActionWindow, FreeAction};
+    use crate::model::{Animal, Config, Game};
     use crate::pending::{Continuation, PendingDecision, PendingKind};
     use crate::round_boundary::{RoundBoundaryContinuation, RoundBoundaryStage};
 
@@ -2164,6 +2730,123 @@ mod tests {
     /// それ以外の pending（ChooseGain、B094 の手番保持提案等）中は
     /// Closed のままにし、RoundBoundary/FeedingPhase に誤って分類しない.
     /// 判定中の pending は apply_free も拒否するため、窓も閉じている.
+    // Issue #2282: multi-species anytime exchange (sheep + boar -> cattle).
+    const MULTI_CARD: &str = "TEST2282";
+
+    fn multi_animal_game() -> Game {
+        let mut def = CardDefinition {
+            id: MULTI_CARD.into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Anytime(AnytimeSpec {
+                allowed_windows: vec![
+                    AnytimeWindowKind::OwnTurnBeforeWork,
+                    AnytimeWindowKind::OwnTurnAfterWork,
+                ],
+                frequency: AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                triggers_downstream: false,
+                action: AnytimeActionKind::MultiAnimalExchange {
+                    payments: vec![(Animal::Sheep, 1), (Animal::Boar, 1)],
+                    receive_animal: Animal::Cattle,
+                    receive_amount: 1,
+                },
+            })],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        };
+        def.id = MULTI_CARD.into();
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.push(def);
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 2282,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != MULTI_CARD);
+        }
+        game.cards.undealt.retain(|id| id != MULTI_CARD);
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push(MULTI_CARD.into());
+        game
+    }
+
+    fn multi_payload() -> crate::engine::AnytimePayload {
+        crate::engine::AnytimePayload::MultiAnimalExchange {
+            payment_locations: vec![
+                crate::engine::AnimalLocation::Stable(1),
+                crate::engine::AnimalLocation::Stable(2),
+            ],
+            receive_destination: crate::engine::AnimalLocation::Pet,
+        }
+    }
+
+    fn multi_action() -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: MULTI_CARD.into(),
+            effect_index: 0,
+            payload: multi_payload(),
+        }
+    }
+
+    #[test]
+    fn multi_animal_exchange_applies_when_both_species_are_held() {
+        let mut game = multi_animal_game();
+        let p = &mut game.public.players[0];
+        p.farm[1].stable = true;
+        p.farm[1].stable_animal = Some(Animal::Sheep);
+        p.farm[2].stable = true;
+        p.farm[2].stable_animal = Some(Animal::Boar);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
+        let legal = game.legal_anytime_actions(0);
+        assert!(
+            legal.contains(&multi_action()),
+            "sheep+boar must offer the multi-animal exchange: {legal:?}"
+        );
+        game.apply_free(0, multi_action()).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.animal_count(Animal::Sheep), 0);
+        assert_eq!(p.animal_count(Animal::Boar), 0);
+        assert_eq!(p.animal_count(Animal::Cattle), 1);
+    }
+
+    #[test]
+    fn multi_animal_exchange_stays_unavailable_without_either_species() {
+        // Sheep only: the boar half of the payment is missing.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[1].stable_animal = Some(Animal::Sheep);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        let hash = game.state_hash();
+        assert!(game.apply_free(0, multi_action()).is_err());
+        assert_eq!(game.state_hash(), hash);
+
+        // Boar only: the sheep half of the payment is missing.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[2].stable = true;
+        game.public.players[0].farm[2].stable_animal = Some(Animal::Boar);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        let hash = game.state_hash();
+        assert!(game.apply_free(0, multi_action()).is_err());
+        assert_eq!(game.state_hash(), hash);
+
+        // Already holding cattle does not substitute for the missing pair.
+        let mut game = multi_animal_game();
+        game.public.players[0].farm[1].stable = true;
+        game.public.players[0].farm[1].stable_animal = Some(Animal::Cattle);
+        assert!(!game.legal_anytime_actions(0).contains(&multi_action()));
+        assert!(game.apply_free(0, multi_action()).is_err());
+    }
+
     #[test]
     fn current_action_window_other_pending_stays_closed() {
         let mut game = fresh_game();

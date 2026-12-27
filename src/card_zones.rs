@@ -383,6 +383,18 @@ pub fn play_from_hand_in_round(
         )
         .map_err(CardZoneError::InvalidMove)?;
     }
+    // E068 サクランボ果樹園 (Cherry Orchard): the played card itself is one
+    // wood-only field (`card_as_field`, `data/bga-card-specs/E068.json`:
+    // counts/plants as 1, wood sown & harvested like grain). Same shape as
+    // the D075 registration above, except this card plants as 1 field, not
+    // 2. The last-wood vegetable grant is wired in the harvest field phase.
+    if id == "E068" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain(id, 1, 1),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
     // B113 苗床の管理人, B141 畑の世話人 and E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
     // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
     // Every engine play path — the action-space arms and the granted-action

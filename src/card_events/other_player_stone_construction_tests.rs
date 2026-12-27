@@ -684,9 +684,9 @@ fn d077_game() -> Game {
         .expect("normally dealt D077")
         .clone();
     assert!(game.card_set.definition("D077").is_none());
-    std::sync::Arc::make_mut(&mut game.card_set)
-        .definitions
-        .push(d077);
+    let mut set = game.card_set.card_set().clone();
+    set.definitions.push(d077);
+    game.replace_card_set(set);
     game.public.players[0].played_cards.push("D077".to_string());
     game
 }

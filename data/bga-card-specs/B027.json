@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Printed text (JA/EN) confirms the work-phase restriction, the 'after each turn' timing, the trigger condition (at least 1 room, stable or fence built) and the closed list of three major improvements. Resolves both unresolved fields. New vocabulary: trigger after_own_turn, predicates phase_is and built_this_turn, operation other/kind build_major_improvement with options/amount/pay_normal_cost. The option is owner-chosen and optional."
   }
 }

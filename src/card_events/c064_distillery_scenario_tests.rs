@@ -31,8 +31,9 @@ fn c064_definition() -> CardDefinition {
 fn own_c064(game: &mut Game, player: usize) {
     // C064 is excluded from the live deal pool (registry dormancy gate), so
     // the definition is injected the same way the ch06 dormancy suite does.
-    let set = std::sync::Arc::make_mut(&mut game.card_set);
+    let mut set = game.card_set.card_set().clone();
     set.definitions.push(c064_definition());
+    game.replace_card_set(set);
     game.public.players[player]
         .played_cards
         .push("C064".to_string());

@@ -44,6 +44,13 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
+/// Serde skip helper: a declined (`Skip`) `FeedingPlan::e039_paintbrush`
+/// stays out of the save JSON so pending decisions stamped before the field
+/// existed keep byte-identical serialization (the A061 `a061_bake` pattern).
+fn is_paintbrush_skip(v: &crate::threshold_and_cache_ops::PaintbrushChoice) -> bool {
+    *v == crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -96,6 +103,8 @@ pub struct FeedingPlan {
     /// (the PR #327 byte-identical pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a061_bake: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub c107_bake_bread: bool,
     /// A062 樽詰ビール (Beer Keg): during the feeding phase of each harvest
     /// the owner may exchange `a062_grain` grain (1..=3) for exactly 3 food
     /// and `grain - 1` bonus points. 0 declines. Validated: <= 3.
@@ -157,6 +166,21 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// E039 絵筆 (Paintbrush): during the feeding phase of each harvest the
+    /// owner may turn exactly 1 clay into 2 food (`Clay1ForFood2`) or into
+    /// 1 bonus point (`Clay1ForBonus1`). `Skip` declines. The printed effect
+    /// is a single unit (「ちょうどレンガ1」), so the plan carries one choice:
+    /// at most one such exchange resolves per harvest, and the exchange is
+    /// skipped (no partial payment) when the owner cannot cover the 1 clay.
+    /// Executed by `execute_harvest_feeding_exchanges` through
+    /// `threshold_and_cache_ops::apply_e039_paintbrush_harvest`, before the
+    /// meal payment so the gained food can feed the family (the E153
+    /// feeding-phase reading of the same printed 「各収穫時に」 wording).
+    /// Skipped while `Skip` so saves and pending decisions keep
+    /// byte-identical JSON and their stamped `integrity_hash` still verifies
+    /// (the A061 pattern). Default `Skip`.
+    #[serde(default, skip_serializing_if = "is_paintbrush_skip")]
+    pub e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice,
     /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
     /// phase of each harvest the owner may cook 1 vegetable into 5 food.
     #[serde(default)]
@@ -231,6 +255,12 @@ pub struct FeedingPlan {
     /// E132: optionally convert one grain + vegetable pair before feeding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e132_exchange: bool,
+    /// E134: store 1 harvested crop this harvest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_crop: Option<crate::model::Good>,
+    /// E134: store 1 newborn animal this harvest (never both with crop).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e134_store_newborn: Option<crate::model::Animal>,
     /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
     /// owner may pay 1 food to plow 1 field. `true` accepts the optional
     /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
@@ -255,6 +285,21 @@ pub struct FeedingPlan {
     /// byte-identical JSON and their stamped `integrity_hash` still verifies.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub d113_vegetables: u32,
+    /// E058 昼どきのビール (Lunchtime Beer): at the start of each harvest
+    /// (`harvest_start`), the owner may choose to skip that harvest's field
+    /// and breeding phases and gain exactly 1 food instead. The feeding phase
+    /// is NOT skipped (the printed text names only the field and breeding
+    /// phases; the spec note records that feeding still applies), and C063's
+    /// field-grain securing is not performed either. `true` accepts the
+    /// exclusive skip, `false` declines and the printed field/breeding phases
+    /// run normally. Executed by `apply_e058_harvest_choice` in
+    /// `field_crop_batch4_ops` at the field phase and by the breeding-phase
+    /// loop's E058 guard. Skipped while false so saves and fixtures stamped
+    /// before this field existed keep byte-identical pending decisions and
+    /// their stamped `integrity_hash` still verifies on load (the PR #327
+    /// byte-identical pattern).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e058_skip_field_and_breeding: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -266,6 +311,7 @@ impl Default for FeedingPlan {
             a118_wood_buys: 0,
             c070_cook: 0,
             a061_bake: false,
+            c107_bake_bread: false,
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
@@ -277,6 +323,7 @@ impl Default for FeedingPlan {
             e149_midnight_fence_building: false,
             e142_exchanges: 0,
             e153_stone_exchange: false,
+            e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
             c109_cook: false,
             d108_exchange: false,
             c034_reed_exchange: false,
@@ -288,9 +335,12 @@ impl Default for FeedingPlan {
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
+            e134_store_crop: None,
+            e134_store_newborn: None,
             e091_plow: false,
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
+            e058_skip_field_and_breeding: false,
         }
     }
 }
@@ -365,6 +415,14 @@ impl FeedingPlan {
             }
             if self.e112_leave_crop_fields.contains(&field) {
                 return Err("e073 and e112 cannot name the same field".into());
+            }
+        }
+        if self.e134_store_crop.is_some() && self.e134_store_newborn.is_some() {
+            return Err("e134 may store at most one item per harvest".into());
+        }
+        if let Some(good) = self.e134_store_crop {
+            if !matches!(good, Good::Grain | Good::Vegetable) {
+                return Err("e134 stored crop must be grain or vegetable".into());
             }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
@@ -633,6 +691,20 @@ pub(crate) fn yield_field_phase_for_player(
     {
         player.supply.gain(Good::Food, 1);
     }
+    // E068 サクランボ果樹園: same inline hook as `harvest_fields`.
+    if card_set.enabled() && player.played_cards.iter().any(|id| id == "E068") {
+        let last_wood_harvests = card_field_events
+            .iter()
+            .filter(|event| {
+                event.card_id == "E068"
+                    && event.crop == crate::card_field::CardFieldCrop::Wood
+                    && event.removed_last_good
+            })
+            .count() as u32;
+        if last_wood_harvests > 0 {
+            player.supply.gain(Good::Vegetable, last_wood_harvests);
+        }
+    }
     grain += card_field_events
         .iter()
         .filter(|event| event.good == Good::Grain)
@@ -702,6 +774,16 @@ impl Game {
             card.effects
                 .contains(&CardEffect::NextHarvestFamilyGrowthWithRoom)
         });
+        // D085's live residence slot needs the game's definitions and
+        // selection mode, so read each seat's slots before the mutable
+        // player loop (the same slots `Game::can_grow_family_with_room`
+        // adds on the action-space path).
+        let d085_slots: Vec<usize> = self
+            .public
+            .players
+            .iter()
+            .map(|player| self.d085_residence_slots(player))
+            .collect();
         let mut grown = Vec::new();
         for (seat, player) in self.public.players.iter_mut().enumerate() {
             if !player.c024_next_harvest_family_growth {
@@ -714,7 +796,17 @@ impl Game {
             if !player.played_cards.iter().any(|id| id == "C024") {
                 continue;
             }
-            if !crate::persistent_effects::can_grow_family_with_room(player, round) {
+            // The same gate as `Game::can_grow_family_with_room`, with the
+            // pre-read D085 slots added to the persistent capacity.
+            if player.family >= 5
+                || crate::persistent_effects::is_action_prohibited(
+                    player,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                )
+                || crate::persistent_effects::effective_housing_capacity(player, round)
+                    + d085_slots[seat]
+                    <= usize::from(player.family)
+            {
                 continue;
             }
             let before = player.family;
@@ -799,7 +891,10 @@ impl Game {
             }
         }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
-            if player.c108_next_harvest_skip.armed || plan.d070_fields.is_empty() {
+            if player.c108_next_harvest_skip.armed
+                || plan.e058_skip_field_and_breeding
+                || plan.d070_fields.is_empty()
+            {
                 continue;
             }
             if !player.played_cards.iter().any(|id| id == "D070")
@@ -817,7 +912,7 @@ impl Game {
         self.harvest_fields_for_plans(plans)?;
         for (seat, plan) in plans.iter().enumerate() {
             let player = &mut self.public.players[seat];
-            if player.c108_next_harvest_skip.armed {
+            if player.c108_next_harvest_skip.armed || plan.e058_skip_field_and_breeding {
                 continue;
             }
             if !plan.d072_extra_harvest_fields.is_empty() {
@@ -917,6 +1012,31 @@ impl Game {
         }
         for p in 0..self.public.players.len() {
             if self.public.players[p].c108_next_harvest_skip.armed {
+                continue;
+            }
+            // E058 昼どきのビール (Lunchtime Beer): the owner chose to skip
+            // this harvest's field phase (and breeding phase, handled below)
+            // and gain exactly 1 food instead. The feeding phase still runs
+            // (the printed text names only the field and breeding phases).
+            // Validate the card is played before granting, like the E073
+            // up-front check, so a tampered plan cannot grant free food.
+            if plans
+                .get(p)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            {
+                if !self.card_set.enabled()
+                    || !self.public.players[p]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "E058")
+                    || self.card_set.definition("E058").is_none()
+                {
+                    return Err("E058 skip requires a played E058".into());
+                }
+                crate::field_crop_batch4_ops::apply_e058_harvest_choice(
+                    crate::field_crop_batch4_ops::E058HarvestChoice::SkipFieldAndBreedingForFood,
+                    &mut self.public.players[p].supply,
+                );
                 continue;
             }
             // Route the harvest trigger through the dispatcher so the event
@@ -1062,6 +1182,28 @@ impl Game {
             {
                 p.supply.gain(Good::Food, 1);
             }
+            // E068 サクランボ果樹園 (Cherry Orchard): the played card itself
+            // is a wood-only field sown & harvested like grain, and each
+            // time the last wood is harvested FROM THIS CARD during the
+            // field phase the owner gains 1 vegetable (spec
+            // `data/bga-card-specs/E068.json`, `harvested_last_wood` ->
+            // gain vegetable 1, 「最後の木を収穫するたびに、野菜1を得る」).
+            // The harvested good itself stays wood; only the stack sizes
+            // follow grain. Harvesting the last wood from any OTHER card
+            // field, and non-harvest removals from this card, grant nothing.
+            if self.card_set.enabled() && p.played_cards.iter().any(|id| id == "E068") {
+                let last_wood_harvests = card_field_events
+                    .iter()
+                    .filter(|event| {
+                        event.card_id == "E068"
+                            && event.crop == crate::card_field::CardFieldCrop::Wood
+                            && event.removed_last_good
+                    })
+                    .count() as u32;
+                if last_wood_harvests > 0 {
+                    p.supply.gain(Good::Vegetable, last_wood_harvests);
+                }
+            }
             // C070 レタス畑 (Lettuce Patch): each vegetable harvested from
             // THIS card field during this field phase may immediately be
             // turned into 4 food, one at a time, at the owner's choice (spec
@@ -1174,6 +1316,7 @@ impl Game {
         // once per harvest on every path that reaches the feeding phase (a
         // fresh run and a post-pause replan alike both call this function).
         apply_a061_winnowing_fan(&mut self.public.players, feeding, &self.card_set)?;
+        apply_c107_baker(&mut self.public.players, feeding, &self.card_set)?;
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
@@ -1212,6 +1355,15 @@ impl Game {
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
+        // C041 農産店: the same post-feeding window as the live path above.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+            )?;
+        }
         apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)
     }
 
@@ -1421,6 +1573,43 @@ impl Game {
             }
         }
         if stage == HarvestSubStage::BreedingPhase {
+            // C071 Slurry: after the breeding phase, if the owner kept
+            // newborns of at least two distinct animal types this phase and
+            // a standard Sow is performable, offer the immediate Sow. Sites
+            // name chosen cells (one planting per cell, grain first in offer
+            // order). C108-skipped owners never breed.
+            {
+                let round = self.public.round;
+                for (idx, player) in self.public.players.iter().enumerate() {
+                    if player.c108_next_harvest_skip.armed
+                        || !player.played_cards.iter().any(|id| id == "C071")
+                        || self.card_set.definition("C071").is_none()
+                    {
+                        continue;
+                    }
+                    let Some(plan) = breeding.get(idx) else {
+                        continue;
+                    };
+                    let types = crate::cards::per_card_generated::c071::kept_newborn_types(plan);
+                    if types < 2
+                        || crate::on_play_real_actions::furrows_sow_options(player).is_empty()
+                    {
+                        continue;
+                    }
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("C071:{round}:{}", player.id),
+                            card_id: "C071".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Sow),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+            }
             if let Some(harvest_idx) = harvest_index_for_round(self.public.round) {
                 let round = self.public.round;
                 for player in &self.public.players {
@@ -1457,6 +1646,68 @@ impl Game {
                 }
             }
         }
+        if stage == HarvestSubStage::FieldPhase {
+            // D129 Lumber Virtuoso: at harvest entry (the FieldPhase window
+            // opens before the field phase proper), an owner whose stock
+            // holds >= 5 wood may discard wood down to exactly 5 - 0 wood
+            // when the stock holds exactly 5 - and then take the Build
+            // Stables action or, in a wooden house, the Build Wood Rooms
+            // action at normal cost (exclusive OR, once per harvest; the
+            // house-material reading is fail-closed while the spec keeps
+            // it unresolved). Only follow-ups that stay affordable after
+            // the discard open the offer; the shared harvest-window
+            // resolver re-checks payment atomically at resolution time.
+            // C108-skipped owners skip the whole harvest, D129 included.
+            for player in &self.public.players {
+                if player.c108_next_harvest_skip.armed
+                    || !player.played_cards.iter().any(|id| id == "D129")
+                    || self.card_set.definition("D129").is_none()
+                    || player.supply.get(Good::Wood) < 5
+                {
+                    continue;
+                }
+                let mut projected = player.clone();
+                crate::harvest_window_and_adjacency::apply_discard_down_to(
+                    &mut projected.supply,
+                    &[crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                        good: Good::Wood,
+                        keep_max: 5,
+                    }],
+                );
+                let mut follow_up_choices = Vec::new();
+                if projected.supply.get(Good::Wood) >= 2
+                    && (0..FARM_CELLS).any(|i| crate::engine::stable_site_available(&projected, i))
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildStables);
+                }
+                if projected.house == House::Wood
+                    && crate::engine::can_build_room_with_reed_discount(&projected, 0)
+                    && !crate::engine::room_build_candidates(&projected).is_empty()
+                {
+                    follow_up_choices.push(HarvestFollowUpAction::BuildRoom);
+                }
+                if follow_up_choices.is_empty() {
+                    continue;
+                }
+                due.push(QueuedHarvestOffer {
+                    offer: HarvestDecisionOffer {
+                        offer_id: format!("D129:{round}:{}", player.id),
+                        card_id: "D129".into(),
+                        player: player.id,
+                        stage,
+                        discard_down_to: vec![
+                            crate::harvest_window_and_adjacency::DiscardDownToSpec {
+                                good: Good::Wood,
+                                keep_max: 5,
+                            },
+                        ],
+                        follow_up: None,
+                        optional: true,
+                    },
+                    follow_up_choices,
+                });
+            }
+        }
         if due.is_empty() {
             return Ok(false);
         }
@@ -1472,6 +1723,7 @@ impl Game {
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
+                || queued.offer.card_id == "C071"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1512,6 +1764,13 @@ impl Game {
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
 
+        // E134: reject storing both a crop and a newborn before any
+        // harvest mutation (the field phase grows crops first).
+        for plan in feeding {
+            if plan.e134_store_crop.is_some() && plan.e134_store_newborn.is_some() {
+                return Err("e134 may store at most one item per harvest".into());
+            }
+        }
         if start_stage <= HarvestSubStage::FieldPhase {
             if !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
                 && self.maybe_pause_harvest_window(
@@ -1767,6 +2026,12 @@ impl Game {
                     if !plan.c063_brew {
                         continue;
                     }
+                    // E058 昼どきのビール: the owner's field phase is skipped,
+                    // so C063's field-grain securing (which happens at the start
+                    // of the field phase) is not performed either.
+                    if plan.e058_skip_field_and_breeding {
+                        continue;
+                    }
                     let owns_c063 = self.public.players[id]
                         .played_cards
                         .iter()
@@ -1827,7 +2092,12 @@ impl Game {
             // A118 樹木庭師: plan-driven optional exchanges, run after the field
             // dispatcher granted the printed fixed wood. The plan count is
             // validated (<= 2) and bounded by the food actually available.
+            // E058 昼どきのビール: the owner's field phase is skipped, so the
+            // field-phase exchange does not run for them.
             for (id, plan) in feeding.iter().enumerate() {
+                if plan.e058_skip_field_and_breeding {
+                    continue;
+                }
                 for _ in 0..plan.a118_wood_buys {
                     let p = &mut self.public.players[id];
                     let owns_a118 = p.played_cards.iter().any(|c| c == "A118");
@@ -1853,6 +2123,29 @@ impl Game {
                     feeding,
                     &self.card_set.definitions,
                 )?;
+            }
+            // E134 Omnifarmer: store 1 harvested crop from this field phase.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan) in feeding.iter().enumerate() {
+                    let Some(good) = plan.e134_store_crop else {
+                        continue;
+                    };
+                    // E058 昼どきのビール: the owner's field phase is skipped,
+                    // so there is no harvested crop to store.
+                    if plan.e058_skip_field_and_breeding {
+                        continue;
+                    }
+                    let player = &mut self.public.players[seat_i];
+                    if !player.played_cards.iter().any(|c| c == "E134") {
+                        return Err("e134 crop storage requires a played E134".into());
+                    }
+                    if player.supply.get(good) < 1 {
+                        continue;
+                    }
+                    player.supply.pay(good, 1)?;
+                    let st = self.public.card_storage_mut(seat_i, "E134");
+                    st.push_stack(crate::card_storage::CardStorageItem::Good(good));
+                }
             }
         }
 
@@ -1898,6 +2191,20 @@ impl Game {
             {
                 return Ok(());
             }
+            // C041 農産店 (Farm Store): the owner's optional exchange of exactly 1
+            // food for 2 different building resources or 1 vegetable, printed as
+            // 「収穫の食料供給フェイズの後に」. It runs in this window, after the
+            // meal payment, so only leftover food can be exchanged. Plan-driven
+            // via `FeedingPlan::spend_choices`; a declined or unaffordable choice
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                )?;
+            }
             // D076 生活保護 (Social Benefits): immediately after the feeding
             // phase completes (and before breeding), if the owner has no food
             // (`supply.food == 0`), grant the card's printed relief goods.
@@ -1915,13 +2222,86 @@ impl Game {
             .into_iter()
             // C108 居候: the owner's skipped harvest has no breeding phase,
             // so the breeding-phase-start grant is not judged for them.
-            .filter(|(index, _, _)| !self.public.players[*index].c108_next_harvest_skip.armed)
+            // E058 昼どきのビール: the owner's skipped breeding phase also
+            // has no breeding-phase-start grant.
+            .filter(|(index, _, _)| {
+                !self.public.players[*index].c108_next_harvest_skip.armed
+                    && !feeding
+                        .get(*index)
+                        .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            })
             .collect::<Vec<_>>();
-            for (player, plan) in self.public.players.iter_mut().zip(breeding) {
+            // E133 チャンピオンブリーダー (Champion Breeder): the printed
+            // bonus is paid on the newborns this breeding phase keeps on the
+            // farm (2 newborns -> 1 point, 3 or more -> 2 points), so it is
+            // judged right after the owner's plan applies. The definition
+            // carries no CardEffect (src/cards/per_card/E133.rs); the card
+            // set decides whether the card can be in play at all.
+            // E134: stored newborn must be a kept birth of this plan.
+            if self.card_set.enabled() && self.card_set.definition("E134").is_some() {
+                for (seat_i, plan_p) in feeding.iter().enumerate() {
+                    let Some(animal) = plan_p.e134_store_newborn else {
+                        continue;
+                    };
+                    if !self.public.players[seat_i]
+                        .played_cards
+                        .iter()
+                        .any(|c| c == "E134")
+                    {
+                        return Err("e134 newborn storage requires a played E134".into());
+                    }
+                    let kept = breeding
+                        .get(seat_i)
+                        .map(|bp| {
+                            bp.births.iter().any(|b| {
+                                b.species == animal
+                                    && !matches!(
+                                        b.destination,
+                                        crate::breeding::BirthDestination::Discard
+                                    )
+                            })
+                        })
+                        .unwrap_or(false);
+                    if !kept {
+                        return Err(
+                            "e134 stored newborn must be a newborn kept this breeding phase".into(),
+                        );
+                    }
+                }
+            }
+            let e134_plans: Vec<Option<crate::model::Animal>> =
+                feeding.iter().map(|pp| pp.e134_store_newborn).collect();
+            let e133_in_play = self.card_set.definition("E133").is_some();
+            let mut e134_pending_storage: Vec<(usize, crate::model::Animal)> = Vec::new();
+            for (seat_i, (player, plan)) in self.public.players.iter_mut().zip(breeding).enumerate()
+            {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
+                // E058 昼どきのビール: the owner chose to skip this harvest's
+                // breeding phase (the field-phase skip above granted the +1
+                // food instead), so the breeding plan must not apply for them.
+                // The feeding phase already ran normally above.
+                if feeding
+                    .get(seat_i)
+                    .is_some_and(|feeding_plan| feeding_plan.e058_skip_field_and_breeding)
+                {
+                    continue;
+                }
                 plan.apply(player)?;
+                if e133_in_play {
+                    crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
+                        player, plan,
+                    );
+                }
+                if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {
+                    let _ = crate::action_timing_ops::remove_one_animal_from_farm(player, animal);
+                    e134_pending_storage.push((seat_i, animal));
+                }
+            }
+            for (seat_i, animal) in e134_pending_storage {
+                let st = self.public.card_storage_mut(seat_i, "E134");
+                st.push_stack(crate::card_storage::CardStorageItem::Animal(animal));
             }
             // E083 牧人の笛: place the granted animals after births, following
             // normal animal-acquisition priority. Done before
@@ -2111,6 +2491,9 @@ impl Game {
                         || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
                         || frozen.e091_plow != plan.e091_plow
+                        || frozen.e134_store_crop != plan.e134_store_crop
+                        || frozen.e134_store_newborn != plan.e134_store_newborn
+                        || frozen.e058_skip_field_and_breeding != plan.e058_skip_field_and_breeding
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
@@ -2163,6 +2546,7 @@ impl Game {
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
                 || next_offer.offer.card_id == "D132"
+                || next_offer.offer.card_id == "C071"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -2402,9 +2786,27 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // once before the priority passes so preserved breeding pairs and the
     // extra-crafting pass reuse the same figure.
     let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
-    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    // E030 子供のおもちゃ (Child's Toy): each newborn requires 2 food instead
+    // of 1 while the card is played (ledger card_text 「…食料1ではなく食料2が
+    // 必要となる」). The shared per-person discount still reduces the
+    // EFFECTIVE newborn requirement, so the base is inflated before the
+    // discount is subtracted (see the ops helper).
+    let newborn_cost = crate::housing_family_exceptions_ops::e030_newborn_feeding_cost(
+        p.played_cards.iter().any(|id| id == "E030"),
+        p.feeding_discount_per_person,
+    );
     let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
+    // C053 三つ足やかん (Gypsy's Crock): snapshot the convertible stocks so
+    // the goods converted through the cooking improvement during this
+    // feeding (fireplace-rate vegetables and slaughtered animals) can be
+    // settled as one simultaneous batch after the priority passes below.
+    // (Vegetables and animals only ever decrease inside `feed`.)
+    let vegetables_at_feed_start = p.supply.vegetable;
+    let sheep_at_feed_start = p.animal_count(Animal::Sheep);
+    let boar_at_feed_start = p.animal_count(Animal::Boar);
+    let cattle_at_feed_start = p.animal_count(Animal::Cattle);
+
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -2473,6 +2875,21 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 _ => (),
             }
         }
+    }
+    // C053 三つ足やかん: 1 additional food per pair of goods converted
+    // through the cooking improvement during this feeding joins the feeding
+    // yield, so it can also cover a remaining meal (the D056 feeding
+    // pattern). Raw conversions and workshop processing never counted
+    // toward the batch.
+    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_feeding_bonus(
+        p,
+        vegetables_at_feed_start,
+        sheep_at_feed_start,
+        boar_at_feed_start,
+        cattle_at_feed_start,
+    );
+    if crock_bonus > 0 {
+        use_food(p, &mut owed, crock_bonus);
     }
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.
@@ -2620,7 +3037,14 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     for (id, player) in players.iter_mut().enumerate() {
         // C108 居候: the skipped harvest has no field phase, so the
         // post-field window never opens for the owner.
-        if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|c| c == "A059") {
+        // E058 昼どきのビール: the owner's field phase is skipped, so no
+        // vegetables are harvested and the post-field window never opens.
+        if player.c108_next_harvest_skip.armed
+            || plans
+                .get(id)
+                .is_some_and(|plan| plan.e058_skip_field_and_breeding)
+            || !player.played_cards.iter().any(|c| c == "A059")
+        {
             continue;
         }
         let Some((cost_good, cost_amount, gain_good, gain_amount)) = card_definitions
@@ -2816,6 +3240,29 @@ fn execute_harvest_feeding_exchanges(
                 .ok_or("bonus points overflow")?;
         }
 
+        // E039 絵筆 (Paintbrush): turn exactly 1 clay into 2 food or 1
+        // bonus point, at most once per harvest and only when the owner
+        // actually holds the clay (best-effort: an unaffordable or declined
+        // request resolves to nothing, never a partial payment). The
+        // conversion itself lives in
+        // `threshold_and_cache_ops::apply_e039_paintbrush_harvest`; a bonus
+        // point lands on `bonus_points` like the sibling E153 exchange. Runs
+        // in the feeding phase before the meal payment, so the food branch
+        // can feed the family.
+        if plan.e039_paintbrush != crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+            && owns("E039", &player.played_cards)
+            && player.supply.clay >= 1
+        {
+            let outcome = crate::threshold_and_cache_ops::apply_e039_paintbrush_harvest(
+                plan.e039_paintbrush,
+                &mut player.supply,
+            )?;
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(outcome.bonus_points_gained)
+                .ok_or("bonus points overflow")?;
+        }
+
         // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
         // into 5 food.
         if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
@@ -2881,6 +3328,15 @@ fn execute_harvest_spend_resources(
                 continue;
             }
             for (player_index, plan) in plans.iter().enumerate() {
+                // C108 居候: the owner skips the whole harvest (field,
+                // feeding, and breeding phases), so no harvest spend-choice
+                // resolves for them - matching every sibling feeding-phase
+                // handler. Without this the post-feeding C041 exchange (and
+                // the pre-feeding D133/D155 exchanges) would fire for a
+                // player who has no feeding phase this harvest.
+                if players[player_index].c108_next_harvest_skip.armed {
+                    continue;
+                }
                 if !players[player_index].played_cards.contains(&definition.id) {
                     continue;
                 }
@@ -2999,6 +3455,31 @@ fn apply_a061_winnowing_fan(
     Ok(())
 }
 
+/// Resolve C107 (Baker) at the start of each harvest feeding phase.
+fn apply_c107_baker(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        if !plan.c107_bake_bread || player.c108_next_harvest_skip.armed {
+            continue;
+        }
+        let owns = player.played_cards.iter().any(|id| {
+            card_set.definition(id).is_some_and(|d| {
+                d.effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
+            })
+        });
+        if !owns || !crate::engine::can_bake_bread(player) {
+            continue;
+        }
+        let _ = crate::engine::bake_bread_max(player);
+    }
+    Ok(())
+}
+
 /// Place one `animal` into the first pasture holding this species (or an
 /// empty pasture) with free capacity, else into the first empty unfenced
 /// stable cell. Returns false when there is no room: the calling exchange
@@ -3028,1447 +3509,13 @@ fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-
-    use super::*;
-
-    #[test]
-    fn b021_c105_and_d072_fourth_receipts_notify_growth_before_feeding() {
-        for basket in [false, true] {
-            for accept in [false, true] {
-                let cards = crate::cards::card_set_for_game(2, true);
-                let source = if basket { "C105" } else { "D072" };
-                assert!(cards.definition(source).is_some());
-                let mut game = Game::with_cards(Config::default(), cards).unwrap();
-                game.public.round = 4;
-                let owner = &mut game.public.players[0];
-                owner.played_cards = vec!["B021".into(), "E113".into(), source.into()];
-                owner.supply.food = 10;
-                let counter = if basket { 1 } else { 2 };
-                if !basket {
-                    owner.farm[2].tile = Tile::Field {
-                        crop: Some(Crop::Grain),
-                        remaining: 2,
-                    };
-                    owner.farm[6].stable = true;
-                }
-                game.public
-                    .card_accumulations
-                    .entry(0)
-                    .or_default()
-                    .entry("B021".into())
-                    .or_default()
-                    .insert(Good::Food, counter);
-                let plans = [
-                    FeedingPlan {
-                        c105_basket_carrier_purchase: basket && accept,
-                        d072_extra_harvest_fields: if !basket && accept { vec![2] } else { vec![] },
-                        ..FeedingPlan::default()
-                    },
-                    FeedingPlan::default(),
-                ];
-                let breeding: Vec<_> = game
-                    .public
-                    .players
-                    .iter()
-                    .map(BreedingPlan::simple)
-                    .collect();
-                game.harvest(&plans, &breeding).unwrap();
-                let owner = &game.public.players[0];
-                assert_eq!(owner.family, 2 + u8::from(accept), "{source}");
-                assert_eq!(owner.supply.vegetable, u32::from(accept), "{source}");
-                assert_eq!(
-                    owner.supply.grain,
-                    u32::from(!basket) + u32::from(accept),
-                    "{source}"
-                );
-                let remaining = game
-                    .public
-                    .card_accumulations
-                    .get(&0)
-                    .and_then(|cards| cards.get("B021"))
-                    .and_then(|goods| goods.get(&Good::Food))
-                    .copied()
-                    .unwrap_or_default();
-                assert_eq!(remaining, u32::from(!accept), "{source}");
-            }
-        }
-    }
-    #[test]
-    fn newborn_costs_one_food_and_is_reset_after_harvest() {
-        let mut player = Player::new(0, 3);
-        player.family = 3;
-        player.newborns = 1;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.begging, 2);
-    }
-    #[test]
-    fn e159_feeding_discount_reduces_food_owed_per_family_member() {
-        // E159 老いた守銭奴: each family member needs 1 less food —
-        // adults 2→1, newborns 1→0 (printed 「家族1人あたり…1つ減る」).
-        // 3 adults + 1 newborn: normal owed = 3*2 + 1 = 7;
-        // with E159 owed = 3*1 + 1*0 = 3 (PR #778 scenario).
-        let mut player = Player::new(0, 5);
-        player.family = 4;
-        player.newborns = 1;
-        player.played_cards.push("E159".into());
-        player.feeding_discount_per_person = 1;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.supply.food, 2, "5 stored - 3 owed");
-        assert_eq!(player.begging, 0);
-
-        // Control: the same family without the discount still owes 7.
-        let mut plain = Player::new(0, 5);
-        plain.family = 4;
-        plain.newborns = 1;
-        feed(&mut plain, &FeedingPlan::default()).unwrap();
-        assert_eq!(plain.supply.food, 0);
-        assert_eq!(plain.begging, 2, "7 owed - 5 stored");
-    }
-
-    #[test]
-    fn e159_feeding_discount_costs_saturate_at_zero() {
-        // A discount of 2 floors both the adult cost (2-2) and the newborn
-        // cost (1-2) at zero instead of underflowing.
-        let mut player = Player::new(0, 0);
-        player.family = 3;
-        player.newborns = 1;
-        player.feeding_discount_per_person = 2;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.begging, 0, "owed = 2*0 + 1*0 = 0");
-    }
-
-    #[test]
-    fn edible_breeding_pair_must_be_used_to_feed() {
-        let mut player = Player::new(0, 0);
-        player.improvements.push(Improvement::Hearth4);
-        player.pet = Some(Animal::Sheep);
-        player.farm[14].stable = true;
-        player.farm[14].stable_animal = Some(Animal::Sheep);
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.begging, 0);
-        assert_eq!(player.animal_count(Animal::Sheep), 0);
-    }
-    #[test]
-    fn priorities_can_preserve_grain_when_food_is_sufficient() {
-        let mut original = Player::new(0, 2);
-        original.supply.grain = 4;
-        original.improvements.push(Improvement::Hearth4);
-        original.pet = Some(Animal::Cattle);
-        let mut eat_grain = original.clone();
-        let mut eat_cattle = original.clone();
-        let grain_first = FeedingPlan::default();
-        let mut cattle_first = FeedingPlan::default();
-        cattle_first.priorities.swap(5, 8);
-        cattle_first.preserve_pairs_first = false;
-        feed(&mut eat_grain, &grain_first).unwrap();
-        feed(&mut eat_cattle, &cattle_first).unwrap();
-        assert!(eat_cattle.supply.grain > eat_grain.supply.grain);
-    }
-    #[test]
-    fn plan_rejects_missing_and_repeated_sources() {
-        let mut plan = FeedingPlan::default();
-        plan.priorities.push(FeedSource::Cattle);
-        assert!(plan.validate().is_err());
-        plan.priorities.pop();
-        plan.priorities.pop();
-        assert!(plan.validate().is_err());
-    }
-}
+mod tests;
 
 #[cfg(test)]
-mod craft_option_tests {
-    use super::*;
-
-    #[test]
-    fn craft_processing_is_optional_even_after_all_meals_paid() {
-        let mut player = Player::new(0, 4);
-        player.improvements.push(Improvement::Joinery);
-        player.supply.wood = 2;
-        let plan = FeedingPlan {
-            extra_crafting: vec![Improvement::Joinery],
-            ..FeedingPlan::default()
-        };
-        feed(&mut player, &plan).unwrap();
-        assert_eq!(player.begging, 0);
-        assert_eq!(player.supply.wood, 1);
-        assert_eq!(player.supply.food, 2);
-
-        let mut player = Player::new(0, 4);
-        player.improvements.push(Improvement::Joinery);
-        player.supply.wood = 2;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.supply.wood, 2);
-        assert_eq!(player.supply.food, 0);
-    }
-
-    #[test]
-    fn each_owned_craft_workshop_may_process_once_per_harvest() {
-        let mut player = Player::new(0, 4);
-        player.improvements.extend([
-            Improvement::Joinery,
-            Improvement::Pottery,
-            Improvement::Basketry,
-        ]);
-        player.supply.wood = 1;
-        player.supply.clay = 1;
-        player.supply.reed = 1;
-        let plan = FeedingPlan {
-            extra_crafting: vec![
-                Improvement::Joinery,
-                Improvement::Pottery,
-                Improvement::Basketry,
-            ],
-            ..FeedingPlan::default()
-        };
-        feed(&mut player, &plan).unwrap();
-        assert_eq!(player.supply.food, 7);
-        assert_eq!(player.supply.wood, 0);
-        assert_eq!(player.supply.clay, 0);
-        assert_eq!(player.supply.reed, 0);
-    }
-
-    #[test]
-    fn invalid_workshop_reuse_and_unowned_conversion_are_rejected() {
-        let mut player = Player::new(0, 0);
-        player.improvements.push(Improvement::Joinery);
-        player.supply.wood = 2;
-        let plan = FeedingPlan {
-            extra_crafting: vec![Improvement::Joinery],
-            ..FeedingPlan::default()
-        };
-        assert!(feed(&mut player, &plan).is_err());
-
-        let mut plan = FeedingPlan {
-            extra_crafting: vec![Improvement::Joinery, Improvement::Joinery],
-            ..FeedingPlan::default()
-        };
-        assert!(plan.validate().is_err());
-        plan.extra_crafting = vec![Improvement::Hearth4];
-        assert!(plan.validate().is_err());
-
-        let mut player = Player::new(0, 4);
-        player.supply.wood = 1;
-        let plan = FeedingPlan {
-            extra_crafting: vec![Improvement::Joinery],
-            ..FeedingPlan::default()
-        };
-        assert!(feed(&mut player, &plan).is_err());
-    }
-
-    #[test]
-    fn old_feeding_plan_json_defaults_extra_crafting_to_no_processing() {
-        let serialized = serde_json::to_string(&FeedingPlan::default()).unwrap();
-        let mut value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
-        value.as_object_mut().unwrap().remove("extra_crafting");
-        let recovered: FeedingPlan = serde_json::from_value(value).unwrap();
-        assert!(recovered.extra_crafting.is_empty());
-    }
-}
+mod craft_option_tests;
 
 #[cfg(test)]
-mod harvest_feeding_tests {
-    use super::*;
-    use crate::cards::{
-        CardDefinition, CardEffect, CardKind, FeedingExchangeOption, PostPlayDestination,
-    };
-    use crate::model::{Animal, Cell, Crop, Good, Pasture, Player, Tile};
-
-    fn make_player_with_cards(cards: &[&str]) -> Player {
-        let mut player = Player::new(0, 0);
-        for c in cards {
-            player.played_cards.push(c.to_string());
-        }
-        player
-    }
-
-    fn card_defs() -> Vec<CardDefinition> {
-        vec![
-            CardDefinition {
-                use_limit: None,
-                id: "A062".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![(Good::Wood, 1)],
-                points: 0,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 1)],
-                            take_field_grain: false,
-                            receive_food: 3,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 2)],
-                            take_field_grain: false,
-                            receive_food: 3,
-                            receive_points: 1,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 3)],
-                            take_field_grain: false,
-                            receive_food: 3,
-                            receive_points: 2,
-                            receive_animal: false,
-                        },
-                    ],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "C055".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
-                points: 1,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![
-                        FeedingExchangeOption {
-                            give: vec![(Good::Wood, 1)],
-                            take_field_grain: false,
-                            receive_food: 2,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Clay, 1)],
-                            take_field_grain: false,
-                            receive_food: 2,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Stone, 1)],
-                            take_field_grain: false,
-                            receive_food: 3,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                    ],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "C059".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![(Good::Stone, 2), (Good::Vegetable, 1)],
-                points: 2,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![FeedingExchangeOption {
-                        give: vec![(Good::Vegetable, 1)],
-                        take_field_grain: false,
-                        receive_food: 5,
-                        receive_points: 0,
-                        receive_animal: false,
-                    }],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "C063".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![(Good::Wood, 2), (Good::Clay, 1)],
-                points: 0,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![FeedingExchangeOption {
-                        give: vec![(Good::Grain, 1)],
-                        take_field_grain: true,
-                        receive_food: 4,
-                        receive_points: 2,
-                        receive_animal: false,
-                    }],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "D012".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![],
-                points: 0,
-                effects: vec![CardEffect::HarvestFeedingGain {
-                    good: Some(Good::Food),
-                    amount: 1,
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "D062".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![(Good::Grain, 1)],
-                points: 1,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 2)],
-                            take_field_grain: false,
-                            receive_food: 3,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 3)],
-                            take_field_grain: false,
-                            receive_food: 6,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                        FeedingExchangeOption {
-                            give: vec![(Good::Grain, 4)],
-                            take_field_grain: false,
-                            receive_food: 9,
-                            receive_points: 0,
-                            receive_animal: false,
-                        },
-                    ],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "D084".to_owned(),
-                kind: CardKind::MinorImprovement,
-                cost: vec![],
-                points: 0,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![FeedingExchangeOption {
-                        give: vec![(Good::Vegetable, 1)],
-                        take_field_grain: false,
-                        receive_food: 0,
-                        receive_points: 0,
-                        receive_animal: true,
-                    }],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-            CardDefinition {
-                use_limit: None,
-                id: "E153".to_owned(),
-                kind: CardKind::Occupation,
-                cost: vec![],
-                points: 0,
-                effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![FeedingExchangeOption {
-                        give: vec![(Good::Stone, 1)],
-                        take_field_grain: false,
-                        receive_food: 1,
-                        receive_points: 1,
-                        receive_animal: false,
-                    }],
-                }],
-                post_play: PostPlayDestination::PlayedArea,
-            },
-        ]
-    }
-
-    #[test]
-    fn a062_exchanges_grain_for_food_and_points() {
-        let mut player = make_player_with_cards(&["A062"]);
-        player.supply.grain = 3;
-        let plan = FeedingPlan {
-            a062_grain: 3,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 3);
-        assert_eq!(p.card_points, 0);
-        assert_eq!(p.bonus_points, 2);
-    }
-
-    #[test]
-    fn a062_two_grain_exchange_pays_one_point_during_feeding() {
-        let mut player = make_player_with_cards(&["A062"]);
-        player.supply.grain = 2;
-        let plan = FeedingPlan {
-            a062_grain: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 3);
-        assert_eq!(p.bonus_points, 1);
-    }
-
-    #[test]
-    fn a062_declines_when_zero() {
-        let mut player = make_player_with_cards(&["A062"]);
-        player.supply.grain = 3;
-        let plan = FeedingPlan {
-            a062_grain: 0,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 3);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn a062_fails_when_not_enough_grain() {
-        let mut player = make_player_with_cards(&["A062"]);
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            a062_grain: 3,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 1);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn a062_fails_when_not_owned() {
-        let mut player = make_player_with_cards(&[]);
-        player.supply.grain = 3;
-        let plan = FeedingPlan {
-            a062_grain: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 3);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn c055_converts_wood_clay_stone_to_food() {
-        for (give, expected_food) in [(Good::Wood, 2), (Good::Clay, 2), (Good::Stone, 3)] {
-            let mut player = make_player_with_cards(&["C055"]);
-            player.supply.set(give, 1);
-            let plan = FeedingPlan {
-                c055_convert: Some(give),
-                ..Default::default()
-            };
-            let mut players = [player];
-            execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs())
-                .unwrap();
-            let p = &mut players[0];
-            assert_eq!(p.supply.get(give), 0);
-            assert_eq!(p.supply.food, expected_food);
-        }
-    }
-
-    #[test]
-    fn c055_fails_when_not_enough_resource() {
-        let mut player = make_player_with_cards(&["C055"]);
-        player.supply.wood = 0;
-        let plan = FeedingPlan {
-            c055_convert: Some(Good::Wood),
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn c059_cooks_vegetable_to_food() {
-        let mut player = make_player_with_cards(&["C059"]);
-        player.supply.vegetable = 1;
-        let plan = FeedingPlan {
-            c059_cook: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.vegetable, 0);
-        assert_eq!(p.supply.food, 5);
-    }
-
-    #[test]
-    fn c059_fails_when_no_vegetable() {
-        let mut player = make_player_with_cards(&["C059"]);
-        player.supply.vegetable = 0;
-        let plan = FeedingPlan {
-            c059_cook: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.vegetable, 0);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn c063_indivisible_exchange_succeeds_with_both_grains() {
-        let mut player = make_player_with_cards(&["C063"]);
-        player.supply.grain = 1;
-        player.farm[0] = Cell {
-            tile: Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            },
-            stable: false,
-            stable_animal: None,
-            field_stones: 0,
-            stable_extra: 0,
-            clay_tokens: 0,
-            wood_on_room: 0,
-        };
-        let c063_field_cell = [Some(0)];
-        let plan = FeedingPlan {
-            c063_brew: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &c063_field_cell, &card_defs())
-            .unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 4);
-        assert_eq!(p.card_points, 0);
-        assert_eq!(p.bonus_points, 2);
-    }
-
-    #[test]
-    fn c063_indivisible_exchange_restores_field_grain_when_supply_missing() {
-        let mut player = make_player_with_cards(&["C063"]);
-        player.supply.grain = 0;
-        player.farm[0] = Cell {
-            tile: Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            },
-            stable: false,
-            stable_animal: None,
-            field_stones: 0,
-            stable_extra: 0,
-            clay_tokens: 0,
-            wood_on_room: 0,
-        };
-        let c063_field_cell = [Some(0)];
-        let plan = FeedingPlan {
-            c063_brew: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &c063_field_cell, &card_defs())
-            .unwrap();
-        let p = &mut players[0];
-        // Supply grain missing -> field grain restored, no food/points
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.card_points, 0);
-        assert_eq!(
-            p.farm[0].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 2
-            }
-        );
-    }
-
-    #[test]
-    fn c063_indivisible_exchange_restores_emptied_field_grain_when_supply_missing() {
-        // The field phase took the last grain from the field, clearing its crop to None.
-        // When supply grain is missing at feeding, the indivisible exchange fails and the
-        // field grain must be restored (crop back to Some(Grain), remaining 1).
-        let mut player = make_player_with_cards(&["C063"]);
-        player.supply.grain = 0;
-        player.farm[0] = Cell {
-            tile: Tile::Field {
-                crop: None,
-                remaining: 0,
-            },
-            stable: false,
-            stable_animal: None,
-            field_stones: 0,
-            stable_extra: 0,
-            clay_tokens: 0,
-            wood_on_room: 0,
-        };
-        let c063_field_cell = [Some(0)];
-        let plan = FeedingPlan {
-            c063_brew: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &c063_field_cell, &card_defs())
-            .unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.card_points, 0);
-        assert_eq!(
-            p.farm[0].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            }
-        );
-    }
-
-    #[test]
-    fn d012_automatic_food_gain() {
-        let player = make_player_with_cards(&["D012"]);
-        let plan = FeedingPlan::default();
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.food, 1);
-    }
-
-    #[test]
-    fn d012_preview_and_feeding_preserve_the_same_breeding_pair() {
-        let mut actual = Game::new(Config::default());
-        actual.card_set = std::sync::Arc::new(crate::cards::CardSet {
-            definitions: card_defs(),
-        });
-        let owner = &mut actual.public.players[0];
-        owner.played_cards.push("D012".to_owned());
-        owner.supply.food = 3;
-        owner.improvements.push(Improvement::Hearth4);
-        owner.pet = Some(Animal::Sheep);
-        owner.farm[14].stable = true;
-        owner.farm[14].stable_animal = Some(Animal::Sheep);
-        actual.public.players[1].supply.food = 3;
-        let plans = vec![FeedingPlan::default(); 2];
-        let mut preview = actual.clone();
-        preview.feed_after_fields(&plans).unwrap();
-        actual
-            .finish_harvest_feeding(&plans, &[None, None])
-            .unwrap();
-        assert_eq!(preview.public.players, actual.public.players);
-        let after = &preview.public.players[0];
-        assert_eq!(after.supply.food, 0);
-        assert_eq!(after.begging, 0);
-        assert_eq!(after.animal_count(Animal::Sheep), 2);
-        assert_eq!(BreedingPlan::simple(after).births.len(), 1);
-        assert_eq!(preview.public.players[1].begging, 1);
-    }
-
-    #[test]
-    fn d062_exchanges_grain_for_food() {
-        let mut player = make_player_with_cards(&["D062"]);
-        player.supply.grain = 4;
-        let plan = FeedingPlan {
-            d062_grain: 4,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.food, 9);
-    }
-
-    #[test]
-    fn d062_fails_when_not_enough_grain() {
-        let mut player = make_player_with_cards(&["D062"]);
-        player.supply.grain = 2;
-        let plan = FeedingPlan {
-            d062_grain: 3,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.grain, 2);
-        assert_eq!(p.supply.food, 0);
-    }
-
-    #[test]
-    fn d084_converts_vegetable_to_owned_animal() {
-        let mut player = make_player_with_cards(&["D084"]);
-        player.supply.vegetable = 1;
-        // Add a farm cell and pasture with capacity for 2 animals
-        player.farm.push(Cell::default());
-        let cell_idx = player.farm.len() - 1;
-        player.pastures.push(Pasture {
-            id: 0,
-            cells: vec![cell_idx],
-            animal: Some(Animal::Sheep),
-            quantity: 1,
-        });
-        let plan = FeedingPlan {
-            d084_animal: Some(Animal::Sheep),
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.vegetable, 0);
-        assert_eq!(p.pastures[0].quantity, 2);
-    }
-
-    #[test]
-    fn d084_fails_when_animal_type_not_owned() {
-        let mut player = make_player_with_cards(&["D084"]);
-        player.supply.vegetable = 1;
-        player.farm.push(Cell::default());
-        let cell_idx = player.farm.len() - 1;
-        player.pastures.push(Pasture {
-            id: 0,
-            cells: vec![cell_idx],
-            animal: Some(Animal::Sheep),
-            quantity: 1,
-        });
-        // Request cow but only own sheep
-        let plan = FeedingPlan {
-            d084_animal: Some(Animal::Cattle),
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.vegetable, 1); // not consumed
-        assert_eq!(p.pastures[0].quantity, 1);
-    }
-
-    #[test]
-    fn d084_fails_when_no_pasture_room() {
-        let mut player = make_player_with_cards(&["D084"]);
-        player.supply.vegetable = 1;
-        player.farm.push(Cell::default());
-        let cell_idx = player.farm.len() - 1;
-        // Capacity is 2 for 1 cell, so quantity=2 is at capacity
-        player.pastures.push(Pasture {
-            id: 0,
-            cells: vec![cell_idx],
-            animal: Some(Animal::Sheep),
-            quantity: 2,
-        }); // at capacity
-        let plan = FeedingPlan {
-            d084_animal: Some(Animal::Sheep),
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.vegetable, 1); // not consumed
-    }
-
-    /// E153 石の彫刻家: 1 stone -> 1 food + 1 bonus point, exactly once per
-    /// harvest (spec case E153-normal: stone -1, food +1, bonus_points +1).
-    #[test]
-    fn e153_exchanges_one_stone_for_food_and_bonus_point() {
-        let mut player = make_player_with_cards(&["E153"]);
-        player.supply.stone = 2;
-        let plan = FeedingPlan {
-            e153_stone_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.stone, 1, "exactly one stone is paid");
-        assert_eq!(p.supply.food, 1, "the exchange grants 1 food");
-        assert_eq!(p.bonus_points, 1, "the exchange grants 1 bonus point");
-        assert_eq!(p.card_points, 0, "E153 grants no card points");
-    }
-
-    /// E153 declined (spec case E153-declined): nothing is paid or granted.
-    #[test]
-    fn e153_declined_changes_nothing() {
-        let mut player = make_player_with_cards(&["E153"]);
-        player.supply.stone = 2;
-        let plan = FeedingPlan::default();
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.stone, 2);
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.bonus_points, 0);
-    }
-
-    // ---------------- E085 皮なめし職人 (Master Tanner) gameplay ----------------
-
-    /// Builds a feeding scenario: `rooms` physical rooms, `family` adults,
-    /// a Hearth4 (boar -> 3 food, cattle -> 4 food) and `boars`/`cattle` in
-    /// one unfenced pasture each (Hearth4 has no upper bound on herd size
-    /// feeding, and pastures with a single species keep the counts simple).
-    fn e085_player(rooms: usize, family: usize, boars: u32, cattle: u32) -> Player {
-        let mut player = make_player_with_cards(&["E085"]);
-        player.improvements.push(Improvement::Hearth4);
-        player.family = family as u8;
-        // Player::new pre-builds rooms at cells 0 and 5; reset every tile so
-        // the room count is exactly `rooms`.
-        for cell in player.farm.iter_mut() {
-            cell.tile = Tile::Empty;
-        }
-        for cell in player.farm.iter_mut().take(rooms) {
-            cell.tile = Tile::Room;
-        }
-        if boars > 0 {
-            player.pastures.push(Pasture {
-                id: 1,
-                cells: vec![10],
-                animal: Some(Animal::Boar),
-                quantity: boars,
-            });
-        }
-        if cattle > 0 {
-            player.pastures.push(Pasture {
-                id: 2,
-                cells: vec![11],
-                animal: Some(Animal::Cattle),
-                quantity: cattle,
-            });
-        }
-        player
-    }
-
-    /// Spec case E085-normal: rooms=2, one boar conversion places 1 food on
-    /// the card; 1 != 2 so the card is not a room yet.
-    #[test]
-    fn e085_normal_places_one_food_per_boar_conversion() {
-        // family 1 owes 2; Hearth4 converts the single boar into 3 food, of
-        // which 1 goes onto the card and 2 pay the meals.
-        let mut player = e085_player(2, 1, 1, 0);
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.e085_food_on_card, 1, "one conversion, one food");
-        assert_eq!(player.supply.food, 0, "the remaining yield paid the meals");
-        assert_eq!(player.begging, 0);
-        assert!(!player.e085_counts_as_room(), "1 food != 2 rooms");
-        assert_eq!(
-            player.housing_capacity(),
-            2,
-            "no card room below the threshold"
-        );
-        assert_eq!(player.animal_count(Animal::Boar), 0);
-    }
-
-    /// Spec case E085-becomes-room: with 1 food already on the card, one
-    /// cattle conversion reaches 2 == rooms and the card becomes a room for
-    /// 1 person.
-    #[test]
-    fn e085_becomes_room_when_food_reaches_the_room_count() {
-        let mut player = e085_player(2, 1, 0, 1);
-        player.e085_food_on_card = 1;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(
-            player.e085_food_on_card, 2,
-            "setup 1 + one cattle conversion"
-        );
-        assert!(player.e085_counts_as_room(), "2 food == 2 rooms");
-        assert_eq!(
-            player.housing_capacity(),
-            3,
-            "the card adds one person slot to the two rooms"
-        );
-    }
-
-    /// Spec case E085-boar-only: rooms=3 and two boar conversions leave the
-    /// card at 2 food — still below the threshold.
-    #[test]
-    fn e085_boar_only_stays_below_a_three_room_threshold() {
-        // family 2 owes 4; each Hearth4 boar yields 3, of which 1 goes onto
-        // the card, so both boars are consumed (the pair is eaten in the
-        // non-preserve pass).
-        let mut player = e085_player(3, 2, 2, 0);
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.e085_food_on_card, 2, "two conversions, two food");
-        assert_eq!(player.supply.food, 0);
-        assert_eq!(player.begging, 0);
-        assert!(!player.e085_counts_as_room(), "2 food != 3 rooms");
-        assert_eq!(player.housing_capacity(), 3);
-    }
-
-    /// Spec case E085-cattle-only: rooms=1, one cattle conversion places 1
-    /// food and the card immediately becomes the room for a second person.
-    #[test]
-    fn e085_cattle_only_reaches_a_one_room_threshold() {
-        let mut player = e085_player(1, 1, 0, 1);
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.e085_food_on_card, 1);
-        assert!(player.e085_counts_as_room(), "1 food == 1 room");
-        assert_eq!(player.housing_capacity(), 2, "one room + the card room");
-    }
-
-    /// Sheep conversions are not printed on E085: they place nothing.
-    #[test]
-    fn e085_ignores_sheep_conversions() {
-        let mut player = make_player_with_cards(&["E085"]);
-        player.improvements.push(Improvement::Hearth4);
-        player.family = 2;
-        player.pastures.push(Pasture {
-            id: 1,
-            cells: vec![10],
-            animal: Some(Animal::Sheep),
-            quantity: 2,
-        });
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.e085_food_on_card, 0, "sheep are not boar/cattle");
-        assert!(!player.e085_counts_as_room());
-    }
-
-    /// Placements stop at the threshold: with the card already at the room
-    /// count, further conversions place nothing, and building more rooms
-    /// re-opens the allowance (the BGA wiki reading) while the live room
-    /// check drops the card out of the housing count until it re-reaches.
-    #[test]
-    fn e085_placements_cap_at_the_threshold_and_resume_after_building() {
-        // family 3 owes 6 per feed so both boars convert every time and the
-        // StoredFood pass never shorts the second conversion.
-        let mut player = e085_player(2, 3, 2, 0);
-        player.e085_food_on_card = 2;
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(
-            player.e085_food_on_card, 2,
-            "at the threshold nothing more is placed"
-        );
-        assert!(player.e085_counts_as_room());
-
-        // Two more physical rooms: food (2) != rooms (4), the card stops
-        // being a room, and the next two conversions may place again.
-        player.farm[2].tile = Tile::Room;
-        player.farm[3].tile = Tile::Room;
-        assert!(!player.e085_counts_as_room(), "2 food != 4 rooms");
-        assert_eq!(player.housing_capacity(), 4, "only the four rooms count");
-        player.pastures.push(Pasture {
-            id: 3,
-            cells: vec![12],
-            animal: Some(Animal::Boar),
-            quantity: 2,
-        });
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(
-            player.e085_food_on_card, 4,
-            "the allowance reopened up to the new room count"
-        );
-        assert!(player.e085_counts_as_room(), "4 food == 4 rooms");
-        assert_eq!(player.housing_capacity(), 5);
-    }
-
-    /// Without E085 in play the conversions place nothing anywhere.
-    #[test]
-    fn e085_without_the_card_no_food_is_tracked() {
-        let mut player = make_player_with_cards(&[]);
-        player.improvements.push(Improvement::Hearth4);
-        player.family = 1;
-        player.pastures.push(Pasture {
-            id: 1,
-            cells: vec![10],
-            animal: Some(Animal::Boar),
-            quantity: 1,
-        });
-        feed(&mut player, &FeedingPlan::default()).unwrap();
-        assert_eq!(player.e085_food_on_card, 0);
-        assert_eq!(
-            player.supply.food, 1,
-            "3 food yield - 2 owed stays in supply"
-        );
-        assert_eq!(player.begging, 0);
-    }
-
-    // ---------------- E142 密輸業者 (Smuggler) gameplay ----------------
-
-    /// Spec reading of the printed rates: with 2 planned exchanges both run
-    /// in printed order — 1 wood -> 1 grain, then the chained grain goes to
-    /// 1 stone.
-    #[test]
-    fn e142_two_exchanges_chain_wood_to_grain_to_stone() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0, "the wood paid the first rate");
-        assert_eq!(p.supply.grain, 1, "1 held + 1 gained - 1 chained away");
-        assert_eq!(p.supply.stone, 1, "the chained grain became stone");
-    }
-
-    /// One planned exchange runs only the first printed rate.
-    #[test]
-    fn e142_single_exchange_runs_the_first_printed_rate() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 1,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0);
-        assert_eq!(p.supply.grain, 2);
-        assert_eq!(p.supply.stone, 0);
-    }
-
-    /// A rate whose resource is missing is skipped (best-effort): without
-    /// wood the grain -> stone rate still runs, and with only wood the
-    /// wood -> grain rate runs and its produced grain chains into the stone
-    /// rate (both planned exchanges resolve).
-    #[test]
-    fn e142_skips_unaffordable_rates_best_effort() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.stone, 1, "grain -> stone ran without wood");
-
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0);
-        assert_eq!(p.supply.grain, 0, "the produced grain chained away");
-        assert_eq!(p.supply.stone, 1, "wood -> grain -> stone counts as 2");
-    }
-
-    /// Without E142 in play the plan exchanges nothing.
-    #[test]
-    fn e142_requires_the_card_in_play() {
-        let mut player = make_player_with_cards(&[]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 1);
-        assert_eq!(p.supply.grain, 1);
-        assert_eq!(p.supply.stone, 0);
-    }
-
-    /// The printed cap of 2 is validated on the plan; a third exchange is
-    /// rejected before execution.
-    #[test]
-    fn e142_plan_above_the_cap_is_rejected() {
-        let plan = FeedingPlan {
-            e142_exchanges: 3,
-            ..Default::default()
-        };
-        assert!(plan.validate().is_err(), "three exchanges exceed the cap");
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        assert!(plan.validate().is_ok());
-    }
-
-    /// E153 without the stone (spec case E153-no-stone): the request resolves
-    /// to nothing — never a partial exchange (no food, no point), and still no
-    /// error, matching the best-effort contract of every feeding exchange.
-    #[test]
-    fn e153_without_stone_is_a_no_op() {
-        let mut player = make_player_with_cards(&["E153"]);
-        player.supply.stone = 0;
-        let plan = FeedingPlan {
-            e153_stone_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.stone, 0);
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.bonus_points, 0);
-    }
-
-    /// E153 is owner-only: the flag does nothing for a player who does not
-    /// have the card in play.
-    #[test]
-    fn e153_requires_the_card() {
-        let mut player = make_player_with_cards(&[]);
-        player.supply.stone = 2;
-        let plan = FeedingPlan {
-            e153_stone_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &mut players[0];
-        assert_eq!(p.supply.stone, 2);
-        assert_eq!(p.supply.food, 0);
-        assert_eq!(p.bonus_points, 0);
-    }
-
-    /// C034 ナピアグラス培養機 (spec case C034-harvest-exchange-reed): the
-    /// owner pays exactly 1 reed for 1 earned bonus point, at most once per
-    /// harvest (「ちょうど葦1」…「ボーナス1点」).
-    #[test]
-    fn c034_exchanges_one_reed_for_one_bonus_point_after_the_harvest() {
-        let plan = FeedingPlan {
-            c034_reed_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [make_player_with_cards(&["C034"])];
-        players[0].supply.reed = 2;
-        apply_c034_post_harvest_exchange(&mut players, std::slice::from_ref(&plan)).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.reed, 1);
-        assert_eq!(p.card_points, 0, "C034 grants no printed points");
-        assert_eq!(p.bonus_points, 1);
-
-        // Frequency per_harvest: the NEXT harvest may exchange again.
-        let mut players = [make_player_with_cards(&["C034"])];
-        players[0].supply.reed = 2;
-        players[0].bonus_points = 1;
-        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
-        assert_eq!(players[0].supply.reed, 1);
-        assert_eq!(players[0].bonus_points, 2);
-    }
-
-    /// Spec case C034-harvest-no-reed: without the reed the request resolves
-    /// to nothing, never a partial payment.
-    #[test]
-    fn c034_without_reed_resolves_to_nothing() {
-        let plan = FeedingPlan {
-            c034_reed_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [make_player_with_cards(&["C034"])];
-        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
-        assert_eq!(players[0].supply.reed, 0);
-        assert_eq!(players[0].bonus_points, 0);
-    }
-
-    /// A declined plan (the default) and a plan for a non-owner both resolve
-    /// to nothing.
-    #[test]
-    fn c034_declined_plan_and_non_owner_change_nothing() {
-        let mut players = [make_player_with_cards(&["C034"])];
-        players[0].supply.reed = 2;
-        apply_c034_post_harvest_exchange(&mut players, &[FeedingPlan::default()]).unwrap();
-        assert_eq!(players[0].supply.reed, 2);
-        assert_eq!(players[0].bonus_points, 0);
-
-        let plan = FeedingPlan {
-            c034_reed_exchange: true,
-            ..Default::default()
-        };
-        let mut players = [make_player_with_cards(&[])];
-        players[0].supply.reed = 2;
-        apply_c034_post_harvest_exchange(&mut players, &[plan]).unwrap();
-        assert_eq!(players[0].supply.reed, 2);
-        assert_eq!(players[0].bonus_points, 0);
-    }
-
-    /// The exchange is wired to the printed 「収穫の後すぐに」 window: a full
-    /// harvest run resolves it after the end-of-harvest tail, for every
-    /// owner who asked, without pausing the harvest window.
-    #[test]
-    fn c034_plan_fires_after_the_harvest_tail_in_a_full_game_harvest() {
-        let mut game = Game::new(Config::default());
-        game.public.players[0].played_cards.push("C034".to_owned());
-        game.public.players[0].supply.reed = 2;
-        game.public.players[1].played_cards.push("C034".to_owned());
-        game.public.players[1].supply.reed = 1;
-        let plan = FeedingPlan {
-            c034_reed_exchange: true,
-            ..Default::default()
-        };
-        let plans = vec![plan, FeedingPlan::default()];
-        let breeding: Vec<BreedingPlan> = game
-            .public
-            .players
-            .iter()
-            .map(BreedingPlan::simple)
-            .collect();
-        game.run_harvest_from_stage(
-            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
-            &plans,
-            &breeding,
-            None,
-            false,
-        )
-        .unwrap();
-        assert_eq!(game.public.players[0].supply.reed, 1);
-        assert_eq!(game.public.players[0].bonus_points, 1);
-        // Seat 1 declined (default plan).
-        assert_eq!(game.public.players[1].supply.reed, 1);
-        assert_eq!(game.public.players[1].bonus_points, 0);
-        assert!(
-            game.pending.is_none(),
-            "the C034 exchange must not pause the harvest window"
-        );
-    }
-
-    /// C108 居候 (Layabout): the armed owner takes no part in the feeding
-    /// phase — no D012 automatic gain and no A062 exchange — while the other
-    /// player's feeding phase resolves normally.
-    #[test]
-    fn c108_skipped_owner_is_out_of_feeding_exchanges_and_automatic_gains() {
-        let mut skipped = make_player_with_cards(&["D012", "A062"]);
-        skipped.c108_next_harvest_skip.arm();
-        skipped.supply.grain = 3;
-        let mut other = make_player_with_cards(&["D012", "A062"]);
-        other.supply.grain = 2;
-        let plans = vec![
-            FeedingPlan {
-                a062_grain: 3,
-                ..Default::default()
-            },
-            FeedingPlan {
-                a062_grain: 2,
-                ..Default::default()
-            },
-        ];
-        let mut players = [skipped, other];
-        execute_harvest_feeding_exchanges(&mut players, &plans, &[None, None], &card_defs())
-            .unwrap();
-        let p = &players[0];
-        assert_eq!(
-            p.supply.food, 0,
-            "no D012 automatic gain may fire during a skipped harvest"
-        );
-        assert_eq!(
-            p.supply.grain, 3,
-            "no A062 exchange may run during a skipped harvest"
-        );
-        assert_eq!(p.bonus_points, 0);
-        let q = &players[1];
-        assert_eq!(
-            q.supply.food, 4,
-            "the other player's feeding phase resolves normally: D012 grants 1 food and the A062 exchange adds 3"
-        );
-        assert_eq!(q.supply.grain, 0);
-        assert_eq!(q.bonus_points, 1);
-    }
-
-    /// C108 居候: the feeding preview (`feed_after_fields`) must also keep the
-    /// armed owner out of the automatic gains — the preview feeds breeding
-    /// decisions, and granting D012 food to a player whose harvest is skipped
-    /// would corrupt them.
-    #[test]
-    fn c108_skipped_owner_is_out_of_the_feeding_preview_automatic_gains() {
-        let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(crate::cards::CardSet {
-            definitions: card_defs(),
-        });
-        let owner = &mut game.public.players[0];
-        owner.played_cards.push("D012".to_owned());
-        owner.c108_next_harvest_skip.arm();
-        owner.supply.food = 3;
-        owner.improvements.push(Improvement::Hearth4);
-        owner.pet = Some(Animal::Sheep);
-        owner.farm[14].stable = true;
-        owner.farm[14].stable_animal = Some(Animal::Sheep);
-        game.public.players[1].supply.food = 3;
-        let plans = vec![FeedingPlan::default(); 2];
-        let mut preview = game.clone();
-        preview.feed_after_fields(&plans).unwrap();
-        let after = &preview.public.players[0];
-        assert_eq!(
-            after.supply.food, 3,
-            "the skipped owner neither gains D012 food nor pays for meals"
-        );
-        assert_eq!(after.begging, 0);
-        let other = &preview.public.players[1];
-        assert_eq!(
-            other.supply.food, 0,
-            "the other player's preview feeding runs normally"
-        );
-        assert_eq!(other.begging, 1);
-    }
-
-    /// C108 居候: a skipped harvest has no breeding phase for the owner, so
-    /// the E083 牧人の笛 breeding-phase-start grant is not judged for them
-    /// while the other player still gains their sheep; the flag is consumed
-    /// and the next harvest grants normally again.
-    #[test]
-    fn c108_skips_the_breeding_phase_start_grant_then_recovers() {
-        let defs = vec![CardDefinition {
-            use_limit: None,
-            id: "E083".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
-                    animal: Animal::Sheep,
-                    amount: 1,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        }];
-        let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(crate::cards::CardSet { definitions: defs });
-        let owner = &mut game.public.players[0];
-        owner.played_cards.push("E083".to_owned());
-        // An unfenced stable (a stable on an Empty cell) without an animal.
-        owner.farm[14].stable = true;
-        owner.c108_next_harvest_skip.arm();
-        let other = &mut game.public.players[1];
-        other.played_cards.push("E083".to_owned());
-        other.farm[14].stable = true;
-
-        let mut breeding = Vec::new();
-        for player in &game.public.players {
-            breeding.push(BreedingPlan::simple(player));
-        }
-        game.run_harvest_from_stage(
-            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
-            &[FeedingPlan::default(), FeedingPlan::default()],
-            &breeding,
-            None,
-            false,
-        )
-        .unwrap();
-        assert_eq!(
-            game.public.players[0].animal_count(Animal::Sheep),
-            0,
-            "C108 skips the owner's breeding phase, so no E083 grant may be judged"
-        );
-        assert_eq!(
-            game.public.players[1].farm[14].stable_animal,
-            Some(Animal::Sheep),
-            "the other player's breeding-phase-start grant resolves normally"
-        );
-        assert!(
-            !game.public.players[0].c108_next_harvest_skip.armed,
-            "the skip must be consumed by the harvest"
-        );
-
-        // Subsequent harvest: the owner participates normally again and the
-        // E083 grant resolves for them.
-        let mut breeding = Vec::new();
-        for player in &game.public.players {
-            breeding.push(BreedingPlan::simple(player));
-        }
-        game.run_harvest_from_stage(
-            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
-            &[FeedingPlan::default(), FeedingPlan::default()],
-            &breeding,
-            None,
-            false,
-        )
-        .unwrap();
-        assert_eq!(
-            game.public.players[0].farm[14].stable_animal,
-            Some(Animal::Sheep),
-            "the next harvest is not skipped: the E083 grant resolves for the owner"
-        );
-    }
-}
+mod harvest_feeding_tests;
 
 pub(crate) fn e112_standing_grain_fields(player: &crate::model::Player) -> Vec<usize> {
     if player.c108_next_harvest_skip.armed {
@@ -4516,79 +3563,7 @@ pub(crate) fn e073_planted_fields(player: &crate::model::Player) -> Vec<usize> {
 }
 
 #[cfg(test)]
-mod d071_replant_plan_tests {
-    use super::*;
-    use crate::model::Crop;
-
-    fn replant(cell: usize, crop: Crop) -> (usize, Crop) {
-        (cell, crop)
-    }
-
-    // D071 植え替え plan hygiene: each field is named at most once and only
-    // inside the farmyard, mirroring the D070 target validation. The
-    // exactly-one-good and seed-payment conditions are execution checks.
-    #[test]
-    fn d071_plan_accepts_distinct_in_range_cells() {
-        let plan = FeedingPlan {
-            d071_replants: vec![replant(1, Crop::Grain), replant(4, Crop::Vegetable)],
-            ..Default::default()
-        };
-        plan.validate().unwrap();
-    }
-
-    #[test]
-    fn d071_plan_rejects_duplicate_cells() {
-        let plan = FeedingPlan {
-            d071_replants: vec![replant(2, Crop::Grain), replant(2, Crop::Vegetable)],
-            ..Default::default()
-        };
-        assert!(plan.validate().is_err());
-    }
-
-    #[test]
-    fn d071_cannot_replant_the_grain_e112_did_not_harvest() {
-        let mut game = Game::with_cards(
-            crate::model::Config::default(),
-            crate::cards::card_set_for_game(2, true),
-        )
-        .unwrap();
-        let p = &mut game.public.players[0];
-        p.played_cards
-            .extend(["E112".to_owned(), "D071".to_owned()]);
-        p.farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 1,
-        };
-        let before = game.public.clone();
-        let mut plans = vec![FeedingPlan::default(); game.config.players];
-        plans[0].e112_leave_crop_fields = vec![2];
-        plans[0].d071_replants = vec![replant(2, Crop::Grain)];
-        assert!(game
-            .harvest_fields_with_plan(&plans)
-            .unwrap_err()
-            .contains("D071 requires an actual harvest"));
-        assert_eq!(game.public, before);
-        plans[0].d071_replants.clear();
-        game.harvest_fields_with_plan(&plans).unwrap();
-        assert_eq!(
-            game.public.players[0].farm[2].tile,
-            before.players[0].farm[2].tile
-        );
-        assert_eq!(
-            game.public.players[0].supply.grain,
-            before.players[0].supply.grain + 1
-        );
-    }
-
-    #[test]
-    fn d071_plan_rejects_out_of_range_cells() {
-        let plan = FeedingPlan {
-            d071_replants: vec![replant(FARM_CELLS, Crop::Grain)],
-            ..Default::default()
-        };
-        assert!(plan.validate().is_err());
-    }
-}
+mod d071_replant_plan_tests;
 
 /// Save-format compatibility for the plan fields that must stay invisible
 /// while declined: saves and browser fixtures stamped before the field
@@ -4597,67 +3572,4 @@ mod d071_replant_plan_tests {
 /// default would change those bytes and reject every pre-field save on load
 /// (the "saved game bookkeeping integrity mismatch" failure).
 #[cfg(test)]
-mod feeding_plan_save_compat_tests {
-    use super::*;
-
-    /// Exact pending-continuation feeding-plan shape of the D099 browser
-    /// fixture (pre-A061/pre-A059 save, key order normalized away).
-    const PRE_A061_PLAN_JSON: &str = r#"{
-        "a062_grain": 0,
-        "a118_wood_buys": 0,
-        "c034_reed_exchange": false,
-        "c055_convert": null,
-        "c059_cook": false,
-        "c063_brew": false,
-        "c066_take_food_instead": false,
-        "c105_basket_carrier_purchase": false,
-        "c109_cook": false,
-        "d062_grain": 0,
-        "d084_animal": null,
-        "d108_exchange": false,
-        "e153_stone_exchange": false,
-        "extra_crafting": [],
-        "preserve_pairs_first": true,
-        "priorities": ["stored_food", "joinery", "pottery", "basketry",
-                       "vegetables", "grain", "sheep", "boar", "cattle"]
-    }"#;
-
-    #[test]
-    fn declined_plan_flags_stay_out_of_the_serialization() {
-        let value = serde_json::to_value(FeedingPlan::default()).unwrap();
-        let object = value.as_object().unwrap();
-        assert!(
-            !object.contains_key("a061_bake"),
-            "a declined A061 bake must not appear in save JSON"
-        );
-        assert!(
-            !object.contains_key("a059_exchange"),
-            "a declined A059 exchange must not appear in save JSON"
-        );
-    }
-
-    #[test]
-    fn pre_a061_fixture_plan_round_trips_field_identically() {
-        let plan: FeedingPlan = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
-        assert!(!plan.a061_bake);
-        assert!(!plan.a059_exchange);
-        let resaved = serde_json::to_value(&plan).unwrap();
-        let original: serde_json::Value = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
-        assert_eq!(
-            resaved, original,
-            "re-serializing a pre-A061 plan must not gain or lose fields"
-        );
-    }
-
-    #[test]
-    fn exercised_plan_flags_still_serialize() {
-        let plan = FeedingPlan {
-            a061_bake: true,
-            a059_exchange: true,
-            ..FeedingPlan::default()
-        };
-        let value = serde_json::to_value(&plan).unwrap();
-        assert_eq!(value["a061_bake"], true);
-        assert_eq!(value["a059_exchange"], true);
-    }
-}
+mod feeding_plan_save_compat_tests;

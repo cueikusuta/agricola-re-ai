@@ -17,10 +17,9 @@ use crate::model::{Animal, Good};
 /// `model::pending_resume::apply_e167_dairy_choice`).
 ///
 /// Spec: data/bga-card-specs/E167.json, test contract:
-/// data/bga-card-tests/E167.json. The base ledger keeps
-/// `implementation_status: not_started` for this wave and the spec JSON
-/// must match the ledger (`scripts/validate_bga_card_specs.py`), so the
-/// status flip is left to the batch step that owns the ledger CSV.
+/// data/bga-card-tests/E167.json. The base ledger and the spec JSON share
+/// `implementation_status: in_progress` (ledger machine sync #3681);
+/// `scripts/validate_bga_card_specs.py` keeps them in agreement.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -95,7 +94,7 @@ mod tests {
             effect["decision_owner"], "affected_player",
             "each affected player decides for themselves"
         );
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["implementation_status"], "in_progress");
         assert!(
             spec["review"]["unresolved_fields"]
                 .as_array()

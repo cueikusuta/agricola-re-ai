@@ -596,7 +596,12 @@ pub fn resolve_immediate_on_play(
             apply_c127_lover(player, round);
         }
         ImmediateOnPlayKind::C165GameCatcher => {
-            apply_c165_game_catcher(player, card_set, round)?;
+            if !apply_c165_game_catcher(player, card_set, round)? {
+                return Err(format!(
+                    "C165 requires {} food for the remaining harvests",
+                    remaining_harvests(round)
+                ));
+            }
         }
         ImmediateOnPlayKind::D095SiteManager => {
             if let Some(m) = market {

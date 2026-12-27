@@ -25,7 +25,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
 from typing import Any
@@ -317,16 +317,404 @@ def strip_cfg_test_and_comments(code: str) -> str:
     return "".join(out)
 
 
+_IDENT_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def _try_skip_raw_string_any(code: str, i: int) -> int | None:
+    """Skip ``r#"..."#``, ``br#"..."#``, or ``cr#"..."#`` starting at ``i``."""
+    n = len(code)
+    if code[i] == "r" and i + 1 < n and code[i + 1] in '#"':
+        return _skip_raw_string(code, i)
+    if code[i] in ("b", "c") and i + 2 < n and code[i + 1] == "r" and code[i + 2] in '#"':
+        return _skip_raw_string(code, i + 1)
+    return None
+
+
+def _normalize_posix(path: PurePosixPath) -> str | None:
+    """Normalize a relative POSIX path, returning ``None`` if it escapes the scan root."""
+    parts: list[str] = []
+    for part in path.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                return None
+            parts.pop()
+        else:
+            parts.append(part)
+    return "/".join(parts)
+
+
+def _split_top_level_args(text: str) -> list[str]:
+    """Split a comma-separated Rust attribute argument list respecting (), [], {}, and strings."""
+    args: list[str] = []
+    start = 0
+    depth = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            i = _skip_string(text, i)
+            continue
+        raw_end = _try_skip_raw_string_any(text, i)
+        if raw_end is not None:
+            i = raw_end
+            continue
+        if ch == "'":
+            i = _skip_char_or_lifetime(text, i)
+            continue
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}" and depth > 0:
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    tail = text[start:].strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def _cfg_predicate_requires_test(pred: str) -> bool:
+    """Return True iff a ``cfg(...)`` predicate unconditionally requires ``test``."""
+    pred = pred.strip()
+    if pred == "test":
+        return True
+    m = re.fullmatch(r"all\s*\((.*)\)", pred, re.DOTALL)
+    if m:
+        return any(_cfg_predicate_requires_test(arg) for arg in _split_top_level_args(m.group(1)))
+    return False
+
+
+def _parse_attr_inner(attr_body: str) -> tuple[bool, str | None]:
+    """Inspect the inside of ``#[...]`` or ``#![...]``.
+
+    Returns ``(is_cfg_test, path_literal_or_none)``.
+    """
+    body = attr_body.strip()
+    m_cfg = re.fullmatch(r"cfg\s*\((.*)\)", body, re.DOTALL)
+    if m_cfg:
+        return _cfg_predicate_requires_test(m_cfg.group(1)), None
+    m_path = re.fullmatch(r'path\s*=\s*"((?:[^"\\]|\\.)*)"', body, re.DOTALL)
+    if m_path:
+        return False, m_path.group(1)
+    return False, None
+
+
+def _skip_ws_and_comments(code: str, i: int) -> int:
+    n = len(code)
+    while i < n:
+        if code[i].isspace():
+            i += 1
+        elif code.startswith("//", i):
+            i = _skip_line_comment(code, i)
+        elif code.startswith("/*", i):
+            i = _skip_block_comment(code, i)
+        else:
+            break
+    return i
+
+
+def _read_balanced(code: str, i: int, open_ch: str, close_ch: str) -> int:
+    """Read from ``open_ch`` at ``i`` to the index just past its matching ``close_ch``."""
+    n = len(code)
+    depth = 0
+    while i < n:
+        if code.startswith("//", i):
+            i = _skip_line_comment(code, i)
+        elif code.startswith("/*", i):
+            i = _skip_block_comment(code, i)
+        elif code[i] == '"':
+            i = _skip_string(code, i)
+        elif (raw_end := _try_skip_raw_string_any(code, i)) is not None:
+            i = raw_end
+        elif code[i] == "'":
+            i = _skip_char_or_lifetime(code, i)
+        elif code[i] == open_ch:
+            depth += 1
+            i += 1
+        elif code[i] == close_ch:
+            depth -= 1
+            i += 1
+            if depth == 0:
+                return i
+        else:
+            i += 1
+    return i
+
+
+def _parse_rust_module_file(code: str) -> tuple[bool, list[tuple[list[tuple[str, str | None]], str, str | None, bool]], list[tuple[str, bool]]]:
+    """Parse one Rust file for:
+    - ``has_inner_cfg_test``: whether the file itself has ``#![cfg(test)]`` (top-level)
+    - ``out_of_line_mods``: list of ``(inline_scope_chain, mod_name, path_attr, is_cfg_test)``
+      where ``inline_scope_chain`` is a list of ``(inline_mod_name, inline_path_attr)``
+    - ``includes``: list of ``(include_rel_path, is_cfg_test_context)``
+    """
+    n = len(code)
+    i = 0
+    has_inner_cfg_test = False
+    out_of_line_mods: list[tuple[list[tuple[str, str | None]], str, str | None, bool]] = []
+    includes: list[tuple[str, bool]] = []
+
+    # Stack of open braces: each entry is either None (non-mod block) or
+    # (inline_mod_name, inline_path_attr, inherited_cfg_test).
+    brace_stack: list[tuple[str, str | None, bool] | None] = []
+    pending_attrs: list[tuple[bool, str | None]] = []
+
+    def current_scope() -> tuple[list[tuple[str, str | None]], bool]:
+        chain: list[tuple[str, str | None]] = []
+        in_test = False
+        for entry in brace_stack:
+            if entry is not None:
+                chain.append((entry[0], entry[1]))
+                if entry[2]:
+                    in_test = True
+        return chain, in_test
+
+    def in_mod_item_position() -> bool:
+        # True if every enclosing brace is an inline `mod ... { ... }` block
+        return all(entry is not None for entry in brace_stack)
+
+    while i < n:
+        if code[i].isspace():
+            i += 1
+            continue
+        if code.startswith("//", i):
+            i = _skip_line_comment(code, i)
+            continue
+        if code.startswith("/*", i):
+            i = _skip_block_comment(code, i)
+            continue
+        if code[i] == '"':
+            i = _skip_string(code, i)
+            pending_attrs.clear()
+            continue
+        raw_end = _try_skip_raw_string_any(code, i)
+        if raw_end is not None:
+            i = raw_end
+            pending_attrs.clear()
+            continue
+        if code[i] == "'":
+            i = _skip_char_or_lifetime(code, i)
+            pending_attrs.clear()
+            continue
+
+        # Inner attribute `#![...]`
+        if code.startswith("#![", i):
+            end = _read_balanced(code, i + 2, "[", "]")
+            is_ct, _ = _parse_attr_inner(code[i + 3 : end - 1])
+            if is_ct and not brace_stack:
+                has_inner_cfg_test = True
+            i = end
+            continue
+
+        # Outer attribute `#[...]`
+        if code.startswith("#[", i):
+            end = _read_balanced(code, i + 1, "[", "]")
+            pending_attrs.append(_parse_attr_inner(code[i + 2 : end - 1]))
+            i = end
+            continue
+
+        if code[i] == "{":
+            brace_stack.append(None)
+            pending_attrs.clear()
+            i += 1
+            continue
+
+        if code[i] == "}":
+            if brace_stack:
+                brace_stack.pop()
+            pending_attrs.clear()
+            i += 1
+            continue
+
+        # Identifier / keyword
+        if code[i].isalpha() or code[i] == "_":
+            j = i + 1
+            while j < n and (code[j].isalnum() or code[j] == "_"):
+                j += 1
+            ident = code[i:j]
+
+            # Visibility prefix before `mod`: `pub` or `pub(...)`
+            if ident == "pub" and in_mod_item_position():
+                k = _skip_ws_and_comments(code, j)
+                if k < n and code[k] == "(":
+                    k = _read_balanced(code, k, "(", ")")
+                    k = _skip_ws_and_comments(code, k)
+                if code.startswith("mod", k) and (k + 3 == n or not (code[k + 3].isalnum() or code[k + 3] == "_")):
+                    i = k
+                    continue
+                pending_attrs.clear()
+                i = j
+                continue
+
+            # `mod <name>;` or `mod <name> { ... }`
+            if ident == "mod" and in_mod_item_position():
+                k = _skip_ws_and_comments(code, j)
+                m_name = _IDENT_RE.match(code, k)
+                if m_name:
+                    mod_name = m_name.group(1)
+                    k2 = _skip_ws_and_comments(code, k + len(mod_name))
+                    attrs_cfg_test = any(a[0] for a in pending_attrs)
+                    path_attr = next((a[1] for a in reversed(pending_attrs) if a[1] is not None), None)
+                    chain, scope_test = current_scope()
+                    eff_test = scope_test or attrs_cfg_test
+                    if k2 < n and code[k2] == ";":
+                        out_of_line_mods.append((chain, mod_name, path_attr, eff_test))
+                        pending_attrs.clear()
+                        i = k2 + 1
+                        continue
+                    if k2 < n and code[k2] == "{":
+                        brace_stack.append((mod_name, path_attr, eff_test))
+                        pending_attrs.clear()
+                        i = k2 + 1
+                        continue
+                pending_attrs.clear()
+                i = j
+                continue
+
+            # `include!("...")` inside any scope (e.g. `#[cfg(test)] mod p1_tests { include!("p1_tests.rs"); }`)
+            if ident == "include":
+                k = _skip_ws_and_comments(code, j)
+                if k < n and code[k] == "!":
+                    k2 = _skip_ws_and_comments(code, k + 1)
+                    if k2 < n and code[k2] in "([{":
+                        close_ch = {"(": ")", "[": "]", "{": "}"}[code[k2]]
+                        end = _read_balanced(code, k2, code[k2], close_ch)
+                        inner = code[k2 + 1 : end - 1].strip()
+                        m_inc = re.fullmatch(r'"((?:[^"\\]|\\.)*)"', inner)
+                        if m_inc:
+                            _, scope_test = current_scope()
+                            attrs_cfg_test = any(a[0] for a in pending_attrs)
+                            includes.append((m_inc.group(1), scope_test or attrs_cfg_test))
+                        pending_attrs.clear()
+                        i = end
+                        continue
+
+            pending_attrs.clear()
+            i = j
+            continue
+
+        # Any other punctuation resets pending outer attributes
+        pending_attrs.clear()
+        i += 1
+
+    return has_inner_cfg_test, out_of_line_mods, includes
+
+
+def _resolve_mod_path(
+    owner_path: str,
+    inline_scope: list[tuple[str, str | None]],
+    mod_name: str,
+    path_attr: str | None,
+    known_paths: set[str],
+) -> str | None:
+    """Resolve a Rust out-of-line ``mod <name>;`` declaration strictly per Rust 2018+ rules."""
+    p = PurePosixPath(owner_path)
+    is_dir_mod = p.name in ("lib.rs", "main.rs", "mod.rs")
+
+    # Compute the base directory for child modules inside `inline_scope`
+    if not inline_scope:
+        if path_attr is not None:
+            # Rust Reference: `#[path = "..."]` outside inline `mod` blocks is ALWAYS
+            # relative to the directory containing the source file (`p.parent`).
+            norm = _normalize_posix(p.parent / PurePosixPath(path_attr))
+            return norm if norm is not None and norm in known_paths else None
+        base = p.parent if is_dir_mod else (p.parent / p.stem)
+    else:
+        base = p.parent if is_dir_mod else (p.parent / p.stem)
+        for idx, (scope_name, scope_path) in enumerate(inline_scope):
+            if scope_path is not None:
+                # `#[path = "..."]` on the outermost inline mod is relative to `p.parent`;
+                # nested ones are relative to the enclosing module directory.
+                anchor = p.parent if idx == 0 else base
+                base = anchor / PurePosixPath(scope_path)
+            else:
+                base = base / scope_name
+        if path_attr is not None:
+            norm = _normalize_posix(base / PurePosixPath(path_attr))
+            return norm if norm is not None and norm in known_paths else None
+
+    for cand in (base / f"{mod_name}.rs", base / mod_name / "mod.rs"):
+        norm = _normalize_posix(cand)
+        if norm is not None and norm in known_paths:
+            return norm
+    return None
+
+
+def find_out_of_line_cfg_test_paths(sources: dict[str, str]) -> set[str]:
+    """Identify out-of-line ``#[cfg(test)]`` module files, test-only ``include!`` targets, and their submodules.
+
+    Covers:
+    - Files with top-level inner attribute ``#![cfg(test)]`` (or ``#![cfg(all(..., test, ...))]``)
+    - Out-of-line ``#[cfg(test)] mod <name>;`` declarations (any attribute order,
+      with optional ``#[path = "..."]`` resolved per Rust Reference rules, and inside
+      inline ``mod <scope> { ... }`` blocks)
+    - ``include!("...")`` targets inside ``#[cfg(test)]`` modules or test-only files
+    - Transitive child ``mod <subname>;`` and ``include!("...")`` files inside test-only modules
+    """
+    known_paths = set(sources.keys())
+    parsed = {path: _parse_rust_module_file(text) for path, text in sources.items()}
+    test_only: set[str] = set()
+    queue: list[str] = []
+
+    def mark(target: str | None) -> None:
+        if target is not None and target not in test_only:
+            test_only.add(target)
+            queue.append(target)
+
+    for path, (has_inner_ct, mods, includes) in parsed.items():
+        if has_inner_ct:
+            mark(path)
+        for inline_scope, mod_name, path_attr, is_ct in mods:
+            if is_ct:
+                mark(_resolve_mod_path(path, inline_scope, mod_name, path_attr, known_paths))
+        p_parent = PurePosixPath(path).parent
+        for inc_rel, is_ct in includes:
+            if is_ct:
+                norm = _normalize_posix(p_parent / PurePosixPath(inc_rel))
+                if norm is not None and norm in known_paths:
+                    mark(norm)
+
+    while queue:
+        current = queue.pop()
+        _, mods, includes = parsed.get(current, (False, [], []))
+        for inline_scope, mod_name, path_attr, _ in mods:
+            mark(_resolve_mod_path(current, inline_scope, mod_name, path_attr, known_paths))
+        c_parent = PurePosixPath(current).parent
+        for inc_rel, _ in includes:
+            norm = _normalize_posix(c_parent / PurePosixPath(inc_rel))
+            if norm is not None and norm in known_paths:
+                mark(norm)
+
+    return test_only
+
+
 def extract_implemented_card_ids(cards_rs: Path) -> list[str]:
     """Mechanically extract implemented ``[A-E]\\d{3}`` IDs from production code."""
-    paths = sorted(cards_rs.rglob("*.rs")) if cards_rs.is_dir() else [cards_rs]
-    found: set[str] = set()
-    for path in paths:
-        source = path.read_text(encoding="utf-8")
-        prod_code = strip_cfg_test_and_comments(source)
-        found.update(CARD_ID_LITERAL_RE.findall(prod_code))
-    return sorted(found)
+    if cards_rs.is_dir():
+        paths = sorted(cards_rs.rglob("*.rs"))
+        sources = {
+            path.relative_to(cards_rs).as_posix(): path.read_text(encoding="utf-8")
+            for path in paths
+        }
+        test_only = find_out_of_line_cfg_test_paths(sources)
+        found: set[str] = set()
+        for rel, source in sources.items():
+            if rel in test_only:
+                continue
+            prod_code = strip_cfg_test_and_comments(source)
+            found.update(CARD_ID_LITERAL_RE.findall(prod_code))
+        return sorted(found)
 
+    source = cards_rs.read_text(encoding="utf-8")
+    if find_out_of_line_cfg_test_paths({cards_rs.name: source}):
+        return []
+    prod_code = strip_cfg_test_and_comments(source)
+    return sorted(set(CARD_ID_LITERAL_RE.findall(prod_code)))
 
 def normalize_trigger(trigger: str) -> str:
     return TRIGGER_ALIASES.get(trigger, trigger)

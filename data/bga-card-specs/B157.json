@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Anytime: pay animal 1, place food 1 on rounds 3/5/7, receive at round starts. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

@@ -79,7 +79,12 @@ pub struct FeedingHints {
 pub fn feeding_hints(p: &Player) -> FeedingHints {
     let discount = p.feeding_discount_per_person;
     let adult_cost = 2u32.saturating_sub(discount);
-    let newborn_cost = 1u32.saturating_sub(discount);
+    // E030 子供のおもちゃ: newborns require 2 food while the card is played;
+    // the same composition as harvest::feed keeps the hint honest.
+    let newborn_cost = crate::housing_family_exceptions_ops::e030_newborn_feeding_cost(
+        p.played_cards.iter().any(|id| id == "E030"),
+        discount,
+    );
     let owed = u32::from(p.family - p.newborns) * adult_cost + u32::from(p.newborns) * newborn_cost;
     let mut options = vec![FeedOptionHint {
         source: FeedSource::StoredFood,

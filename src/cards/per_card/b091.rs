@@ -338,6 +338,21 @@ mod tests {
         assert_eq!(field_count(&game, 0), 0);
     }
 
+    /// Without playing B091, using the Day Laborer space offers no extra
+    /// plow: the ongoing effect only applies once the occupation is played.
+    #[test]
+    fn b091_unplayed_day_laborer_plows_nothing() {
+        let mut game = b091_game();
+        let tr = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .expect("day laborer without B091 played");
+        assert!(matches!(tr, Transition::Completed));
+        assert_eq!(field_count(&game, 0), 0);
+    }
+
     /// Drive the after-worker dispatch for the card owner and return the
     /// owner plus the optional decision (rebuilt from the band suite's
     /// `b091_dispatch`; the set now comes from the per-card chain, because

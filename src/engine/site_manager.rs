@@ -114,6 +114,19 @@ impl Game {
             ),
             None,
         );
+        // E156 粘土坑所有者: a discounted (Site Manager) build is a
+        // 「建設」 for other players' Claypit Owner (printed cost).
+        crate::card_events::trigger_claypit_owner_improvement(
+            player_id,
+            &mut self.public.players,
+            &option.improvement.cost(),
+        )?;
+        // C137 炭焼き: a baking major build is a 「建設」 event for every
+        // seat holding the card; the builder's own seat fires too.
+        crate::card_events::trigger_charcoal_burner_for_major(
+            &mut self.public.players,
+            option.improvement,
+        )?;
         Ok(())
     }
 }

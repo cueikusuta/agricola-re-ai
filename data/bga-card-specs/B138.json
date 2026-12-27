@@ -121,7 +121,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Interpretation confirmed (Compendium v4.1): mandatory pre-use 1-food payment blocks 0-food opponents from using a wood accumulation space with >=5 wood. Kept needs_resolution due to missing inter-player tax vocabulary."
   }
 }

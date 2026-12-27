@@ -5,16 +5,27 @@ mod card_choice_tests {
     use super::super::*;
     use crate::cards::{CardDefinition, CardEffect, CardKind};
 
-    #[test]
-    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
-        use crate::model::Config;
-        use crate::pending::{PendingKind, PendingResolution, Transition};
+    fn e122_before_improvement(players: usize, minor: &str) -> Game {
+        after_opening_occupation(
+            players,
+            minor,
+            "E122",
+            crate::cards::card_set_for_game(players, true),
+        )
+    }
 
-        let set = crate::cards::card_set_for_game(2, true);
-        let mut hands = vec![Vec::new(); 2];
+    fn after_opening_occupation(
+        players: usize,
+        minor: &str,
+        occupation: &str,
+        set: crate::cards::CardSet,
+    ) -> Game {
+        use crate::model::Config;
+
+        let mut hands = vec![Vec::new(); players];
         for (kind, chosen) in [
-            (CardKind::Occupation, "E122"),
-            (CardKind::MinorImprovement, "A016"),
+            (CardKind::Occupation, occupation),
+            (CardKind::MinorImprovement, minor),
         ] {
             let mut ids: Vec<_> = set
                 .definitions
@@ -24,6 +35,10 @@ mod card_choice_tests {
                 .collect();
             let first = ids.iter().position(|id| id == chosen).unwrap();
             ids.swap(0, first);
+            if players == 3 && kind == CardKind::Occupation {
+                let salesman = ids.iter().position(|id| id == "E144").unwrap();
+                ids.swap(7, salesman);
+            }
             for (seat, hand) in hands.iter_mut().enumerate() {
                 hand.extend_from_slice(&ids[seat * 7..(seat + 1) * 7]);
             }
@@ -32,7 +47,7 @@ mod card_choice_tests {
             .find_map(|seed| {
                 let g = Game::with_cards_and_hands_with_start_player(
                     Config {
-                        players: 2,
+                        players,
                         seed,
                         ..Config::default()
                     },
@@ -51,16 +66,143 @@ mod card_choice_tests {
             .apply(Action {
                 space: Space::Lessons,
                 detail: Detail::PlayOccupation {
-                    card_id: "E122".into(),
+                    card_id: occupation.into(),
                 },
             })
             .unwrap();
+        if players == 3 {
+            original
+                .apply(Action {
+                    space: Space::ExtraLessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "E144".into(),
+                    },
+                })
+                .unwrap();
+        }
         original
             .apply(Action {
                 space: Space::Fishing,
                 detail: Detail::None,
             })
             .unwrap();
+        original
+    }
+
+    #[test]
+    fn c126_final_worker_preserves_custom_harvest_policy() {
+        struct CustomHarvest;
+        impl HarvestDetailPolicy for CustomHarvest {
+            fn plan_feeding(&self, _: &Observation) -> crate::harvest::FeedingPlan {
+                panic!("the interrupted action must not start feeding")
+            }
+        }
+        let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            crate::cards::verified_band_c_cards()
+                .into_iter()
+                .filter(|card| card.id == "C126"),
+        );
+        let minor = set
+            .definitions
+            .iter()
+            .find(|card| card.kind == CardKind::MinorImprovement)
+            .unwrap()
+            .id
+            .clone();
+        let mut game = after_opening_occupation(2, &minor, "C126", set);
+        for space in [
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!((game.public.round, game.public.active_player), (4, 0));
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+        assert!(game.will_harvest_after_work());
+        assert!(!CustomHarvest.permits_default_resume_harvest());
+        assert!(matches!(
+            game.clone().apply_with_decisions(action.clone()).unwrap(),
+            crate::pending::Transition::Paused(offer)
+                if matches!(&offer.kind, crate::pending::PendingKind::ChooseTriggerOrder { triggers, .. } if triggers.iter().any(|(id, _, _)| id == "C126"))
+        ));
+        let saved = game.save_json().unwrap();
+        assert!(apply_policy_action(&mut game, action, &CustomHarvest).is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+    }
+
+    #[test]
+    fn e122_chains_with_another_players_e144_gain() {
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut game = e122_before_improvement(3, "B053");
+        game.public.players[0].supply.grain = 1;
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "B053".into(),
+            },
+        };
+        let policy = &crate::harvest::SimpleHarvestDetails;
+        let mut human = game.clone();
+        let mut step = human
+            .apply_with_plans(action.clone(), None, None, policy)
+            .unwrap();
+        let mut saw_gain = false;
+        let mut saw_salesman = false;
+        while let Transition::Paused(offer) = step {
+            let answer = match &offer.kind {
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } if source_card == "E122" => {
+                    assert!(!saw_gain);
+                    saw_gain = true;
+                    assert!(offer.kind.default_resolution().is_none());
+                    PendingResolution::ChooseGain {
+                        chosen: options
+                            .iter()
+                            .find(|c| c.good == Good::Wood)
+                            .unwrap()
+                            .clone(),
+                    }
+                }
+                PendingKind::ChooseGain { source_card, .. } if source_card == "E144" => {
+                    assert_eq!(offer.player, 1);
+                    assert!(!saw_salesman);
+                    saw_salesman = true;
+                    offer.headless_default_resolution().unwrap()
+                }
+                _ => offer.headless_default_resolution().unwrap(),
+            };
+            step = human.resolve_pending_and_resume(answer).unwrap();
+        }
+        assert!(saw_gain && saw_salesman);
+        apply_policy_action(&mut game, action, policy).unwrap();
+        assert_eq!(game.save_json().unwrap(), human.save_json().unwrap());
+    }
+
+    #[test]
+    fn e122_cpu_records_its_own_gain_without_removing_the_human_choice() {
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut original = e122_before_improvement(2, "A016");
         let action = Action {
             space: Space::MajorImprovement,
             detail: Detail::PlayMinor {
@@ -181,6 +323,38 @@ mod card_choice_tests {
             Game::load_json(&cpu_save).unwrap().save_json().unwrap(),
             cpu_save
         );
+    }
+
+    #[test]
+    fn e125_lessons_policies_supply_the_mandatory_building_resource() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        // Leave only the real E125 in the acting seat's hand. Keep every
+        // other card in the partition so the engine can validate the play.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "E125");
+        }
+        game.cards.undealt.retain(|id| id != "E125");
+        game.cards.undealt.append(&mut game.cards.hands[seat]);
+        game.cards.hands[seat].push("E125".into());
+        let obs = game.observation(seat).unwrap();
+        let action = SimpleDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(
+            action.detail,
+            Detail::PlayOccupationChoice {
+                card_id: "E125".into(),
+                option: 0,
+            }
+        );
+        let ranked = CardChoiceDetails.produce(&obs, Space::Lessons).unwrap();
+        assert_eq!(ranked, action);
+        let wood = game.public.players[seat].supply.wood;
+        let quota = game.public.work_quota[seat];
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, wood + 1);
+        assert_eq!(game.public.work_quota[seat], quota + 1);
+        game.validate().unwrap();
     }
 
     #[test]

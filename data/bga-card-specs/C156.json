@@ -58,7 +58,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: on play, add 1 cattle from general supply to Cattle Market, then gain 1 grain and 1 food per cattle on Cattle Market. Kept needs_resolution due to missing space-add operation and count source."
   }
 }

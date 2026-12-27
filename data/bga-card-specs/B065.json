@@ -141,7 +141,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Mapping confirmed (Compendium v4.1): paid wood/clay/stone places 1 grain on next 2/3/4 round spaces respectively. Kept needs_resolution due to OR-choice play.cost and paid-material-dependent vocabulary gap."
   }
 }

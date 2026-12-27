@@ -209,6 +209,7 @@ fn check_player_invariants(
     player: &Player,
     work_quota: u8,
     workers_placed: u8,
+    granted_persons: u8,
     out: &mut Vec<InvariantViolation>,
 ) {
     if player.farm.len() != FARM_CELLS {
@@ -275,7 +276,10 @@ fn check_player_invariants(
         ));
     }
 
-    if work_quota > player.family || workers_placed > work_quota {
+    // E093 牽引役 (Motivator) may add one round-only person from the supply
+    // on top of the family (`PublicState::temporary_workers`); the temporary
+    // ledger is the only source allowed to lift this bound.
+    if work_quota > player.family.saturating_add(granted_persons) || workers_placed > work_quota {
         out.push(InvariantViolation::new(
             "WORKER_QUOTA_BOUNDS",
             "RE2016-HARVEST-FEEDING",
@@ -525,7 +529,8 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
     for (idx, player) in p.players.iter().enumerate() {
         let quota = p.work_quota.get(idx).copied().unwrap_or(0);
         let placed = p.workers_placed.get(idx).copied().unwrap_or(0);
-        check_player_invariants(idx, player, quota, placed, &mut violations);
+        let granted = p.granted_persons(idx);
+        check_player_invariants(idx, player, quota, placed, granted, &mut violations);
     }
 
     violations

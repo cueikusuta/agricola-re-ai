@@ -9,12 +9,18 @@ on:
       # Exercise the actual browser when either UI markup or its Web API changes.
       - 'web/**'
       - 'src/web.rs'
+      - 'src/web/**'
+      - '!src/web/tests.rs'
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   browser-smoke:
