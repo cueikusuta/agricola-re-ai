@@ -202,12 +202,17 @@ fn c136_band_definition_matches_printed_table() {
                 good,
                 thresholds,
                 fence_spaces,
+                build_fences_action,
             } => {
                 assert_eq!(
                     effect.public_tag(),
                     "on_play_unstarted_rounds_wood_and_fence"
                 );
                 assert_eq!(*fence_spaces, 0, "C136 prints no free fence spaces");
+                assert!(
+                    !*build_fences_action,
+                    "C136 prints no normal-cost Build Fences action"
+                );
                 Some(
                     thresholds
                         .iter()

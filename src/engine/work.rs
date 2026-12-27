@@ -499,7 +499,23 @@ impl Game {
         } else {
             0
         };
-        if repeat || simultaneous_repeat {
+        // A094 怠惰な種まき (Lazy Sowman): a declined unconditional Sow owes one
+        // follow-up placement, which the printed 「すぐに」 makes the owner's
+        // next turn — no other player is interleaved, the same shape B024's
+        // consecutive placement uses. Opening the stage also lets that next
+        // placement enter an occupied action space (`occupancy_ignore_allowed`).
+        let a094_declined = self.a094_stage(current) == A094_STAGE_DECLINED;
+        let a094_repeat =
+            a094_declined && self.public.workers_placed[current] < self.public.work_quota[current];
+        if a094_repeat {
+            self.set_a094_stage(current, A094_STAGE_PLACING);
+        } else if a094_declined {
+            // Defensive: an owed placement with no person left cannot happen
+            // (the decline required two unplaced persons), but a stale stage
+            // must never leak into the next round's turns.
+            self.set_a094_stage(current, A094_STAGE_IDLE);
+        }
+        if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
@@ -818,6 +834,41 @@ impl Game {
         );
     }
 
+    /// B022 Walking Boots: on play, gain is handled by OnPlayGain; here grant
+    /// 1 temporary worker from supply usable this round only. Recorded with
+    /// RemoveFromGame so it never joins family/feeding/scoring. The round
+    /// boundary clears the ledger (removed from game). Guard: B022 in played
+    /// area, family < 5 (a person left in supply), no existing B022 grant.
+    pub(crate) fn grant_b022_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "B022")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+        });
+        if !eligible {
+            return;
+        }
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022"))
+        {
+            return;
+        }
+        if let Some(q) = self.public.work_quota.get_mut(player) {
+            *q = (*q).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "B022",
+            TemporaryWorkerReturnPolicy::RemoveFromGame,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
@@ -941,6 +992,37 @@ impl Game {
             substitution_plan,
             played_on_space,
             false,
+            None,
+            None,
+        )
+    }
+
+    /// Play an occupation while treating `in_flight_space` as the current
+    /// worker placement for validation and on-play effects. This is used by
+    /// E131, whose AfterWorker decision is resolved before the engine commits
+    /// the placement. The space is only an overlay; it is not committed here.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn play_occupation_with_fee_and_in_flight(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+        in_flight_space: Option<Space>,
+        owner_spaces: std::collections::BTreeSet<Space>,
+    ) -> Result<()> {
+        self.play_occupation_with_fee_impl(
+            id,
+            card_id,
+            chosen_option,
+            fee,
+            substitution_plan,
+            played_on_space,
+            false,
+            in_flight_space,
+            Some(owner_spaces),
         )
     }
 
@@ -965,6 +1047,8 @@ impl Game {
             None,
             played_on_space,
             true,
+            None,
+            None,
         )
     }
 
@@ -978,6 +1062,8 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         played_on_space: Option<Space>,
         replace_printed_cost: bool,
+        in_flight_space: Option<Space>,
+        owner_spaces: Option<std::collections::BTreeSet<Space>>,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
@@ -1054,6 +1140,17 @@ impl Game {
         // event dispatch; ordinary occupation plays retain their original path.
         if replace_printed_cost {
             self.pay_for_replacement_food_cost(id, card_id, remaining_fee)?;
+        } else if owner_spaces.is_some() || in_flight_space.is_some() {
+            self.pay_for_card_play_with_cost_option_and_in_flight(
+                id,
+                card_id,
+                crate::cards::CardKind::Occupation,
+                remaining_fee,
+                substitution_plan,
+                None,
+                in_flight_space,
+                owner_spaces.as_ref(),
+            )?;
         } else {
             self.pay_for_card_play(
                 id,
@@ -1113,12 +1210,28 @@ impl Game {
         };
         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
         self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases for the new card only. Detach the
+        // transient set before mutable card-play dispatch so no borrow of
+        // `PublicState` crosses that call. E131's overlay is never committed.
+        let mut placements = crate::model::owned_card_play_spaces(
+            &self.public.used_by_player,
+            &self.public.space_occupancy_ledger,
+            id,
+            card_id,
+            in_flight_space,
+        );
+        if let Some(space) = in_flight_space {
+            // B004's count already includes this worker above. This overlay
+            // only adds set visibility and preserves the existing accumulation
+            // and Paper Knife metadata.
+            placements = placements.with_in_flight_space(space);
+        }
+        let placements = placements.into_owned();
         // Occupations that declare `CardEffect::CardActionSpace` (C162 森林所有者)
         // open their typed space here: the improvement path registers such
         // spaces in `apply_post_play_engine_effects`, but occupation plays have
         // no post-play engine hook, so the declared space would never register.
         self.register_card_action_spaces(id, card_id);
-        // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
         crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
@@ -1131,13 +1244,7 @@ impl Game {
             &mut self.public.improvement_market,
             &mut self.delayed_well,
             self.public.round,
-            crate::model::owned_card_play_spaces(
-                &self.public.used_by_player,
-                &self.public.space_occupancy_ledger,
-                id,
-                card_id,
-                None,
-            ),
+            placements,
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
@@ -1529,6 +1636,50 @@ impl Game {
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
+        crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: &self.card_set,
+            hand: &mut self.cards.hands[player],
+            player: &mut self.public.players[player],
+            id: card_id,
+            kind,
+            context,
+            extra_food,
+            substitution_plan,
+            cost_option,
+            e123_stacks: Some(&mut self.public.card_stacks),
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pay_for_card_play_with_cost_option_and_in_flight(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        kind: crate::cards::CardKind,
+        extra_food: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        cost_option: Option<usize>,
+        in_flight_space: Option<Space>,
+        owner_spaces: Option<&std::collections::BTreeSet<Space>>,
+    ) -> Result<()> {
+        let mut worker_spaces =
+            owner_spaces.cloned().or_else(|| {
+                self.public.used_by_player.get(player).cloned().or_else(|| {
+                    in_flight_space.map(|space| std::collections::BTreeSet::from([space]))
+                })
+            });
+        if let (Some(spaces), Some(space)) = (worker_spaces.as_mut(), in_flight_space) {
+            spaces.insert(space);
+        }
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            worker_spaces.as_ref(),
         )
         .with_card_counters(self.public.card_accumulations.get(&player))
         .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
@@ -1973,7 +2124,14 @@ impl Game {
                             );
                         }
                         let round = self.public.round;
-                        grow(&mut self.public.players[id], true, round)?;
+                        let extra_residence_slots =
+                            self.d085_residence_slots(&self.public.players[id]);
+                        grow_with_extra_capacity(
+                            &mut self.public.players[id],
+                            true,
+                            round,
+                            extra_residence_slots,
+                        )?;
                     }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
@@ -2666,13 +2824,12 @@ impl Game {
                 }
                 // Get player reference first for grow check
                 let round = self.public.round;
+                let extra_residence_slots = self.d085_residence_slots(&self.public.players[id]);
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                // E151 is authorized only by the checked worker path and is
-                // consumed there; this flag does not leak into nested effects.
-                grow(p, !delivery_nurse, round)?;
+                grow_with_extra_capacity(p, !delivery_nurse, round, extra_residence_slots)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
