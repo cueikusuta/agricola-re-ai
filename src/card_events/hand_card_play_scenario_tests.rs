@@ -86,7 +86,9 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
         displaced.append(seat_hand);
     }
     game.cards.undealt.retain(|id| !moved.contains(id));
-    game.cards.undealt.extend(displaced.into_iter().filter(|id| !moved.contains(id)));
+    game.cards
+        .undealt
+        .extend(displaced.into_iter().filter(|id| !moved.contains(id)));
     game.cards.hands[0] = moved;
     let owner = &mut game.public.players[0];
     owner.played_cards.push(SOURCE.to_string());
