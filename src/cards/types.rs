@@ -2022,6 +2022,13 @@ pub enum CardRequirement {
     /// existing variants' serialized representation and saved-game bytes
     /// are unchanged.
     MaximumFamilyMembers(u8),
+    /// C003 馬車旅行 (Carriage Trip): the owner must still have at least one
+    /// unplaced person at play time (`has_unplaced_person`). Judged by the
+    /// play validator from the public state (`work_quota - workers_placed`);
+    /// the boardless context reports `None` and fails closed. Appended at the
+    /// enum tail so existing variants' serialized representation and
+    /// saved-game bytes are unchanged.
+    HasUnplacedPerson,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

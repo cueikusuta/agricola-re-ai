@@ -287,6 +287,11 @@ pub(super) fn handle_prerequisite(
         // carries the public table), so the arm defers like
         // `MinimumPlayers`/`MaximumPlayers` do.
         crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(_) => true,
+        // C003 馬車旅行: the owner's unplaced-person count is judged before
+        // payment in `play_validate_pay_with_plan` from the public quota and
+        // placed counters. This post-placement dispatch sees only the card
+        // owner, so it defers like `WorkerOnSpace` does.
+        crate::cards::CardRequirement::HasUnplacedPerson => true,
     };
 
     if !ok {

@@ -217,7 +217,6 @@ impl RegisteredCard {
                 effect,
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
-                    | OnPlayCarriageTrip
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }

@@ -1406,8 +1406,7 @@ fn on_play_condition_holds(
         CardEffect::OnPlayBuildMajorImprovement { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
-        | CardEffect::OnPlayFurrows
-        | CardEffect::OnPlayCarriageTrip => false,
+        | CardEffect::OnPlayFurrows => false,
         CardEffect::OnPlayRenovate { .. } => true,
         CardEffect::OnPlayExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayGainAnimal { .. } => {
@@ -1445,6 +1444,7 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
         | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+        | CardEffect::OnPlayCarriageTrip
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. } => true,

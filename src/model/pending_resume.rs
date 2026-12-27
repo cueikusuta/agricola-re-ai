@@ -1818,6 +1818,14 @@ impl Game {
                 // canonical Paper Knife parent/child protocol. It is the
                 // last of E097's two plays, so no deferred minor remains.
                 let paper_knife = card_id == "A003" && Self::e097_work_offer(pending);
+                let unplaced_people = self
+                    .public
+                    .work_quota
+                    .get(owner)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_sub(self.public.workers_placed.get(owner).copied().unwrap_or(0))
+                    .saturating_sub(1);
                 let context = crate::cards::CardPlayContext::with_worker_spaces(
                     self.public.round,
                     Some(crate::model::owned_used_spaces(
@@ -1825,7 +1833,8 @@ impl Game {
                         owner,
                     )),
                 )
-                .with_card_counters(self.public.card_accumulations.get(&owner));
+                .with_card_counters(self.public.card_accumulations.get(&owner))
+                .with_unplaced_people(Some(unplaced_people));
                 crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
                     set: &self.card_set,
                     hand: &mut self.cards.hands[owner],
@@ -2001,6 +2010,44 @@ impl Game {
                 Ok(())
             }
         }
+    }
+
+    /// C003 馬車旅行 (Carriage Trip), confirmed follow-up: grant the owner
+    /// the immediate extra placement through `immediate_extra_worker_player`.
+    /// The offer is created only when a person remains after the current
+    /// placement; the check is repeated here inside the caller's snapshot
+    /// transaction. A decline changes nothing.
+    fn apply_c003_carriage_trip(
+        &mut self,
+        player: usize,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("C003 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("C003 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let left_neighbor = (player + 1) % self.public.players.len();
+        if !self
+            .cards
+            .hands
+            .get(left_neighbor)
+            .is_some_and(|hand| hand.iter().any(|id| id == "C003"))
+        {
+            return Err("C003 was not passed to the left neighbor".into());
+        }
+        let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
+        let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
+        if placed.saturating_add(1) >= quota {
+            return Err("C003 requires another unplaced person".into());
+        }
+        self.immediate_extra_worker_player = Some(player);
+        Ok(())
     }
 
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
@@ -3037,6 +3084,25 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid basket chair follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_c003_offer() {
+                    // C003 馬車旅行: shape-check only here; the confirmed
+                    // extra placement grant runs in `apply_c003_carriage_trip`
+                    // just before `resume_post_work` commits the placement.
+                    let crate::pending::Continuation::PostWork { player, .. } =
+                        &pending.continuation
+                    else {
+                        return Err("C003 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid carriage trip follow-up".into());
                     }
                     return Ok(());
                 }
