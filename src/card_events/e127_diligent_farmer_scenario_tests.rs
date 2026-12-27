@@ -79,7 +79,7 @@ fn game_with_e127_in_seat0_hand() -> Game {
     // E127 is added from the shared definition list.
     if set.definition(CARD).is_none() {
         set.definitions.extend(
-            crate::cards::new_mechanism_card_definitions(2)
+            crate::cards::verified_band_e_cards()
                 .into_iter()
                 .filter(|card| card.id == CARD),
         );
