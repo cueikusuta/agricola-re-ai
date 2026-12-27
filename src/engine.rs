@@ -1,4 +1,15 @@
 //! Transactional rule application. Detail policies live outside this module.
+#[cfg(test)]
+std::thread_local! {
+    static MISSING_HEADLESS_DEFAULT: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_missing_headless_default() -> Option<String> {
+    MISSING_HEADLESS_DEFAULT.with(|slot| slot.borrow_mut().take())
+}
+
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
@@ -2104,6 +2115,7 @@ impl Game {
         if carpenter.is_none()
             && !four_player_offer
             && !archway_offer
+            && crate::returning_home::curator_effects(self).is_empty()
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
@@ -2330,6 +2342,7 @@ impl Game {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::curator_effects(self));
                 effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
@@ -3782,7 +3795,8 @@ impl Game {
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.c071_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -3859,6 +3873,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.c071_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
@@ -3870,13 +3885,36 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().or_else(|| {
+                let default = pending.headless_default_resolution().or_else(|| {
                     if matches!(mode, WorkResolution::LiveWebRoundBoundary) {
                         self.wares_salesman_cpu_prefix_default(pending)
                     } else {
                         None
                     }
-                }).ok_or(
+                });
+                #[cfg(test)]
+                if default.is_none() {
+                    // Test-only diagnostics: do not expose the offered
+                    // hand/options or alter the public error contract.
+                    let kind = serde_json::to_value(&pending.kind).unwrap_or_default();
+                    let tag = kind["kind"].as_str().unwrap_or("unknown");
+                    let owner = self.public.players.get(pending.player);
+                    let source = kind["source_card"]
+                        .as_str()
+                        .filter(|id| {
+                            owner.is_some_and(|p| {
+                                p.played_cards.iter().any(|played| played.as_str() == *id)
+                            })
+                        })
+                        .unwrap_or("not_public");
+                    MISSING_HEADLESS_DEFAULT.with(|slot| {
+                        *slot.borrow_mut() = Some(format!(
+                            "round={} owner={} kind={} public_source={}",
+                            self.public.round, pending.player, tag, source
+                        ));
+                    });
+                }
+                default.ok_or(
                     "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
                 )?
             };

@@ -28,13 +28,59 @@ jobs:
     name: Detect changed files
     runs-on: ubuntu-24.04
     outputs:
-      rust: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
-      data_specs: ${{ (steps.special.outputs.data_specs == 'true' || (github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true')) && 'true' || 'false' }}
-      runtime: ${{ ((github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
+      data_specs: ${{ (steps.special.outputs.data_specs == 'true' || steps.verified_data_specs.outputs.verified == 'true') && 'true' || 'false' }}
+      runtime: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
+      # An explicit input is not authorization to skip Rust/runtime checks.
+      # Only the status-only ledger bot branch may use this dispatch path.
+      - name: Require canonical ledger dispatch ref
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/ledger-sync/auto && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@v6
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true' }}
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify status-only ledger dispatch commit
+        id: verified_data_specs
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.data_specs_only == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/ledger-sync/auto && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          read -r -a parents <<< "$(git show -s --format=%P "$GITHUB_SHA")"
+          [[ "${#parents[@]}" == 1 ]]
+          parent="${parents[0]}"
+          [[ "$parent" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$parent^{commit}"
+          [[ "$(git show -s --format=%ae "$GITHUB_SHA")" == '41898282+github-actions[bot]@users.noreply.github.com' ]]
+          [[ "$(git show -s --format=%s "$GITHUB_SHA")" == 'chore(ledger): 台帳の implementation_status をコード実態へ機械同期' ]]
+          # Use GitHub's exact-SHA ancestry comparison to avoid a full clone.
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]]
+          ancestry="$(gh api "repos/$GITHUB_REPOSITORY/compare/$parent...$main_sha" --jq '[.status,.merge_base_commit.sha] | @tsv')"
+          read -r comparison merge_base <<< "$ancestry"
+          [[ "$comparison" == ahead || "$comparison" == identical ]]
+          [[ "$merge_base" == "$parent" ]]
+          # Prove the checkout's executable scripts are unchanged from that
+          # trusted parent BEFORE invoking its existing status-only verifier.
+          unexpected_paths="$(git diff --name-only --no-renames "$parent" "$GITHUB_SHA" -- . ':(exclude)data/bga-card-base-ledger.csv' ':(exclude)data/bga-card-specs/**')"
+          [[ -z "$unexpected_paths" ]]
+          mode_changes="$(git diff --summary --no-renames "$parent" "$GITHUB_SHA")"
+          [[ -z "$mode_changes" ]]
+          python3 scripts/sync_card_ledger.py --verify-generated-commit "$GITHUB_SHA"
+          echo 'verified=true' >> "$GITHUB_OUTPUT"
       # On pull_request, dorny/paths-filter queries the GitHub API directly and
       # does not need a git clone. Only check out a shallow 2-commit history on push.
       - uses: actions/checkout@v6

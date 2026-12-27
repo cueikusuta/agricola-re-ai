@@ -325,4 +325,101 @@ mod tests {
         assert_eq!(resolved.get(&Good::Clay), Some(&1));
         assert_eq!(resolved.get(&Good::Food), Some(&1));
     }
+    #[test]
+    fn e060_and_forest_school_pay_distinct_parts_of_real_extra_lessons_fee() {
+        use crate::model::CostSubstitutionScope;
+        let mut set = card_set_for_game(3, true);
+        let named = ["A028", "E060", "A104"];
+        set.definitions.sort_by_key(|card| !named.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 3];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 3, seed: 3732, additional_action_space_enabled: false },
+            set, hands, 0,
+        ).unwrap();
+        for (space, detail) in [
+            (Space::Forest, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: "A028".into() }),
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: "E060".into() }),
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.active_player, 0);
+        let before = game.public.players[0].supply.clone();
+        assert!(before.wood >= 1 && before.clay >= 1);
+        let plan = CostSubstitutionPlan::new(vec![
+            CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Wood, amount: 1 },
+            CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Clay, amount: 1 },
+        ]);
+        let quote = BTreeMap::from([(Good::Food, 2)]);
+        let player = &game.public.players[0];
+        assert!(player.enumerate_cost_substitution_plans(CostSubstitutionScope::OccupationCost, &quote).contains(&plan)
+            || player.enumerate_cost_substitution_plans(CostSubstitutionScope::OccupationCost, &quote)
+                .iter().any(|offered| offered.substitutions.len() == 2 && plan.substitutions.iter().all(|entry| offered.substitutions.contains(entry))));
+        assert_eq!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &quote, Some(&plan)).unwrap(),
+            BTreeMap::from([(Good::Wood, 1), (Good::Clay, 1)]));
+        let illegal = CostSubstitutionPlan::new(vec![
+            CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Clay, amount: 1 },
+            CostSubstitutionEntry { material_from: Good::Food, material_to: Good::Reed, amount: 1 },
+        ]);
+        assert!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &quote, Some(&illegal)).unwrap_err().contains("one resource"));
+        game.apply(Action {
+            space: Space::ExtraLessons,
+            detail: Detail::WithCostSubstitution {
+                detail: Box::new(Detail::PlayOccupation { card_id: "A104".into() }),
+                plan,
+            },
+        }).unwrap();
+        let after = &game.public.players[0].supply;
+        assert_eq!((after.wood, after.clay, after.food), (before.wood - 1, before.clay - 1, before.food));
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, game.public);
+    }
+
+    #[test]
+    fn e060_automatic_overlap_retries_the_one_resource_before_a028() {
+        use crate::model::CostSubstitutionScope;
+        let mut player = crate::model::Player::new(0, 0);
+        crate::alt_action_access::register_occupation_cost_substitution(
+            &mut player,
+            crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+        );
+        player.cost_substitutions.push(crate::model::CostSubstitutionRule {
+            scope: CostSubstitutionScope::OccupationCost,
+            material_from: Good::Food,
+            material_to: Good::Wood,
+            max_per_action: None,
+        });
+        player.supply.wood = 1;
+        let fee = BTreeMap::from([(Good::Food, 2)]);
+        let legacy_explicit = CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+            material_from: Good::Food, material_to: Good::Wood, amount: 2,
+        }]);
+        assert!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, Some(&legacy_explicit)).is_err());
+        assert_eq!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, None).unwrap(), BTreeMap::from([(Good::Wood, 1)]));
+        player.supply.wood = 2;
+        // A successful old automatic payment remains byte-for-byte the same.
+        assert_eq!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &fee, None).unwrap(), BTreeMap::from([(Good::Wood, 2)]));
+        player.supply.wood = 1;
+        assert!(player.resolve_cost_with_substitution_plan(CostSubstitutionScope::OccupationCost, &BTreeMap::from([(Good::Food, 3)]), None).is_err());
+    }
+
 }
