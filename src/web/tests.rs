@@ -10256,7 +10256,6 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
     assert_eq!(results[1], results[2]);
 }
 
-
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     let mut set = verified_basic_card_set(2).unwrap();
@@ -10369,10 +10368,7 @@ fn c042_web_final_worker_offer_stages_before_manual_harvest() {
     session
         .resolve_decision(&json!({"decision_id":id,"confirmed":false}))
         .unwrap();
-    assert!(matches!(
-        &session.pending,
-        Some(PendingHarvest::Feeding(_))
-    ));
+    assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
 }
 
 // D159 owner entry and genuine buyer queue are live ordinary Web decisions,
