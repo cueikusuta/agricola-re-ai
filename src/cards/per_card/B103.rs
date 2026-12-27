@@ -132,7 +132,7 @@ mod tests {
                 hand.push(minors.next().expect("minor improvement for dealt hands"));
             }
         }
-        let mut game = Game::with_cards_and_hands_with_start_player(
+        let game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 2698,
