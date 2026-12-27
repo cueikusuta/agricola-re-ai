@@ -1874,6 +1874,18 @@ pub(crate) fn build_after_improvement_pay_printed_cost_pending(
     )))
 }
 
+/// E054 密輸品: chain cursor the minor-play offer parks on.
+///
+/// The value cannot be a real `effect_index`, so the `AfterMinorFromHand`
+/// resume step can tell the two situations apart:
+/// - the E054 offer itself paused (cursor carries this sentinel) -> the offer
+///   was already made for this play, so the resume must NOT make it again.
+///   E054 has no use limit, so without this marker a resolved offer would
+///   re-offer forever.
+/// - an earlier offer (E146, the plow scan) paused first, so the fresh hook
+///   never reached E054 -> the resume must still offer it.
+pub(crate) const E054_OFFER_CURSOR_EFFECT_INDEX: usize = usize::MAX;
+
 /// E054 密輸品: offer the pay-1-building-resource-for-food decision for a
 /// worker action's detail, if that detail is a minor-improvement play.
 /// Shared by the engine's fresh post-work hook and the `AfterMinorFromHand`
@@ -1911,7 +1923,7 @@ pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
     let cost = definition
         .map(|card| crate::cards::printed_minor_improvement_cost(card, round))
         .unwrap_or_default();
-    build_after_improvement_pay_printed_cost_pending(
+    let mut decision = build_after_improvement_pay_printed_cost_pending(
         &players[player],
         card_set,
         player,
@@ -1919,7 +1931,18 @@ pub(crate) fn maybe_offer_after_improvement_pay_printed_cost_for_action(
         new_card_id,
         &cost,
         true,
-    )
+    )?;
+    // Park the offer on the E054 sentinel cursor so the resume step can tell
+    // "already offered for this play" from "an earlier pause delayed it".
+    if let Some(dec) = decision.as_mut() {
+        if let Some(context) = dec.context.as_object_mut() {
+            context.insert(
+                "effect_index".to_owned(),
+                serde_json::json!(E054_OFFER_CURSOR_EFFECT_INDEX),
+            );
+        }
+    }
+    Ok(decision)
 }
 
 /// E054 密輸品 generic-scan handler: after a major improvement build, offer
