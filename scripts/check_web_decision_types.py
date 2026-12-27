@@ -7,10 +7,10 @@ This script runs four static, deterministic checks:
    "現在のWeb操作ではこの選択を扱えません".
 2. Every JSON "type" literal used by pending/engine source files is mentioned
    in the Web layer (src/web.rs / src/web/*.rs) or explicitly allowlisted.
-3. Every PendingKind enum variant is referenced by the Web layer or
-   explicitly allowlisted.
+3. Every PendingKind enum variant has a lexical code reference in the Web
+   layer or is explicitly allowlisted. This is not a semantic render/submit proof.
 4. Every variant of Custom inner op enums (currently ReturningHomeOp) is
-   referenced by the Web layer or explicitly allowlisted.
+   lexically referenced by the Web layer or explicitly allowlisted.
 """
 from __future__ import annotations
 
@@ -107,8 +107,9 @@ RETURNING_HOME_OP_ALLOWLIST = {
 CUSTOM_OP_ENUMS = (
     ("src/returning_home.rs", "ReturningHomeOp"),
 )
-PENDING_KIND_ENUM_RE = re.compile(r'pub enum PendingKind \{(.*?)\n\}', re.S)
-PENDING_KIND_REF_RE = re.compile(r'PendingKind::([A-Za-z0-9_]+)')
+PENDING_KIND_REF_RE = re.compile(r"\bPendingKind\s*::\s*([A-Za-z0-9_]+)")
+RUST_RAW_STRING_RE = re.compile(r'(?:br|cr|r)(#*)"')
+RUST_CHAR_RE = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[^\n])|[^'\\\n])'")
 EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
@@ -192,24 +193,131 @@ def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def rust_code_mask(text: str) -> str:
+    """Mask comments and literals, preserving character offsets and line breaks.
+
+    This is a lexical reference check, not a semantic Rust/Web parser.
+    """
+    masked = list(text)
+    i = 0
+    while i < len(text):
+        end = None
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            if end < 0:
+                end = len(text)
+        elif text.startswith("/*", i):
+            depth = 1
+            end = i + 2
+            while end < len(text) and depth:
+                if text.startswith("/*", end):
+                    depth += 1
+                    end += 2
+                elif text.startswith("*/", end):
+                    depth -= 1
+                    end += 2
+                else:
+                    end += 1
+            if depth:
+                raise ValueError("unterminated Rust block comment")
+        elif text[i] in "rbc" and (
+            i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")
+        ):
+            raw = RUST_RAW_STRING_RE.match(text, i)
+            if raw:
+                close = '"' + raw.group(1)
+                end = text.find(close, raw.end())
+                if end < 0:
+                    raise ValueError("unterminated Rust raw string")
+                end += len(close)
+        elif text[i] == '"':
+            end = i + 1
+            while end < len(text) and text[end] != '"':
+                end += 2 if text[end] == "\\" else 1
+            if end >= len(text):
+                raise ValueError("unterminated Rust string")
+            end += 1
+        elif text[i] == "'":
+            # A lifetime/label is not a quoted character.
+            char = RUST_CHAR_RE.match(text, i)
+            if char:
+                end = char.end()
+        if end is None:
+            i += 1
+        else:
+            for pos in range(i, end):
+                if text[pos] not in "\r\n":
+                    masked[pos] = " "
+            i = end
+    return "".join(masked)
+
+
+def balanced_end(code: str, start: int) -> int:
+    closing = {"(": ")", "[": "]", "{": "}"}
+    stack = [closing[code[start]]]
+    for i in range(start + 1, len(code)):
+        ch = code[i]
+        if ch in closing:
+            stack.append(closing[ch])
+        elif ch in ")]}":
+            if ch != stack.pop():
+                raise ValueError("mismatched delimiter in checked enum")
+            if not stack:
+                return i + 1
+    raise ValueError("unclosed delimiter in checked enum")
+
+
+def skip_space(code: str, pos: int) -> int:
+    while pos < len(code) and code[pos].isspace():
+        pos += 1
+    return pos
+
+
 def enum_variants(root: Path, rel: str, enum_name: str) -> dict[str, str]:
     path = root / rel
     if not path.is_file():
-        return {}
+        raise ValueError(f"{rel} is missing")
     text = path.read_text(encoding="utf-8")
-    pattern = re.compile(rf"pub enum {re.escape(enum_name)} \{{(.*?)\n\}}", re.S)
-    match = pattern.search(text)
-    if not match:
-        return {}
-    base_line = text.count("\n", 0, match.start(1)) + 1
+    code = rust_code_mask(text)
+    pattern = re.compile(rf"\bpub\s+enum\s+{re.escape(enum_name)}\s*\{{")
+    matches = list(pattern.finditer(code))
+    if len(matches) != 1:
+        raise ValueError(f"expected exactly one {enum_name} enum")
+    start = matches[0].end()
+    end = balanced_end(code, start - 1) - 1
     variants: dict[str, str] = {}
-    depth = 0
-    for offset, line in enumerate(match.group(1).splitlines()):
-        if depth == 0:
-            variant_match = re.match(r"    ([A-Z][A-Za-z0-9_]*)\s*[({,]", line)
-            if variant_match:
-                variants.setdefault(variant_match.group(1), f"{rel}:{base_line + offset}")
-        depth += line.count("{") + line.count("(") + line.count("[") - line.count("}") - line.count(")") - line.count("]")
+    pos = skip_space(code, start)
+    while pos < end:
+        while code[pos] == "#":
+            bracket = skip_space(code, pos + 1)
+            if code[bracket] != "[":
+                raise ValueError(f"malformed {enum_name} variant attribute")
+            pos = skip_space(code, balanced_end(code, bracket))
+        variant_match = re.match(r"[A-Z][A-Za-z0-9_]*", code[pos:end])
+        if not variant_match:
+            raise ValueError(f"unrecognized {enum_name} variant")
+        name = variant_match.group()
+        if name in variants:
+            raise ValueError(f"duplicate {enum_name} variant")
+        line = text.count("\n", 0, pos) + 1
+        variants[name] = f"{rel}:{line}"
+        pos = skip_space(code, pos + len(name))
+        if pos < end and code[pos] in "({":
+            pos = skip_space(code, balanced_end(code, pos))
+        if pos < end and code[pos] == "=":
+            pos = skip_space(code, pos + 1)
+            while pos < end and code[pos] != ",":
+                if code[pos] in "([{":
+                    pos = balanced_end(code, pos)
+                else:
+                    pos += 1
+        if pos == end:
+            break
+        if pos > end or code[pos] != ",":
+            raise ValueError(f"unrecognized {enum_name} variant suffix: {name}")
+        pos = skip_space(code, pos + 1)
+    if not variants:
+        raise ValueError(f"{enum_name} enum contains no variants")
     return variants
 
 
@@ -220,7 +328,7 @@ def pending_kind_variants(root: Path) -> dict[str, str]:
 def pending_kind_references(root: Path) -> set[str]:
     refs: set[str] = set()
     for path in web_layer_sources(root):
-        refs.update(PENDING_KIND_REF_RE.findall(path.read_text(encoding="utf-8")))
+        refs.update(PENDING_KIND_REF_RE.findall(rust_code_mask(path.read_text(encoding="utf-8"))))
     return refs
 
 
@@ -234,10 +342,10 @@ def check_pending_kind_variants(root: Path) -> list[tuple[str, str]]:
 
 
 def check_custom_op_variants(root: Path) -> list[tuple[str, str]]:
-    layer_text = "\n".join(path.read_text(encoding="utf-8") for path in web_layer_sources(root))
+    layer_text = "\n".join(rust_code_mask(path.read_text(encoding="utf-8")) for path in web_layer_sources(root))
     missing: list[tuple[str, str]] = []
     for rel, enum_name in CUSTOM_OP_ENUMS:
-        refs = set(re.findall(rf"{re.escape(enum_name)}::([A-Za-z0-9_]+)", layer_text))
+        refs = set(re.findall(rf"\b{re.escape(enum_name)}\s*::\s*([A-Za-z0-9_]+)", layer_text))
         allowlist = RETURNING_HOME_OP_ALLOWLIST if enum_name == "ReturningHomeOp" else {}
         for name, location in sorted(enum_variants(root, rel, enum_name).items()):
             if name not in refs and name not in allowlist:
@@ -251,8 +359,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     missing = check(args.root)
     pending_missing = check_pending_payload_types(args.root)
-    kind_missing = check_pending_kind_variants(args.root)
-    op_missing = check_custom_op_variants(args.root)
+    try:
+        kind_missing = check_pending_kind_variants(args.root)
+        op_missing = check_custom_op_variants(args.root)
+    except (ValueError, OSError) as error:
+        print(f"Cannot verify pending enum references: {error}", file=sys.stderr)
+        return 1
     if missing or pending_missing or kind_missing or op_missing:
         if missing:
             print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
