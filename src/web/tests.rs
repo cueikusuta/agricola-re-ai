@@ -13049,6 +13049,12 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
             "detail": Detail::Fence { pastures: vec![vec![4]] }
         }))
         .unwrap();
+    assert!(
+        initial.game.has_pending(),
+        "D119 pending should remain after play: stage={:?}",
+        initial.pending.is_some()
+    );
+    assert!(initial.pending.is_none());
     let offer = initial.view()["decision"].clone();
     assert_eq!(offer["type"], "before_worker_gain_or_exchange");
     assert_eq!(offer["source_card"], "D119");
