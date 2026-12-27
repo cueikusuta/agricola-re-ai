@@ -13019,7 +13019,12 @@ fn d119_web_session() -> Session {
         .played_cards
         .push("D119".to_owned());
     session.game.public.players[seat].supply.wood = 6;
-    if !session.game.public.revealed.contains(&crate::model::RoundCard::Fencing) {
+    if !session
+        .game
+        .public
+        .revealed
+        .contains(&crate::model::RoundCard::Fencing)
+    {
         if let Some(pos) = session
             .game
             .hidden_round_deck
@@ -13050,7 +13055,10 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
 
     for (input, expected_reed) in [
         (json!({"decision_id": id, "choice": "gain"}), 0u32),
-        (json!({"decision_id": id, "choice": "exchange", "count": 2}), 2u32),
+        (
+            json!({"decision_id": id, "choice": "exchange", "count": 2}),
+            2u32,
+        ),
         (json!({"decision_id": id, "choice": "decline"}), 0u32),
     ] {
         let mut trial = initial.clone();
@@ -13059,4 +13067,3 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
         assert_eq!(trial.game.public.players[0].supply.reed, expected_reed);
     }
 }
-
