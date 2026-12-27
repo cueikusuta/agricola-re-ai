@@ -115,6 +115,67 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         self.assertEqual(check.check_pending_kind_variants(root), [])
 
+    def test_pending_kind_unit_variant_without_trailing_comma(self):
+        root = self.make_tree(
+            "",
+            "",
+            extra_files={"src/pending.rs": "pub enum PendingKind {\n    NewVariant\n}\n"},
+        )
+        self.assertEqual(
+            check.check_pending_kind_variants(root),
+            [("NewVariant", "src/pending.rs:2")],
+        )
+
+    def test_pending_kind_comments_and_literals_are_not_references(self):
+        root = self.make_tree(
+            '// PendingKind::NewVariant\n'
+            '/* outer /* nested */ PendingKind::NewVariant */\n'
+            'let a = "PendingKind::NewVariant";\n'
+            'let b = r#"PendingKind::NewVariant"#;\n',
+            "",
+            extra_files={
+                "src/pending.rs": 'pub enum PendingKind {\n'
+                '    // Unmatched comment punctuation ( [ {\n'
+                '    #[doc = "raw comment-like punctuation }"]\n'
+                '    Known,\n'
+                '    NewVariant,\n}\n',
+                "src/returning_home.rs": "match x { PendingKind :: Known => (), }\n",
+            },
+        )
+        self.assertEqual(
+            check.check_pending_kind_variants(root),
+            [("NewVariant", "src/pending.rs:5")],
+        )
+
+    def test_pending_kind_missing_or_unbalanced_enum_fails_closed(self):
+        for text in [
+            "",
+            "pub enum Wrong { NewVariant, }",
+            "pub enum PendingKind { NewVariant {",
+            "pub enum PendingKind { }",
+        ]:
+            with self.subTest(text=text):
+                root = self.make_tree("", "", extra_files={"src/pending.rs": text})
+                with self.assertRaises(ValueError):
+                    check.check_pending_kind_variants(root)
+                self.assertEqual(check.main(["--root", str(root)]), 1)
+
+    def test_pending_kind_multiline_and_nested_variants(self):
+        root = self.make_tree(
+            "match v { PendingKind::Unit => (), PendingKind::Tuple(..) => (), }",
+            "",
+            extra_files={
+                "src/pending.rs": "pub enum PendingKind {\n"
+                "    Unit,\n"
+                "    Tuple\n    (Vec<(u8, u8)>),\n"
+                "    NewVariant { values: [u8; 2] },\n}\n",
+            },
+        )
+        self.assertEqual(
+            check.check_pending_kind_variants(root),
+            [("NewVariant", "src/pending.rs:5")],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that Web decision types and pending payload types are wired.
 
-This script runs two static, deterministic checks:
+This script runs three static, deterministic checks:
 1. Every pending view "type" emitted by the Web layer has a branch in
    web/index.html. Otherwise the stock Web UI stops with
    "現在のWeb操作ではこの選択を扱えません".
@@ -9,6 +9,9 @@ This script runs two static, deterministic checks:
    in the Web presentation layer or explicitly allowlisted. Otherwise a new
    PendingKind::Custom payload type falls through to "unsupported" without any
    Web view.
+3. Each PendingKind enum variant has a lexical code reference in the Web
+   presentation sources or a recorded allowlist entry. This does not prove
+   an actual UI render/submit path.
 """
 from __future__ import annotations
 
@@ -83,8 +86,10 @@ PENDING_KIND_ALLOWLIST = {
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
-PENDING_KIND_ENUM_RE = re.compile(r'pub enum PendingKind \{(.*?)\n\}', re.S)
-PENDING_KIND_REF_RE = re.compile(r'PendingKind::([A-Za-z0-9_]+)')
+PENDING_KIND_ENUM_RE = re.compile(r"\bpub\s+enum\s+PendingKind\s*\{")
+PENDING_KIND_REF_RE = re.compile(r"\bPendingKind\s*::\s*([A-Za-z0-9_]+)")
+RUST_RAW_STRING_RE = re.compile(r'(?:br|cr|r)(#*)"')
+RUST_CHAR_RE = re.compile(r"'(?:\\(?:u\{[0-9a-fA-F_]+\}|x[0-9a-fA-F]{2}|[^\n])|[^'\\\n])'")
 EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
@@ -170,30 +175,137 @@ def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def rust_code_mask(text: str) -> str:
+    """Mask comments and literals, preserving character offsets and line breaks.
+
+    This is a lexical reference check, not a semantic Rust/Web parser.
+    """
+    masked = list(text)
+    i = 0
+    while i < len(text):
+        end = None
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            if end < 0:
+                end = len(text)
+        elif text.startswith("/*", i):
+            depth = 1
+            end = i + 2
+            while end < len(text) and depth:
+                if text.startswith("/*", end):
+                    depth += 1
+                    end += 2
+                elif text.startswith("*/", end):
+                    depth -= 1
+                    end += 2
+                else:
+                    end += 1
+            if depth:
+                raise ValueError("unterminated Rust block comment")
+        elif text[i] in "rbc" and (
+            i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")
+        ):
+            raw = RUST_RAW_STRING_RE.match(text, i)
+            if raw:
+                close = '"' + raw.group(1)
+                end = text.find(close, raw.end())
+                if end < 0:
+                    raise ValueError("unterminated Rust raw string")
+                end += len(close)
+        elif text[i] == '"':
+            end = i + 1
+            while end < len(text) and text[end] != '"':
+                end += 2 if text[end] == "\\" else 1
+            if end >= len(text):
+                raise ValueError("unterminated Rust string")
+            end += 1
+        elif text[i] == "'":
+            # A lifetime/label is not a quoted character.
+            char = RUST_CHAR_RE.match(text, i)
+            if char:
+                end = char.end()
+        if end is None:
+            i += 1
+        else:
+            for pos in range(i, end):
+                if text[pos] not in "\r\n":
+                    masked[pos] = " "
+            i = end
+    return "".join(masked)
+
+
+def balanced_end(code: str, start: int) -> int:
+    closing = {"(": ")", "[": "]", "{": "}"}
+    stack = [closing[code[start]]]
+    for i in range(start + 1, len(code)):
+        ch = code[i]
+        if ch in closing:
+            stack.append(closing[ch])
+        elif ch in ")]}":
+            if ch != stack.pop():
+                raise ValueError("mismatched delimiter in PendingKind")
+            if not stack:
+                return i + 1
+    raise ValueError("unclosed delimiter in PendingKind")
+
+
+def skip_space(code: str, pos: int) -> int:
+    while pos < len(code) and code[pos].isspace():
+        pos += 1
+    return pos
+
+
 def pending_kind_variants(root: Path) -> dict[str, str]:
     path = root / "src/pending.rs"
     if not path.is_file():
-        return {}
+        raise ValueError("src/pending.rs is missing")
     text = path.read_text(encoding="utf-8")
-    match = PENDING_KIND_ENUM_RE.search(text)
-    if not match:
-        return {}
-    base_line = text.count("\n", 0, match.start(1)) + 1
+    code = rust_code_mask(text)
+    matches = list(PENDING_KIND_ENUM_RE.finditer(code))
+    if len(matches) != 1:
+        raise ValueError("expected exactly one PendingKind enum")
+    start = matches[0].end()
+    end = balanced_end(code, start - 1) - 1
     variants: dict[str, str] = {}
-    depth = 0
-    for offset, line in enumerate(match.group(1).splitlines()):
-        if depth == 0:
-            variant_match = re.match(r"    ([A-Z][A-Za-z0-9_]*)\s*[({,]", line)
-            if variant_match:
-                variants.setdefault(variant_match.group(1), f"src/pending.rs:{base_line + offset}")
-        depth += line.count("{") + line.count("(") + line.count("[") - line.count("}") - line.count(")") - line.count("]")
+    pos = skip_space(code, start)
+    while pos < end:
+        while code[pos] == "#":
+            bracket = skip_space(code, pos + 1)
+            if code[bracket] != "[":
+                raise ValueError("malformed PendingKind variant attribute")
+            pos = skip_space(code, balanced_end(code, bracket))
+        variant_match = re.match(r"[A-Z][A-Za-z0-9_]*", code[pos:end])
+        if not variant_match:
+            raise ValueError("unrecognized PendingKind variant")
+        name = variant_match.group()
+        if name in variants:
+            raise ValueError("duplicate PendingKind variant")
+        line = text.count("\n", 0, pos) + 1
+        variants[name] = f"src/pending.rs:{line}"
+        pos = skip_space(code, pos + len(name))
+        if pos < end and code[pos] in "({":
+            pos = skip_space(code, balanced_end(code, pos))
+        if pos < end and code[pos] == "=":
+            pos = skip_space(code, pos + 1)
+            while pos < end and code[pos] != ",":
+                if code[pos] in "([{":
+                    pos = balanced_end(code, pos)
+                else:
+                    pos += 1
+        if pos == end:
+            break
+        if pos > end or code[pos] != ",":
+            raise ValueError(f"unrecognized PendingKind variant suffix: {name}")
+        pos = skip_space(code, pos + 1)
+    if not variants:
+        raise ValueError("PendingKind enum contains no variants")
     return variants
 
 
 def pending_kind_references(root: Path) -> set[str]:
     refs: set[str] = set()
     for path in web_presentation_sources(root):
-        refs.update(PENDING_KIND_REF_RE.findall(path.read_text(encoding="utf-8")))
+        refs.update(PENDING_KIND_REF_RE.findall(rust_code_mask(path.read_text(encoding="utf-8"))))
     return refs
 
 
@@ -212,7 +324,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     missing = check(args.root)
     pending_missing = check_pending_payload_types(args.root)
-    kind_missing = check_pending_kind_variants(args.root)
+    try:
+        kind_missing = check_pending_kind_variants(args.root)
+    except (ValueError, OSError) as error:
+        print(f"Cannot verify PendingKind references: {error}", file=sys.stderr)
+        return 1
     if missing or pending_missing or kind_missing:
         if missing:
             print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
