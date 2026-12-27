@@ -1536,6 +1536,10 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
+#[cfg(test)]
+mod e096_elder_scenario_tests;
+
 // C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
 // granted when an owned action space is used next to the owner's own worker.
 #[cfg(test)]
