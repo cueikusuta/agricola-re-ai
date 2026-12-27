@@ -3199,3 +3199,11 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **テスト**: 第5・第6使用が成功し、品物が増えず、物乞いだけが増えることを `src/cards/per_card/c104.rs` の実エンジンテストで固定した。選択関数は使用回数 4 以上でインデックス 0 のみ有効とする。
 - **同期**: `data/bga-card-specs/C104.json` は `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested`、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` にし、契約の第5使用ケースを実装済みへ更新した。
 - **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 C042 激しい空腹（Ravenous Hunger）— 現行実装を受入同期
+
+C042 の spec と現行実装を確認した。追加配置・累積品の取得・印刷の追加品物1（家畜市場では動物1）・Web の対象スペース選択（Issue #3984）が実装・テスト済みであり、裁定上の未解決はない。
+
+- **受入**: `data/bga-card-specs/C042.json` を `review.status=bga_checked`・`unresolved_fields=[]`・`implementation_status=tested` に、台帳 `data/bga-card-base-ledger.csv` の `implementation_status` も `tested` に同期した。
+- **既知の fidelity 境界**: 追加配置は pending resume 内で直接解決するため、他カードの after-worker トリガーは発火しない（C125 と同じ level-1 境界）。これは印刷テキストの曖昧さではなく既知の実装境界として spec notes に明記し、将来の共通パイプライン化の課題として残す。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
