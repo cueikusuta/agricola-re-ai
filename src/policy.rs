@@ -273,9 +273,20 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
         if remaining == 0 {
             break;
         }
-        if matches!(cell.tile, Tile::Empty) && cell.stable && cell.stable_animal.is_none() {
-            plan.to_stables.push(cell_index);
-            remaining -= 1
+        if matches!(cell.tile, Tile::Empty) && cell.stable {
+            if cell.stable_animal.is_none() {
+                plan.to_stables.push(cell_index);
+                remaining -= 1
+            } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
+                let free = p
+                    .unfenced_stable_cell_capacity(cell_index)
+                    .saturating_sub(1 + cell.stable_extra);
+                let take = free.min(remaining);
+                for _ in 0..take {
+                    plan.to_stables.push(cell_index);
+                }
+                remaining -= take;
+            }
         }
     }
     // If none of the animals can be kept, a fire lets the player convert rather than lose them.

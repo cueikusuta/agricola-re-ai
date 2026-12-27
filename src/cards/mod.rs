@@ -4436,6 +4436,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 scope,
             } => {
                 for _ in 0..*amount {
+                    if player.supply.get(Good::Wood) < *wood_cost {
+                        break;
+                    }
                     let Some(cell) = crate::engine::free_stable_site_candidates(player, *scope)
                         .into_iter()
                         .next()
@@ -4941,6 +4944,9 @@ pub(crate) fn apply_on_play_with_receipts(
                         player,
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
+                }
+                PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
                 }
                 PassiveRule::Millwright => {
                     crate::field_sow_occ_ops::register_millwright_substitutions(player);

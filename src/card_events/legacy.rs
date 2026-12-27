@@ -342,6 +342,9 @@ pub fn apply_on_play_effects_legacy(
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
+                crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
