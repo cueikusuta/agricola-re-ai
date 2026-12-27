@@ -228,6 +228,104 @@ mod tests {
     }
 
     #[test]
+    fn d130_actual_last_worker_learns_occupation_before_end_of_work_offer() {
+        use crate::engine::{Action, Detail};
+
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![Vec::new(), Vec::new(), vec![ID.to_owned()]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != ID);
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 3727,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |g: &mut Game, seat, space| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action { space, detail: Detail::None }).unwrap();
+        };
+        for (seat, space) in [
+            (0, Space::Fishing),
+            (1, Space::ClayPit),
+            (2, Space::Grove),
+            (0, Space::DayLaborer),
+            (1, Space::Hollow),
+            (2, Space::Forest),
+        ] {
+            work(&mut game, seat, space);
+        }
+        assert_eq!(game.public.round, 2);
+        for (seat, space) in [
+            (0, Space::Fishing),
+            (1, Space::ClayPit),
+            (2, Space::ReedBank),
+            (0, Space::DayLaborer),
+            (1, Space::Hollow),
+        ] {
+            work(&mut game, seat, space);
+        }
+        assert_eq!(game.public.active_player, 2);
+        assert!(!game.will_harvest_after_work());
+        let owner = &game.public.players[2];
+        let wood = owner.supply.wood;
+        let reed = owner.supply.reed;
+        assert!(wood >= 5 && reed >= 2);
+        assert!(!owner.played_cards.iter().any(|id| id == ID));
+        let workers_before = game.public.workers_placed[2];
+        let mut ordinary = game.clone();
+        work(&mut ordinary, 2, Space::GrainSeeds);
+        assert_eq!(ordinary.public.round, 3);
+        assert_eq!(ordinary.public.players[2].rooms(), 2);
+        let Transition::Paused(pending) = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: ID.into() },
+            })
+            .unwrap()
+        else {
+            panic!("occupation learned on the actual last worker must receive D130");
+        };
+        assert_eq!(pending.player, 2);
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.workers_placed[2], workers_before + 1);
+        assert!(game.public.players[2].played_cards.iter().any(|id| id == ID));
+        let PendingKind::BuildRooms { source_card, default_sites, .. } = pending.kind else {
+            panic!("expected D130 room offer");
+        };
+        assert_eq!(source_card, ID);
+        assert!(!default_sites.is_empty());
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::BuildRooms {
+                sites: vec![default_sites[0]],
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[2].rooms(), 3);
+        assert_eq!(game.public.players[2].supply.wood, wood - 5);
+        assert_eq!(game.public.players[2].supply.reed, reed - 2);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+    #[test]
     fn d130_pool_and_owner_history() {
         assert!(card_set_for_game(2, true).definition(ID).is_none());
         for count in [3, 4] {
