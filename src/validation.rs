@@ -419,9 +419,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
-        && post.public.workers_placed[actor] < post.public.work_quota[actor]
-    {
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow is the owner's very next turn, so the seat stays active
+    // (the engine stamps the PLACING stage for exactly that turn).
+    let a094_keeps_turn = post.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING
+        && post.public.active_player == actor
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let pair_keeps_turn = (pre.lasso_declared(actor) || pre.d024_declared(actor))
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let expected = if pair_keeps_turn || a094_keeps_turn {
         actor
     } else {
         expected_active_player(
@@ -459,6 +465,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow may re-enter an already-used action space.
+    let a094_reentry = pre.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING;
     let used_added_ok = if added.len() == expect.used_added {
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
@@ -477,6 +486,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             .map(|space| {
                 pre.passive_shared_space_allowed(actor, space)
                     || post.is_swagman_arrival(actor, space)
+                    // The printed effect allows ANY space, even an occupied
+                    // one; the official errata keeps an occupied Meeting Place
+                    // shut and the engine never offers that space.
+                    || (a094_reentry && space != Space::MeetingPlace)
             })
             .unwrap_or(false)
     } else {
@@ -587,7 +600,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         }
         // The market may only contain items that were already in the
         // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table. A market is not provably legal mid-round.
+        // pre-round table, or the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), whose printed cost returns Pottery to the supply
+        // board. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -598,7 +613,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -1015,6 +1032,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
+        // Same market-origin rule as the work-move validator above: only a
+        // Fireplace returned via a hearth exchange, or the Pottery returned
+        // by playing D060 大製陶所, may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -1025,7 +1045,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());

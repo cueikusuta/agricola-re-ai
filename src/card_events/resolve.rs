@@ -271,6 +271,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
@@ -331,6 +332,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfFamilyAndRooms { .. }
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
+        | CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
         | CardEffect::StartRoundGainAccumulationDifference { .. }
         | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
