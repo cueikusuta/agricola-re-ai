@@ -4263,6 +4263,8 @@ pub enum CardEffect {
     OnPlayBakeBread,
     /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
     HarvestFeedingBakeBread,
+    /// A100: may buy a point after three or more own accumulation returns.
+    ReturningHomeCurator,
 }
 
 impl CardEffect {
@@ -4536,6 +4538,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::ReturningHomeRelocateArchwayWorker
+            | CardEffect::ReturningHomeCurator
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

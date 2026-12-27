@@ -2699,6 +2699,11 @@ impl Session {
                     })
                 },
                 PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_curator_offer(pending) =>
+                {
+                    json!({"type":"curator", "decision_id":pending.id})
+                },
+                PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
                 {
                     json!({"type":"ale_benches", "decision_id":pending.id})
@@ -5417,6 +5422,23 @@ impl Session {
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
             finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_curator_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の後見人の選択ではありません。".into());
+            }
+            let accept = input["curator"]
+                .as_bool()
+                .ok_or("食料1を支払うか、辞退してください。")?;
+            let action = if accept { "accept" } else { "decline" };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"action":action, "manual_harvest":true}),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
