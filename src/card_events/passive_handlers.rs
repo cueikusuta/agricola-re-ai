@@ -50,7 +50,20 @@ pub(super) fn handle_prerequisite(
             crate::pass_left_special_ops::has_l_shaped_three_fields(p)
         }
         crate::cards::CardRequirement::MinimumGrainFields(min) => {
-            crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
+            // E025 豊作 harvests its grain fields in the on-play Before phase,
+            // so this Replace-phase re-check runs on a board whose grain
+            // fields may have just been emptied. The play-time validator
+            // (`prerequisites_met_in_context`) already enforced the printed
+            // prerequisite, so only cards without that on-play harvest are
+            // checked again here.
+            ctx.card_set.definition(card_id).is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::OnPlayRunFieldPhaseOnlyOwner
+                    )
+                })
+            }) || crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
         }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::HasCookingImprovement => {
@@ -110,7 +123,8 @@ pub(super) fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
-            p.improvements.len() >= usize::from(*min)
+            crate::multi_role_card_ops::major_improvement_count(&ctx.card_set.definitions, p)
+                >= u32::from(*min)
         }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
