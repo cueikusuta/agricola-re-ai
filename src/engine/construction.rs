@@ -330,6 +330,11 @@ fn renovation_payment_with_e123_stack(
         .into_iter()
         .flatten()
         .collect(),
+        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+        // building resources, so the material saturates at zero while the
+        // reed keeps its normal amount (the printed text discounts only the
+        // building material; no reed fallback, unlike E087 above).
+        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -430,15 +435,18 @@ fn available_room(p: &Player) -> bool {
 }
 
 pub(crate) fn available_field(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && !crate::cards::future_site_locked(p, i)
-            && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
-                || neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
-    })
+    // C037 Dwelling Mound: a field tile the owner cannot pay the mandatory
+    // food cost for cannot be placed, so no cell counts as available.
+    p.supply.food >= p.field_tile_food_cost_per_tile
+        && p.farm.iter().enumerate().any(|(i, c)| {
+            matches!(c.tile, Tile::Empty)
+                && !c.stable
+                && !crate::cards::future_site_locked(p, i)
+                && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        })
 }
 
 pub(super) fn room_build_cost(p: &Player) -> u32 {

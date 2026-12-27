@@ -66,6 +66,7 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             feeding_discount_per_person: 0,
+            work_phase_farmyard_goods_placed: 0,
             card_animal_holdings: Vec::new(),
             card_fields: Vec::new(),
             feeding_phases_completed: 0,
@@ -94,6 +95,7 @@ impl Player {
             space_scoped_discounts: Vec::new(),
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
+            field_tile_food_cost_per_tile: 0,
             c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip::default(),
             c024_next_harvest_family_growth: false,
             round_gated_gain_rules: Vec::new(),
@@ -1092,6 +1094,26 @@ impl Player {
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
+    /// Pay the mandatory per-field-tile food cost latched by C037
+    /// 人工丘の集落 for one newly placed field tile. Returns Ok(()) without
+    /// touching the supply when no such card is in play; otherwise the
+    /// cost is validated through the shared foundation gate
+    /// (`validate_field_tile_food_gate`) and deducted, or the placement is
+    /// refused outright when the owner cannot pay.
+    pub fn pay_field_tile_food_cost(&mut self) -> Result<(), String> {
+        if self.field_tile_food_cost_per_tile == 0 {
+            return Ok(());
+        }
+        let remaining = crate::field_and_unused_space_triggers::validate_field_tile_food_gate(
+            self.supply.food,
+            self.field_tile_food_cost_per_tile,
+            1,
+        )
+        .map_err(|err| format!("field tile requires food payment (C037): {err:?}"))?;
+        self.supply.food = remaining;
+        Ok(())
+    }
+
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
@@ -1105,6 +1127,7 @@ impl Player {
                         .iter()
                         .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
             {
+                self.pay_field_tile_food_cost()?;
                 self.farm[i].tile = Tile::Field {
                     crop: None,
                     remaining: 0,
@@ -1116,6 +1139,68 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// `(crops, animals)` currently on this player's farmyard: crops sown on
+    /// farm fields, and animals in pastures, stables and the house pet slot.
+    /// Card-local zones (`card_animal_holdings`, `card_fields`) are excluded.
+    /// Used by B140 to detect goods newly placed by a worker action; moves
+    /// between farmyard spaces leave both totals unchanged.
+    pub fn farmyard_goods_count(&self) -> (u32, u32) {
+        let crops = self
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { crop: Some(_), .. }))
+            .count() as u32;
+        let pasture_animals: u32 = self
+            .pastures
+            .iter()
+            .filter(|p| p.animal.is_some())
+            .map(|p| p.quantity)
+            .sum();
+        let stable_animals: u32 = self
+            .farm
+            .iter()
+            .filter(|c| c.stable_animal.is_some())
+            .map(|c| 1 + c.stable_extra)
+            .sum();
+        let animals = pasture_animals + stable_animals + u32::from(self.pet.is_some());
+        (crops, animals)
+    }
+    /// Number of fields holding at least one planted vegetable standing
+    /// after a sow resolves: farmyard field tiles plus virtual card
+    /// fields (counted per sown slot). Used by D058 Gritter, which pays
+    /// per vegetable field including ones sown by the triggering action.
+    pub fn vegetable_field_count(&self) -> usize {
+        let farm = self
+            .farm
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining: 1..
+                    }
+                )
+            })
+            .count();
+        let card = self
+            .card_fields
+            .iter()
+            .map(|field| {
+                field
+                    .slots
+                    .iter()
+                    .filter(|slot| {
+                        slot.is_some_and(|p| {
+                            p.crop == crate::card_field::CardFieldCrop::Vegetable
+                                && p.remaining >= 1
+                        })
+                    })
+                    .count()
+            })
+            .sum::<usize>();
+        farm + card
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
