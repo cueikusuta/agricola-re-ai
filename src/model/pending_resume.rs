@@ -2431,6 +2431,71 @@ impl Game {
         Ok(())
     }
 
+    fn apply_a156_buyer_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A156 answer must be {\"accept\": bool}")?;
+        if !accept {
+            return Ok(());
+        }
+        let PendingKind::Custom { source_card, payload } = &pending.kind else {
+            return Err("A156 offer is not a custom decision".into());
+        };
+        if source_card != "A156" || payload.get("type").and_then(|v| v.as_str()) != Some("a156_buyer") {
+            return Err("A156 offer is not a buyer decision".into());
+        }
+        let actor = payload
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A156 offer is missing the acting seat")?;
+        let space: Space = serde_json::from_value(
+            payload
+                .get("space")
+                .cloned()
+                .ok_or("A156 offer is missing the trigger space")?,
+        )
+        .map_err(|_| "A156 offer names an unknown trigger space".to_string())?;
+        if crate::other_player_interrupt_t3_ops::A156GainedItem::from_space(space).is_none() {
+            return Err("A156 triggers only on reed, stone, sheep or pig spaces".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A156 triggers only when another player uses the space".into());
+        }
+        if !self
+            .public
+            .players
+            .get(owner_seat)
+            .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "A156"))
+        {
+            return Err("A156 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A156 acting player {actor} is not a valid player"));
+        }
+        let (owner_slot, actor_slot) = if owner_seat < actor {
+            let (left, right) = self.public.players.split_at_mut(actor);
+            (&mut left[owner_seat], &mut right[0])
+        } else {
+            let (left, right) = self.public.players.split_at_mut(owner_seat);
+            (&mut right[0], &mut left[actor])
+        };
+        crate::other_player_interrupt_t3_ops::a156_buy_from_space(
+            owner_slot,
+            actor_slot,
+            actor,
+            owner_seat,
+            space,
+        )?;
+        Ok(())
+    }
+
     fn apply_c060_before_bake_build(
         &mut self,
         pending: &PendingDecision,
@@ -2864,6 +2929,14 @@ impl Game {
                 self.apply_a159_joiner_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "A156"
+                            && p.get("type").and_then(|v| v.as_str()) == Some("a156_buyer")
+                ) {
+                    return self.apply_a156_buyer_offer(pending, payload);
+                }
                 if matches!(
                     &pending.kind,
                     crate::pending::PendingKind::Custom { source_card, payload: p }
