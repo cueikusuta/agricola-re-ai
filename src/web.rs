@@ -2282,10 +2282,7 @@ impl Session {
             let worker = self.game.public.active_player;
             if worker != 0
                 && action.space == Space::CattleMarket
-                && self
-                    .game
-                    .public
-                    .players[worker]
+                && self.game.public.players[worker]
                     .played_cards
                     .iter()
                     .any(|id| id == "C147")
@@ -2313,10 +2310,7 @@ impl Session {
                 }
             }
             if worker != 0
-                && self
-                    .game
-                    .public
-                    .players[worker]
+                && self.game.public.players[worker]
                     .played_cards
                     .iter()
                     .any(|id| id == "C080")
