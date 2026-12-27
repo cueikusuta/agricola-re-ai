@@ -3420,6 +3420,7 @@ impl Session {
                                 hints["a059_exchange_mandatory"] = json!(true);
                             }
                             PotatoRidgerDecision::NotEligible => {}
+                        }
                     }
                     hints
                 })
