@@ -325,7 +325,7 @@ mod tests {
             spec["review"]["unresolved_fields"].as_array().map(Vec::len),
             Some(0)
         );
-        assert_eq!(spec["review"]["status"], "needs_resolution");
+        assert_eq!(spec["review"]["status"], "bga_checked");
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("A060 contract");
         let cases: Vec<&str> = contract["cases"]

@@ -1072,3 +1072,14 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `E054` と `E097` は `review.unresolved_fields` が空で実装と実行テストが main に揃っていたため、`review.status` のみ `needs_resolution` から `bga_checked` へ変更した（`implementation_status` は `tested`、台帳も `tested` のまま）。
 - `A060` は `effects: null` のままではバリデータが `bga_checked` を許さないため見送り（effects の記入が別途必要）。
 - 見送り: `C060` は card_tags（「かまど」タグ）を表す語彙フィールドが無く、`D151` は pending resume が入れ子の対話決定を持てない実装差が残るため `needs_resolution` を維持。
+
+## 2026-12-28追補：A060 東洋かまど — effects 記入と bga_checked 昇格
+
+### 追加した `operation: other` の kind
+- `minor_baking_slot`（`name`, `grain_to_food`, `batch`）: 小進歩のパン焼き設備。パン焼きアクションで小麦をいくつでも 2 食料ずつに替えられる（`MinorBakingSlot::OrientalFireplace`）。
+- `card_roles`（`roles`, `one_role_per_check`）: multi_type カードの役割。1回の判定につき小進歩1枚または大進歩1枚のどちらかだけとして数え、2枚分には数えない。
+
+### 実装と受け入れ
+- effect は anytime の `exchange` 3本（野菜1→食料4、羊1→食料3、牛1→食料5。猪は対象外）、`passive` の `minor_baking_slot` と `card_roles`。
+- `play.cost` は資源費用なしの `[]`、返還コストは `play.cost_expr` の `return_improvement`（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す。
+- 実装: `src/cards/per_card/a060.rs`（Issue #3125）。実行テスト4件（A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor）。
