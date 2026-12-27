@@ -1110,7 +1110,10 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
-    if game.pending().is_some_and(|p| p.is_c138_day_laborer_offer()) {
+    if game
+        .pending()
+        .is_some_and(|p| p.is_c138_day_laborer_offer())
+    {
         return game.preview_resume_c138_choice(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -1277,7 +1280,11 @@ fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         ("buy_cattle", "can_cattle", "", Some("cattle_food")),
     ] {
         if payload[flag] == true {
-            let amount = if amount.is_empty() { 1 } else { payload[amount].as_u64()? };
+            let amount = if amount.is_empty() {
+                1
+            } else {
+                payload[amount].as_u64()?
+            };
             let food = match cost {
                 Some(key) => payload[key].as_u64()?,
                 None => 0,
@@ -1299,15 +1306,19 @@ fn c138_answer(
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     let offer = c138_offer(pending, id).ok_or("現在の日雇いの選択ではありません。")?;
-    let choice = input["choice"].as_str().ok_or("品物を選ぶか、辞退してください。")?;
+    let choice = input["choice"]
+        .as_str()
+        .ok_or("品物を選ぶか、辞退してください。")?;
     if choice != "none"
-        && !offer["options"].as_array().is_some_and(|options| {
-            options.iter().any(|option| option["choice"] == choice)
-        })
+        && !offer["options"]
+            .as_array()
+            .is_some_and(|options| options.iter().any(|option| option["choice"] == choice))
     {
         return Err("提示された選択ではありません。".into());
     }
-    Ok(PendingResolution::Custom { payload: json!({"choice":choice}) })
+    Ok(PendingResolution::Custom {
+        payload: json!({"choice":choice}),
+    })
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
@@ -4150,7 +4161,10 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
-        if projection.pending().is_some_and(|p| c138_offer(p, p.id).is_some()) {
+        if projection
+            .pending()
+            .is_some_and(|p| c138_offer(p, p.id).is_some())
+        {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -5573,9 +5587,7 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
-            _ if pending.is_c138_day_laborer_offer() => {
-                c138_answer(input, pending, pending.id)?
-            }
+            _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
             PendingKind::ChooseGain { options, .. }
                 if pending.context["paper_knife_gain"] == true =>
