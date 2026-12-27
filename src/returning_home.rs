@@ -889,6 +889,20 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                 // (spec case `D010-not-triggered`). `execute_sorted_queue`
                 // re-checks the room capacity before pausing as well.
                 let op = match effect {
+                    CardEffect::ReturningHomeCurator => {
+                        let ctx = ReturningHomeContext::from_game(game, stage, None);
+                        if ctx.workers_returned_from_accumulation_spaces(owner) < 3 {
+                            continue;
+                        }
+                        ReturningHomeOp::OptionalPayment {
+                            cost: BTreeMap::from([(Good::Food, 1)]),
+                            gain_goods: BTreeMap::new(),
+                            gain_points: 1,
+                            grant_to_others: None,
+                            extra_action: None,
+                            workerless_space: None,
+                        }
+                    }
                     CardEffect::ReturningHomeOptionalPayment {
                         cost,
                         gain_goods,
