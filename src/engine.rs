@@ -4656,7 +4656,7 @@ impl Game {
 
     /// An occupation may open B109 during the core action. At the last worker,
     /// the decision must finish before harvest or the next round, not afterwards.
-    fn defer_last_work_occupation_offer(
+    pub(crate) fn defer_last_work_occupation_offer(
         &mut self,
         player: usize,
         transition: Transition,
