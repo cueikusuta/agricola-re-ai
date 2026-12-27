@@ -2281,9 +2281,11 @@ impl Session {
             }
             let worker = self.game.public.active_player;
             if worker != 0
-<<<<<<< HEAD
                 && action.space == Space::CattleMarket
-                && self.game.public.players[worker]
+                && self
+                    .game
+                    .public
+                    .players[worker]
                     .played_cards
                     .iter()
                     .any(|id| id == "C147")
@@ -2291,15 +2293,6 @@ impl Session {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)
                     if cpu_c147_work_default(&projected, offer).is_some())
-=======
-                && self.game.public.players[worker]
-                    .played_cards
-                    .iter()
-                    .any(|id| id == "C080")
-            {
-                let (mut step, mut projected) = self.game.probe_action(&action)?;
-                if matches!(&step, Transition::Paused(offer) if cpu_c080_default(&projected, offer).is_some())
->>>>>>> origin/main
                 {
                     let mut answers = Vec::new();
                     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
@@ -2307,13 +2300,8 @@ impl Session {
                             return self
                                 .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
-<<<<<<< HEAD
                         let answer = cpu_c147_work_default(&projected, offer)
                             .ok_or("CPU C147 continuation needs another choice before harvest")?;
-=======
-                        let answer = cpu_c080_default(&projected, offer)
-                            .ok_or("CPU C080 continuation needs another choice")?;
->>>>>>> origin/main
                         step = preview_resume_post_work_sequence(
                             &mut projected,
                             action.space,
@@ -2321,11 +2309,37 @@ impl Session {
                         )?;
                         answers.push(answer);
                     }
-<<<<<<< HEAD
                     return Err("CPU C147 choices before harvest did not converge".into());
-=======
+                }
+            }
+            if worker != 0
+                && self
+                    .game
+                    .public
+                    .players[worker]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "C080")
+            {
+                let (mut step, mut projected) = self.game.probe_action(&action)?;
+                if matches!(&step, Transition::Paused(offer) if cpu_c080_default(&projected, offer).is_some())
+                {
+                    let mut answers = Vec::new();
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(offer) = &step else {
+                            return self
+                                .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                        };
+                        let answer = cpu_c080_default(&projected, offer)
+                            .ok_or("CPU C080 continuation needs another choice")?;
+                        step = preview_resume_post_work_sequence(
+                            &mut projected,
+                            action.space,
+                            answer.clone(),
+                        )?;
+                        answers.push(answer);
+                    }
                     return Err("CPU C080 choices before harvest did not converge".into());
->>>>>>> origin/main
                 }
             }
             if worker != 0 && self.game.cards.hands[worker].iter().any(|id| id == "A003") {
