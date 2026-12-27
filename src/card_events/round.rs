@@ -559,27 +559,35 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
     if ctx.player.supply.wood < wood_cost {
         return Ok(EffectResult::Resolved);
     }
-    // Build deterministically on a trial clone through the ordinary
-    // single-cell fencing path (the B002/E149 free-pasture builder, which
-    // enforces the same Empty-cell, adjacency, stable and 15-segment
-    // legality rules); each single-cell pasture adds its boundary
-    // segments. The printed E088 price (2 wood for 3 fences / 3 wood
-    // for 4) is a discount off the ordinary 1-wood-per-segment build,
-    // so the wood is paid here, atomically, only once the printed
-    // number of segments is actually built (the ordinary builder would
-    // charge per segment and could never honor the printed price).
+    // Build one new single-cell pasture deterministically on a trial
+    // clone through the ordinary free single-cell fencing path (the
+    // B002/E149 builder, which enforces Empty-cell, adjacency, stable
+    // and 15-segment legality). The printed E088 price (2 wood for 3
+    // fences / 3 wood for 4) discounts the ordinary 1-wood-per-segment
+    // charge, so the printed wood is paid here, atomically, only once
+    // exactly the printed number of new segments is actually built.
+    // One new cell adds 4 new segments on an empty farmyard, or 3 when
+    // it is fenced as a separate pasture adjacent to an existing one
+    // (the shared edge is already built) - hence the \"2:3\" tier needs
+    // an existing pasture to extend from; on an empty farmyard only
+    // the \"3:4\" tier is reachable, and an unreachable choice spends
+    // nothing.
     let mut trial = ctx.player.clone();
     let before = trial.fences.len();
-    let mut built = 0u32;
-    while built < fences_target {
-        let Some(cell) = crate::engine::single_cell_pasture(&trial) else {
-            return Ok(EffectResult::Resolved);
-        };
-        let segments_before = trial.fences.len();
-        if crate::engine::build_free_single_cell_pasture(&mut trial, cell).is_err() {
-            return Ok(EffectResult::Resolved);
-        }
-        built += (trial.fences.len() - segments_before) as u32;
+    let Some(cell) = crate::engine::free_single_cell_pasture_candidates(&trial)
+        .into_iter()
+        .find(|&cell| {
+            let shared = crate::model::neighbors(cell).iter().filter(|&&j| {
+                matches!(trial.farm[j].tile, crate::model::Tile::Pasture { .. })
+            }).count();
+            let new_segments = 4u32.saturating_sub(shared as u32);
+            new_segments == fences_target
+        })
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+    if crate::engine::build_free_single_cell_pasture(&mut trial, cell).is_err() {
+        return Ok(EffectResult::Resolved);
     }
     if trial.fences.len() - before != usize::try_from(fences_target).unwrap_or(usize::MAX) {
         return Ok(EffectResult::Resolved);

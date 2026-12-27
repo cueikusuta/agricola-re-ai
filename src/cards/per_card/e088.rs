@@ -91,6 +91,24 @@ mod tests {
         player
     }
 
+    /// Fixture surgery (B015 precedent): one fenced single-cell pasture
+    /// on cell 3, so a new pasture fenced next to it as a separate
+    /// pasture shares exactly one already-built edge and therefore adds
+    /// exactly 3 new segments - the geometry the printed \"2 wood for 3
+    /// fences\" tier needs (a first pasture anywhere needs 4 segments).
+    /// Cell 4 borders only cell 3 on the 5x3 grid among the pasture
+    /// cells, so the +3 is independent of the farm's other cells.
+    fn seed_adjacent_pasture(player: &mut Player) {
+        player.farm[3].tile = crate::model::Tile::Pasture { id: 0 };
+        player.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![3],
+            animal: None,
+            quantity: 0,
+        });
+        player.fences.extend(crate::model::cell_edges(3));
+    }
+
     /// Runs one production round-start dispatch for a lone E088 owner.
     fn dispatch_round_start(player: &mut Player, round: u8) {
         let set = CardSet {
@@ -227,15 +245,19 @@ mod tests {
 
     /// E088-normal: in a stone house with a recorded "2:3" plan, the
     /// round-start dispatch pays exactly 2 wood and builds exactly 3
-    /// fence segments. The plan is consumed, so the next round start
-    /// without a fresh plan changes nothing.
+    /// new fence segments (the seeded adjacent pasture makes the +3
+    /// geometry reachable; see `seed_adjacent_pasture`). The plan is
+    /// consumed, so the next round start without a fresh plan changes
+    /// nothing.
     #[test]
     fn e088_round_start_pays_two_wood_and_builds_three_fences_in_a_stone_house() {
         let mut player = owner(House::Stone, 5);
+        seed_adjacent_pasture(&mut player);
+        let fences_before = player.fences.len();
         player.record_round_start_plan("E088", 2, RoundStartPlanChoice::Select("2:3".into()));
         dispatch_round_start(&mut player, 2);
         assert_eq!(player.supply.wood, 3, "exactly 2 wood paid");
-        assert_eq!(player.fences.len(), 3, "exactly 3 fence segments built");
+        assert_eq!(player.fences.len(), fences_before + 3, "exactly 3 fence segments built");
         assert!(!player.pastures.is_empty(), "the fence encloses a pasture");
 
         let wood_before = player.supply.wood;
@@ -365,6 +387,8 @@ mod tests {
             .iter()
             .any(|card| card == CARD));
         assert!(game.public.players[0].fences.is_empty(), "playing builds nothing yet");
+        seed_adjacent_pasture(&mut game.public.players[0]);
+        let fences_before = game.public.players[0].fences.len();
 
         let wood_before = game.public.players[0].supply.wood;
         let other_wood_before = game.public.players[1].supply.wood;
@@ -376,7 +400,7 @@ mod tests {
         game.start_round().expect("open the next round");
         assert_eq!(game.public.players[0].supply.wood, wood_before - 2);
         assert_eq!(game.public.players[1].supply.wood, other_wood_before);
-        assert_eq!(game.public.players[0].fences.len(), 3);
+        assert_eq!(game.public.players[0].fences.len(), fences_before + 3);
         assert!(game.public.players[1].fences.is_empty());
     }
 
