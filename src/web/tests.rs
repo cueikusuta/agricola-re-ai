@@ -12915,8 +12915,8 @@ fn d151_web_session(seed: u64) -> Session {
     }
     game.cards.undealt.retain(|id| id != "D151");
     game.public.players[0].played_cards.push("D151".into());
-    game.public.players[0].family = 2;
-    game.public.work_quota[0] = 2;
+    game.public.players[0].family = 3;
+    game.public.work_quota[0] = 3;
     game.public.active_player = 0;
     let mut session = Session::new(config).unwrap();
     session.game = game;
