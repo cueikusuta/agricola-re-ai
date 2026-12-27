@@ -1279,30 +1279,30 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if crate::cards::per_card_generated::c080::web_sequence_pending(game, decision) {
+        return match &decision.kind {
+            PendingKind::SpendResource {
+                source_card,
+                options,
+                ..
+            } => Some(json!({
+                "type":"c080_purchase","source_card":source_card,"decision_id":id,
+                "options":options,
+            })),
+            PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                amount,
+                cost,
+                ..
+            } => Some(json!({
+                "type":"farmland_plow","source_card":source_card,"decision_id":id,
+                "valid_sites":valid_sites,"amount":amount,"cost":cost,
+            })),
+            _ => None,
+        };
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
-        if crate::cards::per_card_generated::c080::web_sequence_pending(game, decision) {
-            return match &decision.kind {
-                PendingKind::SpendResource {
-                    source_card,
-                    options,
-                    ..
-                } => Some(json!({
-                    "type":"c080_purchase","source_card":source_card,"decision_id":id,
-                    "options":options,
-                })),
-                PendingKind::PlowFields {
-                    source_card,
-                    valid_sites,
-                    amount,
-                    cost,
-                    ..
-                } => Some(json!({
-                    "type":"farmland_plow","source_card":source_card,"decision_id":id,
-                    "valid_sites":valid_sites,"amount":amount,"cost":cost,
-                })),
-                _ => None,
-            };
-        }
         return Some(value);
     }
     if c016_fences(decision, 0) {
