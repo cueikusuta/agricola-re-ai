@@ -958,7 +958,7 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `play_occupation_from_hand`（`count: 1`, `occupation_food_cost: 1`, `trigger_played_occ_on_current_space: true`）: 手札から職業1を、印刷コストに追加して食料1を払って出す。プレイした職業自身が「小麦の種」にトリガーを持つ場合は同じ行動で発動する。
 
 ### 実装と受け入れ
-- 実装: `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { card_id, space, food_cost }` を C131 の定義に追加（`src/cards/per_card/c131.rs`）。`card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が「ラウンド共有の使用済みスペースに授業スペースがあるとき」だけ任意の食料1払いの職業プレイを提示し、プレイした職業の小麦の種トリガーは同じ行動の After スキャンで発火する。
+- 実装: `CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { card_id, space, food_cost }` を C131 の定義に追加（`src/cards/per_card/c131.rs`）。`card_events::resolve::on_play::handle_after_worker_space_play_occupation_if_lessons_occupied` が「ラウンド共有の使用済みスペースに授業スペースがあるとき」だけ任意の食料1払いの職業プレイを提示し、ただし #4018 の実装は `cards::play` を呼ぶだけで、プレイした職業自身の小麦の種トリガーを同じ行動で再発動しない（#4018 のレビューで P2 指摘済み・未実装）。`trigger_played_occ_on_current_space: true` はその未実装の効果を仕様側で表したもの。
 - 出典: `data/bga-card-specs/C131.json` の `bga.references`（非公式 Compendium v4.1、BGA wiki ?p=2958、BGA フォーラム p=119236、BGA bug #136771）。一次出典（公式裁定）は確認されておらず、取得順の細部（BGA bug #136771）は二次資料の記載に従う。
 
 
