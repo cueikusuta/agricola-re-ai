@@ -7468,14 +7468,31 @@ fn c147_d164_actual_human_final_cattle_market_orders_both_native_effects() {
             panic!("native two-card order");
         };
         assert!(p.is_c147_d164_cattle_order());
-        assert!(matches!(
-            native
-                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
-                    chosen_order: order.clone(),
-                })
-                .unwrap(),
-            Transition::Completed
-        ));
+        let mut native_step = native
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: order.clone(),
+            })
+            .unwrap();
+        let mut child_plans = Vec::new();
+        for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+            let Transition::Paused(offer) = &native_step else {
+                break;
+            };
+            assert!(
+                matches!(&offer.kind, PendingKind::ChooseAnimalPlacement {
+                    source_card, animal: Animal::Cattle, amount: 1,
+                } if source_card == "C147"),
+                "unexpected native child: {:?}",
+                offer.kind
+            );
+            let answer = offer.headless_default_resolution().unwrap();
+            let PendingResolution::ChooseAnimalPlacement { plan } = &answer else {
+                panic!("native C147 animal plan");
+            };
+            child_plans.push(plan.clone());
+            native_step = native.resolve_pending_and_resume(answer).unwrap();
+        }
+        assert!(matches!(native_step, Transition::Completed));
         let mut branch = session.clone();
         branch
             .play(&json!({"space":market.space,"detail":market.detail}))
@@ -7494,6 +7511,21 @@ fn c147_d164_actual_human_final_cattle_market_orders_both_native_effects() {
                 "decision_id":offer["decision_id"],"order":order
             }))
             .unwrap();
+        for plan in child_plans {
+            let offer = branch.view()["decision"].clone();
+            assert_eq!(offer["type"], "c147_animal_placement");
+            let options = offer["options"].as_array().unwrap();
+            let index = options
+                .iter()
+                .position(|option| *option == json!(plan))
+                .expect("native plan in the actual owner placement quote");
+            branch
+                .resolve_decision(&json!({
+                    "decision_id":offer["decision_id"],
+                    "c147_animal_option":index
+                }))
+                .unwrap();
+        }
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("manual feeding follows owner order");
         };
