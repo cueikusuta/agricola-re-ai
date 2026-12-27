@@ -4,18 +4,24 @@
 
 ## 1. 作業を選ぶ
 
+`queue` は絞り込み前に同じ open PR 番号を複数回検出すると、関連付けの混在を防ぐため集計を中止する。`duplicate open PR` が出たら再実行する。`--input` の場合は一覧を取り直してから再実行する。
+
 ```sh
 python scripts/ai_tasks.py queue --summary
 python scripts/ai_tasks.py queue --next check_overlap
 python scripts/ai_tasks.py queue --pr 478 1027
 python scripts/ai_tasks.py queue --issue 492
+python scripts/ai_tasks.py queue --card E126 A001
 gh issue list --state open --search "検索語" --json number,title,assignees,labels
 gh pr list --state all --search "検索語" --json number,title,state,assignees
 ```
 
-- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
+別Issueの重複も探すときは、`--issue` と別に `--card` を実行する。行頭の `Card:` に列挙されたIDのいずれかに大小文字を区別せず一致するPRを返す。併用時は両方の条件を満たすPRに絞る。未記入のテンプレート（値が `<` で始まる行）は除外する。記載漏れや例示は手動で確認する。
+
+- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
 - `--summary` は入力中の全 open 件数、絞り込み後の件数と内訳を返す。全件の関係を調べてから表示を絞るため、表示外のPR番号も関連候補に残る。`--pr` と `--issue` はそれぞれ複数番号のどれかに一致すればよい。異なる条件はすべて満たす必要がある。`--next` は重複確認（check_overlap）、ドラフト待ち（wait_draft）、個別調査（inspect）のいずれか。ドラフトでも重複確認が優先される。番号は使用例。
 - 同じ目的のPRがあれば担当者、コメント、作業中のブランチ、置換理由、統合済みの差分を調べる。番号の新しさだけで採用・closeしない。担当を確認し、同じ変更箇所を並行編集しない。PRがある作業はそのPRで続ける。
+- PR を起票する前に `python scripts/ai_tasks.py queue --summary` と `queue --issue <Issue番号>` で同一 Issue・同一カードIDの open PR を確認する。重複を確認したら新規起票せず既存 PR へ追記し、作り直す場合は本文の定型行 `Supersedes #旧PR番号` と置換理由を書き、元 PR に `atelier:superseded` ラベルを付けて後続 PR をリンクする。PR 本文は `.github/pull_request_template.md` の `Card:`・`Closes #N` を必ず埋める。
 - GitHub連携などで取得した配列は `python scripts/ai_tasks.py queue --input prs.json` で読める。各要素は `number`（または `issue_number`）、`state`、`title`、`body`、`draft`、`assignees`（loginを持つ配列）。取得範囲と時刻を記録する。検索の先頭ページは全件ではない。
 
 ## 2. 新しいIssueを作る
@@ -24,7 +30,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 --accept "重複費用で過少払いしない" --allow src/cards/mod.rs --deny "保存形式、UI" --check "GitHub Actions の CI required と card_prerequisite_tests を確認" --context "docs/design.md、依存なし"
 ```
 
-これは記入例。既存の #1104 を再登録しない。`--accept`、`--allow`、`--deny`、`--check` は繰り返せる。対象はリポジトリ相対の具体的なパスで指定する。新規カード実装では同じ仕組みの複数枚を `--cards A001 B002` のように渡す。仕組み・典拠・依存は context に書く。難易度と共通ファイルの serial 候補を確認する。広いディレクトリやglobは手動でも確認する。
+これは記入例。既存の #1104 を再登録しない。`--accept`、`--allow`、`--deny`、`--check` は繰り返せる。対象はリポジトリ相対の具体的なパスで指定する。新規カード実装は1枚でも起票でき、`--cards A001` のように渡す。同じ仕組みを共有する複数枚をまとめる場合は `--cards A001 B002` のように渡す。仕組み・典拠・依存は context に書く。難易度と共通ファイルの serial 候補を確認する。広いディレクトリやglobは手動でも確認する。
 
 1. 出力をUTF-8の `issue.json` として作業ツリー外に保存し、重複、対象外、検証コマンドの実在、ラベルの有無を確認する。
 2. 作成権限と依頼がある場合のみ、GitHub連携のIssue作成へ title、body、labels を渡すか、リポジトリ直下で `gh api --method POST "repos/{owner}/{repo}/issues" --input "作業ツリー外のissue.jsonの絶対パス"` を実行する。応答不明なら再送前に検索する。
@@ -45,17 +51,33 @@ git fetch --no-tags --no-write-fetch-head --refmap= origin refs/heads/main refs/
 python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 ```
 
+`review` の `files` には、移動・改名したファイルの旧パスと新パスが両方入る。編集範囲を確認するときは、移動元の削除も確認する。
+
 両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[独立レビュー](reviewer.md)を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
 
 - **verify_already_integrated** は仮マージのtreeがベースと一致した場合。元Issueの完了条件、既存コミット、テストを照合し、残る作業を記録する。ツールからはcloseしない。
-- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。
+- **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。判定は [reviewer.md](reviewer.md) の「GitHub 上の記録」に従い、PR の review object（作れない場合は PR コメント）へ定型で残す。PR 本文の自己申告だけを証跡にしない。
 - **resolve_and_retest** は競合パスを担当者に渡す。権限を持つ担当だけが、対象HEADから専用のクリーンな作業ツリーを用意し、`git merge --no-commit --no-ff BASE_SHA` を実行する。`git diff --name-only --diff-filter=U` で列挙し、`git show :1:path`（共通祖先）、`:2:path`（PR）、`:3:path`（ベース）で双方の意図を比較する。削除・改名では一部が存在しない。旧 `src/card_events.rs` と `src/engine.rs` の変更は [設計](../design.md) と分割先を照合し、旧ファイルを丸ごと復元しない。判断不能なら作業を止め、開始時にクリーンだった自分のマージだけ `git merge --abort` で戻す。
 - 解決ファイルだけをaddし、未解決0件、`git diff --cached --check`、`git diff --cached BASE_SHA`、AGENTS第18項の検証を確認する。`git commit` でマージを記録し、`git show -s --format="%H %P" HEAD` で新HEAD、第1親が元のPRのHEAD、第2親が対象のベースSHAであることを確認する。
 - リモートのPRがopenで元のHEAD・ベースのままか再取得する。変更があれば再調査する。自分の許可済みブランチにだけ通常pushし、PRの新HEADがローカルと一致することを確認する。force pushは禁止。新HEADで再取得し、旧CIやレビューを流用しない。
 
-## 4. 別のAIへ渡す記録
+## 4. 台帳同期PRの確認
 
-次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。
+`ledger-sync.yml` が開く `ledger-sync/auto` PR は台帳 CSV と仕様 JSON の `implementation_status` だけを変える data-only PR になる。Push は GitHub App トークン（`LEDGER_SYNC_APP_CLIENT_ID` / `LEDGER_SYNC_APP_PRIVATE_KEY`）で行い、通常の `pull_request` CI が自動で走るようにしている。App 未設定時の `GITHUB_TOKEN` フォールバックでは CI が起動しないため、その場合は PR を close → reopen するか `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` で CI を実行して確認する（workflow_dispatch の結果は PR の必須チェックには数えられない）。マージ前の確認:
+
+```sh
+gh pr checks <PR> --required
+git grep -n 'implementation_status"' -- src tests
+```
+
+- `CI required` が success になった最新 HEAD でマージする。
+- 同期で `implementation_status` が変わったカードの per-card Rust テストが旧 status を assert していないか確認し、壊れるものは同じ PR で期待値を更新する（例: #3696 の C137 `not_started` → `in_progress`）。
+- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
+- bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
+
+## 5. 別のAIへ渡す記録
+
+次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
 
 ```json
 {

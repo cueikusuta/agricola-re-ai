@@ -297,6 +297,62 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     used_added: 0,
 };
 
+/// E125 / B022: playing either card legitimately raises the actor's work
+/// quota by one mid-round — the round-only extra person (see
+/// `Game::grant_e125_extra_person` / `Game::grant_b022_extra_person`).
+/// Accept exactly that delta and nothing else: the actor's quota grows
+/// by 1, every other seat is unchanged, the actor now holds the source
+/// card in the played area, and the temporary-worker ledger grew by
+/// exactly one entry for that card for the actor.
+fn extra_person_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
+    let pre_quota = &pre.public.work_quota;
+    let post_quota = &post.public.work_quota;
+    if pre_quota.len() != post_quota.len()
+        || actor >= pre_quota.len()
+        || actor >= post.public.players.len()
+    {
+        return false;
+    }
+    let deltas_ok =
+        pre_quota
+            .iter()
+            .zip(post_quota.iter())
+            .enumerate()
+            .all(|(seat, (before, after))| {
+                let delta = i64::from(*after) - i64::from(*before);
+                if seat == actor {
+                    delta == 1
+                } else {
+                    delta == 0
+                }
+            });
+    if !deltas_ok {
+        return false;
+    }
+    // E125 (ReturnToSupply) and B022 (RemoveFromGame) both grant exactly
+    // one round-only person on play: quota +1 for the actor and one new
+    // temporary-worker ledger entry whose source card is now played.
+    ["E125", "B022"].iter().any(|card_id| {
+        let entries = |game: &Game| {
+            game.public
+                .temporary_workers
+                .get(&actor)
+                .map(|grants| {
+                    grants
+                        .iter()
+                        .filter(|(source, _)| source == card_id)
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        entries(post) == entries(pre) + 1
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == card_id)
+    })
+}
+
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
     // No current placement or resume transition opens or consumes V10 windows.
     if post.turn_flow != pre.turn_flow {
@@ -345,7 +401,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    if post.public.work_quota != pre.public.work_quota {
+    // E125/B022 play is a legitimate mid-round quota change: the actor's
+    // quota grows by exactly one round-only person (see
+    // `extra_person_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota
+        && !extra_person_quota_grant_delta(pre, post, pre.public.active_player)
+    {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
     // 5. Exactly one worker placed by the pre-action active player.
@@ -369,9 +430,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
-        && post.public.workers_placed[actor] < post.public.work_quota[actor]
-    {
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow is the owner's very next turn, so the seat stays active
+    // (the engine stamps the PLACING stage for exactly that turn).
+    let a094_keeps_turn = post.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING
+        && post.public.active_player == actor
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let pair_keeps_turn = (pre.lasso_declared(actor) || pre.d024_declared(actor))
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let expected = if pair_keeps_turn || a094_keeps_turn {
         actor
     } else {
         expected_active_player(
@@ -389,6 +456,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 // every worker placed and the round not yet advanced. Like
                 // the harvest-window pause above the cheap checks cannot
                 // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::AfterWorkPhaseRooms)
                 | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
@@ -408,6 +476,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow may re-enter an already-used action space.
+    let a094_reentry = pre.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING;
     let used_added_ok = if added.len() == expect.used_added {
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
@@ -426,12 +497,48 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             .map(|space| {
                 pre.passive_shared_space_allowed(actor, space)
                     || post.is_swagman_arrival(actor, space)
+                    // The printed effect allows ANY space, even an occupied
+                    // one; the official errata keeps an occupied Meeting Place
+                    // shut and the engine never offers that space.
+                    || (a094_reentry && space != Space::MeetingPlace)
             })
             .unwrap_or(false)
     } else {
         false
     };
     if !used_added_ok {
+        // C023 雇用契約 (Job Contract): the owner's one placed worker uses
+        // Day Laborer and then Lessons, adding exactly those two used
+        // spaces while `workers_placed` grows by one. The cheap delta
+        // expectations cannot prove that shape, so defer to the full
+        // validator (which accounts for `DualOccupied` secondaries)
+        // instead of failing a legal move.
+        let c023_dual_move = added.len() == 2
+            && added.contains(&&Space::DayLaborer)
+            && added.contains(&&Space::Lessons)
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == "C023")
+            && post
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .rev()
+                .find(|record| record.player == actor)
+                .is_some_and(|record| {
+                    record.space == Space::DayLaborer
+                        && matches!(
+                            record.status,
+                            crate::worker_relocation::PlacementStatus::DualOccupied {
+                                secondary: Space::Lessons
+                            }
+                        )
+                });
+        if c023_dual_move {
+            return Verdict::Unsure;
+        }
         return Verdict::Fail(if expect.used_added == 1 {
             "a work move must add exactly one used space".into()
         } else {
@@ -504,7 +611,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         }
         // The market may only contain items that were already in the
         // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table. A market is not provably legal mid-round.
+        // pre-round table, or the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), whose printed cost returns Pottery to the supply
+        // board. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -515,7 +624,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -895,7 +1006,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    if post.public.work_quota != pre.public.work_quota {
+    // E125/B022 play is a legitimate mid-round quota change (see
+    // `extra_person_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota
+        && !extra_person_quota_grant_delta(pre, post, actor)
+    {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
     // 5. Workers placed MUST NOT change (free actions don't place workers).
@@ -929,6 +1044,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
+        // Same market-origin rule as the work-move validator above: only a
+        // Fireplace returned via a hearth exchange, or the Pottery returned
+        // by playing D060 大製陶所, may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -939,7 +1057,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -1138,7 +1258,28 @@ pub fn check_free_action_or_full(post: &Game, pre: &Game, actor: usize) -> Resul
 /// ound_space_deliveries\, \improvement_market\, or house material while
 /// keeping \ctive_player\, hands, and \played_cards\ intact.
 pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Result<(), String> {
-    if post.public.active_player != pre.public.active_player {
+    // D053 Tea House (Issue #3460) is the one declarable anytime action
+    // whose printed effect IS passing the turn: declaring it advances
+    // active_player to the next seat with a person left while
+    // workers_placed stays untouched. That transition is legal only for
+    // the exact D053 skip shape, so it is carved out narrowly here:
+    // actor owns D053, the card_uses cap was recorded by this action,
+    // the actor still has exactly one worker placed (the skipped
+    // second person), and the new active player still has a person to
+    // place. Every other CardAnytime keep-the-turn invariant below
+    // (hands, played_cards, full state) still applies.
+    let is_d053_skip = post.public.active_player != pre.public.active_player
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "D053")
+        && pre.public.card_uses.get("D053").copied().unwrap_or(0) == 0
+        && post.public.card_uses.get("D053").copied().unwrap_or(0) == 1
+        && post.public.workers_placed[actor] == 1
+        && pre.public.workers_placed[actor] == 1
+        && post.public.workers_placed[post.public.active_player]
+            < post.public.work_quota[post.public.active_player];
+    if post.public.active_player != pre.public.active_player && !is_d053_skip {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {

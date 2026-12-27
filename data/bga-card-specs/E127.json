@@ -86,7 +86,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1）: 柵内の厩を独立1カテゴリとして含め、最大点（4点）に到達しているカテゴリが3つ以上になったとき無料で部屋を1つ建てられる。残課題は語彙・基盤不足のみ。"
   }
 }

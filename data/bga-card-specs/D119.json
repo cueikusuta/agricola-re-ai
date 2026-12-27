@@ -143,7 +143,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "ルール解釈確定（Compendium v4.1 p.39 / PlayAgricola id=6773 / BGA forum t=46343）: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（通常盤面では fencing / farm_expansion / farm_redevelopment）使用直前に、木材2獲得か木材2までを1:1で葦に交換（0/1/2個を任意選択）のいずれかを選べる。B087 や B093 のようにカード効果で付与された非スペースのアクションでは発火しない。実装（Issue #3301 / src/cards/per_card/D119.rs）: スペースをキーにした PassiveRule::ActionTiming 1本で上記の二者択一を表現し、所有者の回答は GainOrExchangeChoice として apply_gain_or_exchange_choice に渡す（共有の apply_timing_rule_effect は所有者の代わりに分岐を選ばず拒否する）。残課題は V01 ライブ配線（before_worker_space の決定窓）と V13 カードアクションスペースのアクション種別一致のみで、完了までは deal pool から除外される。"
   }
 }

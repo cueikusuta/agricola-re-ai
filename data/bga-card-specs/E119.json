@@ -167,7 +167,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "If played in round 4 or earlier, place 4 wood and 4 clay on round space 9; at the start of round 9, gain them. If played in round 5+, no effect."
   }
 }
