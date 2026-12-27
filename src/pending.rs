@@ -1915,6 +1915,23 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
+            // E106 急ぎの売り手 (Emergency Seller): the printed optional sale
+            // is DECLINED on the one-shot headless path (an empty sale sells
+            // nothing), so simulations never trade building resources without
+            // a decision. Interactive callers still receive the owner's
+            // choice, and the decline travels as a real `pending_resolution`
+            // event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E106" && payload["type"] == "e106_emergency_seller" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e106_emergency_seller",
+                        "sell": {},
+                    }),
+                })
+            }
             // replay.rs compares PostWorkStamp::Default resolutions exactly.
             // Both purchase protocols must retain the historical confirmed=false decline.
             // Decline by protocol. C126 requires an explicit policy or player choice.

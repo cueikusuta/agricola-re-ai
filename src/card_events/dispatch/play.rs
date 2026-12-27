@@ -746,6 +746,48 @@ pub fn dispatch_play_with_board_spaces<'a>(
         }
     }
 
+    // E106 急ぎの売り手 (Emergency Seller): the printed 「このカードを出したとき、
+    // すぐに家族1人につき建築資材1つを食料に替えられる」 optional exchange.
+    // The owner picks the material split, so the play pauses on a Custom
+    // decision naming the shared family-size cap and the sellable stock; the
+    // resolution (`model::pending_resume::apply_e106_emergency_seller`) pays
+    // wood/clay at 2 food each and reed/stone at 3 food each through
+    // `on_play_immediate_ops::apply_emergency_seller_exchange`. With no
+    // building resource in stock there is nothing to offer. The one-shot
+    // headless path declines through `PendingDecision::default_resolution`.
+    if new_card_id == "E106" && ctx.pending.is_none() {
+        let cap = ctx.player.family;
+        let available: Vec<serde_json::Value> =
+            [crate::model::Good::Wood, crate::model::Good::Clay, crate::model::Good::Reed, crate::model::Good::Stone]
+                .into_iter()
+                .filter(|good| ctx.player.supply.get(*good) > 0)
+                .map(|good| {
+                    serde_json::json!({
+                        "good": good,
+                        "count": ctx.player.supply.get(good),
+                        "food_each": crate::on_play_immediate_ops::emergency_seller_food_rate(good)
+                            .unwrap_or(0),
+                    })
+                })
+                .collect();
+        if cap >= 1 && !available.is_empty() {
+            *ctx.pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::Custom {
+                    source_card: "E106".to_owned(),
+                    payload: serde_json::json!({ "type": "e106_emergency_seller" }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "type": "e106_emergency_seller",
+                    "cap": cap,
+                    "available": available,
+                }),
+            ));
+        }
+    }
+
     // E097 受益者 (Beneficiary): the Before-phase scan no-ops this effect
     // (the play executor cannot pause inside Before — Issue #268 R2-P0-2).
     // Here, after the Before phase and after the caller's hand→played zone

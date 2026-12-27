@@ -32,6 +32,8 @@ pub(crate) mod per_card_generated {
     include!(concat!(env!("OUT_DIR"), "/per_card_generated.rs"));
 }
 #[cfg(test)]
+mod e106_emergency_seller_tests;
+#[cfg(test)]
 mod place_on_round_spaces_tests;
 mod play_cost;
 mod presets;

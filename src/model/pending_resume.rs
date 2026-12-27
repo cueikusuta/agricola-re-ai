@@ -1631,6 +1631,68 @@ impl Game {
         )
     }
 
+    /// E106 急ぎの売り手 (Emergency Seller): resolve the optional on-play sale.
+    /// The answer names how many of each building resource to convert
+    /// (`{"type":"e106_emergency_seller","sell":{"wood":1,"stone":1}}`);
+    /// missing goods are zero and an empty sale declines. The shared cap is
+    /// the owner's family size and the rates are wood/clay 2 food, reed/stone
+    /// 3 food, both enforced by
+    /// `on_play_immediate_ops::apply_emergency_seller_exchange`. A malformed
+    /// answer or a sale over the cap / stock is an error and leaves the
+    /// pending decision untouched.
+    fn apply_e106_emergency_seller(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "E106")
+        {
+            return Err("stale E106 decision".into());
+        }
+        let fields = payload.as_object().ok_or("E106 answer must be an object")?;
+        if fields.len() != 2
+            || fields.get("type").and_then(serde_json::Value::as_str)
+                != Some("e106_emergency_seller")
+        {
+            return Err("invalid E106 answer fields".into());
+        }
+        let sell = fields
+            .get("sell")
+            .ok_or("missing E106 sale answer")?
+            .as_object()
+            .ok_or("invalid E106 sale answer")?;
+        let mut give: Vec<(Good, u32)> = Vec::new();
+        for (key, value) in sell {
+            let good = match key.as_str() {
+                "wood" => Good::Wood,
+                "clay" => Good::Clay,
+                "reed" => Good::Reed,
+                "stone" => Good::Stone,
+                other => return Err(format!("invalid E106 good: {other}")),
+            };
+            let count = value
+                .as_u64()
+                .and_then(|count| u32::try_from(count).ok())
+                .ok_or("invalid E106 sale count")?;
+            if count > 0 {
+                give.push((good, count));
+            }
+        }
+        let cap = self.public.players[owner].family;
+        crate::on_play_immediate_ops::apply_emergency_seller_exchange(
+            &mut self.public.players[owner].supply,
+            cap,
+            &give,
+        )
+        .map(|_| ())
+        .map_err(|error| format!("E106 exchange failed: {error:?}"))
+    }
+
     /// E097 受益者 (Beneficiary): resolve the 3rd-occupation follow-up offer.
     /// The resolution payload names at most one occupation
     /// (`{"card_id": ..., "option": ...?}`) and at most one minor
@@ -2810,6 +2872,15 @@ impl Game {
                                 == Some("c060_before_bake_build")
                 ) {
                     return self.apply_c060_before_bake_build(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "E106"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("e106_emergency_seller")
+                ) {
+                    return self.apply_e106_emergency_seller(pending, payload);
                 }
                 if pending.is_d159_reed_seller_offer() {
                     return self.apply_d159_reed_seller(pending, payload);
