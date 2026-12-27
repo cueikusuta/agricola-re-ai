@@ -656,9 +656,7 @@ mod tests {
         game.public.players[1].family = 2;
         game.public.players[0].played_cards.push(CARD.to_owned());
         game.public.players[0].card_points += card_definition().points;
-        game.public.players[0]
-            .improvements
-            .push(Improvement::Fireplace2);
+        grant_baking_improvement(&mut game, Improvement::Fireplace2);
         game.public.players[0].supply.grain = 2;
         game.public.start_player = 0;
         game.start_round().expect("round start");
