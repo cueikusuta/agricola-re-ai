@@ -1163,15 +1163,12 @@ fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<Pendi
     }
     if pending.is_c147_d164_cattle_order() {
         let owner = game.public.players.get(pending.player)?;
-        if ["C147", "D164"]
-            .iter()
-            .all(|id| {
-                owner
-                    .played_cards
-                    .iter()
-                    .any(|played| played.as_str() == *id)
-            })
-        {
+        if ["C147", "D164"].iter().all(|id| {
+            owner
+                .played_cards
+                .iter()
+                .any(|played| played.as_str() == *id)
+        }) {
             return pending.headless_default_resolution();
         }
         return None;
