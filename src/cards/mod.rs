@@ -3721,6 +3721,31 @@ pub enum CardEffect {
     StartRoundChooseGainIfStoneHouse {
         options: Vec<(Good, u32)>,
     },
+    /// E163 女パトロン (Patroness): each time the owner plays an occupation
+    /// AFTER this card, the owner gains one building resource of choice
+    /// (`options`, printed 木/レンガ/葦/石 × 1 —
+    /// `data/bga-card-specs/E163.json`, `data/bga-card-tests/E163.json`).
+    ///
+    /// The owner-only, non-retroactive trigger is the same after-occupation
+    /// scan of `dispatch_play` that already serves C068 書棚
+    /// ([`CardEffect::AfterOccupationGain`]) and C116 調度品職人
+    /// ([`CardEffect::AfterOccupationGainPerFoodCost`]): the scan walks the
+    /// cards played BEFORE the new occupation, so E163 itself, occupations
+    /// played before it and other players' occupations never fire it.
+    ///
+    /// Unlike those fixed-amount siblings the printed effect is a choice, so
+    /// the scan opens the shared mandatory `PendingKind::ChooseGain` decision
+    /// for the owner (the dispatching player). The one-shot headless path
+    /// takes the first offered option (E144 転売人 precedent,
+    /// `PendingDecision::headless_default_resolution`); interactive callers
+    /// receive the four-way choice.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterOccupationChooseGain {
+        /// Printed building-resource options (`Good` plus amount).
+        options: Vec<(Good, u32)>,
+    },
     /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
     /// Family Growth action (any FG space) with the 2nd person placed this
     /// round, return the 1st person placed this round to home (reuse
@@ -3865,6 +3890,19 @@ pub enum CardEffect {
     AfterWorkerSpaceOptionalImprovementAction {
         spaces: Vec<Space>,
     },
+    /// C022 籠椅子 (Basket Chair): when played, the owner may immediately
+    /// move the first person they placed this work phase onto this card
+    /// (the origin space is vacated; a person on MeetingPlace cannot be
+    /// moved — the BGA restriction recorded in the spec). If they do, they
+    /// may immediately afterwards place another (still unplaced) person,
+    /// expressed by granting the owner the next consecutive work turn.
+    /// The offer pauses through the engine's post-play hook
+    /// (`apply_post_play_engine_effects`); confirmation moves the worker
+    /// onto the card (`card_hosted_workers`) and declines change nothing.
+    /// The one-shot headless path declines. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayMoveFirstPersonToCardAndExtraTurn,
     /// C097 種子研究者 (Seed Researcher): in each round's returning-home
     /// phase, when BOTH `first` and `second` (printed: the Grain Seeds and
     /// Vegetable Seeds action spaces) held a person during that round's work
@@ -4398,6 +4436,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 scope,
             } => {
                 for _ in 0..*amount {
+                    if player.supply.get(Good::Wood) < *wood_cost {
+                        break;
+                    }
                     let Some(cell) = crate::engine::free_stable_site_candidates(player, *scope)
                         .into_iter()
                         .next()
@@ -4502,6 +4543,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
             | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
             | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
             | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
             | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
@@ -4902,6 +4944,9 @@ pub(crate) fn apply_on_play_with_receipts(
                         player,
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
+                }
+                PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
                 }
                 PassiveRule::Millwright => {
                     crate::field_sow_occ_ops::register_millwright_substitutions(player);
