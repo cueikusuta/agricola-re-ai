@@ -46,10 +46,11 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 `.github/workflows/rustfmt-autofix.yml` は同一リポジトリの PR で `**/*.rs` が変更されたときに `cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
 
 - 対象: `pull_request`（opened / synchronize / reopened / ready_for_review、`**/*.rs` 変更時）。head が fork（`head.repo.full_name != github.repository`）の PR と、head がデフォルトブランチの場合は実行しない。権限は `contents: write` と `actions: write` のみ。
-- ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` の場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の synchronize 実行に任せる。
-- トークン: 既定は `GITHUB_TOKEN`（`github.token`）。`GITHUB_TOKEN` による push は他のワークフローを起動しないため、その場合は push 後に `gh workflow run ci.yml --ref <head>` で最新 HEAD の ci.yml を起動する。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合はそれで push し、通常どおり synchronize イベントで ci.yml が走る。
+- ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` で始まる場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の push 実行に任せる。
+- トークン: 既定は `GITHUB_TOKEN`（`github.token`）。この場合 bot コミットに `[skip ci]` を付け、bot push で発生する pull_request ワークフロー（actor が `github-actions[bot]` として承認待ちの `action_required` になる）を抑制する。代わりに push 後に `gh workflow run ci.yml --ref <head>` で新しい HEAD の ci.yml を一度だけ起動する（同じ SHA の ci.yml run が既にあれば起動しない）。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合は `[skip ci]` を付けずにそのトークンで push し、通常の pull_request イベントで CI を走らせる（workflow_dispatch は使わない）。
 - concurrency: `rustfmt-autofix-<PR番号>` で同じ PR の自動整形ワークフローのみを直列化・キャンセルする。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。
 - 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。
+- 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。PR 画面のチェック表示を確実にしたい場合は `RUSTFMT_AUTOFIX_TOKEN` を設定する。
 - 運用上の注意: 失敗 run の所要は中央値 12 秒（2026-12-26 の実測）で検出自体は既に速い。このワークフローの目的は検出の高速化ではなく、失敗 run と修正の往復そのものを減らすことにある。
 
 ## 重いカードなし評価ワークフローの起動条件

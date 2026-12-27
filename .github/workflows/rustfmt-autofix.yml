@@ -3,7 +3,9 @@ name: Rustfmt autofix
 # Same-repository PRs only. Formats Rust changes with cargo fmt and pushes a
 # bot commit back to the PR branch. Fork PRs are skipped (no head write access
 # and no secrets). Never force-pushes: if the branch moved during the run the
-# push is rejected and the next synchronize run retries.
+# push is rejected and the next push retries. With GITHUB_TOKEN the bot
+# commit carries "[skip ci]" so no approval-gated pull_request runs are
+# created; the workflow dispatches ci.yml once for the new head instead.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -57,17 +59,28 @@ jobs:
         run: |
           set -euo pipefail
           # Avoid an endless loop when the bot commit is already at HEAD.
-          if git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt$'; then
+          if git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'; then
             echo "HEAD is already a formatting commit; nothing to do."
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -u
-          git commit -m 'chore(fmt): apply rustfmt'
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            # A PAT push triggers the normal pull_request workflows.
+            git commit -m 'chore(fmt): apply rustfmt'
+          else
+            # GITHUB_TOKEN pushes would create approval-gated pull_request runs
+            # (action_required) that duplicate the explicit dispatch below.
+            git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+          fi
+          NEW_SHA=$(git rev-parse HEAD)
           git push origin "HEAD:${HEAD_REF}"
           if [ -z "$AUTOFIX_TOKEN" ]; then
-            # Pushes made with GITHUB_TOKEN do not trigger other workflows, so
-            # dispatch ci.yml for the new HEAD explicitly.
-            gh workflow run ci.yml --ref "$HEAD_REF"
+            # Dispatch ci.yml once for the new head unless a run already exists.
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
           fi
