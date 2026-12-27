@@ -256,6 +256,22 @@ impl Game {
     }
 
     /// Leave staged Farmland work at the real pre-harvest boundary.
+    pub(crate) fn preview_resume_c080_sequence(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            crate::cards::per_card_generated::c080::web_sequence_pending(self, pending)
+        }) {
+            return Err("expected the C080 purchase or preceding B091 plow".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
         resolution: PendingResolution,
@@ -3829,6 +3845,15 @@ impl Game {
                 let Some(position) = option else {
                     return Ok(());
                 };
+                // C096: the repeat costs its printed 1 food, paid only on
+                // acceptance (spec spend_resource step). Declining above
+                // returns before this charge.
+                if matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "C096")
+                {
+                    self.public.players[pending.player]
+                        .supply
+                        .pay(crate::model::Good::Food, 1)?;
+                }
                 let candidate = options
                     .get(*position)
                     .ok_or("invalid major-or-minor improvement index")?;

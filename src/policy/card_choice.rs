@@ -986,6 +986,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
                                     horizon * 5
                                 }
+                                CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => {
+                                    horizon * 5
+                                }
                                 // B128 配管工: an optional renovation that costs 2
                                 // fewer building resources after the Major Improvement
                                 // space; valued like the sibling granted actions, net of
@@ -1095,6 +1098,7 @@ fn card_priority(
                                 CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
                                     horizon * 5
                                 }
+                                CardEffect::OnPlayRunFieldPhaseOnlyOwner => horizon * 5,
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling

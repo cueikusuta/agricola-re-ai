@@ -2835,6 +2835,64 @@ pub(super) fn handle_after_worker_space_optional_improvement_action(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// C096 商人 (Merchant): after the owner takes the Major-or-Minor (MajorImprovement)
+// or Minor-only (MeetingPlace) improvement action, may pay 1 food at resolution
+// to take the same action a second time (spec steps spend_resource+grant_action,
+// optional, every_use). MeetingPlace freely offers no majors, so its repeat is
+// minor-only, mirroring the D102 scope refusal. No payable candidate (after the
+// food fee) or no pause permission resolves silently (A023/E141 precedent).
+pub(super) fn handle_after_worker_space_pay_food_repeat_improvement_action(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(crate::model::Good::Food) < food_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    // Offer the repeat against the supply remaining after the repeat fee, so
+    // paying the fee cannot strand an unaffordable improvement.
+    let mut after_fee = ctx.player.clone();
+    after_fee.supply.pay(crate::model::Good::Food, food_cost)?;
+    let mut options = major_or_minor_improvement_options(
+        ctx.card_set,
+        &after_fee,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.improvement_market,
+        ctx.round,
+    );
+    if space == Space::MeetingPlace {
+        options.retain(|o| matches!(o, crate::pending::MajorOrMinorOption::Minor { .. }));
+    }
+    if options.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::MajorOrMinorImprovementAction {
+        source_card: card_id.to_string(),
+        options,
+        trigger_space: space,
+        declinable: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "food_cost": food_cost }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A115 森林官 (Chief Forester): after the owner uses one of `spaces` (printed:
 // a wood accumulation space — Forest / Copse / Grove), grant ONE additional
 // "Sow" action limited to exactly one field (spec `grant_action { sow,

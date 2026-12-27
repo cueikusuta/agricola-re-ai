@@ -513,6 +513,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -561,6 +562,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
@@ -1173,6 +1175,11 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { spaces, food_cost } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && player.supply.get(crate::model::Good::Food) >= *food_cost
+        }
         CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -1410,6 +1417,7 @@ fn on_play_condition_holds(
         // grant must pause through the post-work chain, which the generic
         // Before-phase scan cannot represent), so it never fires here.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => false,
         // E167: owned by `dispatch_play`'s dedicated affected-player queue
         // scan (each affected player decides in turn order, which the
         // generic Before-phase scan cannot represent), so it never fires here.

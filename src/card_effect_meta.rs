@@ -894,6 +894,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_optional_improvement_action",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_pay_food_repeat_improvement_action",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",
@@ -1280,6 +1285,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => row(
             TriggerPhase::Before,
             "on_play_run_field_phase_then_grant_major_or_minor_improvement",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => row(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_only_owner",
             &[CardPlayed],
         ),
         CardEffect::OnPlayBuildFireplace => row(

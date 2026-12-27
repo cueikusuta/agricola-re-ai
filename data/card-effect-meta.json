@@ -232,6 +232,11 @@
       "tag": "after_improvement_gain_printed_cost"
     },
     {
+      "variant": "AfterImprovementPayPrintedCostBuildingResourceForFood",
+      "phase": "after",
+      "tag": "after_improvement_pay_printed_cost_building_resource_for_food"
+    },
+    {
       "variant": "AfterImprovementPlayedGain",
       "phase": "after",
       "tag": "after_improvement_played_gain"
@@ -430,6 +435,11 @@
       "variant": "AfterSowGainPerStable",
       "phase": "after",
       "tag": "after_sow_gain_per_stable"
+    },
+    {
+      "variant": "AfterSowGainPerVegetableField",
+      "phase": "after",
+      "tag": "after_sow_gain_per_vegetable_field"
     },
     {
       "variant": "AfterSowGainWithRoundAlternative",
@@ -1057,6 +1067,11 @@
       "tag": "end_of_work_phase_gain_if_farmyard_good_placed"
     },
     {
+      "variant": "EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone",
+      "phase": "after",
+      "tag": "end_of_work_phase_gain_if_owner_exactly_one_space_unoccupied_by_anyone"
+    },
+    {
       "variant": "EndOfWorkPhaseGainIfOwnerUsedSpaces",
       "phase": "after",
       "tag": "end_of_work_phase_gain_if_owner_used_spaces"
@@ -1120,6 +1135,11 @@
       "variant": "HarvestBreedingOptionalBuy",
       "phase": "after",
       "tag": "harvest_breeding_optional_buy"
+    },
+    {
+      "variant": "HarvestFeedingBakeBread",
+      "phase": "after",
+      "tag": "harvest_feeding_bake_bread"
     },
     {
       "variant": "HarvestFeedingEndGainIfNoFood",
@@ -1290,6 +1310,11 @@
       "variant": "OnPlayAddStoneToEmptyFields",
       "phase": "before",
       "tag": "on_play_add_stone_to_empty_fields"
+    },
+    {
+      "variant": "OnPlayBakeBread",
+      "phase": "before",
+      "tag": "on_play_bake_bread"
     },
     {
       "variant": "OnPlayBarterBuildingResourcesForAnimals",
@@ -1557,6 +1582,11 @@
       "tag": "on_play_immediate_action"
     },
     {
+      "variant": "OnPlayMoveFirstPersonToCardAndExtraTurn",
+      "phase": "before",
+      "tag": "on_play_move_first_person_to_card_and_extra_turn"
+    },
+    {
       "variant": "OnPlayOccupationGainAllFromCard",
       "phase": "replace",
       "tag": "on_play_occupation_gain_all_from_card"
@@ -1742,6 +1772,11 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
+      "variant": "ReturnFirstPersonOnSecondBuildRoom",
+      "phase": "after",
+      "tag": "return_first_person_on_second_build_room"
+    },
+    {
       "variant": "ReturnFirstPersonOnSecondFamilyGrowth",
       "phase": "after",
       "tag": "return_first_person_on_second_family_growth"
@@ -1755,6 +1790,11 @@
       "variant": "ReturningHomeCopyEffect",
       "phase": "after",
       "tag": "returning_home_copy_effect"
+    },
+    {
+      "variant": "ReturningHomeCurator",
+      "phase": "after",
+      "tag": "returning_home_curator"
     },
     {
       "variant": "ReturningHomeDiscardAllClayChoice",

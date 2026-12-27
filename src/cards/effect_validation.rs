@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+                        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -686,6 +687,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
