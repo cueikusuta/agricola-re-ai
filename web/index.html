@@ -1548,6 +1548,18 @@ if(decision.type==="b097_play"){
    const b=document.createElement("button");b.textContent="辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
   }
+ }else if(decision.type==="major_or_minor_improvement"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
+  decision.options.forEach((option,index)=>{
+   const cost=Object.entries(option.cost??{}).map(([good,n])=>(goods[good]??good)+n).join("＋");
+   const b=document.createElement("button");b.textContent=cardLabel(option.card_id??option.improvement_id)+(cost?"："+cost:"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
+   $("actions").append(b);
+  });
+  if(decision.declinable){
+   const b=document.createElement("button");b.textContent="辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
+  }
  }else if(decision.type==="a003_grant_order"){
   $("notice").textContent="効果の処理順を選んでください。";
   const order=[],buttons=[];

@@ -1639,6 +1639,61 @@ fn e097_web_answer(input: &Value, offer: &Value) -> Result<PendingResolution, St
     })
 }
 
+pub(crate) fn major_or_minor_improvement_view(
+    decision: &PendingDecision,
+    id: u64,
+) -> Option<Value> {
+    if decision.player != 0 {
+        return None;
+    }
+    let PendingKind::MajorOrMinorImprovementAction {
+        source_card,
+        options,
+        declinable,
+        ..
+    } = &decision.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "major_or_minor_improvement",
+        "decision_id": id,
+        "source_card": source_card,
+        "options": options,
+        "declinable": declinable,
+    }))
+}
+
+pub(crate) fn major_or_minor_improvement_answer(
+    input: &Value,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, pending.id)?;
+    let PendingKind::MajorOrMinorImprovementAction {
+        options,
+        declinable,
+        ..
+    } = &pending.kind
+    else {
+        return Err("現在の進歩選択ではありません。".into());
+    };
+    let option = match input.get("option") {
+        Some(Value::Null) if *declinable => None,
+        Some(value) => {
+            let index = value
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("進歩を選ぶか、辞退してください。")?;
+            if options.get(index).is_none() {
+                return Err("その進歩は選択できません。".into());
+            }
+            Some(index)
+        }
+        None => return Err("進歩を選ぶか、辞退してください。".into()),
+    };
+    Ok(PendingResolution::MajorOrMinorImprovementAction { option })
+}
+
 fn b027_workshop_view(decision: &PendingDecision, id: u64) -> Option<Value> {
     let PendingKind::AfterTurnBuildWorkshop {
         source_card,
@@ -4066,6 +4121,10 @@ impl Session {
                         "declinable": declinable,
                     })
                 },
+                PendingKind::MajorOrMinorImprovementAction { .. } if pending.player == 0 => {
+                    major_or_minor_improvement_view(pending, pending.id)
+                        .unwrap_or(json!({"type": "unsupported"}))
+                }
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -7367,6 +7426,9 @@ impl Session {
                     input,
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
+            }
+            PendingKind::MajorOrMinorImprovementAction { .. } => {
+                major_or_minor_improvement_answer(input, pending)?
             }
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
