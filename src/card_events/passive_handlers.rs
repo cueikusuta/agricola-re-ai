@@ -56,6 +56,8 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::HasCookingImprovement => {
             crate::vocab_ext_ops::has_cooking_improvement(p)
         }
+        // B022: at most the bound family members at play time (see types.rs).
+        crate::cards::CardRequirement::MaximumFamilyMembers(max) => p.family <= *max,
         crate::cards::CardRequirement::MinimumOccupations(min) => {
             let occ_count = p
                 .played_cards
@@ -323,13 +325,15 @@ pub(super) fn handle_passive(
         crate::cards::PassiveRule::Swagman
         | crate::cards::PassiveRule::BassinetFirstOccupied
         | crate::cards::PassiveRule::LargeScaleFarmer
-        | crate::cards::PassiveRule::JobContract => {}
+        | crate::cards::PassiveRule::JobContract
+        | crate::cards::PassiveRule::BlockedFamilyGrowthUntilRound11 { .. } => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
         // C129 Second Spouse: occupancy-sharing gate read live by engine
         // `passive_shared_space_allowed`; nothing to set on play.
         crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
+        crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
         // A026 Sleeping Corner: flag is consulted by engine `legal_spaces` and
         // the apply gate.
         crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -401,6 +405,12 @@ pub(super) fn handle_passive(
         crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
             p.sow_yield_delta = p.sow_yield_delta.saturating_sub(*per_field as i32);
         }
+        // C037 人工丘の集落: each new field tile costs `n` food. Latched so
+        // the player-only placement primitives can charge/gate without the
+        // card definitions (the E017 pattern above).
+        crate::cards::PassiveRule::FieldTileFoodCost(n) => {
+            p.field_tile_food_cost_per_tile = p.field_tile_food_cost_per_tile.saturating_add(*n);
+        }
         crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
             p.pasture_without_stable_bonus += n
         }
@@ -467,6 +477,12 @@ pub(super) fn handle_passive(
             crate::field_sow_occ_ops::register_flexible_cost_substitution(
                 p,
                 crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
+            );
+        }
+        crate::cards::PassiveRule::WorkingGloves => {
+            crate::alt_action_access::register_occupation_cost_substitution(
+                p,
+                crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
             );
         }
         crate::cards::PassiveRule::Millwright => {

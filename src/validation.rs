@@ -297,13 +297,14 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     used_added: 0,
 };
 
-/// E125 遅れてきた旅人 (Delayed Wayfarer): playing E125 legitimately raises
-/// the actor's work quota by one mid-round — the round-only extra person
-/// (see `Game::grant_e125_extra_person`). Accept exactly that delta and
-/// nothing else: the actor's quota grows by 1, every other seat is
-/// unchanged, the actor now holds E125 in the played area, and the
-/// temporary-worker ledger grew by exactly one E125 entry for the actor.
-fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
+/// E125 / B022: playing either card legitimately raises the actor's work
+/// quota by one mid-round — the round-only extra person (see
+/// `Game::grant_e125_extra_person` / `Game::grant_b022_extra_person`).
+/// Accept exactly that delta and nothing else: the actor's quota grows
+/// by 1, every other seat is unchanged, the actor now holds the source
+/// card in the played area, and the temporary-worker ledger grew by
+/// exactly one entry for that card for the actor.
+fn extra_person_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
     let pre_quota = &pre.public.work_quota;
     let post_quota = &post.public.work_quota;
     if pre_quota.len() != post_quota.len()
@@ -328,18 +329,28 @@ fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
     if !deltas_ok {
         return false;
     }
-    let e125_entries = |game: &Game| {
-        game.public
-            .temporary_workers
-            .get(&actor)
-            .map(|grants| grants.iter().filter(|(source, _)| source == "E125").count())
-            .unwrap_or(0)
-    };
-    e125_entries(post) == e125_entries(pre) + 1
-        && post.public.players[actor]
-            .played_cards
-            .iter()
-            .any(|id| id == "E125")
+    // E125 (ReturnToSupply) and B022 (RemoveFromGame) both grant exactly
+    // one round-only person on play: quota +1 for the actor and one new
+    // temporary-worker ledger entry whose source card is now played.
+    ["E125", "B022"].iter().any(|card_id| {
+        let entries = |game: &Game| {
+            game.public
+                .temporary_workers
+                .get(&actor)
+                .map(|grants| {
+                    grants
+                        .iter()
+                        .filter(|(source, _)| source == card_id)
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        entries(post) == entries(pre) + 1
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == card_id)
+    })
 }
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
@@ -390,11 +401,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    // E125's play is the one legitimate mid-round quota change: the actor's
+    // E125/B022 play is a legitimate mid-round quota change: the actor's
     // quota grows by exactly one round-only person (see
-    // `e125_quota_grant_delta`).
+    // `extra_person_quota_grant_delta`).
     if post.public.work_quota != pre.public.work_quota
-        && !e125_quota_grant_delta(pre, post, pre.public.active_player)
+        && !extra_person_quota_grant_delta(pre, post, pre.public.active_player)
     {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
@@ -419,9 +430,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
-        && post.public.workers_placed[actor] < post.public.work_quota[actor]
-    {
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow is the owner's very next turn, so the seat stays active
+    // (the engine stamps the PLACING stage for exactly that turn).
+    let a094_keeps_turn = post.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING
+        && post.public.active_player == actor
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let pair_keeps_turn = (pre.lasso_declared(actor) || pre.d024_declared(actor))
+        && post.public.workers_placed[actor] < post.public.work_quota[actor];
+    let expected = if pair_keeps_turn || a094_keeps_turn {
         actor
     } else {
         expected_active_player(
@@ -439,6 +456,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
                 // every worker placed and the round not yet advanced. Like
                 // the harvest-window pause above the cheap checks cannot
                 // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::AfterWorkPhaseRooms)
                 | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
@@ -458,6 +476,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         return Verdict::Fail("a used space disappeared mid-round".into());
     }
     let added: Vec<_> = post.public.used.difference(&pre.public.used).collect();
+    // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
+    // unconditional Sow may re-enter an already-used action space.
+    let a094_reentry = pre.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING;
     let used_added_ok = if added.len() == expect.used_added {
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
@@ -476,6 +497,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             .map(|space| {
                 pre.passive_shared_space_allowed(actor, space)
                     || post.is_swagman_arrival(actor, space)
+                    // The printed effect allows ANY space, even an occupied
+                    // one; the official errata keeps an occupied Meeting Place
+                    // shut and the engine never offers that space.
+                    || (a094_reentry && space != Space::MeetingPlace)
             })
             .unwrap_or(false)
     } else {
@@ -586,7 +611,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         }
         // The market may only contain items that were already in the
         // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table. A market is not provably legal mid-round.
+        // pre-round table, or the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), whose printed cost returns Pottery to the supply
+        // board. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -597,7 +624,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -977,9 +1006,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    // E125's play is the one legitimate mid-round quota change (see
-    // `e125_quota_grant_delta`).
-    if post.public.work_quota != pre.public.work_quota && !e125_quota_grant_delta(pre, post, actor)
+    // E125/B022 play is a legitimate mid-round quota change (see
+    // `extra_person_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota
+        && !extra_person_quota_grant_delta(pre, post, actor)
     {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
@@ -1014,6 +1044,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
+        // Same market-origin rule as the work-move validator above: only a
+        // Fireplace returned via a hearth exchange, or the Pottery returned
+        // by playing D060 大製陶所, may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -1024,7 +1057,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());

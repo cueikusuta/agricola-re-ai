@@ -1050,6 +1050,10 @@ fn place_single_field_with_event(
     if future_site_locked(player, cell) {
         return Err("future building site locks this space".to_string());
     }
+    // C037 Dwelling Mound: charge (or refuse) the mandatory per-tile food
+    // cost at the same placement boundary as `engine::plow_at`. The preview
+    // clone this runs on is discarded on error, so the charge is atomic.
+    player.pay_field_tile_food_cost()?;
     player.farm[cell].tile = Tile::Field {
         crop: None,
         remaining: 0,
@@ -1243,7 +1247,8 @@ pub(crate) fn settle_field_gains(
             }
         }
     }
-    if rules.is_empty() && own_rewards.is_empty() {
+    let owns_e164 = before.played_cards.iter().any(|id| id.as_str() == "E164");
+    if rules.is_empty() && own_rewards.is_empty() && !owns_e164 {
         return Ok(());
     }
     // For simultaneous automatic deliveries the same deterministic selector is
@@ -1261,6 +1266,7 @@ pub(crate) fn settle_field_gains(
         cells
     };
     let mut rewards = Vec::new();
+    let mut e164_sheep = 0u32;
     for cell in order {
         if cell >= FARM_CELLS || existing[cell] || !final_tiles[cell] {
             return Err("invalid field placement sequence".into());
@@ -1274,6 +1280,9 @@ pub(crate) fn settle_field_gains(
             adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
         };
         rewards.extend_from_slice(&own_rewards);
+        if owns_e164 && event.is_plow {
+            e164_sheep = e164_sheep.saturating_add(1);
+        }
         rewards.extend(collect_other_player_field_gain_rewards(
             players.len(),
             &event,
@@ -1283,6 +1292,12 @@ pub(crate) fn settle_field_gains(
     }
     if existing != final_tiles {
         return Err("incomplete field placement sequence".into());
+    }
+    if e164_sheep > 0 {
+        let player = &mut game.public.players[gainer];
+        let plan = crate::card_events::auto_animal_plan(player, Animal::Sheep, e164_sheep);
+        crate::engine::place_animals(player, &plan, e164_sheep, &game.card_set.definitions)?;
+        crate::card_events::award_animal_acquisition_bonuses(&game.card_set, player)?;
     }
     for (owner, good, amount) in rewards {
         let player = &mut game.public.players[owner];

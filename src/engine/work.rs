@@ -316,6 +316,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -373,6 +376,9 @@ impl Game {
                         };
                         play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
                         self.load_played_card_stacks(player, card_id);
+                        // Free occupation plays register declared card action
+                        // spaces exactly like the Lessons path does (C162 森林所有者).
+                        self.register_card_action_spaces(player, card_id);
                         dispatch_play_with_accumulations(
                             &self.card_set,
                             player,
@@ -493,7 +499,23 @@ impl Game {
         } else {
             0
         };
-        if repeat || simultaneous_repeat {
+        // A094 怠惰な種まき (Lazy Sowman): a declined unconditional Sow owes one
+        // follow-up placement, which the printed 「すぐに」 makes the owner's
+        // next turn — no other player is interleaved, the same shape B024's
+        // consecutive placement uses. Opening the stage also lets that next
+        // placement enter an occupied action space (`occupancy_ignore_allowed`).
+        let a094_declined = self.a094_stage(current) == A094_STAGE_DECLINED;
+        let a094_repeat =
+            a094_declined && self.public.workers_placed[current] < self.public.work_quota[current];
+        if a094_repeat {
+            self.set_a094_stage(current, A094_STAGE_PLACING);
+        } else if a094_declined {
+            // Defensive: an owed placement with no person left cannot happen
+            // (the decline required two unplaced persons), but a stale stage
+            // must never leak into the next round's turns.
+            self.set_a094_stage(current, A094_STAGE_IDLE);
+        }
+        if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
@@ -812,6 +834,41 @@ impl Game {
         );
     }
 
+    /// B022 Walking Boots: on play, gain is handled by OnPlayGain; here grant
+    /// 1 temporary worker from supply usable this round only. Recorded with
+    /// RemoveFromGame so it never joins family/feeding/scoring. The round
+    /// boundary clears the ledger (removed from game). Guard: B022 in played
+    /// area, family < 5 (a person left in supply), no existing B022 grant.
+    pub(crate) fn grant_b022_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "B022")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+        });
+        if !eligible {
+            return;
+        }
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022"))
+        {
+            return;
+        }
+        if let Some(q) = self.public.work_quota.get_mut(player) {
+            *q = (*q).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "B022",
+            TemporaryWorkerReturnPolicy::RemoveFromGame,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
@@ -992,7 +1049,9 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141" | "E125") {
+            } else if chosen_option.is_some()
+                && !matches!(card_id, "B113" | "B141" | "E125" | "C085")
+            {
                 return Err("card does not offer an occupation choice".into());
             }
             // E125 遅れてきた旅人: the building-resource choice is mandatory
@@ -1086,6 +1145,17 @@ impl Game {
             };
             apply_b113_seedbed_caretaker_on_play(choice, &mut self.public.players[id].supply)?;
         }
+        // C085 ねぐら作り (Den Builder): option 0 pays 1 grain + 2 food in a
+        // Clay/Stone house to latch card housing (+1 person capacity); option 1,
+        // plain play (`None`), and a Wood house make no payment and add no
+        // housing. Resolved here as play action data (like B113) because a
+        // Before-phase on-play pause is not supported.
+        if card_id == "C085" {
+            crate::cards::per_card_generated::c085::apply_c085_den_builder_on_play(
+                &mut self.public.players[id],
+                chosen_option,
+            )?;
+        }
         // Canonical zone move: hand -> played (2016 Lookout p.6)
         let mut ctx = CardMoveCtx {
             cards: &mut self.cards,
@@ -1094,6 +1164,11 @@ impl Game {
         };
         play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
         self.load_played_card_stacks(id, card_id);
+        // Occupations that declare `CardEffect::CardActionSpace` (C162 森林所有者)
+        // open their typed space here: the improvement path registers such
+        // spaces in `apply_post_play_engine_effects`, but occupation plays have
+        // no post-play engine hook, so the declared space would never register.
+        self.register_card_action_spaces(id, card_id);
         // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
         crate::card_events::dispatch_play_with_board_spaces(
@@ -1276,13 +1351,21 @@ impl Game {
                 &board,
             )
         };
-        outcome.map_err(|e| format!("{e:?}"))?;
+        let outcome = outcome.map_err(|e| format!("{e:?}"))?;
 
         for (player, supply) in self.public.players.iter_mut().zip(supplies) {
             player.supply = supply;
         }
         for (player, bonus) in self.public.players.iter_mut().zip(bonus_points) {
             player.bonus_points = bonus;
+        }
+        if let Some(mask) = outcome.collector_mask {
+            let player = &mut self.public.players[actor_seat];
+            for animal in crate::cards::per_card_generated::c104::collect(player, mask) {
+                let plan = crate::card_events::auto_animal_plan(player, animal, 1);
+                place_animals(player, &plan, 1, &self.card_set.definitions)?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+            }
         }
 
         Ok(())
@@ -1513,6 +1596,7 @@ impl Game {
             extra_food,
             substitution_plan,
             cost_option,
+            e123_stacks: Some(&mut self.public.card_stacks),
         })
     }
 
@@ -1808,7 +1892,12 @@ impl Game {
         }
         let p = &mut self.public.players[id];
         match space {
-            Space::Chapel | Space::ForestInn | Space::Archway => {
+            Space::Chapel
+            | Space::ForestInn
+            | Space::Archway
+            | Space::AlchemistsLab
+            | Space::Collector
+            | Space::ForestOwner => {
                 unreachable!("typed card spaces returned before board-space execution")
             }
             Space::PioneeringSpirit => {
@@ -1833,7 +1922,13 @@ impl Game {
                         // Shared Renovation path: normal material cost, card
                         // discounts, and downstream renovation triggers all
                         // apply identically to the House Redevelopment action.
-                        renovate_for_action(p, &self.card_set, with_wood, requested)?;
+                        renovate_for_action_with_e123_stack(
+                            p,
+                            &self.card_set,
+                            with_wood,
+                            requested,
+                            &mut self.public.card_stacks,
+                        )?;
                     }
                     gain @ (PioneeringSpiritEffect::Vegetable
                     | PioneeringSpiritEffect::Animal(_)) => {
@@ -1880,6 +1975,13 @@ impl Game {
                     id,
                     space,
                 )?;
+                // C051 漁網: another player pays the owner 1 food before using Fishing.
+                crate::cards::per_card_generated::c051::collect_toll_before_using(
+                    &self.card_set,
+                    &mut self.public,
+                    id,
+                    space,
+                )?;
                 let n = self.public.accumulations.remove(&space).unwrap_or(0);
                 let (kind, _) = space
                     .accumulation_for(self.config.players)
@@ -1922,7 +2024,14 @@ impl Game {
                             );
                         }
                         let round = self.public.round;
-                        grow(&mut self.public.players[id], true, round)?;
+                        let extra_residence_slots =
+                            self.d085_residence_slots(&self.public.players[id]);
+                        grow_with_extra_capacity(
+                            &mut self.public.players[id],
+                            true,
+                            round,
+                            extra_residence_slots,
+                        )?;
                     }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
@@ -2174,7 +2283,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2189,6 +2298,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2204,6 +2315,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     Detail::BuyDetailed {
@@ -2219,7 +2336,7 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2234,6 +2351,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2249,6 +2368,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     Detail::BuyWithMode {
@@ -2265,7 +2390,7 @@ impl Game {
                                 "{improvement:?} is not allowed on MeetingPlace without a matching played passive"
                             ));
                         }
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2280,6 +2405,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: true,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2295,6 +2422,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
@@ -2407,7 +2540,7 @@ impl Game {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement(
+                        buy_improvement_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -2422,6 +2555,8 @@ impl Game {
                                 card_defs: &self.card_set.definitions,
                                 via_minor: false,
                             },
+                            None,
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -2437,6 +2572,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &imp.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *imp,
                         )?;
                     }
                 }
@@ -2535,12 +2676,13 @@ impl Game {
                                     Some(self.public.round),
                                 )?;
                             } else {
-                                build_room_for_batch(
+                                build_room_for_batch_with_e123_stack(
                                     p,
                                     i,
                                     rooms.len() - idx,
                                     reserved_wood,
                                     Some(self.public.round),
+                                    &mut self.public.card_stacks,
                                 )?;
                             }
                         }
@@ -2582,13 +2724,12 @@ impl Game {
                 }
                 // Get player reference first for grow check
                 let round = self.public.round;
+                let extra_residence_slots = self.d085_residence_slots(&self.public.players[id]);
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                // E151 is authorized only by the checked worker path and is
-                // consumed there; this flag does not leak into nested effects.
-                grow(p, !delivery_nurse, round)?;
+                grow_with_extra_capacity(p, !delivery_nurse, round, extra_residence_slots)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
@@ -3072,7 +3213,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3087,6 +3228,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3103,6 +3246,12 @@ impl Game {
                         &mut self.public.players,
                         &improvement.cost(),
                     )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -3112,7 +3261,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3127,6 +3276,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3143,6 +3294,12 @@ impl Game {
                         &mut self.public.players,
                         &improvement.cost(),
                     )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
+                    )?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -3153,7 +3310,7 @@ impl Game {
                         self.apply_before_bake_gains_for(id)?;
                     }
                     let p = &mut self.public.players[id];
-                    buy_improvement(
+                    buy_improvement_with_e123_stack(
                         p,
                         &mut self.public.improvement_market,
                         &mut self.delayed_well,
@@ -3168,6 +3325,8 @@ impl Game {
                             card_defs: &self.card_set.definitions,
                             via_minor: false,
                         },
+                        None,
+                        &mut self.public.card_stacks,
                     )?;
                     crate::card_events::trigger_wares_salesman_for_building_resources(
                         &mut self.public.players,
@@ -3183,6 +3342,12 @@ impl Game {
                         id,
                         &mut self.public.players,
                         &improvement.cost(),
+                    )?;
+                    // C137 炭焼き: a baking major build is a 「建設」 event for every
+                    // seat holding the card; the builder's own seat fires too.
+                    crate::card_events::trigger_charcoal_burner_for_major(
+                        &mut self.public.players,
+                        *improvement,
                     )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
@@ -3203,13 +3368,19 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if let Some(i) = bonus_improvement {
                         if *instant_bake > 0 {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement_on_space(
+                        buy_improvement_on_space_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -3225,6 +3396,7 @@ impl Game {
                                 via_minor: false,
                             },
                             Some(Space::HouseRedevelopment),
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -3241,6 +3413,12 @@ impl Game {
                             &mut self.public.players,
                             &i.cost(),
                         )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *i,
+                        )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -3249,7 +3427,13 @@ impl Game {
                     if !pastures.is_empty() {
                         return Err("no fences on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     // Playing a hand minor after the renovation is a "Major or
                     // Minor Improvement" action, so A109 fires (Issue #390).
                     self.play_minor_after_renovation(
@@ -3269,13 +3453,19 @@ impl Game {
                     if !pastures.is_empty() || occupancy.is_some() {
                         return Err("fencing is not allowed on house redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if let Some(improvement) = bonus_improvement {
                         if !instant_baking.is_empty() {
                             self.apply_before_bake_gains_for(id)?;
                         }
                         let p = &mut self.public.players[id];
-                        buy_improvement_on_space(
+                        buy_improvement_on_space_with_e123_stack(
                             p,
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
@@ -3291,6 +3481,7 @@ impl Game {
                                 via_minor: false,
                             },
                             Some(Space::HouseRedevelopment),
+                            &mut self.public.card_stacks,
                         )?;
                         crate::card_events::trigger_wares_salesman_for_building_resources(
                             &mut self.public.players,
@@ -3306,6 +3497,12 @@ impl Game {
                             id,
                             &mut self.public.players,
                             &improvement.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            *improvement,
                         )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
@@ -3324,7 +3521,13 @@ impl Game {
                     if bonus_improvement.is_some() || *instant_bake > 0 {
                         return Err("no improvement on farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,
@@ -3349,7 +3552,13 @@ impl Game {
                     {
                         return Err("only fencing follows farm redevelopment".into());
                     }
-                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
                     if !pastures.is_empty() {
                         build_pastures_with_plan_on_space(
                             p,

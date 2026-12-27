@@ -58,7 +58,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
     "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
-    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainWithRoundAlternative",
+    "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainPerVegetableField", "AfterSowGainWithRoundAlternative",
     "AfterStableBuiltGainFood", "AfterStableOrdinalGain", "AfterTurnMultipleStablesGainAnimal", "AfterWorkPhaseGainIfResourceGreaterThan", "AfterWorkerAccumulationAtMostGrantImprovementAction", "AfterWorkerAccumulationCountGain",
     "AfterWorkerAnimalMarketAdjacentGain", "AfterWorkerBonusPoints", "AfterWorkerBuildRoomAndStableGainAnimalByHouse", "AfterWorkerChoiceGain", "AfterWorkerGain", "AfterWorkerGainAnimal",
     "AfterWorkerGainAnimalIfHomeEmpty", "AfterWorkerGainBundle", "AfterWorkerGainByOtherAccumulation", "AfterWorkerGainFromCard", "AfterWorkerGainIfAnimalAccumulationAtLeast", "AfterWorkerGainIfFencesAtLeastRound",
@@ -75,7 +75,10 @@ UNHANDLED_ALLOWLIST = frozenset(
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.
     "BeforePayOccupationCostOptionalExchange",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
-    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
+    "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndOfWorkPhaseGainIfFarmyardGoodPlaced",
+    # E158 resolves in the work-phase-end dispatcher with a live accumulation
+    # snapshot, never in the legacy on-play projection.
+    "EndOfWorkPhaseGainPerAccumulationSpaceWithGood", "EndScoringGainVegetablesByCardSets",
     "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
     "HarvestFeedingGain",
     "HarvestFeedingGainIfHouse",

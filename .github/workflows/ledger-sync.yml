@@ -33,10 +33,40 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # A GitHub App credential lets the push/PR events start the normal
+      # pull_request CI (GITHUB_TOKEN events do not). Keep the existing
+      # GITHUB_TOKEN path when the App is not configured.
+      - name: Select ledger authentication mode
+        id: auth
+        env:
+          LEDGER_APP_CLIENT_ID: ${{ vars.LEDGER_SYNC_APP_CLIENT_ID }}
+          LEDGER_APP_PRIVATE_KEY: ${{ secrets.LEDGER_SYNC_APP_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$LEDGER_APP_CLIENT_ID" ] && [ -z "$LEDGER_APP_PRIVATE_KEY" ]; then
+            echo "mode=github-token" >> "$GITHUB_OUTPUT"
+          elif [ -z "$LEDGER_APP_CLIENT_ID" ] || [ -z "$LEDGER_APP_PRIVATE_KEY" ]; then
+            echo "::error::Ledger Sync GitHub App configuration is incomplete"
+            exit 1
+          else
+            echo "mode=app" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint ledger sync GitHub App token
+        id: ledger-app
+        if: steps.auth.outputs.mode == 'app'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          client-id: ${{ vars.LEDGER_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LEDGER_SYNC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           ref: main
+          token: ${{ steps.ledger-app.outputs.token || github.token }}
 
       - name: Sync ledger from code state
         id: sync
@@ -55,7 +85,7 @@ jobs:
       - name: Open or update sync PR
         if: steps.sync.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.ledger-app.outputs.token || github.token }}
           SOURCE_SHA: ${{ steps.sync.outputs.source_sha }}
         run: |
           set -euo pipefail
