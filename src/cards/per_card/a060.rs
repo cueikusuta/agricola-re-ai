@@ -3,9 +3,11 @@
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
+use crate::baking_capability::MinorBakingSlot;
 use crate::cards::{
     AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeSpec, AnytimeWindowKind,
-    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PassiveRule,
+    PostPlayDestination,
 };
 use crate::model::{Animal, Good, Improvement};
 
@@ -114,34 +116,17 @@ fn cattle_action() -> AnytimeActionKind {
 ///   `play.printed_points` in the spec; the rates match
 ///   `multi_type_hearth_ops::oriental_fireplace_anytime_rate`.
 ///
-/// Deliberately NOT claimed here (each stays in the spec's
-/// `review.unresolved_fields`, and the card keeps `review.status:
-/// needs_resolution`):
-/// - Executing the return itself. The prerequisite only requires *owning*
-///   one of the four returnable improvements; no engine path removes it from
-///   the owner and pushes it back to the major-improvement supply board yet
-///   (V08 `return_improvement`, the same hold-open as D059 and D060). `cost`
-///   therefore stays empty instead of being filled with an invented resource
-///   price.
-/// - The Bake Bread rate (1 grain -> 2 food). It replaces the owner's baking
-///   facility rate, i.e. it is per grain and unbounded inside one Bake Bread
-///   action, while the only bake-bread exchange hook
-///   (`BeforeBakeBreadOptionalExchange`) resolves exactly one optional
-///   give -> receive unit per bake action. Faking the rate with that hook would
-///   silently cap the conversion, so no bake effect is defined until the
-///   V04/V10 facility hook exists.
-/// - The multi-type rule itself (playable via the Minor OR the Major
-///   Improvement action, and counting as exactly one minor or one major
-///   improvement at scoring, never both). `CardKind::MultiType` records the
-///   printed kind and fail-closes the card out of the deal pool the same way as
-///   D025 魔女の踊り場 (registry.rs `has_unwired_gameplay_effect`), so no game is
-///   dealt a card whose printed cost cannot be paid.
+/// The printed cost is executed by the play dispatcher
+/// (`src/card_events/dispatch/play.rs`): after the Replace prerequisite sees
+/// the owned hearth, one Fireplace or Cooking Hearth is returned to the
+/// major-improvement supply board. The registry deals the card through its
+/// minor card back while `multi_role_card_ops` records its dual
+/// minor/major role. The Bake Bread facility rate rides the typed baking
+/// source registry (`MinorBakingSlot::OrientalFireplace`): one grain becomes
+/// two food for any number of grain in a Bake Bread action.
 ///
 /// Spec: data/bga-card-specs/A060.json, test contract:
-/// data/bga-card-tests/A060.json. The ledger and the spec both keep
-/// `implementation_status: not_started` because `scripts/sync_card_ledger.py`
-/// owns that column; the status flip stays with the batch step that owns the
-/// ledger CSV.
+/// data/bga-card-tests/A060.json.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -164,6 +149,9 @@ pub fn card_definition() -> CardDefinition {
             CardEffect::Anytime(own_turn_envelope(vegetable_action())),
             CardEffect::Anytime(own_turn_envelope(sheep_action())),
             CardEffect::Anytime(own_turn_envelope(cattle_action())),
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::OrientalFireplace),
+            },
         ],
         post_play: PostPlayDestination::PlayedArea,
     }
@@ -173,16 +161,23 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
+    use crate::baking_capability::{
+        BakingSource, BakingSourceAllocation, MinorBakingSlot,
+    };
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, default_registry,
         verified_band_a_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
         AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardRequirement,
-        CardSet, CommitBoundary, PostPlayDestination,
+        CardSet, CommitBoundary, PassiveRule, PostPlayDestination,
     };
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Improvement, Player};
+    use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
+    use crate::model::{Animal, Config, Game, Good, Improvement, Player, RoundCard, Space};
+    use crate::multi_role_card_ops::{
+        counts_as_major_improvement, major_improvement_count, roles_satisfy_minimums, CardRole,
+    };
     use crate::multi_type_hearth_ops::{
-        oriental_fireplace_anytime_rate, HearthConvertible, ORIENTAL_FIREPLACE_VP,
+        multi_type_improvement_contribution, oriental_fireplace_anytime_rate, HearthConvertible,
+        MultiTypeCountChoice, ORIENTAL_FIREPLACE_VP,
     };
 
     const CARD: &str = "A060";
@@ -246,7 +241,7 @@ mod tests {
 
         // Prerequisites: a Fireplace or Cooking Hearth to return (the spec
         // `play.cost_expr` options), modelled as ownership like D059/D060.
-        assert_eq!(definition.effects.len(), 4);
+        assert_eq!(definition.effects.len(), 5);
         match &definition.effects[PREREQUISITE_EFFECT] {
             CardEffect::Prerequisite { rule } => {
                 let expected = CardRequirement::HasImprovementAnyOf {
@@ -303,11 +298,15 @@ mod tests {
         assert_eq!(cattle_rule.give_amount, 1);
         assert_eq!(food_amount(cattle_rule), 5);
 
-        // Only the three printed anytime rates are defined; the printed bake
-        // rate has no vocabulary yet (see the card doc comment).
-        for effect in &definition.effects[1..] {
+        for effect in &definition.effects[1..4] {
             assert!(matches!(effect, CardEffect::Anytime(_)));
         }
+        assert_eq!(
+            definition.effects[4],
+            CardEffect::Passive {
+                rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::OrientalFireplace),
+            }
+        );
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("A060 spec JSON");
         assert_eq!(spec["identity"]["kind"], "multi_type");
@@ -324,8 +323,9 @@ mod tests {
         assert_eq!(spec["post_play"]["destination"], "played_area");
         assert_eq!(
             spec["review"]["unresolved_fields"].as_array().map(Vec::len),
-            Some(3)
+            Some(0)
         );
+        assert_eq!(spec["review"]["status"], "needs_resolution");
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("A060 contract");
         let cases: Vec<&str> = contract["cases"]
@@ -407,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn a060_is_collected_but_stays_out_of_the_deal_pool() {
+    fn a060_is_collected_and_dealt_through_its_minor_card_back() {
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which verified_band_a_cards() chains.
         let collected = all_per_card_definitions();
@@ -417,18 +417,38 @@ mod tests {
         );
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
 
-        // The registry keeps the definition (audit and observation surface),
-        // but a MultiType card is fail-closed out of the dealing pool while its
-        // printed cost (a returned improvement) still cannot be paid.
         let registry = default_registry();
         assert!(registry.get_by_external(CARD).is_some());
         for players in 2..=4usize {
             let set = card_set_for_game(players, true);
-            assert!(
-                set.definition(CARD).is_none(),
-                "A060 stays out of the {players}-player pool until the return cost is live"
-            );
+            let dealt = set.definition(CARD).expect("A060 is dealt");
+            assert_eq!(dealt.kind, CardKind::MinorImprovement);
         }
+    }
+
+    #[test]
+    fn a060_counts_as_either_one_minor_or_one_major_never_both() {
+        let definitions = vec![card_definition()];
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push(CARD.to_owned());
+        assert!(counts_as_major_improvement(&definitions, CARD));
+        assert_eq!(major_improvement_count(&definitions, &owner), 1);
+        assert!(!roles_satisfy_minimums(
+            &definitions,
+            &owner.played_cards,
+            &[
+                (CardRole::MinorImprovement, 1),
+                (CardRole::MajorImprovement, 1),
+            ]
+        ));
+        assert_eq!(
+            multi_type_improvement_contribution(MultiTypeCountChoice::AsMinorImprovement),
+            (1, 0)
+        );
+        assert_eq!(
+            multi_type_improvement_contribution(MultiTypeCountChoice::AsMajorImprovement),
+            (0, 1)
+        );
     }
 
     // ---------------- anytime conversions ----------------
@@ -529,6 +549,164 @@ mod tests {
         assert!(game.apply_free(0, stale[0].clone()).is_err());
         assert_eq!(game.public.players[0].pet, Some(Animal::Boar));
         assert_eq!(game.public.players[0].supply.food, 8);
+    }
+
+    // ---------------- engine play, return cost, bake bread ----------------
+
+    /// Two-player game from the default deal pool with A060 in seat 0's hand
+    /// and the selected hearth taken off the supply board into that seat's
+    /// improvements. The pool deals A060 through its minor card back.
+    fn a060_play_game_with(hearth: Improvement) -> Game {
+        let set = card_set_for_game(2, true);
+        assert!(
+            set.definition(CARD).is_some(),
+            "A060 must be in the default 2-player deal pool"
+        );
+        let mut hands: Vec<Vec<String>> = vec![vec![CARD.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(
+                    available
+                        .by_ref()
+                        .take(7 - count)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 4060,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("A060 play scenario");
+        let market = &mut game.public.improvement_market;
+        let position = market
+            .iter()
+            .position(|improvement| *improvement == hearth)
+            .expect("hearth starts on the supply board");
+        market.remove(position);
+        game.public.players[0].improvements.push(hearth);
+        game
+    }
+
+    /// Contract A060-conversion: A060 is played from hand via the Minor
+    /// Improvement action by returning a Fireplace to the supply board.
+    #[test]
+    fn a060_engine_play_via_minor_improvement_returns_the_hearth() {
+        let mut game = a060_play_game_with(Improvement::Fireplace2);
+        assert!(
+            game.detail_hints(Space::MeetingPlace)
+                .minors
+                .iter()
+                .any(|id| id == CARD),
+            "A060 is offered from the Minor Improvement action"
+        );
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing A060 with Fireplace2 owned must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 1);
+        assert!(!owner.improvements.contains(&Improvement::Fireplace2));
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Fireplace2)
+                .count(),
+            1,
+            "the returned Fireplace is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after the A060 minor-improvement play");
+    }
+
+    /// Contract A060-play-via-major-or-minor: A060 is also played from the
+    /// Major Improvement action space, returning a Cooking Hearth.
+    #[test]
+    fn a060_engine_play_via_major_improvement_returns_the_hearth() {
+        let mut game = a060_play_game_with(Improvement::Hearth4);
+        assert!(!game.public.revealed.contains(&RoundCard::MajorImprovement));
+        let hidden = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::MajorImprovement)
+            .expect("Major Improvement is in the round deck");
+        game.hidden_round_deck.remove(hidden);
+        let swapped = game.public.revealed.remove(0);
+        game.hidden_round_deck.push(swapped);
+        game.public.revealed.push(RoundCard::MajorImprovement);
+        assert!(
+            game.detail_hints(Space::MajorImprovement)
+                .minors
+                .iter()
+                .any(|id| id == CARD),
+            "A060 is offered from the Major Improvement action"
+        );
+
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing A060 through the Major Improvement action must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 1);
+        assert!(!owner.improvements.contains(&Improvement::Hearth4));
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Hearth4)
+                .count(),
+            1,
+            "the returned Cooking Hearth is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after the A060 major-improvement play");
+    }
+
+    /// Contract A060-bread: A060 is a registered Bake Bread facility that
+    /// converts any number of grain at 1 grain -> 2 food in one Bake Bread
+    /// action.
+    #[test]
+    fn a060_bakes_grain_to_two_food_each() {
+        let mut game = game_with_a060();
+        game.public.players[0].supply.grain = 2;
+        game.public.players[0].supply.food = 0;
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Minor(MinorBakingSlot::OrientalFireplace),
+                    grain: 2,
+                }],
+            },
+        })
+        .expect("A060 must bake two grain in one Bake Bread action");
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, 4);
     }
 
     /// The shared V10 boundary still applies: nothing is offered while another
