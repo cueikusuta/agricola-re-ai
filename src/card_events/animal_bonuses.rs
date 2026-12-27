@@ -43,7 +43,7 @@ pub(crate) fn auto_animal_plan(
         if !cell.stable || !matches!(cell.tile, Tile::Empty) {
             continue;
         }
-        if cell.stable_animal == Some(animal) {
+        if p.c089_stable_master && cell.stable_animal == Some(animal) {
             let free = p
                 .unfenced_stable_cell_capacity(i)
                 .saturating_sub(1 + cell.stable_extra);

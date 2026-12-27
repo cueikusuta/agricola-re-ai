@@ -277,7 +277,7 @@ fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
             if cell.stable_animal.is_none() {
                 plan.to_stables.push(cell_index);
                 remaining -= 1
-            } else if cell.stable_animal == Some(animal) {
+            } else if p.c089_stable_master && cell.stable_animal == Some(animal) {
                 let free = p
                     .unfenced_stable_cell_capacity(cell_index)
                     .saturating_sub(1 + cell.stable_extra);
