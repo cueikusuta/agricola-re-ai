@@ -567,6 +567,8 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // A081 releases stored goods only through the round-start dispatcher.
+            CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {}
             // C157 資源分析者: the round-start cross-player stock comparison
             // belongs to the round-start dispatch; playing the card never
             // grants anything. Listed explicitly so the legacy coverage guard
