@@ -39,14 +39,11 @@
 // - On play, the prerequisite, food cost, `played_area` retention, and future
 //   round marker scheduling (`RoundSpaceTargets::ConstructionMaterialsInStock`
 //   with overflow > 14 discarded) run end-to-end through the engine.
-// - At the marked round start, promoting `RoundSpacePayload::Marker` into
-//   `work_quota` / `PublicState::temporary_workers` is NOT yet wired in
-//   `src/card_events/round.rs::collect_round_deliveries` or `Game::start_round`
-//   (the same boundary `src/cards/per_card/a022.rs` records for A022 電報).
-//   This task is scoped to `src/cards/` only, so the temporary-worker
-//   lifecycle is exercised directly against `crate::worker_placement_ops`
-//   below and the round-start marker promotion remains deferred to the shared
-//   A022/D022 engine wiring.
+// - At the marked round start, `Game::start_round` promotes the action-less
+//   `RoundSpacePayload::Marker` delivery into `work_quota` plus a
+//   `PublicState::temporary_workers` entry (shared with A022 電報). The
+//   person is usable only in that round and returns to the supply at the next
+//   round boundary.
 //
 // Registration: build.rs auto-collects this file into
 // `all_per_card_definitions()`. `verified_band_d_cards()` chains D022 by exact
@@ -455,5 +452,37 @@ mod tests {
         assert_eq!(summary.temp_returned_to_supply, vec![(0, CARD.to_owned())]);
         assert!(summary.temp_removed_from_game.is_empty());
         assert!(game.public.temporary_workers.is_empty());
+    }
+
+    #[test]
+    fn d022_marked_round_grants_temporary_worker_from_supply() {
+        let mut game = d022_game(22);
+        advance(&mut game, 3);
+        clear_building_materials(&mut game.public.players[0]);
+        game.public.players[0].supply.set(Good::Food, 1);
+        game.public.players[0].supply.set(Good::Wood, 2);
+
+        play_d022(&mut game).expect("D022 play succeeds");
+
+        advance(&mut game, 6);
+        assert_eq!(game.public.round, 6);
+        assert_eq!(
+            game.public.work_quota[0], 3,
+            "the marked round adds one temporary person to the owner's quota"
+        );
+        assert_eq!(
+            game.public.temporary_workers.get(&0),
+            Some(&vec![(
+                CARD.to_owned(),
+                TemporaryWorkerReturnPolicy::ReturnToSupply
+            )])
+        );
+        assert_eq!(seat_temporary_workers_remaining(&game.public, 0), 1);
+        assert!(
+            !game.public.players[0]
+                .round_space_deliveries
+                .contains_key(&6),
+            "the round-start marker is consumed by the promotion"
+        );
     }
 }

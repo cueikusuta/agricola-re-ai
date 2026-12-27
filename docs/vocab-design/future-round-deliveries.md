@@ -97,7 +97,7 @@
 - **B014（鷹の塔）**：R7以前プレイで R12 に `stone_room_conditional` を配置。R12開始時に石の家なら無料で部屋1建設可、そうでなければ破棄。現行 `RoundSpacePayload::Room` ＋ `RoundSpaceAction::BuildRoom { required_house: Some(House::Stone) }`（`src/model.rs:493, 505-507`, `src/engine.rs:2407-2418`）がほぼ対応済み。
 - **D091（鋤手）**：`offsets: [4, 7, 10]` に `field_tile` を配置。各開始時に「食料1を払って畑1を耕す」か「辞退」（いずれでもマーカー消費）。現行 `RoundSpacePayload::FieldTile` ＋ `RoundSpaceAction::Plow { food_cost: 1 }`（`src/model.rs:489, 508-510`, `src/engine.rs:2467-2471`）が対応済み。
 - **D069（小温室）**：`offsets: [4, 7]` に野菜1を配置し、各開始時に「食料1を支払ってその野菜を購入できる（辞退可）」（`left_neighbor_hand`）。現行 `RoundSpaceAction` に「条件付き有償購入（`BuyPayload { cost }`）」変種が無く、未対応（F8）。
-- **D022（労働許可証）**：`offset_expr`（`current_round + building_materials_count`）に `person_from_supply` を配置し、そのラウンドのみ使用可能な追加人物を得る（`left_neighbor_hand`）。現行 `RoundSpaceTargets::ConstructionMaterialsInStock`（`src/cards/mod.rs:1572, 1602-1614`）はターゲット計算まで実装済みだが、「そのラウンド限定の一時人物（帰宅時にサプライ返却・食料供給要否の扱い）」のペイロード・アクションが未実装（F8、U6）。
+- **D022（労働許可証）**：`offset_expr`（`current_round + building_materials_count`）に `person_from_supply` を配置し、そのラウンドのみ使用可能な追加人物を得る。現行 `RoundSpaceTargets::ConstructionMaterialsInStock` と `Game::start_round` の actionless Marker 昇格により、対象ラウンド開始時に `work_quota` と `PublicState::temporary_workers`（`ReturnToSupply`）へ反映される（A022 電報と共通）。
 - **B023（最終章）**：R13以前プレイで「ラウンド14のアクションスペースカードを早期公開し盤面へ追加」。未来ラウンドへの「配置・受取」ではなく、ラウンドデッキ（`hidden_round_deck`）の早期公開操作であり、`round_space_deliveries` 台帳とは別機構（§4.2 の境界分離対象、U7）。
 
 ## 3. 現行エンジン語彙の棚卸しと指摘
