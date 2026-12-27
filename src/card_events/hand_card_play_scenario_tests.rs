@@ -19,7 +19,9 @@
 //! Neither B097 nor A152's own definitions are changed here; the source
 //! card is a fixture standing in for those handlers' future wiring.
 
-use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
+use crate::cards::{
+    card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination,
+};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, Space};
 use crate::pending::{HandPlayOption, PendingDecision, PendingKind, PendingResolution};
@@ -188,8 +190,23 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     // (with_cards_and_hands records the drafted hands) and mutate nothing
     // that the replay cannot reproduce, exactly like the A034 save/load
     // precedent: only set the pending decision itself, which the replay
-    // honours as a paused state.
-    let mut definitions = card_set_for_game(2, true).definitions;
+    // honours as a paused state. A paused-pending save must not carry
+    // cards whose effects make load_json compare pending decisions
+    // against the replay (field / fence bonus decisions).
+    let mut definitions: Vec<CardDefinition> = card_set_for_game(2, true)
+        .definitions
+        .into_iter()
+        .filter(|card| {
+            !card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::HarvestFieldBonusExchange { .. }
+                        | CardEffect::HarvestFinalBonusExchange { .. }
+                        | CardEffect::AfterFenceBuildExchange { .. }
+                )
+            })
+        })
+        .collect();
     definitions.push(CardDefinition {
         id: SOURCE.to_owned(),
         kind: CardKind::Occupation,
@@ -213,7 +230,22 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         let mut source = pool
             .definitions
             .iter()
-            .filter(|card| card.kind == kind && card.id != OCC_ID && card.id != MIN_ID);
+            .filter(|card| {
+                card.kind == kind
+                    && card.id != OCC_ID
+                    && card.id != MIN_ID
+                    // Effects that make load_json compare the pending
+                    // decision against the replay (field/fence bonus
+                    // decisions) cannot appear in this paused fixture.
+                    && !card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            CardEffect::HarvestFieldBonusExchange { .. }
+                                | CardEffect::HarvestFinalBonusExchange { .. }
+                                | CardEffect::AfterFenceBuildExchange { .. }
+                        )
+                    })
+            });
         hands[0].extend(source.by_ref().take(7).map(|c| c.id.clone()));
         hands[1].extend(source.by_ref().take(6).map(|c| c.id.clone()));
     }
