@@ -3235,6 +3235,7 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved typed baking grant differs from logged action replay".into());
+        }
         let references_c071 = |game: &Game| {
             game.pending().is_some_and(|pending| {
             matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
