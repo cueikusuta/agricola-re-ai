@@ -408,8 +408,8 @@ mod tests {
         // empty-farmyard pair whose cells do not touch the house.
         let touches_house = |game: &Game, cell: usize| {
             crate::model::neighbors(cell).iter().any(|&n| {
-                matches!(game.public.players[0].farm[n].tile, Tile::Room { .. })
-                    || matches!(game.public.players[0].farm[cell].tile, Tile::Room { .. })
+                matches!(game.public.players[0].farm[n].tile, Tile::Room)
+                    || matches!(game.public.players[0].farm[cell].tile, Tile::Room)
             })
         };
         let pair = (0..cells.len() - 1)
