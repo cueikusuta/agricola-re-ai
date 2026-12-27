@@ -34,8 +34,9 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
                             definition(id).is_some_and(|d| d.kind == CardKind::MinorImprovement)
                                 || crate::multi_role_card_ops::card_roles(definitions, id)
                                     .is_some_and(|set| {
-                                        set.roles
-                                            .contains(&crate::multi_role_card_ops::CardRole::MinorImprovement)
+                                        set.roles.contains(
+                                            &crate::multi_role_card_ops::CardRole::MinorImprovement,
+                                        )
                                     })
                         })
                         .count() as u32;
@@ -48,9 +49,7 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
                     // this one check, so take the better of the two readings
                     // instead of counting it in both halves.
                     let as_minor = majors.min(minors).min(occs);
-                    let as_major = (majors + dual)
-                        .min(minors.saturating_sub(dual))
-                        .min(occs);
+                    let as_major = (majors + dual).min(minors.saturating_sub(dual)).min(occs);
                     bonus = bonus.saturating_add(as_minor.max(as_major));
                 }
             }
