@@ -508,6 +508,21 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.round != pre.public.round || post.public.finished != pre.public.finished {
         return Verdict::Unsure;
     }
+    // D134's deferred-skip debt can legitimately move the active seat past
+    // the owner's next turn; the incremental rotation check cannot model it,
+    // so let full validation verify those transitions.
+    if post
+        .public
+        .players
+        .iter()
+        .zip(&pre.public.players)
+        .any(|(post_player, pre_player)| {
+            post_player.special_ops.d134_skip_next_placements > 0
+                || pre_player.special_ops.d134_skip_next_placements > 0
+        })
+    {
+        return Verdict::Unsure;
+    }
     // 3. Revealed spaces and hidden deck are frozen mid-round.
     if post.public.revealed != pre.public.revealed {
         return Verdict::Fail("revealed changed mid-round".into());
@@ -567,6 +582,25 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             &post.public.work_quota,
         )
     };
+    // A D134 Fishing trigger can consume its freshly added skip inside the
+    // same action (pre and post debt both zero), so the debt checks above do
+    // not see it. Whenever D134 is in play and the produced seat differs from
+    // the plain clockwise successor, defer to full validation.
+    let d134_in_play = pre
+        .public
+        .players
+        .iter()
+        .any(|player| player.played_cards.iter().any(|id| id == "D134"));
+    if d134_in_play
+        && post.public.active_player
+            != expected_active_player(
+                pre.public.active_player,
+                &post.public.workers_placed,
+                &post.public.work_quota,
+            )
+    {
+        return Verdict::Unsure;
+    }
     if expected >= n {
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),

@@ -3677,6 +3677,7 @@ impl Game {
             p.bassinet_first_occupied_used = false;
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
+            p.special_ops.d134_skip_next_placements = 0;
             p.work_phase_used_spaces.clear();
             p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
