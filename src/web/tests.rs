@@ -2961,7 +2961,7 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
     use crate::model::{House, RoundCard};
 
     let cards = card_set_for_game(4, true);
-    let ids = ["D081", "B016", "E013", "D111", "B055"];
+    let ids = ["D081", "B016", "E013", "D111", "B055", "C106"];
     let mut hands = vec![
         ids.map(str::to_owned).to_vec(),
         vec!["D163".to_owned()],
@@ -2975,7 +2975,8 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = match (seat, kind) {
                 (0, CardKind::MinorImprovement) => 3,
-                (0 | 1, CardKind::Occupation) => 6,
+                (0, CardKind::Occupation) => 5,
+                (1, CardKind::Occupation) => 6,
                 _ => 7,
             };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
@@ -3089,19 +3090,18 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
         game.public.players[0].supply.stone, 3,
         "D081 rewarded the ordinary first renovation"
     );
-    // B055 requires two occupations. Seat 0 has played D111; promote one
-    // more dealt occupation so the MeetingPlace minor play is legal.
-    let extra_occupation = game.cards.hands[0]
-        .iter()
-        .position(|id| {
-            id != "D111"
-                && cards
-                    .definition(id)
-                    .is_some_and(|card| card.kind == CardKind::Occupation)
-        })
-        .map(|index| game.cards.hands[0].remove(index))
-        .expect("seat 0 must still hold a second occupation");
-    game.public.players[0].played_cards.push(extra_occupation);
+    // Spend the food from round 5's Resource Market on a second occupation.
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C106".into(),
+        },
+    );
+    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
+        work(&mut game, seat + 1, space, Detail::None);
+    }
     work(
         &mut game,
         0,
@@ -3110,16 +3110,17 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
             card_id: "B055".into(),
         },
     );
-    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
-        work(&mut game, seat + 1, space, Detail::None);
-    }
-    work(&mut game, 0, Space::Forest, Detail::None);
+    let stock = |game: &Game| game.public.card_accumulations[&0]["B055"][&crate::model::Good::Food];
+    assert_eq!(stock(&game), 3);
     for (seat, space) in other_spaces[3..].iter().copied().enumerate() {
         work(&mut game, seat + 1, space, Detail::None);
     }
     assert_eq!(game.public.round, 7);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    for (seat, space) in other_spaces[..3].iter().copied().enumerate() {
+        work(&mut game, seat + 1, space, Detail::None);
+    }
     assert_eq!(game.public.active_player, 0);
-    let stock = |game: &Game| game.public.card_accumulations[&0]["B055"][&crate::model::Good::Food];
     assert_eq!(
         stock(&game),
         2,
@@ -3128,7 +3129,7 @@ fn e013_web_renovation_order_and_optional_b016_survive_ordinary_save_replay() {
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     let before = session.game.public.clone();
-    assert_eq!(before.players[0].supply.stone, 2);
+    assert_eq!(before.players[0].supply.stone, 3, "B055 costs no stone");
     assert_eq!(
         before.players[1].supply.stone, 2,
         "D163 did not react to the first clay renovation"
