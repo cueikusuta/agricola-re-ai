@@ -6021,7 +6021,7 @@ impl Session {
                         serde_json::to_value(ReturningHomeResolution::Decline)
                             .map_err(|e| e.to_string())?
                     } else {
-                        let target: crate::engine::Space = serde_json::from_value(response.clone())
+                        let target: Space = serde_json::from_value(response.clone())
                             .map_err(|_| "移動先を選んでください。".to_string())?;
                         if !candidate_spaces.contains(&target) {
                             return Err("そのマスへは移動できません。".into());
