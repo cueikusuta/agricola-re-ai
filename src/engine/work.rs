@@ -812,6 +812,31 @@ impl Game {
         );
     }
 
+    /// B022 Walking Boots: on play, gain is handled by OnPlayGain; here grant
+    /// 1 temporary worker from supply usable this round only. Recorded with
+    /// RemoveFromGame so it never joins family/feeding/scoring. The round
+    /// boundary clears the ledger (removed from game). Guard: B022 in played
+    /// area, family < 5 (a person left in supply), no existing B022 grant.
+    pub(crate) fn grant_b022_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "B022")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+        });
+        if !eligible { return; }
+        if self.public.temporary_workers.get(&player)
+            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022")) { return; }
+        if let Some(q) = self.public.work_quota.get_mut(player) {
+            *q = (*q).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public, player, "B022",
+            TemporaryWorkerReturnPolicy::RemoveFromGame,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
