@@ -1095,9 +1095,7 @@ impl Game {
                     .public
                     .players
                     .get(player)
-                    .is_some_and(|owner| {
-                        owner.played_cards.iter().any(|id| id == "B085")
-                    })
+                    .is_some_and(|owner| owner.played_cards.iter().any(|id| id == "B085"))
             {
                 crate::cards::per_card_generated::b085::maybe_build_center_stable(
                     &mut self.public.players[player],
