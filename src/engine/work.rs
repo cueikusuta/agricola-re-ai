@@ -1681,7 +1681,11 @@ impl Game {
             self.public.round,
             worker_spaces.as_ref(),
         )
-        .with_card_counters(self.public.card_accumulations.get(&player));
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -1692,6 +1696,7 @@ impl Game {
             extra_food,
             substitution_plan,
             cost_option,
+            e123_stacks: Some(&mut self.public.card_stacks),
         })
     }
 
