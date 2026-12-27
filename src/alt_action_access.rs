@@ -1087,7 +1087,9 @@ mod tests {
             additional_action_space_enabled: false,
         });
         game.public.players[0].played_cards.push("C140".to_owned());
-        game.public.players[0].improvements.push(Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
         game.public.players[0].supply.grain = 1;
         let food_before = game.public.players[0].supply.food;
         assert_eq!(
@@ -1114,7 +1116,9 @@ mod tests {
             seed: 1,
             additional_action_space_enabled: false,
         });
-        game.public.players[0].improvements.push(Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
         game.public.players[0].supply.grain = 1;
         assert!(game
             .apply(Action {
