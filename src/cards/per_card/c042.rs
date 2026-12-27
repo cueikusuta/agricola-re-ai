@@ -53,15 +53,13 @@
 // path declines (B094/B017 precedent, listed in
 // `PendingDecision::default_resolution`).
 //
-// Honest level-1 boundary (same shape as C125): the extra placement is a
+// Accepted level-1 boundary (same shape as C125): the extra placement is a
 // rules placement resolved inside the pending resume, so other cards'
-// after-worker triggers do not fire on it, and the web presentation does
-// not yet offer a target-space picker (the engine resolution accepts a
-// `"space"` — and for animal markets an `"animal_plan"` — in the payload
-// and otherwise falls back to the first still-available candidate). Both
-// gaps are suspension-level fidelity items, not printed-text ambiguity;
-// they are recorded in `data/bga-card-specs/C042.json`
-// `review.unresolved_fields` and stay fail-closed there.
+// after-worker triggers do not fire on it. Issue #3984 added the Web
+// target-space picker; the engine resolution still accepts `"space"` (and
+// for animal markets `"animal_plan"`) and falls back to the first available
+// candidate. The remaining after-worker boundary is a known fidelity
+// limitation recorded in `data/bga-card-specs/C042.json` notes.
 //
 // Registration: build.rs auto-collects this file into
 // `all_per_card_definitions()`; `verified_band_c_cards()` chains every
