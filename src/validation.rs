@@ -1397,7 +1397,21 @@ pub fn check_card_anytime_or_full(post: &Game, pre: &Game, actor: usize) -> Resu
         && pre.public.workers_placed[actor] == 1
         && post.public.workers_placed[post.public.active_player]
             < post.public.work_quota[post.public.active_player];
-    if post.public.active_player != pre.public.active_player && !is_d053_skip {
+    let is_e062_skip = post.public.active_player != pre.public.active_player
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "E062")
+        && pre.public.card_uses.get("E062").copied().unwrap_or(0) == 0
+        && post.public.card_uses.get("E062").copied().unwrap_or(0) == 1
+        && post.public.workers_placed[actor] == pre.public.workers_placed[actor]
+        && post.public.work_quota == pre.public.work_quota
+        && post.public.workers_placed[post.public.active_player]
+            < post.public.work_quota[post.public.active_player];
+    if post.public.active_player != pre.public.active_player
+        && !is_d053_skip
+        && !is_e062_skip
+    {
         return Err("active_player changed in card anytime free action".into());
     }
     if post.cards.hands != pre.cards.hands {
