@@ -5633,6 +5633,12 @@ impl Session {
                 };
                 PendingResolution::SpendResource { option_index }
             }
+            PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. } => {
+                // A097 has no Web presentation yet; the Web submit path
+                // declines the replacement (the Bake Bread proceeds),
+                // mirroring the headless default resolution.
+                PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None }
+            }
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
             }
