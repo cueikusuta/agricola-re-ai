@@ -6889,7 +6889,11 @@ mod c094_stable_cleaner_tests {
             // exchange, so no after-bake offer may be raised.
             let mut game = game_with(1);
             let transition = bake_one(&mut game);
-            assert_eq!(transition, Transition::Completed, "no grain left => no offer");
+            assert_eq!(
+                transition,
+                Transition::Completed,
+                "no grain left => no offer"
+            );
             assert!(game.pending().is_none());
             assert_eq!(game.public.players[0].supply.grain, 0);
             assert_eq!(game.public.players[0].bonus_points, 0);
