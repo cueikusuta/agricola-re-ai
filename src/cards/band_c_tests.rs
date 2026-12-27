@@ -6787,12 +6787,7 @@ mod c094_stable_cleaner_tests {
                 .improvements
                 .push(Improvement::Fireplace2);
             game.public.players[0].supply.grain = grain;
-            if !game
-                .public
-                .revealed
-                .iter()
-                .any(|card| *card == RoundCard::GrainUtilization)
-            {
+            if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
                 game.public.revealed.push(RoundCard::GrainUtilization);
             }
             game
