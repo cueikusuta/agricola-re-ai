@@ -7375,6 +7375,107 @@ fn check_c016_harvest(session: Session, toolbox: bool) {
     }
 }
 
+fn a030_web_session() -> Session {
+    use crate::cards::{verified_basic_card_set, CardKind};
+
+    let mut set = verified_basic_card_set(2).expect("basic set");
+    if set.definition("A030").is_none() {
+        if let Some(a030) = crate::cards::verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A030")
+        {
+            set.definitions.push(a030);
+        }
+    }
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::MinorImprovement && d.id != "A030")
+        .map(|d| d.id.clone())
+        .collect();
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::Occupation)
+        .map(|d| d.id.clone())
+        .collect();
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[0].extend(minors[0..7].iter().cloned());
+    hands[1].extend(minors[7..14].iter().cloned());
+    hands[0].extend(occupations[0..7].iter().cloned());
+    hands[1].extend(occupations[7..14].iter().cloned());
+
+    // Seed 0xA030 reveals Grain Utilization in round 1 (same fixture as the
+    // per-card A030 tests); seat 0 owns A030 and a Fireplace 2 to bake with.
+    let config = Config {
+        players: 2,
+        seed: 0xA030,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+            .expect("game setup");
+    game.public.players[0].played_cards.push("A030".into());
+    game.public.players[0]
+        .improvements
+        .push(crate::model::Improvement::Fireplace2);
+    game.public.players[0].supply.grain = 2;
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+}
+
+#[test]
+fn a030_web_after_bake_exchange_offer_can_confirm_or_decline() {
+    for accepted in [false, true] {
+        let mut session = a030_web_session();
+        session
+            .play(&json!({"space":Space::GrainUtilization,"detail":Detail::Sow { plantings: vec![], bake: 1 }}))
+            .unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "after_bake_bread_optional_exchange");
+        assert_eq!(offer["source_card"], "A030");
+        assert_eq!(offer["cancellable"], false);
+        assert_eq!(offer["give"], "grain");
+        assert_eq!(offer["give_amount"], 1);
+        assert_eq!(offer["receive"], "food");
+        assert_eq!(offer["receive_amount"], 2);
+        assert_eq!(offer["bonus_points"], 1);
+        let id = offer["decision_id"].as_u64().unwrap();
+        // Malformed answers are rejected without consuming the offer.
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id+1,"confirmed":true}))
+            .is_err());
+        assert!(session.resolve_decision(&json!({"decision_id":id})).is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":true,"extra":1}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+            .is_err());
+        assert_eq!(session.view()["decision"], offer);
+
+        let grain_at_offer = session.game.public.players[0].supply.grain;
+        let food_at_offer = session.game.public.players[0].supply.food;
+        let bonus_at_offer = session.game.public.players[0].bonus_points;
+        session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":accepted}))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        let owner = &session.game.public.players[0];
+        if accepted {
+            assert_eq!(owner.supply.grain, grain_at_offer - 1);
+            assert_eq!(owner.supply.food, food_at_offer + 2);
+            assert_eq!(owner.bonus_points, bonus_at_offer + 1);
+        } else {
+            assert_eq!(owner.supply.grain, grain_at_offer);
+            assert_eq!(owner.supply.food, food_at_offer);
+            assert_eq!(owner.bonus_points, bonus_at_offer);
+        }
+    }
+}
+
 #[test]
 fn a_save_name_is_a_safe_file_name() {
     let session = seeded_session(48);

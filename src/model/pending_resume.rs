@@ -166,6 +166,33 @@ impl Game {
         )
     }
 
+    /// A030/C061's after-bake optional exchange precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_after_bake_bread_optional_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterBakeBreadOptionalExchange { .. }
+        ) {
+            return Err("expected the recorded after-bake exchange choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C042's optional extra accumulation placement precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c042(
         &mut self,
