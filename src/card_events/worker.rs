@@ -4388,9 +4388,6 @@ pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
     let Some(other_space) = pair.other_of(space) else {
         return Ok(EffectResult::Resolved);
     };
-    if ctx.player.supply.get(give_good) < give_amount {
-        return Ok(EffectResult::Resolved);
-    }
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,

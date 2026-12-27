@@ -776,6 +776,7 @@ impl HarvestWork {
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
+                            || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
@@ -1266,6 +1267,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c042(choice, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| place_on_other_and_extra_worker_offer(game, p.id).is_some())
+    {
+        return game.preview_resume_after_worker_optional(choice, space);
+    }
     if game.pending().is_some_and(|p| {
         c147_animal_options(game, p).is_some()
             || p.is_c147_d164_cattle_order()
@@ -1676,6 +1683,36 @@ fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
     }))
 }
 
+fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> {
+    let decision = game.pending().filter(|decision| decision.player == 0)?;
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    else {
+        return None;
+    };
+    if payload.get("type").and_then(Value::as_str) != Some("after_worker_optional")
+        || payload.get("action").and_then(Value::as_str)
+            != Some("place_on_other_and_extra_worker")
+    {
+        return None;
+    }
+    let space = payload.get("space")?.clone();
+    let other_space = payload.get("other_space")?.clone();
+    let good = payload.get("cost_good")?.clone();
+    let amount = payload.get("cost_amount")?.clone();
+    Some(json!({
+        "type": "place_on_other_and_extra_worker",
+        "decision_id": id,
+        "source_card": source_card,
+        "space": space,
+        "other_space": other_space,
+        "good": good,
+        "amount": amount,
+    }))
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
@@ -1714,6 +1751,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(value);
     }
     if let Some(offer) = c042_extra_accumulation_offer(game, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
         return Some(offer);
     }
     if c016_fences(decision, 0) {
@@ -1913,6 +1953,15 @@ impl Session {
                     PendingResolution::Custom {
                         payload: json!({"confirmed": true, "space": space}),
                     }
+                }
+            }
+            Some("place_on_other_and_extra_worker") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("追加効果を受けるか辞退してください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
                 }
             }
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
@@ -5154,6 +5203,22 @@ impl Session {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("C042 の追加配置を再現できません".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| place_on_other_and_extra_worker_offer(&projection, p.id).is_some())
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("累積スペース効果を再現できません".into());
             };
             self.pending = Some(PendingHarvest::PostWorkSequence {
                 game: Box::new(staged),
