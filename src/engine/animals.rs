@@ -610,6 +610,82 @@ mod stable_rearrangement_tests {
     }
 
     #[test]
+    fn actual_e012_c001_same_region_rebuild_keeps_all_five_sheep() {
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![vec!["E012".to_owned()], Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "E012");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128).find_map(|seed| {
+            let g = Game::with_cards_and_hands_with_start_player(
+                Config { players:3, seed, additional_action_space_enabled:false },
+                set.clone(), hands.clone(), 0,
+            ).unwrap();
+            let sheep_early = g.public.revealed.contains(&RoundCard::SheepMarket)
+                || g.hidden_round_deck.iter().rev().take(1).any(|c| *c == RoundCard::SheepMarket);
+            let grain_early = g.public.revealed.contains(&RoundCard::GrainUtilization)
+                || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == RoundCard::GrainUtilization);
+            (sheep_early && grain_early).then_some(g)
+        }).unwrap();
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action {space,detail}).unwrap();
+        };
+        let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
+            work(g, 0, first.0, first.1);
+            work(g, 1, Space::Fishing, Detail::None);
+            work(g, 2, Space::ClayPit, Detail::None);
+            work(g, 0, second.0, second.1);
+            work(g, 1, Space::Grove, Detail::None);
+            work(g, 2, Space::Hollow, Detail::None);
+        };
+        round(&mut game, (Space::Farmland, Detail::Plow{cell:2}), (Space::GrainSeeds, Detail::None));
+        round(&mut game, (Space::Forest, Detail::None), (Space::DayLaborer, Detail::None));
+        round(&mut game, (Space::GrainUtilization, Detail::Sow {
+            plantings: vec![Plant{cell:2,crop:Crop::Grain,extra:false}], bake:0
+        }), (Space::Forest, Detail::None));
+        round(&mut game, (Space::MeetingPlace, Detail::PlayMinor{card_id:"E012".into()}), (Space::DayLaborer, Detail::None));
+        round(&mut game, (Space::FarmExpansion, Detail::Build{rooms:vec![],stables:vec![3]}),
+            (Space::Fencing, Detail::Fence{pastures:vec![vec![3]]}));
+        assert_eq!(game.public.round,6);
+        let sheep=game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep>=5);
+        let id=game.public.players[0].pastures[0].id;
+        let mut placement=AnimalPlan::discard_all(Animal::Sheep,sheep-5);
+        placement.to_pastures.push((id,5));
+        work(&mut game,0,Space::SheepMarket,Detail::Animals(placement));
+        let owner=&game.public.players[0];
+        assert_eq!(owner.pastures[0].cells,vec![3]);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]),6);
+        assert_eq!(owner.pastures[0].quantity,5);
+        assert_eq!(owner.animal_count(Animal::Sheep),5);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+        // Isolate the real C001 rebuild helper on the native, legally
+        // constructed region. Same cells and fences: no new removal ruling.
+        let mut rebuilt=owner.clone();
+        let fences=rebuilt.fences.clone();
+        let count=crate::pass_left_special_ops::apply_c001_overhaul_with_regions(
+            &mut rebuilt, 3, &[vec![3]],
+        ).unwrap();
+        assert_eq!(count,fences.len());
+        assert_eq!(rebuilt.fences,fences);
+        assert_eq!(rebuilt.pastures[0].cells,vec![3]);
+        assert_eq!(rebuilt.pastures[0].animal,Some(Animal::Sheep));
+        assert_eq!(rebuilt.pastures[0].quantity,5);
+        assert_eq!(rebuilt.animal_count(Animal::Sheep),5);
+    }
+
+    #[test]
     fn actual_e012_two_sheep_in_one_stable_conserve_and_replay() {
         let set = card_set_for_game(3, true);
         assert!(set.definition("E012").is_some());

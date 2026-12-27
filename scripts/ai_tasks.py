@@ -4,6 +4,7 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -20,7 +21,7 @@ def nonempty(value):
 
 def issue(args):
     labels = [f"atelier:tier-{args.tier}"]
-    if any(path.replace("\\", "/").removeprefix("./").startswith(HOT) for path in args.allow):
+    if any(posixpath.normpath(path.replace("\\", "/")).startswith(HOT) for path in args.allow):
         labels.append("atelier:serial")
     if args.cards:
         ids = {card.upper() for card in args.cards}
