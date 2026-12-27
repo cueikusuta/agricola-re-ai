@@ -9,33 +9,35 @@ impl Game {
         continuation: &crate::pending::Continuation,
         allow_occupied: bool,
     ) -> Result<(), String> {
-        let check_space =
-            |player: usize, space: Space, space_applied: bool| -> Result<(), String> {
-                let available = self.available_spaces_for_resume();
-                let space_available = if space.is_card_action_space() {
-                    self.card_space_enterable_for_resume(space, player)
-                } else {
-                    available.contains(&space)
-                };
-                let occupied_reentry_allowed = allow_occupied
-                    && self.public.used.contains(&space)
-                    && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
-                if space_applied {
-                    if !self.public.used.contains(&space) {
-                        return Err(format!(
-                            "resume claims space {space:?} already applied, but it is not marked used"
-                        ));
-                    }
-                } else if !space_available
-                    && !occupied_reentry_allowed
-                    && !self.passive_shared_space_allowed(player, space)
-                {
+        let check_space = |player: usize,
+                           space: Space,
+                           space_applied: bool|
+         -> Result<(), String> {
+            let available = self.available_spaces_for_resume();
+            let space_available = if space.is_card_action_space() {
+                self.card_space_enterable_for_resume(space, player)
+            } else {
+                available.contains(&space)
+            };
+            let occupied_reentry_allowed = allow_occupied
+                && self.public.used.contains(&space)
+                && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
+            if space_applied {
+                if !self.public.used.contains(&space) {
                     return Err(format!(
-                        "resume cannot use space {space:?}: not available at resume time"
+                        "resume claims space {space:?} already applied, but it is not marked used"
                     ));
                 }
-                Ok(())
-            };
+            } else if !space_available
+                && !occupied_reentry_allowed
+                && !self.passive_shared_space_allowed(player, space)
+            {
+                return Err(format!(
+                    "resume cannot use space {space:?}: not available at resume time"
+                ));
+            }
+            Ok(())
+        };
         match continuation {
             crate::pending::Continuation::PostWork {
                 player,
@@ -106,13 +108,12 @@ impl Game {
                 *completion,
                 Some((&outer, allow_occupied)),
             )?,
-            crate::pending::Continuation::AfterActionExecution { player, completion } => {
-                self.resume_after_action_execution(
+            crate::pending::Continuation::AfterActionExecution { player, completion } => self
+                .resume_after_action_execution(
                     player,
                     *completion,
                     Some((&outer, allow_occupied)),
-                )?
-            }
+                )?,
             crate::pending::Continuation::Nested {
                 inner: deep_inner,
                 outer: deep_outer,
@@ -136,11 +137,11 @@ impl Game {
             return Ok(inner_transition);
         }
         match outer {
-            crate::pending::Continuation::None => Ok(self
-                .pending()
-                .map_or(Transition::Completed, |next| {
+            crate::pending::Continuation::None => {
+                Ok(self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
-                })),
+                }))
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -572,7 +573,9 @@ impl Game {
                         || decision.is_d096_improvement_offer()
                         || decision.is_a131_craft_offer()
                         || (decision.context.get("site_manager_oven_purchase").is_some()
-                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                            && crate::baking_capability::typed_bake_grant_is_genuine(
+                                self, decision,
+                            ))
                 }) {
                     let mut child = child.clone();
                     if matches!(child.continuation, crate::pending::Continuation::None) {

@@ -644,10 +644,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
     // unconditional Sow may re-enter an already-used action space.
     let a094_reentry = pre.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING;
-    let used_added_ok =
-        if (expect.used_added_min..=expect.used_added_max).contains(&added.len()) {
-            true
-        } else if added.is_empty() && expect.worker_delta == 1 {
+    let used_added_ok = if (expect.used_added_min..=expect.used_added_max).contains(&added.len()) {
+        true
+    } else if added.is_empty() && expect.worker_delta == 1 {
         // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
         // already-used space, so `used` doesn't grow but `workers_placed` does.
         // Legal only when the engine's own shared-entry gate proves it for the

@@ -4442,11 +4442,8 @@ impl Game {
             *self = next;
             return Ok(Transition::Paused(pending));
         }
-        let typed_commit = next.commit_typed_card_action(
-            player,
-            &completion.action,
-            &completion.previous_player,
-        )?;
+        let typed_commit =
+            next.commit_typed_card_action(player, &completion.action, &completion.previous_player)?;
         if !typed_commit {
             if let Detail::UseCardActionSpace { card_id } = &completion.action.detail {
                 next.commit_card_action_space_placement(player, card_id);
