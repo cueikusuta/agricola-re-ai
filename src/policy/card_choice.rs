@@ -798,6 +798,9 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // C154: the optional point purchase is a
+                                // post-work decision, not a play-time gain.
+                                CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => 0,
                                 CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
                                     replaced_food,
                                     animals,

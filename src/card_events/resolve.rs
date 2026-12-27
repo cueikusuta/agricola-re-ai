@@ -263,6 +263,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals { .. }
         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }

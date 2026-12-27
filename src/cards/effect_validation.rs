@@ -97,6 +97,12 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points: amount,
+                            ..
+                        } => *amount,
                         CardEffect::AfterWorkerOptionalBuySpecificAnimal { food_cost, .. } => {
                             *food_cost
                         }

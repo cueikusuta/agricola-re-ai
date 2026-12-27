@@ -574,6 +574,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_accumulation_count_gain",
             &[WorkerPlaced],
         ),
+        // C154 双子の研究者: the optional point purchase is offered after an
+        // accumulation-space placement (the handler re-checks the pair).
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => row(
+            TriggerPhase::After,
+            "after_worker_accumulation_pair_buy_points",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => row(
             TriggerPhase::After,
             "after_worker_animal_market_adjacent_gain",
