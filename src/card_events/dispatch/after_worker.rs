@@ -391,6 +391,12 @@ fn dispatch_after_worker_any_player(
                             .bonus_points
                             .checked_add(i32::try_from(*amount).unwrap_or(i32::MAX))
                             .ok_or("bonus point overflow")?;
+                        if card_id == "D134" {
+                            owner.special_ops.d134_skip_next_placements = owner
+                                .special_ops
+                                .d134_skip_next_placements
+                                .saturating_add(1);
+                        }
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];

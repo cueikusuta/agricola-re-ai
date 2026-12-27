@@ -49,6 +49,11 @@ pub struct CardSpecialOpsState {
     /// the engine grants only the incremental floor(total / 2) bonus.
     #[serde(default, skip_serializing_if = "c053_goods_is_zero")]
     pub c053_cooking_goods_this_turn: u32,
+    /// D134 牡蠣食べ (Oyster Eater): number of the owner's upcoming work
+    /// placements that must be skipped this round after any Fishing use.
+    /// Zero keeps the enclosing `special_ops` empty.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub d134_skip_next_placements: u8,
 }
 
 fn c053_goods_is_zero(value: &u32) -> bool {
@@ -70,6 +75,7 @@ impl CardSpecialOpsState {
             && self.free_action_stables_this_turn == 0
             && self.simultaneous_placement_stage == 0
             && self.c053_cooking_goods_this_turn == 0
+            && self.d134_skip_next_placements == 0
     }
 }
 
