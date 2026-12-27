@@ -12,6 +12,7 @@ impl Game {
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        b137_pause_permitted: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -938,6 +939,32 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+
+        // If an earlier post-work decision suspended the original chain before
+        // B137 was reached, finish that dedicated effect now. A B137 decision
+        // resolved above has already reserved/removed its token, so this scan
+        // is then a no-op and cannot grant the same token twice.
+        if resume.step == crate::pending::ChainStep::AfterWorker && next.pending.is_none() {
+            if let Some(decision) = crate::b137_wholesaler_ops::dispatch_b137_after_worker(
+                &next.card_set.definitions,
+                player,
+                space,
+                &next.public.revealed,
+                &mut next.public.players,
+                &mut next.public.card_stacks,
+                &mut next.event_budget,
+                b137_pause_permitted,
+            )? {
+                return self.commit_second_pause(
+                    next,
+                    &decision,
+                    player,
+                    crate::pending::ChainStep::AfterWorker,
+                    &completion,
+                );
+            }
+        }
+
         crate::card_events::settle_family_growth(
             &mut next,
             player,

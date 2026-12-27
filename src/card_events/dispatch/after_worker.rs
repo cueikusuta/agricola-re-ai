@@ -1113,7 +1113,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         used_spaces: used_spaces.clone(),
         site: EventKind::WorkerPlaced,
         event_kind: EventKind::WorkerPlaced,
-        revealed_round_cards,
+        revealed_round_cards: revealed_round_cards.clone(),
         c066_take_food_instead: false,
         sow_detail: sow_detail.clone(),
         worker_gain,
@@ -1294,6 +1294,27 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         &all_players,
         allow_choose_trigger_order_pause,
     )?;
+
+    // B137 卸売業者: this is a dedicated named-multiset effect, not an
+    // AfterWorkerGain card effect. It runs after the actor's ordinary phases
+    // and before the remaining after-worker offers. The helper checks the
+    // actual revealed slots 8-11 and reserves an animal token when it opens
+    // the normal animal-placement decision.
+    if matches!(interrupt_result, Transition::Completed) && pending.is_none() {
+        if let Some(decision) = crate::b137_wholesaler_ops::dispatch_b137_after_worker(
+            &card_set.definitions,
+            player,
+            space,
+            &revealed_round_cards,
+            players,
+            card_stacks,
+            event_budget,
+            allow_choose_trigger_order_pause,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
 
     // C117 補助作業員 (Legworker): after the worker is placed, if the player has
     // the orthogonal_adjacent_wood passive and the newly used space is

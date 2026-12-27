@@ -3,198 +3,202 @@
   "card_id": "B137",
   "cases": [
     {
-      "id": "B137-r8",
-      "scope": "effect_only",
+      "id": "B137-normal",
+      "scope": "legal_play",
       "setup": {
-        "player": "p1",
-        "cards_in_play": [
-          "B137"
-        ],
-        "round": 8,
-        "round_space_card": "vegetable_seeds",
-        "card_stack": {
+        "players": 3,
+        "card_in_hand": "B137",
+        "owner_supply": {}
+      },
+      "action": {
+        "play_occupation": "B137"
+      },
+      "expected": {
+        "post_play": "played_area",
+        "card_stack_tokens": {
           "vegetable": 1,
           "boar": 1,
           "stone": 1,
           "cattle": 1
-        }
-      },
-      "action": {
-        "sequence": [
-          {
-            "action": "use_space",
-            "space": "vegetable_seeds",
-            "player": "p1"
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
-          }
-        ]
-      },
-      "expected": {
-        "p1": {
-          "goods_delta": {
-            "vegetable": 1
-          },
-          "card_stack_delta": {
-            "vegetable": -1
-          }
-        }
-      },
-      "notes": "Use Vegetable Seeds (round 8-11 card) -> take vegetable from card"
+        },
+        "owner_supply_delta": {}
+      }
     },
     {
-      "id": "B137-r11",
-      "scope": "effect_only",
+      "id": "B137-r8-vegetable",
+      "scope": "integration",
       "setup": {
-        "player": "p1",
-        "cards_in_play": [
-          "B137"
-        ],
-        "round": 11,
-        "round_space_card": "cattle_market",
-        "card_stack": {
-          "vegetable": 1,
-          "boar": 1,
-          "stone": 1,
-          "cattle": 1
-        }
+        "B137_played": true,
+        "round_space_8": "vegetable_seeds",
+        "current_round": 8
       },
       "action": {
-        "sequence": [
-          {
-            "action": "use_space",
-            "space": "cattle_market",
-            "player": "p1"
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
-          }
-        ]
+        "use_space": "vegetable_seeds"
       },
       "expected": {
-        "p1": {
-          "goods_delta": {
-            "cattle": 1
-          },
-          "card_stack_delta": {
-            "cattle": -1
-          }
+        "goods_delta": {
+          "vegetable": 1
+        },
+        "card_stack_delta": {
+          "vegetable": -1
         }
+      }
+    },
+    {
+      "id": "B137-r9-boar",
+      "scope": "integration",
+      "setup": {
+        "B137_played": true,
+        "round_space_9": "pig_market",
+        "current_round": 9,
+        "animal_placement": "pet"
       },
-      "notes": "Use Cattle Market (round 8-11 card) -> take cattle from card"
+      "action": {
+        "use_space": "pig_market",
+        "animal_plan": "pet"
+      },
+      "expected": {
+        "animals_delta": {
+          "boar": 1
+        },
+        "card_stack_delta": {
+          "boar": -1
+        }
+      }
+    },
+    {
+      "id": "B137-r10-stone",
+      "scope": "integration",
+      "setup": {
+        "B137_played": true,
+        "round_space_10": "eastern_quarry",
+        "current_round": 10
+      },
+      "action": {
+        "use_space": "eastern_quarry"
+      },
+      "expected": {
+        "goods_delta": {
+          "stone": 1
+        },
+        "card_stack_delta": {
+          "stone": -1
+        }
+      }
+    },
+    {
+      "id": "B137-r11-cattle",
+      "scope": "integration",
+      "setup": {
+        "B137_played": true,
+        "round_space_11": "cattle_market",
+        "current_round": 11,
+        "animal_placement": "stable"
+      },
+      "action": {
+        "use_space": "cattle_market",
+        "animal_plan": "stable"
+      },
+      "expected": {
+        "animals_delta": {
+          "cattle": 1
+        },
+        "card_stack_delta": {
+          "cattle": -1
+        }
+      }
     },
     {
       "id": "B137-later-round-use",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "player": "p1",
-        "cards_in_play": [
-          "B137"
-        ],
-        "round": 14,
-        "card_stack": {
-          "vegetable": 1,
-          "boar": 1,
-          "stone": 1,
-          "cattle": 1
-        }
+        "B137_played": true,
+        "round_space_8": "vegetable_seeds",
+        "current_round": 14
       },
       "action": {
-        "sequence": [
-          {
-            "action": "use_space",
-            "space": "vegetable_seeds",
-            "player": "p1"
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
-          }
-        ]
+        "use_space": "vegetable_seeds"
       },
       "expected": {
-        "p1": {
-          "goods_delta": {
-            "vegetable": 1
-          },
-          "card_stack_delta": {
-            "vegetable": -1
-          }
+        "goods_delta": {
+          "vegetable": 1
+        },
+        "card_stack_delta": {
+          "vegetable": -1
         }
-      },
-      "notes": "Per BGA #72146, using a round 8-11 action space card in a later round (e.g., round 14) still takes the matching good from B137"
+      }
     },
     {
       "id": "B137-repeat-use-empty",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "player": "p1",
-        "cards_in_play": [
-          "B137"
-        ],
-        "round": 10,
-        "card_stack": {
-          "vegetable": 0,
-          "boar": 1,
-          "stone": 1,
-          "cattle": 1
-        }
+        "B137_played": true,
+        "round_space_8": "vegetable_seeds",
+        "vegetable_token_already_taken": true
       },
       "action": {
-        "sequence": [
-          {
-            "action": "use_space",
-            "space": "vegetable_seeds",
-            "player": "p1"
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
-          }
-        ]
+        "use_space": "vegetable_seeds"
       },
       "expected": {
-        "p1": {
-          "goods_delta": {},
-          "card_stack_delta": {}
-        }
-      },
-      "notes": "Second use of Vegetable Seeds after vegetable was already removed from B137 -> no further gain"
+        "goods_delta": {},
+        "card_stack_delta": {}
+      }
     },
     {
       "id": "B137-other-round",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
-        "player": "p1",
-        "cards_in_play": [
-          "B137"
-        ],
-        "round": 7,
-        "round_space_card": "family_growth_with_room"
+        "B137_played": true,
+        "round_space_7": "vegetable_seeds",
+        "current_round": 7
       },
       "action": {
-        "sequence": [
-          {
-            "action": "use_space",
-            "space": "family_growth_with_room",
-            "player": "p1"
-          },
-          {
-            "action": "resolve_effects",
-            "player": "p1"
-          }
-        ]
+        "use_space": "vegetable_seeds"
       },
       "expected": {
-        "p1": {
-          "goods_delta": {},
-          "card_stack_delta": {}
-        }
+        "goods_delta": {},
+        "card_stack_delta": {}
+      }
+    },
+    {
+      "id": "B137-western-quarry-not-trigger",
+      "scope": "integration",
+      "setup": {
+        "B137_played": true,
+        "round_space_8": "western_quarry",
+        "current_round": 8
       },
-      "notes": "Use non-round-8-11 action space card -> no gain from card"
+      "action": {
+        "use_space": "western_quarry"
+      },
+      "expected": {
+        "goods_delta": {},
+        "card_stack_delta": {}
+      }
+    },
+    {
+      "id": "B137-animal-overflow-return",
+      "scope": "integration",
+      "setup": {
+        "B137_played": true,
+        "round_space_9": "pig_market",
+        "current_round": 9,
+        "farm_capacity": "full",
+        "animal_plan": "return_to_general_supply"
+      },
+      "action": {
+        "use_space": "pig_market",
+        "animal_plan": "discard"
+      },
+      "expected": {
+        "animals_on_farm_delta": {
+          "boar": 0
+        },
+        "card_stack_delta": {
+          "boar": -1
+        },
+        "returned_to_general_supply": "boar"
+      }
     }
   ]
 }

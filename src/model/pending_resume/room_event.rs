@@ -375,6 +375,7 @@ impl Game {
                         },
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                        !matches!(room_source, RoomEventSource::Preview),
                     ) {
                         Err(err) => {
                             // Restore all state on error
