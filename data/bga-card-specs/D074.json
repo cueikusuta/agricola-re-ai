@@ -67,7 +67,7 @@
       "conditions": [],
       "steps": [
         {
-          "operation": "owner_gain",
+          "operation": "gain_resource",
           "target": "owner",
           "params": {
             "action": "AfterTurnWoodPaidRefund: at end of owner work turn using Farm Expansion or building an improvement, gain 1 wood per 2 wood paid on those actions, rounded down (floor). Implemented via CardEffect::AfterTurnWoodPaidRefund riding after-worker snapshot dispatch; payment reconstructed by per_card d074 qualifying_wood_paid."

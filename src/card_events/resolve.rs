@@ -588,4 +588,3 @@ pub(super) fn resolve_effect(
     }
     Ok(result)
 }
-
