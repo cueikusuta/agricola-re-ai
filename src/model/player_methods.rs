@@ -855,10 +855,7 @@ impl Player {
             (RoundSpacePayload::Stable, RoundSpaceAction::BuildStable)
                 | (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
                 | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
-                | (
-                    RoundSpacePayload::Good { .. },
-                    RoundSpaceAction::BuyPayload { .. }
-                )
+                | (RoundSpacePayload::Good { .. }, RoundSpaceAction::BuyPayload { .. })
                 | (
                     RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
