@@ -86,7 +86,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1: before each round start, if you have strictly more of at least 2 building resource types than every other player, gain 1 food. [2026-12-26 implementation] The cross-player stock comparison vocabulary gap is closed by CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { min_kinds, good, amount }, gated to RoundStart and resolved in src/card_events/resolve/start_round.rs against the round-start all-players snapshot (owner stock strictly greater than every other seat; a tie disqualifies that kind); src/cards/per_card/c157.rs implements the card with unit tests. Spec promoted to bga_checked because the only unresolved fields were the missing vocabulary. implementation_status stays not_started here because the issue scope forbids editing the ledger CSV; ledger sync is left to the repository's sync mechanism."
   }
 }

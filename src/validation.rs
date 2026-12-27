@@ -102,6 +102,9 @@ pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
     if pre.public.round == post.public.round && d150_recall_happens(pre, post) {
         return check_d150_placement(pre, post);
     }
+    if pre.public.round == post.public.round && c022_move_happens(pre, post) {
+        return check_c022_placement(pre, post);
+    }
     check_incremental_impl(post, pre, PLAIN_MOVE)
 }
 
@@ -142,12 +145,14 @@ fn flail_passed_left(pre: &Game, post: &Game) -> bool {
 // left, D150's has neither.
 fn d150_recall_happens(pre: &Game, post: &Game) -> bool {
     let actor = pre.public.active_player;
-    if !pre
-        .public
-        .players
-        .get(actor)
-        .is_some_and(|player| player.played_cards.iter().any(|id| id == "D150"))
-    {
+    // D150 信仰深い配偶者と D094 恐妻家は同じ帰宅メカニズム（ラウンド2人目の
+    // アクション後に1人目をVacateSpaceで帰宅）なので、両方をここで捉える。
+    if !pre.public.players.get(actor).is_some_and(|player| {
+        player
+            .played_cards
+            .iter()
+            .any(|id| id == "D150" || id == "D094")
+    }) {
         return false;
     }
     let Some(pre_first) = pre
@@ -170,6 +175,106 @@ fn d150_recall_happens(pre: &Game, post: &Game) -> bool {
     post_first.status == crate::worker_relocation::PlacementStatus::RetrievedHome
 }
 
+fn c022_hosted_count(game: &Game, actor: usize) -> usize {
+    game.public
+        .round_placement_history
+        .card_hosted_workers
+        .iter()
+        .filter(|worker| worker.player == actor && worker.card_id == "C022")
+        .count()
+}
+
+// C022 籠椅子 (Basket Chair): the actor just played C022 and confirmed
+// moving the first person placed this work phase onto the card. The
+// hosted count rising for the actor in this very transition (plus the
+// card newly entering the played area) is the evidence; a hosted worker
+// already present in `pre` (the resume segment after a Case A move) is
+// handled by the plain checks falling back to full validation via the
+// consumed extra-turn flag.
+fn c022_move_happens(pre: &Game, post: &Game) -> bool {
+    let actor = pre.public.active_player;
+    if actor >= pre.public.players.len()
+        || !post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "C022")
+    {
+        return false;
+    }
+    c022_hosted_count(post, actor) > c022_hosted_count(pre, actor)
+}
+
+fn check_c022_placement(pre: &Game, post: &Game) -> Verdict {
+    use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
+    let actor = pre.public.active_player;
+    let Some(placement) = post
+        .public
+        .round_placement_history
+        .records
+        .iter()
+        .rev()
+        .find(|record| record.player == actor)
+    else {
+        return Verdict::Fail("missing placement for C022".into());
+    };
+    let current_space = placement.space;
+    let mut simulated = pre.search_clone();
+    match pre
+        .public
+        .round_placement_history
+        .records
+        .iter()
+        .find(|record| record.player == actor && record.player_ordinal == 1)
+    {
+        Some(first) => {
+            // Case A: the pre-existing first placement is retrieved and
+            // hosted before the current placement commits.
+            let Some(first_space) = first.occupied_spaces().first().copied() else {
+                return Verdict::Fail("C022 first placement has no space".into());
+            };
+            if first.status != crate::worker_relocation::PlacementStatus::Active
+                || first_space == Space::MeetingPlace
+            {
+                return Verdict::Fail("C022 first placement is not movable".into());
+            }
+            if let Err(e) = retrieve_worker_mid_round(
+                &mut simulated.public,
+                actor,
+                first_space,
+                ReturnHomeSpacePolicy::VacateSpace,
+            ) {
+                return Verdict::Fail(e);
+            }
+            if let Err(e) =
+                crate::worker_relocation::place_worker_on_card(&mut simulated.public, actor, "C022")
+            {
+                return Verdict::Fail(e);
+            }
+        }
+        None => {
+            // Case B: the confirmed offer armed the after-commit marker;
+            // committing the current placement consumes it and moves
+            // that just-committed first worker onto the card.
+            let key = crate::cards::per_card_generated::c022::after_commit_marker(actor);
+            simulated.public.card_uses.insert(key, 1);
+        }
+    }
+    simulated.commit_worker_placement(actor, current_space);
+    let (want, got) = (&simulated.public, &post.public);
+    if want.workers_placed != got.workers_placed
+        || want.used != got.used
+        || want.used_by_player != got.used_by_player
+        || want.space_occupants != got.space_occupants
+        || want.space_occupant_owner != got.space_occupant_owner
+        || want.round_placement_history != got.round_placement_history
+    {
+        return Verdict::Fail("C022 worker move and placement disagree".into());
+    }
+    // The subset above is proven; the extra-turn rotation and the rest
+    // of the transition are left to full validation.
+    Verdict::Unsure
+}
+
 fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
     use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
 
@@ -177,12 +282,25 @@ fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
     let Some(placement) = post.public.round_placement_history.records.last() else {
         return Verdict::Fail("missing placement for D150".into());
     };
-    if placement.player != actor
-        || !matches!(
+    if placement.player != actor {
+        return Verdict::Fail("invalid placement for D150".into());
+    }
+    let is_d094 = pre
+        .public
+        .players
+        .get(actor)
+        .is_some_and(|player| player.played_cards.iter().any(|id| id == "D094"));
+    let valid_space = if is_d094 {
+        // D094 恐妻家は部屋の建設（Build Rooms / FarmExpansion）がトリガー。
+        matches!(placement.space, Space::FarmExpansion)
+    } else {
+        // D150 信仰深い配偶者は家族を増やす（Family Growth）がトリガー。
+        matches!(
             placement.space,
             Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
         )
-    {
+    };
+    if !valid_space {
         return Verdict::Fail("invalid placement for D150".into());
     }
     // Reproduce the recall on a pre-commit clone: the 1st worker (still
@@ -297,13 +415,14 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     used_added: 0,
 };
 
-/// E125 遅れてきた旅人 (Delayed Wayfarer): playing E125 legitimately raises
-/// the actor's work quota by one mid-round — the round-only extra person
-/// (see `Game::grant_e125_extra_person`). Accept exactly that delta and
-/// nothing else: the actor's quota grows by 1, every other seat is
-/// unchanged, the actor now holds E125 in the played area, and the
-/// temporary-worker ledger grew by exactly one E125 entry for the actor.
-fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
+/// E125 / B022: playing either card legitimately raises the actor's work
+/// quota by one mid-round — the round-only extra person (see
+/// `Game::grant_e125_extra_person` / `Game::grant_b022_extra_person`).
+/// Accept exactly that delta and nothing else: the actor's quota grows
+/// by 1, every other seat is unchanged, the actor now holds the source
+/// card in the played area, and the temporary-worker ledger grew by
+/// exactly one entry for that card for the actor.
+fn extra_person_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
     let pre_quota = &pre.public.work_quota;
     let post_quota = &post.public.work_quota;
     if pre_quota.len() != post_quota.len()
@@ -328,18 +447,28 @@ fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
     if !deltas_ok {
         return false;
     }
-    let e125_entries = |game: &Game| {
-        game.public
-            .temporary_workers
-            .get(&actor)
-            .map(|grants| grants.iter().filter(|(source, _)| source == "E125").count())
-            .unwrap_or(0)
-    };
-    e125_entries(post) == e125_entries(pre) + 1
-        && post.public.players[actor]
-            .played_cards
-            .iter()
-            .any(|id| id == "E125")
+    // E125 (ReturnToSupply) and B022 (RemoveFromGame) both grant exactly
+    // one round-only person on play: quota +1 for the actor and one new
+    // temporary-worker ledger entry whose source card is now played.
+    ["E125", "B022"].iter().any(|card_id| {
+        let entries = |game: &Game| {
+            game.public
+                .temporary_workers
+                .get(&actor)
+                .map(|grants| {
+                    grants
+                        .iter()
+                        .filter(|(source, _)| source == card_id)
+                        .count()
+                })
+                .unwrap_or(0)
+        };
+        entries(post) == entries(pre) + 1
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == card_id)
+    })
 }
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
@@ -390,11 +519,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    // E125's play is the one legitimate mid-round quota change: the actor's
+    // E125/B022 play is a legitimate mid-round quota change: the actor's
     // quota grows by exactly one round-only person (see
-    // `e125_quota_grant_delta`).
+    // `extra_person_quota_grant_delta`).
     if post.public.work_quota != pre.public.work_quota
-        && !e125_quota_grant_delta(pre, post, pre.public.active_player)
+        && !extra_person_quota_grant_delta(pre, post, pre.public.active_player)
     {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
@@ -995,9 +1124,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    // E125's play is the one legitimate mid-round quota change (see
-    // `e125_quota_grant_delta`).
-    if post.public.work_quota != pre.public.work_quota && !e125_quota_grant_delta(pre, post, actor)
+    // E125/B022 play is a legitimate mid-round quota change (see
+    // `extra_person_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota
+        && !extra_person_quota_grant_delta(pre, post, actor)
     {
         return Verdict::Fail("work_quota changed mid-round".into());
     }

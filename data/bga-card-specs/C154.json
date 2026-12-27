@@ -80,7 +80,7 @@
       "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use an accumulation space that forms a pair with at least one other accumulation space holding the exact same type and count of actually placed goods (evaluated before taking; triggers even on a 3-way tie), you can also buy 1 bonus point for 1 food."
+      "notes": "Printed EN: each time you use one of the two accumulation spaces for the same type of good containing exactly the same number of goods, you can also buy 1 bonus point for 1 food. Human decisions 2026-12-08: (1) any one equal-count pair triggers, a three-way tie qualifies too; (2) the goods type and count actually placed BEFORE the take are compared (snapshot: before_event), not a nominal expectation. Engine encoding: CardEffect::AfterWorkerAccumulationPairBuyPoints feeding an optional after-worker decision (pay 1 food, gain 1 bonus point)."
     }
   ],
   "post_play": {
@@ -90,11 +90,21 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "C154-normal"
+      "C154-normal",
+      "C154-decline",
+      "C154-offer-created",
+      "C154-no-pair",
+      "C154-empty-pair",
+      "C154-three-way-tie",
+      "C154-pre-take-snapshot",
+      "C154-type-mismatch",
+      "C154-other-player",
+      "C154-non-accumulation-space",
+      "C154-zero-food"
     ],
-    "checked_by": "AI source comparison + human decision",
-    "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per Compendium v4.1 and human ruling (2026-12-08, docs/rule-decisions.md): (1) triggers whenever at least one pair of equal accumulation spaces exists (3-way tie qualifies); (2) comparison uses the actual goods (type and count) currently placed on each accumulation space before taking (snapshot=before_event)."
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-09",
+    "implementation_status": "implemented",
+    "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の after-worker 決定（食料1を払いボーナス1点を得る）。"
   }
 }

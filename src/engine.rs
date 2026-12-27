@@ -1,4 +1,15 @@
 //! Transactional rule application. Detail policies live outside this module.
+#[cfg(test)]
+std::thread_local! {
+    static MISSING_HEADLESS_DEFAULT: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn take_missing_headless_default() -> Option<String> {
+    MISSING_HEADLESS_DEFAULT.with(|slot| slot.borrow_mut().take())
+}
+
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
@@ -1306,6 +1317,68 @@ impl Game {
             }
         }
 
+        if card_id == "B022" {
+            self.grant_b022_extra_person(player);
+        }
+
+        // C022 籠椅子 (Basket Chair): offer the optional move of the first
+        // person placed this work phase onto this card. The current
+        // placement has not committed yet, so a first record already
+        // present is the target (Case A); when none exists the playing
+        // person will become the first on commit and the resolution arms
+        // a marker consumed by `commit_worker_placement` (Case B). A
+        // first person on MeetingPlace is never offered (BGA restriction,
+        // recorded in data/bga-card-specs/C022.json). The offer pauses
+        // through the post-work chain like every other play pending.
+        if self.pending.is_none()
+            && self.public.active_player == player
+            && self.public.workers_placed.get(player).copied().unwrap_or(0)
+                < self.public.work_quota.get(player).copied().unwrap_or(0)
+            && card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
+                )
+            })
+        {
+            let first = self
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .find(|record| record.player == player && record.player_ordinal == 1);
+            let offer_from_space: Option<Option<Space>> = match first {
+                Some(record)
+                    if record.status == crate::worker_relocation::PlacementStatus::Active =>
+                {
+                    record
+                        .occupied_spaces()
+                        .first()
+                        .copied()
+                        .filter(|space| *space != Space::MeetingPlace)
+                        .map(Some)
+                }
+                Some(_) => None,
+                None => Some(None),
+            };
+            if let Some(from_space) = offer_from_space {
+                self.pending = Some(crate::pending::PendingDecision::new(
+                    0,
+                    player,
+                    crate::pending::PendingKind::Custom {
+                        source_card: "C022".to_owned(),
+                        payload: serde_json::json!({
+                            "type": "c022_move_first_person",
+                            "card": "C022",
+                            "from_space": from_space,
+                        }),
+                    },
+                    String::new(),
+                    serde_json::json!({"phase": "After", "card_index": 0, "effect_index": 0}),
+                ));
+            }
+        }
+
         // Register card-provided action spaces (A039, A162, D116, E161).
         self.register_card_action_spaces(player, card_id);
 
@@ -1533,7 +1606,7 @@ impl Game {
 
         let ordinary_growth_available = match space {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
-                crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+                self.can_grow_family_with_room(p)
             }
             Space::FamilyGrowthNoRoom => {
                 p.family < 5
@@ -1550,8 +1623,7 @@ impl Game {
 
         // Use the same effective capacity as the ordinary growth gate.  A
         // card-granted extra bed must prevent E151 from being spent.
-        crate::persistent_effects::effective_housing_capacity(p, self.public.round)
-            <= usize::from(p.family)
+        self.effective_housing_capacity_for(p) <= usize::from(p.family)
     }
 
     fn can_grow_on_room_space(&self, p: &Player, space: Space) -> bool {
@@ -1561,7 +1633,7 @@ impl Game {
         if self.e155_family_growth_blocked(p.id) {
             return false;
         }
-        crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+        self.can_grow_family_with_room(p)
             || self.field_doctor_growth_available(p)
             || self.delivery_nurse_growth_available(p, space)
     }
@@ -1585,7 +1657,7 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         ) {
             let p = &self.public.players[before.id];
-            if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
+            if !self.can_grow_family_with_room(p) {
                 if self.field_doctor_growth_available(p) {
                     // Preserve E092's existing priority and consumption
                     // behavior when both once-per-game cards are present.
@@ -1594,7 +1666,7 @@ impl Game {
                     self.public.card_uses_game.insert("E151".into(), 1);
                     return self
                         .execute_worker_with_field_gains_with_delivery_nurse(before, action);
-                } else {
+                } else if !self.can_grow_on_room_space(p, action.space) {
                     return Err("family growth not permitted".into());
                 }
             }
@@ -1801,6 +1873,25 @@ impl Game {
             player,
             crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
         );
+        // C022 籠椅子 Case B: the confirmed offer armed a marker before
+        // this commit; the just-committed worker is the first person
+        // placed this work phase, so move them onto the card now (the
+        // origin space is vacated) and grant the immediate extra turn.
+        let c022_marker = crate::cards::per_card_generated::c022::after_commit_marker(player);
+        if self.public.card_uses.remove(&c022_marker).is_some()
+            && space != Space::MeetingPlace
+            && crate::worker_relocation::retrieve_worker_mid_round(
+                &mut self.public,
+                player,
+                space,
+                crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+            )
+            .is_ok()
+            && crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")
+                .is_ok()
+        {
+            self.immediate_extra_worker_player = Some(player);
+        }
     }
 
     /// Commit a legacy registry-only card action space placement.
@@ -2647,6 +2738,11 @@ impl Game {
     /// Sow fires the after-sow trigger just like `SowOneField`; a successful
     /// granted bake dispatches the same post-harvest Bake event as ordinary
     /// baking, without treating the granted action as another worker action.
+    /// B131 装備品揃え's granted minor plays through the shared play pipeline
+    /// (`Detail::PlayMinor`) at normal cost from hand, with
+    /// `is_improvement_action` false: per Compendium v4.1 / BGA #73640 the
+    /// grant is not a "Minor Improvement" action, so A109's action gate and
+    /// D131's `allow_major_via_minor` never see the play.
     pub(crate) fn execute_granted_action(
         &mut self,
         player: usize,
@@ -2704,6 +2800,93 @@ impl Game {
                 );
                 self.dispatch_after_sow_with_payload(player, payload)?;
                 Ok(())
+            }
+            (GrantedActionKind::PlayMinorImprovement, Detail::PlayMinor { card_id }) => {
+                // B131 装備品揃え (Equipper): "play 1 minor improvement from
+                // hand" after a wood accumulation space (ledger card_text).
+                // Normal cost and prerequisites go through the shared
+                // `play_validate_pay`, then the ordinary play pipeline;
+                // `is_improvement_action` stays false because per Compendium
+                // v4.1 / BGA #73640 this grant is not a "Minor Improvement"
+                // action (A109's action gate and D131's
+                // `allow_major_via_minor` never see the play).
+                let Some(card) = self.card_set.definition(card_id) else {
+                    return Err("unknown minor improvement in granted play".into());
+                };
+                if card.kind != crate::cards::CardKind::MinorImprovement {
+                    return Err("granted play requires a minor improvement".into());
+                }
+                // Same channel limit as the offer filter above: a minor whose
+                // on-play effect asks for a choice has no option index in this
+                // Detail, so reject it instead of silently skipping its gain.
+                if card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                }) {
+                    return Err("granted play cannot resolve a choice minor".into());
+                }
+                if !self.cards.hands[player].iter().any(|id| id == card_id) {
+                    return Err("minor improvement is not in hand".into());
+                }
+                crate::cards::play_validate_pay(
+                    &self.card_set,
+                    &mut self.cards.hands[player],
+                    &mut self.public.players[player],
+                    card_id,
+                    crate::cards::CardKind::MinorImprovement,
+                    self.public.round,
+                    0,
+                )?;
+                let mut ctx = CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::play_from_hand(&mut ctx, player, card_id)
+                    .map_err(|e| e.to_string())?;
+                self.load_played_card_stacks(player, card_id);
+                dispatch_play_with_accumulations_and_space(
+                    &self.card_set,
+                    player,
+                    card_id,
+                    0,
+                    &mut self.cards,
+                    &mut self.public.players,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    self.public.round,
+                    crate::model::owned_card_play_spaces(
+                        &self.public.used_by_player,
+                        &self.public.space_occupancy_ledger,
+                        player,
+                        card_id,
+                        None,
+                    ),
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &self.card_use_limits,
+                    &mut self.pending,
+                    false, // not a Minor Improvement action (BGA #73640)
+                    None,
+                    &self.public.accumulations,
+                    &mut self.public.card_stacks,
+                    &mut self.public.card_uses_game,
+                )?;
+                let num_players = self.public.players.len();
+                let card_set = self.card_set.clone();
+                let mut ctx = CardMoveCtx {
+                    cards: &mut self.cards,
+                    players: &mut self.public.players,
+                    improvement_market: &mut self.public.improvement_market,
+                };
+                crate::card_zones::handle_post_play_destination(
+                    &mut ctx,
+                    &card_set,
+                    player,
+                    card_id,
+                    num_players,
+                )
+                .map_err(|e| e.to_string())
             }
             _ => Err("invalid detail for granted action".into()),
         }
@@ -2952,9 +3135,15 @@ impl Game {
             // either card's public once-per-game ledger entry.
             let delivery_nurse = !self.field_doctor_growth_available(&p)
                 && self.delivery_nurse_growth_available(&p, space);
-            grow(&mut p, !delivery_nurse, self.public.round)
-                .ok()
-                .map(|()| p)
+            let extra_residence_slots = self.d085_residence_slots(&p);
+            grow_with_extra_capacity(
+                &mut p,
+                !delivery_nurse,
+                self.public.round,
+                extra_residence_slots,
+            )
+            .ok()
+            .map(|()| p)
         });
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
@@ -3604,7 +3793,8 @@ impl Game {
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.c071_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -3681,6 +3871,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.c071_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
@@ -3692,13 +3883,36 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().or_else(|| {
+                let default = pending.headless_default_resolution().or_else(|| {
                     if matches!(mode, WorkResolution::LiveWebRoundBoundary) {
                         self.wares_salesman_cpu_prefix_default(pending)
                     } else {
                         None
                     }
-                }).ok_or(
+                });
+                #[cfg(test)]
+                if default.is_none() {
+                    // Test-only diagnostics: do not expose the offered
+                    // hand/options or alter the public error contract.
+                    let kind = serde_json::to_value(&pending.kind).unwrap_or_default();
+                    let tag = kind["kind"].as_str().unwrap_or("unknown");
+                    let owner = self.public.players.get(pending.player);
+                    let source = kind["source_card"]
+                        .as_str()
+                        .filter(|id| {
+                            owner.is_some_and(|p| {
+                                p.played_cards.iter().any(|played| played.as_str() == *id)
+                            })
+                        })
+                        .unwrap_or("not_public");
+                    MISSING_HEADLESS_DEFAULT.with(|slot| {
+                        *slot.borrow_mut() = Some(format!(
+                            "round={} owner={} kind={} public_source={}",
+                            self.public.round, pending.player, tag, source
+                        ));
+                    });
+                }
+                default.ok_or(
                     "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
                 )?
             };
@@ -4857,13 +5071,29 @@ fn delivery_nurse_allows(p: &Player) -> bool {
 }
 
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
+    grow_with_extra_capacity(p, room_only, round, 0)
+}
+
+/// `grow` with game-level residence slots that the player-only capacity
+/// cannot see (D085's live occupation-count slot, computed by
+/// `Game::d085_residence_slots` from the card definitions and the game's
+/// draft-variant mode). `extra_residence_slots` counts toward person
+/// capacity for the room check only; it never changes `Player::rooms()`.
+pub(super) fn grow_with_extra_capacity(
+    p: &mut Player,
+    room_only: bool,
+    round: u8,
+    extra_residence_slots: usize,
+) -> Result<()> {
     if p.family >= 5
         || crate::persistent_effects::is_action_prohibited(
             p,
             crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
         )
         || (room_only
-            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize
+            && crate::persistent_effects::effective_housing_capacity(p, round)
+                + extra_residence_slots
+                <= p.family as usize
             && !field_doctor_allows(p))
     {
         return Err("family growth not permitted".into());

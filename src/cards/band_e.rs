@@ -1682,11 +1682,11 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         // E136 畜産労働者 (Animal Husbandry Worker): occupation, no cost,
         // 0 points. On play, only the highest eligible unstarted-round tier
-        // (3/6/9) grants wood 2/3/4 and one no-wood single-cell pasture;
-        // lower tiers do not stack and no tier means no grant. At end scoring,
-        // every player tied for the most pastures gets 2 bonus points.
-        // Interpretation and BGA wiki cross-check are inherited from PR #901
-        // (agricola.cloudfree.jp ?p=2617). Out of the A/B two-player preset.
+        // (3/6/9) grants wood 2/3/4 and one ordinary Build Fences action at
+        // normal material cost; lower tiers do not stack and no tier means no
+        // grant. At end scoring, every player tied for the most pastures gets
+        // 2 bonus points. BGA wiki cross-check (agricola.cloudfree.jp ?p=2617)
+        // is secondary evidence only. Out of the A/B two-player preset.
         CardDefinition {
             use_limit: None,
             id: "E136".to_owned(),
@@ -1697,7 +1697,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::OnPlayUnstartedRoundsWoodAndFence {
                     good: Good::Wood,
                     thresholds: vec![(3, 2), (6, 3), (9, 4)],
-                    fence_spaces: 1,
+                    fence_spaces: 0,
+                    build_fences_action: true,
                 },
                 CardEffect::AllPlayerEndGameBonus {
                     rule: AllPlayerScoreBonusRule::MostPastures(2),
