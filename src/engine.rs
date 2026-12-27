@@ -2115,6 +2115,7 @@ impl Game {
         if carpenter.is_none()
             && !four_player_offer
             && !archway_offer
+            && crate::returning_home::curator_effects(self).is_empty()
             && crate::returning_home::apiary_sow_effects(self).is_empty()
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
@@ -2341,6 +2342,7 @@ impl Game {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
+                effects.extend(crate::returning_home::curator_effects(self));
                 effects.extend(crate::returning_home::apiary_sow_effects(self));
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
@@ -3793,7 +3795,8 @@ impl Game {
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.c071_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -3870,6 +3873,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.c071_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);

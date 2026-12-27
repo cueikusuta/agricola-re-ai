@@ -125,6 +125,9 @@ pub fn apply_d001_zigzag_plow_at(player: &mut Player, cell_idx: usize) -> Result
             "cell {cell_idx} does not form a valid D001 zigzag field"
         ));
     }
+    // C037: this is a newly placed physical field tile, even though
+    // the shape is special and the surrounding card passes left.
+    player.pay_field_tile_food_cost()?;
     player.farm[cell_idx].tile = Tile::Field {
         crop: None,
         remaining: 0,
@@ -132,13 +135,10 @@ pub fn apply_d001_zigzag_plow_at(player: &mut Player, cell_idx: usize) -> Result
     Ok(())
 }
 
-/// Optional auto-plow for `D001` ジグザグ鍬: plows the first valid zigzag candidate if any exists.
+/// Optional auto-plow for `D001` ジグザグ鍬: plows the first valid zigzag candidate if payable.
 pub fn apply_d001_zigzag_plow(player: &mut Player) -> Option<usize> {
     let target = zigzag_plow_candidates(player).into_iter().next()?;
-    player.farm[target].tile = Tile::Field {
-        crop: None,
-        remaining: 0,
-    };
+    apply_d001_zigzag_plow_at(player, target).ok()?;
     Some(target)
 }
 
