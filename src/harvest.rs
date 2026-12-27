@@ -3330,8 +3330,7 @@ fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
                 && player.unfenced_stable_free_for(*i, animal) > 0
         })
         .or_else(|| {
-            (0..player.farm.len())
-                .find(|i| player.unfenced_stable_free_for(*i, animal) > 0)
+            (0..player.farm.len()).find(|i| player.unfenced_stable_free_for(*i, animal) > 0)
         });
     stable.is_some_and(|i| player.try_place_unfenced_stable(i, animal))
 }

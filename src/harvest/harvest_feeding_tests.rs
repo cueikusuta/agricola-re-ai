@@ -605,16 +605,14 @@ fn d084_e012_uses_compatible_occupied_stable_capacity() {
         player.farm[3].stable_extra = extra;
         let before = player.animal_count(Animal::Sheep);
         let mut players = [player];
-        execute_harvest_feeding_exchanges(
-            &mut players,
-            &[plan.clone()],
-            &[None],
-            &card_defs(),
-        )
-        .unwrap();
+        execute_harvest_feeding_exchanges(&mut players, &[plan.clone()], &[None], &card_defs())
+            .unwrap();
         let owner = &players[0];
         assert_eq!(owner.supply.vegetable, 1 - u32::from(expected));
-        assert_eq!(owner.animal_count(Animal::Sheep), before + u32::from(expected));
+        assert_eq!(
+            owner.animal_count(Animal::Sheep),
+            before + u32::from(expected)
+        );
         assert_eq!(owner.farm[3].stable_animal, Some(stable_species));
         assert_eq!(owner.farm[3].stable_extra, extra + u32::from(expected));
     }

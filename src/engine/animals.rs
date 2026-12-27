@@ -375,7 +375,12 @@ mod stable_rearrangement_tests {
         };
         round(
             &mut game,
-            (Space::MeetingPlace, Detail::PlayMinor { card_id: "D084".into() }),
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D084".into(),
+                },
+            ),
             (Space::Farmland, Detail::Plow { cell: 2 }),
         );
         assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
@@ -401,10 +406,18 @@ mod stable_rearrangement_tests {
         );
         round(
             &mut game,
-            (Space::MeetingPlace, Detail::PlayMinor { card_id: "E012".into() }),
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "E012".into(),
+                },
+            ),
             (
                 Space::FarmExpansion,
-                Detail::Build { rooms: vec![], stables: vec![3] },
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![3],
+                },
             ),
         );
         let sheep = game.public.animal_accumulations[&Space::SheepMarket];
@@ -436,7 +449,10 @@ mod stable_rearrangement_tests {
             let mut branch = game.clone();
             branch
                 .apply_with_harvest_policy(
-                    Action { space: Space::Hollow, detail: Detail::None },
+                    Action {
+                        space: Space::Hollow,
+                        detail: Detail::None,
+                    },
                     &Exchange(exchange),
                 )
                 .unwrap();
@@ -446,7 +462,9 @@ mod stable_rearrangement_tests {
             assert_eq!(owner.farm[3].stable_extra, u32::from(exchange));
             assert_eq!(owner.animal_count(Animal::Sheep), 2 + u32::from(exchange));
             assert_eq!(
-                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .public,
                 branch.public
             );
         }
