@@ -299,6 +299,41 @@ pub fn apply_after_worker_optional_decision_with_board(
             )?;
             Ok(())
         }
+        (_, "play_occupation_for_food") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            if cost_good != Good::Food {
+                return Err("play_occupation_for_food requires food cost".into());
+            }
+            let cards_state = cards.ok_or("cards state required")?;
+            let set = card_set.ok_or("card set required")?;
+            let occ_id: String =
+                if let Some(cid) = res_payload.get("card_id").and_then(|v| v.as_str()) {
+                    cid.to_string()
+                } else {
+                    cards_state.hands[beneficiary]
+                        .iter()
+                        .find(|cid| {
+                            set.definition(cid)
+                                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                        })
+                        .cloned()
+                        .ok_or("no occupation in hand")?
+                };
+            if !cards_state.hands[beneficiary].iter().any(|c| c == &occ_id) {
+                return Err("chosen occupation is not in hand".into());
+            }
+            player.supply.pay(Good::Food, cost_amount)?;
+            crate::cards::play(
+                set,
+                &mut cards_state.hands[beneficiary],
+                player,
+                &occ_id,
+                crate::cards::CardKind::Occupation,
+                round,
+                0,
+            )?;
+            Ok(())
+        }
         (_, "take_building_material_from_space") => {
             let min_on_space = payload
                 .get("min_on_space")

@@ -146,6 +146,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomeCurator
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                         | CardEffect::AfterWorkerPairTakeOther { .. }
                         | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }

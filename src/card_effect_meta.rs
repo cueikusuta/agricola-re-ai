@@ -1978,6 +1978,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_forest_return_to_play_free_occ",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_play_occupation_if_lessons_occupied",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => row(
             TriggerPhase::After,
             "after_worker_any_space_take_building_material",
