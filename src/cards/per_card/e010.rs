@@ -168,6 +168,11 @@ mod tests {
     #[test]
     fn e010_move_offers_only_unoccupied_spaces_and_takes_the_action() {
         let mut game = e010_game(3, true);
+        // Fishing pays its whole accumulation pile. Seed it before the
+        // round is filled (this fixture jumps straight to round 3 without
+        // `start_round`): mutating state after the pending decision is
+        // created would break its state-hash binding.
+        game.public.accumulations.insert(Space::Fishing, 2);
         let transition = fill_round_with_farmland(&mut game, true);
         assert!(matches!(transition, Transition::Paused(_)), "round 3 Farmland window must pause");
         let candidates = offer_candidates(&game);
@@ -177,9 +182,6 @@ mod tests {
         assert!(!candidates.is_empty(), "free spaces are offered");
         assert_eq!(game.pending().unwrap().player, 0);
         let food_before = game.public.players[0].supply.get(Good::Food);
-        // Fishing pays its whole accumulation pile (seeded here because
-        // this fixture jumps straight to round 3 without `start_round`).
-        game.public.accumulations.insert(Space::Fishing, 2);
         let fishing_pile = game.public.accumulations.get(&Space::Fishing).copied().unwrap_or(0);
         assert_eq!(fishing_pile, 2, "seeded Fishing pile is present before resolving");
         game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::json!({"action": "accept", "space": Space::Fishing}) }).unwrap();
