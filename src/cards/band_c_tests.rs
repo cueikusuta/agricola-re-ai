@@ -6805,6 +6805,7 @@ mod c094_stable_cleaner_tests {
         fn c093_chains_forest_and_clay_pit_with_two_extra_placements() {
             let mut game = opening_c093();
             let seat = game.public.active_player;
+            game.public.players[seat].family = 3;
             game.public.work_quota[seat] = 3;
             let stone_before = game.public.players[seat].supply.stone;
 
