@@ -80,7 +80,7 @@ mod tests {
             game.public.players[0].farm[1 + idx].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 2 };
         }
         if grain_fields >= 2 {
-            game.public.players[0].farm[10].tile = Tile::Field { crop: Some(Crop::Vegetable), remaining: 2 };
+            game.public.players[0].farm[3].tile = Tile::Field { crop: Some(Crop::Vegetable), remaining: 2 };
         }
         game
     }
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_before + 1);
         assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
         assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
-        assert_eq!(game.public.players[0].farm[10].tile, Tile::Field { crop: Some(Crop::Vegetable), remaining: 1 });
+        assert_eq!(game.public.players[0].farm[3].tile, Tile::Field { crop: Some(Crop::Vegetable), remaining: 1 });
         assert_eq!(game.public.players[1].supply.get(Good::Grain), 0);
         // No granted improvement action: no pending decision.
         assert!(game.pending().is_none());
