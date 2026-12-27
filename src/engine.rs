@@ -136,25 +136,85 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
 fn a097_detail_without_bake(detail: &Detail) -> Option<Detail> {
     match detail {
         Detail::Sow { plantings, .. } => Some(Detail::Sow {
-            plantings: plantings.clone(), bake: 0,
+            plantings: plantings.clone(),
+            bake: 0,
         }),
         Detail::SowDetailed { plantings, .. } => Some(Detail::SowDetailed {
-            plantings: plantings.clone(), baking: Vec::new(),
+            plantings: plantings.clone(),
+            baking: Vec::new(),
         }),
-        Detail::AgrarianFences { pastures, occupancy, plantings, fence_first, .. } => {
-            Some(Detail::AgrarianFences {
-                pastures: pastures.clone(), occupancy: occupancy.clone(),
-                plantings: plantings.clone(), baking: Vec::new(), fence_first: *fence_first,
+        Detail::AgrarianFences {
+            pastures,
+            occupancy,
+            plantings,
+            fence_first,
+            ..
+        } => Some(Detail::AgrarianFences {
+            pastures: pastures.clone(),
+            occupancy: occupancy.clone(),
+            plantings: plantings.clone(),
+            baking: Vec::new(),
+            fence_first: *fence_first,
+        }),
+        Detail::Buy { improvement, .. } => Some(Detail::Buy {
+            improvement: *improvement,
+            instant_bake: 0,
+        }),
+        Detail::BuyDetailed { improvement, .. } => Some(Detail::BuyDetailed {
+            improvement: *improvement,
+            instant_baking: Vec::new(),
+        }),
+        Detail::BuyWithMode {
+            improvement, mode, ..
+        } => Some(Detail::BuyWithMode {
+            improvement: *improvement,
+            instant_baking: Vec::new(),
+            mode: *mode,
+        }),
+        Detail::Renovate {
+            bonus_improvement,
+            pastures,
+            ..
+        } => Some(Detail::Renovate {
+            bonus_improvement: *bonus_improvement,
+            instant_bake: 0,
+            pastures: pastures.clone(),
+        }),
+        Detail::RenovateDetailed {
+            bonus_improvement,
+            purchase_mode,
+            pastures,
+            occupancy,
+            ..
+        } => Some(Detail::RenovateDetailed {
+            bonus_improvement: *bonus_improvement,
+            instant_baking: Vec::new(),
+            purchase_mode: *purchase_mode,
+            pastures: pastures.clone(),
+            occupancy: occupancy.clone(),
+        }),
+        Detail::HardworkingMan {
+            rooms,
+            improvement,
+            mode,
+            ..
+        } => Some(Detail::HardworkingMan {
+            rooms: rooms.clone(),
+            improvement: *improvement,
+            instant_bake: 0,
+            mode: *mode,
+        }),
+        Detail::WithCostSubstitution { detail, plan } => {
+            a097_detail_without_bake(detail).map(|inner| Detail::WithCostSubstitution {
+                detail: Box::new(inner),
+                plan: plan.clone(),
             })
         }
-        Detail::Buy { improvement, .. } => Some(Detail::Buy { improvement: *improvement, instant_bake: 0 }),
-        Detail::BuyDetailed { improvement, .. } => Some(Detail::BuyDetailed { improvement: *improvement, instant_baking: Vec::new() }),
-        Detail::BuyWithMode { improvement, mode, .. } => Some(Detail::BuyWithMode { improvement: *improvement, instant_baking: Vec::new(), mode: *mode }),
-        Detail::Renovate { bonus_improvement, pastures, .. } => Some(Detail::Renovate { bonus_improvement: *bonus_improvement, instant_bake: 0, pastures: pastures.clone() }),
-        Detail::RenovateDetailed { bonus_improvement, purchase_mode, pastures, occupancy, .. } => Some(Detail::RenovateDetailed { bonus_improvement: *bonus_improvement, instant_baking: Vec::new(), purchase_mode: *purchase_mode, pastures: pastures.clone(), occupancy: occupancy.clone() }),
-        Detail::HardworkingMan { rooms, improvement, mode, .. } => Some(Detail::HardworkingMan { rooms: rooms.clone(), improvement: *improvement, instant_bake: 0, mode: *mode }),
-        Detail::WithCostSubstitution { detail, plan } => a097_detail_without_bake(detail).map(|inner| Detail::WithCostSubstitution { detail: Box::new(inner), plan: plan.clone() }),
-        Detail::WithConstructionPayment { detail, payment } => a097_detail_without_bake(detail).map(|inner| Detail::WithConstructionPayment { detail: Box::new(inner), payment: payment.clone() }),
+        Detail::WithConstructionPayment { detail, payment } => a097_detail_without_bake(detail)
+            .map(|inner| Detail::WithConstructionPayment {
+                detail: Box::new(inner),
+                payment: payment.clone(),
+            }),
         other => Some(other.clone()),
     }
 }
@@ -1708,10 +1768,17 @@ impl Game {
     // placement income and commit path run exactly once without baking.
     // A bake-only action has no non-bake portion; granting placement
     // income and returning Ok completes the turn.
-    pub(crate) fn execute_a097_cancelled_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+    pub(crate) fn execute_a097_cancelled_worker(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
         let player = before.id;
         let before = self.public.players[player].clone();
-        let stripped = Action { space: action.space, detail: a097_detail_without_bake(&action.detail).unwrap_or(Detail::None) };
+        let stripped = Action {
+            space: action.space,
+            detail: a097_detail_without_bake(&action.detail).unwrap_or(Detail::None),
+        };
         let is_empty_sow = matches!(&stripped.detail, Detail::Sow { plantings, bake } if plantings.is_empty() && *bake == 0)
             || matches!(&stripped.detail, Detail::SowDetailed { plantings, baking } if plantings.is_empty() && baking.is_empty())
             || matches!(&stripped.detail, Detail::AgrarianFences { plantings, baking, .. } if plantings.is_empty() && baking.is_empty());
@@ -1720,9 +1787,19 @@ impl Game {
             && matches!(action.space, Space::GrainUtilization)
         {
             use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
-            crate::card_events::grant_placement_income(&self.card_set, &mut self.public, before.id, Some(action.space), &mut self.event_budget, &self.card_use_limits)?;
+            crate::card_events::grant_placement_income(
+                &self.card_set,
+                &mut self.public,
+                before.id,
+                Some(action.space),
+                &mut self.event_budget,
+                &self.card_use_limits,
+            )?;
             crate::card_events::settle_family_growth(self, before.id, before.family)?;
-            let source = match action.space { Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction, _ => FieldGainSource::CardPlow };
+            let source = match action.space {
+                Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
+                _ => FieldGainSource::CardPlow,
+            };
             settle_field_gains(self, &before, source, &[])?;
             return Ok(());
         }

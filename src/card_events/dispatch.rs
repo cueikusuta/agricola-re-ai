@@ -1292,19 +1292,16 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
-            if !card
-                .effects
-                .iter()
-                .any(|effect| matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation))
-            {
+            if !card.effects.iter().any(|effect| {
+                matches!(effect, CardEffect::BeforeBakeBreadReplaceWithFreeOccupation)
+            }) {
                 continue;
             }
             let turn_key = crate::pending::a097_turn_key(actor, round, turn_ordinal);
             if card_uses.get(&turn_key).copied().unwrap_or(0) > 0 {
                 continue;
             }
-            let completed_harvests =
-                crate::cards::completed_harvest_count(round) as u8;
+            let completed_harvests = crate::cards::completed_harvest_count(round) as u8;
             let harvest_key = crate::pending::a097_harvest_key(actor, completed_harvests);
             if card_uses_game.get(&harvest_key).copied().unwrap_or(0) > 0 {
                 continue;

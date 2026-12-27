@@ -5025,7 +5025,14 @@ impl Game {
                     return Err("A097 already replaced a Bake Bread action this turn".into());
                 }
                 let harvest_key = crate::pending::a097_harvest_key(player_idx, *completed_harvests);
-                if self.public.card_uses_game.get(&harvest_key).copied().unwrap_or(0) > 0 {
+                if self
+                    .public
+                    .card_uses_game
+                    .get(&harvest_key)
+                    .copied()
+                    .unwrap_or(0)
+                    > 0
+                {
                     return Err("A097 already replaced a Bake Bread action this harvest".into());
                 }
                 let (card_id, chosen_option) = match detail {

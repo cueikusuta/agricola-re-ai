@@ -305,7 +305,12 @@ impl Game {
                 // above); flag the suspended action so resume cancels the
                 // bake while still committing the placement exactly once.
                 if pending.is_a097_replacement_offer()
-                    && matches!(&resolution, PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: Some(_) })
+                    && matches!(
+                        &resolution,
+                        PendingResolution::A097ReplaceBakeBreadWithFreeOccupation {
+                            detail: Some(_)
+                        }
+                    )
                 {
                     completion.a097_bake_cancelled = true;
                 }
