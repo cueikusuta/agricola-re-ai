@@ -392,7 +392,7 @@ pub fn validate_player_state_with_granted_persons(
         }
         if cell.stable_extra > 0
             && (cell.stable_animal.is_none()
-                || cell.stable_extra > player.unfenced_stable_capacity())
+                || cell.stable_extra > player.unfenced_stable_cell_capacity(cell_index))
         {
             return Err("unfenced stable over capacity".into());
         }

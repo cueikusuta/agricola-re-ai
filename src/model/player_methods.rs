@@ -73,6 +73,7 @@ impl Player {
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,
             unfenced_stable_bonus: 0,
+            c089_stable_master: false,
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
             granted_sow_actions: 0,
@@ -1338,9 +1339,42 @@ impl Player {
         }
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,
-    /// raised by E012 家畜の寝床 (and later C089 厩の親方 for one chosen stable).
+    /// raised per stable by E012 家畜の寝床. The C089 厩の親方 bonus applies
+    /// to exactly one unfenced stable (see `unfenced_stable_cell_capacity`).
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
+    }
+    /// The farm cell of the single unfenced stable enhanced by C089, if the
+    /// card is latched: the first unfenced stable (farm order) that already
+    /// holds animals of one type, else the first empty unfenced stable.
+    /// `None` when C089 is not in play or no unfenced stable exists. The
+    /// choice is derived live from board state, so fencing the enhanced
+    /// stable into a pasture ends its enhancement.
+    pub fn c089_chosen_stable_cell(&self) -> Option<usize> {
+        if !self.c089_stable_master {
+            return None;
+        }
+        let unfenced = |c: &Cell| c.stable && matches!(c.tile, Tile::Empty);
+        self.farm
+            .iter()
+            .position(|c| unfenced(c) && c.stable_animal.is_some())
+            .or_else(|| {
+                self.farm
+                    .iter()
+                    .position(|c| unfenced(c) && c.stable_animal.is_none())
+            })
+    }
+    /// Capacity of one unfenced stable cell: the C089-chosen stable holds up
+    /// to 3 animals of one type (plus any E012 bonus); every other unfenced
+    /// stable keeps the normal capacity. Fenced (pasture) cells are not
+    /// unfenced stables and return the normal capacity.
+    pub fn unfenced_stable_cell_capacity(&self, cell: usize) -> u32 {
+        let base = self.unfenced_stable_capacity();
+        if self.c089_chosen_stable_cell() == Some(cell) {
+            base.max(3)
+        } else {
+            base
+        }
     }
     /// Sheep required for one sheep birth in the breeding phase: 2 by the
     /// base rule, 1 while E084 ドリーの母 is played.
