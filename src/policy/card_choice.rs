@@ -1105,6 +1105,7 @@ fn card_priority(
                                 CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
                                     horizon * 5
                                 }
+                                CardEffect::OnPlayRunFieldPhaseOnlyOwner => horizon * 5,
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling
