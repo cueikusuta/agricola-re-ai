@@ -6770,4 +6770,129 @@ mod c094_stable_cleaner_tests {
             assert!(result.is_err(), "C003 requires an unplaced person");
         }
     }
+
+    mod c061_beer_stein_tests {
+        // C061 ビールジョッキ (Beer Stein): once after each Bake Bread action the
+        // owner may exchange exactly 1 remaining grain for 2 food and 1 bonus point
+        // (spec data/bga-card-specs/C061.json, contract data/bga-card-tests/C061.json
+        // cases C061-normal / C061-declined / C061-no-grain). These engine-path tests
+        // resolve the after-bake offer (confirm vs decline) and pin the no-offer case
+        // when no grain remains after baking.
+        use crate::engine::action_grant_tests::draft;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Improvement, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        const CARD: &str = "C061";
+
+        fn game_with(grain: u32) -> Game {
+            let mut game = draft(CARD, 2);
+            game.public.active_player = 0;
+            game.public.players[0].played_cards.push(CARD.to_owned());
+            game.public.players[0]
+                .improvements
+                .push(Improvement::Fireplace2);
+            game.public.players[0].supply.grain = grain;
+            game.public.players[0].supply.food = 0;
+            // Pin GrainUtilization into the current round's revealed slot by swapping
+            // with the hidden deck, keeping `revealed.len() == round` intact
+            // (Grain Utilization is a stage-1 card, so it replaces the stage-1 slot).
+            let slot = game.public.round as usize - 1;
+            if game.public.revealed.get(slot) != Some(&RoundCard::GrainUtilization) {
+                if let Some(pos) = game
+                    .hidden_round_deck
+                    .iter()
+                    .position(|c| *c == RoundCard::GrainUtilization)
+                {
+                    let displaced = game.public.revealed[slot];
+                    game.hidden_round_deck[pos] = displaced;
+                    game.public.revealed[slot] = RoundCard::GrainUtilization;
+                }
+            }
+            game
+        }
+
+        fn bake_one(game: &mut Game) -> Transition {
+            game.apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed")
+        }
+
+        #[test]
+        fn c061_after_bake_bread_confirm_grants_exchange_and_decline_keeps() {
+            // Decline baseline: identical bake, no exchange applied.
+            let mut decline = game_with(2);
+            let transition = bake_one(&mut decline);
+            assert!(
+                matches!(transition, Transition::Paused(_)),
+                "an affordable after-bake exchange must pause for a decision"
+            );
+            let pending = decline.pending().expect("C061 pending decision");
+            assert!(
+                matches!(
+                    &pending.kind,
+                    PendingKind::AfterBakeBreadOptionalExchange { source_card, .. }
+                        if source_card == CARD
+                ),
+                "pending must be C061's after-bake exchange, got {pending:?}"
+            );
+            assert_eq!(
+                decline
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: false
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let d_grain = decline.public.players[0].supply.grain;
+            let d_food = decline.public.players[0].supply.food;
+            let d_pt = decline.public.players[0].bonus_points;
+
+            // Confirm: same bake plus the exchange.
+            let mut confirm = game_with(2);
+            assert!(matches!(bake_one(&mut confirm), Transition::Paused(_)));
+            assert_eq!(
+                confirm
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: true
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let c_grain = confirm.public.players[0].supply.grain;
+            let c_food = confirm.public.players[0].supply.food;
+            let c_pt = confirm.public.players[0].bonus_points;
+
+            // The bake is identical in both runs, so the only difference is the
+            // exchange: exactly -1 grain, +2 food, +1 bonus point.
+            assert_eq!(c_grain, d_grain - 1, "confirm spends exactly 1 grain");
+            assert_eq!(c_food, d_food + 2, "confirm gains 2 food");
+            assert_eq!(c_pt, d_pt + 1, "confirm gains 1 bonus point");
+            assert_eq!(d_pt, 0, "decline grants no bonus point");
+            // Baking one grain from a start of two leaves one grain behind.
+            assert_eq!(d_grain, 1);
+        }
+
+        #[test]
+        fn c061_no_offer_when_no_grain_remains_after_bake() {
+            // Start with exactly one grain: the bake consumes it, leaving none to
+            // exchange, so no after-bake offer may be raised.
+            let mut game = game_with(1);
+            let transition = bake_one(&mut game);
+            assert_eq!(transition, Transition::Completed, "no grain left => no offer");
+            assert!(game.pending().is_none());
+            assert_eq!(game.public.players[0].supply.grain, 0);
+            assert_eq!(game.public.players[0].bonus_points, 0);
+        }
+    }
 }
