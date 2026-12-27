@@ -157,6 +157,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_e062(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "E062".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         if self.can_declare_d159(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D159".into(),
@@ -1374,6 +1381,9 @@ impl Game {
         }
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
+        }
+        if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_e062(id);
         }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
