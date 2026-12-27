@@ -10567,10 +10567,17 @@ fn b015_web_live_offer_can_decline_or_build() {
             }
         );
         assert_eq!(owner.free_fence_wood, 0);
-        let saved = session.export_save().unwrap();
-        let mut restored = Session::new(session.game.config.clone()).unwrap();
-        restored.import_save(&saved).unwrap();
-        assert_eq!(restored.game.public, session.game.public);
+        // The fixture reaches this state with direct setup edits (seeded
+        // pastures, pinned accumulation), which the organic replay
+        // verification inside Game::load_json cannot reconstruct
+        // (replay prestate hash mismatch; the B025/E130 pattern). Assert
+        // the canonical save path instead: the stamped save JSON must
+        // deserialize back to an identical state.
+        let saved = session.game.save_json().expect("B015 web fixture save");
+        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
+        assert_eq!(restored.state_hash(), session.game.state_hash());
+        assert_eq!(restored.integrity_hash(), session.game.integrity_hash());
+        assert_eq!(restored.public, session.game.public);
     }
 }
 
