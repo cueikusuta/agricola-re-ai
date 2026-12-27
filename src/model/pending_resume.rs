@@ -2460,6 +2460,40 @@ impl Game {
         Ok(())
     }
 
+    fn apply_c060_before_bake_build(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let Some(choice) = payload.get("build").and_then(serde_json::Value::as_str) else {
+            return Ok(());
+        };
+        let item = match choice {
+            "clay_oven" => crate::model::Improvement::ClayOven,
+            "stone_oven" => crate::model::Improvement::StoneOven,
+            _ => return Err("unsupported C060 oven choice".into()),
+        };
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("C060 decision is not a custom pending".into());
+        };
+        let options: Vec<crate::model::Improvement> =
+            serde_json::from_value(offer.get("options").cloned().unwrap_or_default())
+                .map_err(|_| "invalid C060 offer payload".to_string())?;
+        if !options.contains(&item) {
+            return Err("C060 oven was not offered".into());
+        }
+        let round = self.public.round;
+        crate::engine::buy_major_improvement(
+            &mut self.public.players[pending.player],
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            &mut self.public.well_food_schedule,
+            round,
+            item,
+            &self.card_set.definitions,
+        )
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -2776,6 +2810,46 @@ impl Game {
                 )
             }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("before_worker_gain_or_exchange") =>
+            {
+                let choice: crate::action_timing_ops::GainOrExchangeChoice =
+                    serde_json::from_value(
+                        payload
+                            .get("choice")
+                            .cloned()
+                            .ok_or("D119 choice missing")?,
+                    )
+                    .map_err(|e| format!("invalid D119 choice: {e}"))?;
+                let rule = self
+                    .card_set
+                    .definition(source_card)
+                    .and_then(|definition| {
+                        definition.effects.iter().find_map(|effect| {
+                            if let crate::cards::CardEffect::Passive {
+                                rule: crate::cards::PassiveRule::ActionTiming(rule),
+                            } = effect
+                            {
+                                if matches!(
+                                    &rule.effect,
+                                    crate::action_timing_ops::ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                                ) {
+                                    return Some(rule.clone());
+                                }
+                            }
+                            None
+                        })
+                    })
+                    .ok_or("D119 timing rule missing")?;
+                crate::action_timing_ops::apply_gain_or_exchange_choice(
+                    &mut self.public.players[pending.player],
+                    &rule,
+                    choice,
+                )
+                .map_err(|e| format!("D119 choice failed: {e}"))?;
+                Ok(())
+            }
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if source_card == "A003" =>
             {
                 crate::paper_knife::answer(self, pending, payload)
@@ -2819,6 +2893,15 @@ impl Game {
                 self.apply_a159_joiner_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "C060"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("c060_before_bake_build")
+                ) {
+                    return self.apply_c060_before_bake_build(pending, payload);
+                }
                 if pending.is_d159_reed_seller_offer() {
                     return self.apply_d159_reed_seller(pending, payload);
                 }

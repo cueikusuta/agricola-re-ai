@@ -976,6 +976,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "before_bake_bread_optional_exchange",
             &[BeforeBakeBread],
         ),
+        CardEffect::BeforeBakeBuildMajorImprovement { .. } => row(
+            TriggerPhase::Interrupt,
+            "before_bake_build_major_improvement",
+            &[BeforeBakeBread],
+        ),
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_gain_per_accumulation_worker",
