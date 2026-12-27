@@ -669,6 +669,24 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ctx.improvement_market.push(owned.remove(index));
     }
 
+    // D059 掘り土窯 (Earth Oven) returns the Fireplace it upgraded from to the
+    // supply board, after the Replace prerequisite (HasImprovementAnyOf over
+    // the two Fireplaces) has seen it. The printed cost_expr option list is
+    // fireplace_2 / fireplace_3 only, never a Cooking Hearth.
+    if new_card_id == "D059" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            })
+            .ok_or("D059 requires a Fireplace to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
     if let Transition::Paused(_) = resolve_phase_for_card(
         &mut ctx,
