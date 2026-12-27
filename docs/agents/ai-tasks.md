@@ -18,7 +18,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 
 別Issueの重複も探すときは、`--issue` と別に `--card` を実行する。行頭の `Card:` に列挙されたIDのいずれかに大小文字を区別せず一致するPRを返す。併用時は両方の条件を満たすPRに絞る。未記入のテンプレート（値が `<` で始まる行）は除外する。記載漏れや例示は手動で確認する。
 
-- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
+- queue は全ページの open PR から、本文の `Closes #番号`、`Fixes #番号`、`Resolves #番号` と行頭の `Supersedes #番号` を拾う。終了キーワードはコロン付き（Closes: #番号 など）にも対応する。本文直下でバッククォートまたはチルダを3個以上並べて囲んだコードブロックは除外する。閉じ忘れた場合はそのPRの末尾まで除外する。`same_issue` は同じIssueの候補、`replaced_by` は置換を宣言したPR。URL形式、暗黙の関連、引用や例示は手動で照合する。
 - `--summary` は入力中の全 open 件数、絞り込み後の件数と内訳を返す。全件の関係を調べてから表示を絞るため、表示外のPR番号も関連候補に残る。`--pr` と `--issue` はそれぞれ複数番号のどれかに一致すればよい。異なる条件はすべて満たす必要がある。`--next` は重複確認（check_overlap）、ドラフト待ち（wait_draft）、個別調査（inspect）のいずれか。ドラフトでも重複確認が優先される。番号は使用例。
 - 同じ目的のPRがあれば担当者、コメント、作業中のブランチ、置換理由、統合済みの差分を調べる。番号の新しさだけで採用・closeしない。担当を確認し、同じ変更箇所を並行編集しない。PRがある作業はそのPRで続ける。
 - PR を起票する前に `python scripts/ai_tasks.py queue --summary` と `queue --issue <Issue番号>` で同一 Issue・同一カードIDの open PR を確認する。重複を確認したら新規起票せず既存 PR へ追記し、作り直す場合は本文の定型行 `Supersedes #旧PR番号` と置換理由を書き、元 PR に `atelier:superseded` ラベルを付けて後続 PR をリンクする。PR 本文は `.github/pull_request_template.md` の `Card:`・`Closes #N` を必ず埋める。
@@ -50,6 +50,8 @@ gh pr view 123 --json headRefOid,baseRefOid,reviewDecision,latestReviews,isDraft
 git fetch --no-tags --no-write-fetch-head --refmap= origin refs/heads/main refs/pull/123/head
 python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 ```
+
+`review` の `files` には、移動・改名したファイルの旧パスと新パスが両方入る。編集範囲を確認するときは、移動元の削除も確認する。
 
 両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[独立レビュー](reviewer.md)を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
 

@@ -3683,6 +3683,20 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
+    /// at the start of each round the owner chooses exactly one of
+    /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
+    /// gains it. The round-start dispatch has no player-decision channel
+    /// (`pause_permitted: false` in `dispatch_start_round`), so — like
+    /// `StartRoundChooseExchange` (C103) and `OnPlayGainChoice` — the
+    /// engine deterministically grants the first printed option; the full
+    /// printed option list stays in the definition for catalog fidelity.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    StartRoundChooseGainIfStoneHouse {
+        options: Vec<(Good, u32)>,
+    },
     /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
     /// Family Growth action (any FG space) with the 2nd person placed this
     /// round, return the 1st person placed this round to home (reuse
@@ -3886,6 +3900,19 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and `CardSet::content_hash` stay byte-identical.
     OnPlayBeneficiaryPlay,
+    /// D094 恐妻家 (Henpecked Husband): each time the owner's 2nd worker
+    /// placed this round performs a Build Rooms action (`Space::FarmExpansion`),
+    /// return the 1st worker placed this round to home (VacateSpace — the
+    /// space empties once no longer occupied and can be re-used the same
+    /// round). Recall from MeetingPlace is forbidden: the ledger card_text
+    /// returns only the 1st person at action spaces *other than* Meeting
+    /// Place ("unless it is on the Meeting Place"), confirmed by BGA's D094
+    /// entry and the Agricola compendium. Fires at most once per round per
+    /// owner; the cap lives in `public.card_uses` (cleared at round start).
+    /// Resolved by the engine's inline post-work hook in
+    /// `engine/card_hooks.rs`; the generic after-worker dispatch never fires
+    /// it. Appended at the enum tail.
+    ReturnFirstPersonOnSecondBuildRoom,
     /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
     /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
     /// measured against `previous_player.fences`), place `amount` food on
@@ -4170,6 +4197,10 @@ pub enum CardEffect {
     AfterImprovementPayPrintedCostBuildingResourceForFood {
         food: u32,
     },
+    /// C107 Baker: on playing THIS card, may take a Bake Bread action (dispatch_play dedicated scan, shared PendingKind::BakeBread, can_bake_bread gate). Appended at enum tail.
+    OnPlayBakeBread,
+    /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
+    HarvestFeedingBakeBread,
     /// E025 Bumper Crop: on play, immediately run the field phase of a
     /// harvest for the owner only (spec run_field_phase, only_owner true,
     /// mandatory, once per play). No feeding/breeding and no granted
@@ -5207,9 +5238,17 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            // E126 収税官: the stone-house round-start choice belongs to
+            // the round-start dispatch
+            // (`handle_start_round_choose_gain_if_stone_house`), never to
+            // the on-play projection. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            CardEffect::OnPlayBakeBread => {}
+            CardEffect::HarvestFeedingBakeBread => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}

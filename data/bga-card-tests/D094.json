@@ -8,7 +8,7 @@
       "setup": {
         "round": 3,
         "people_placed": 1,
-        "first_person_at_meeting_place": true,
+        "first_person_at_meeting_place": false,
         "rooms_before": 2
       },
       "action": {
@@ -21,7 +21,27 @@
         "people_placed_delta": -1,
         "rooms_delta": 1
       },
-      "notes": "2nd person builds room -> 1st person returns from meeting place."
+      "notes": "2nd person builds room -> 1st person (not at Meeting Place) returns home."
+    },
+    {
+      "id": "D094-second-person-build-room-first-at-meeting-place-no-effect",
+      "scope": "effect_only",
+      "setup": {
+        "round": 3,
+        "people_placed": 1,
+        "first_person_at_meeting_place": true,
+        "rooms_before": 2
+      },
+      "action": {
+        "trigger": "after_room_construction",
+        "person_index": 1,
+        "action_type": "build_room"
+      },
+      "expected": {
+        "first_person_returned_home": false,
+        "reason": "the 1st person is on the Meeting Place, so recall is forbidden"
+      },
+      "notes": "2nd person builds room but the 1st person is on Meeting Place -> not returned."
     },
     {
       "id": "D094-first-person-build-room-no-effect",

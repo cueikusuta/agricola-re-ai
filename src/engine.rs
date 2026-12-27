@@ -1306,6 +1306,10 @@ impl Game {
             }
         }
 
+        if card_id == "B022" {
+            self.grant_b022_extra_person(player);
+        }
+
         // Register card-provided action spaces (A039, A162, D116, E161).
         self.register_card_action_spaces(player, card_id);
 

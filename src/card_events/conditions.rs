@@ -358,7 +358,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
-        | CardEffect::AfterOccupationBakeBread => {
+        | CardEffect::AfterOccupationBakeBread
+        | CardEffect::OnPlayBakeBread => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -442,6 +443,7 @@ pub(super) fn effect_condition_holds(
         // post-work offer owns it.
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
@@ -626,6 +628,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingBakeBread
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
         | CardEffect::ConvertAnimalToFoodBoar
@@ -693,6 +696,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -999,7 +1003,8 @@ fn worker_condition_holds(
         | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
-        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => false,
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
+        | CardEffect::OnPlayBakeBread => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
         | CardEffect::AfterAnyWorkerBonusPoints { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
@@ -1044,7 +1049,8 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
         | CardEffect::AdoptNewbornPayToActSameRound { .. }
-        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => false,
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::ReturnFirstPersonOnSecondBuildRoom => false,
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.
@@ -1578,6 +1584,7 @@ fn round_phase_condition_holds(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
             trigger.site == EventKind::RoundStart
@@ -1662,7 +1669,8 @@ fn harvest_condition_holds(
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingBakeBread => false,
         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
@@ -1718,6 +1726,7 @@ fn farm_and_other_condition_holds(
         // B025: dispatch_play's occupation-play scan owns the bake grant
         // (PendingKind::BakeBread), so the generic phase scan never fires it.
         CardEffect::AfterOccupationBakeBread => false,
+        CardEffect::OnPlayBakeBread => false,
         CardEffect::AfterRoomBuildGain { house, .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger

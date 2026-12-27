@@ -217,7 +217,8 @@ fn card_priority(
                                                                 // enables one same-round re-placement; value it far
                                                                 // below a full placement, in the same spirit as the
                                                                 // sibling conditional arms.
-                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                                                                | CardEffect::ReturnFirstPersonOnSecondBuildRoom => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
                                                                 // D093 羊調査員: a paid once-per-work-phase recall
@@ -514,6 +515,15 @@ fn card_priority(
                 CardEffect::StartRoundChooseExchange { options } => options
                     .iter()
                     .flat_map(|o| o.receive.iter())
+                    .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                    .max()
+                    .unwrap_or(0)
+                    / 2,
+                // E126 収税官: one printed choice per round while living in
+                // a stone house; value the best printed option, like the
+                // C103 exchange arm above.
+                CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                    .iter()
                     .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
                     .max()
                     .unwrap_or(0)
@@ -967,6 +977,8 @@ fn card_priority(
                                 // after each occupation play; valued like the
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
+                                CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
                                 // count quarry uses or farm growth, so value one
@@ -2014,10 +2026,13 @@ impl CardChoiceDetails {
                     false,
                     shared_card_set,
                 )?;
-                return Some(Action {
-                    space,
-                    detail: card_play_detail(obs, space, card_id, true, fee)?,
-                });
+                // A preferred occupation whose automatic detail cannot be
+                // generated (e.g. round-space targets with no valid round)
+                // must not decline the whole space: fall through to the
+                // simple generator, which tries the first playable card.
+                if let Some(detail) = card_play_detail(obs, space, card_id, true, fee) {
+                    return Some(Action { space, detail });
+                }
             }
             Space::MeetingPlace => {
                 // D026 / E024 passive: a played AllowMajorViaMinor card lets the
@@ -2035,10 +2050,12 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        // As in the Lessons arm above, an ungeneratable
+                        // automatic detail falls through to the simple
+                        // generator instead of declining the space.
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }
@@ -2052,10 +2069,9 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }
