@@ -2174,7 +2174,7 @@ impl Game {
         }
         let mut fed = self.search_clone();
         fed.apply_before_harvest_plans(&feeding)?;
-        fed.harvest_fields_with_plan(&feeding)?;
+        fed.harvest_fields_for_preview_with_plan(&feeding)?;
         fed.feed_after_fields(&feeding)?;
         let breeding = (0..self.public.players.len())
             .map(|owner| policy.plan_breeding(&fed.observation(owner).expect("valid player")))
@@ -3548,7 +3548,7 @@ impl Game {
             preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
+            preview.harvest_fields_for_preview_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = forced_breeding {
                 value
@@ -4159,7 +4159,7 @@ impl Game {
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
             preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
+            preview.harvest_fields_for_preview_with_plan(feeding)?;
             preview.feed_after_fields(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
@@ -4498,7 +4498,7 @@ impl Game {
     ) -> Result<PublicState> {
         if let Some(plans) = feeding {
             self.apply_before_harvest_plans(plans)?;
-            self.harvest_fields_with_plan(plans)?;
+            self.harvest_fields_for_preview_with_plan(plans)?;
             self.feed_after_fields(plans)?;
         } else {
             self.harvest_fields()?;

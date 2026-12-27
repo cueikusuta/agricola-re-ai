@@ -608,6 +608,17 @@ impl HarvestWork {
             .project_harvest_after_final_work(feeding)
     }
 
+    /// The ordinary feeding form is quoted before its optional post-field
+    /// plan is submitted. Capture A059's trigger from the true projected
+    /// board before removing crops, not from standing crops after harvest.
+    fn feeding_preview_with_a059_receipt(&self, game: &Game) -> Result<(PublicState, u32), String> {
+        let mut projected = self.final_work_projection(game)?;
+        projected.prepare_pre_harvest()?;
+        let vegetable_receipt = crate::cards::vegetable_yield(&projected.public.players[0]);
+        let preview = projected.project_harvest_after_preparation(None)?;
+        Ok((preview, vegetable_receipt))
+    }
+
     fn final_work_projection(&self, game: &Game) -> Result<Game, String> {
         match self {
             Self::Ordinary(action) => game.preview_final_work_for_harvest(action, None, None, None),
@@ -2968,11 +2979,31 @@ impl Session {
                     .unwrap_or(Value::Null)
             }
             Some(PendingHarvest::Feeding(action)) => action
-                .preview(&self.game, None)
+                .feeding_preview_with_a059_receipt(&self.game)
                 .ok()
-                .map(|preview| {
-                    serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
-                        .unwrap_or(Value::Null)
+                .map(|(preview, vegetable_receipt)| {
+                    let owner = &preview.players[0];
+                    let mut hints = serde_json::to_value(crate::hints::feeding_hints(owner))
+                        .unwrap_or(Value::Null);
+                    if self.game.card_set.definition("A059").is_some()
+                        && owner.played_cards.iter().any(|id| id == "A059")
+                        && !owner.c108_next_harvest_skip.armed
+                    {
+                        use crate::harvest_conversion_ops::PotatoRidgerDecision;
+                        match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+                            vegetable_receipt,
+                            owner.supply.vegetable,
+                        ) {
+                            PotatoRidgerDecision::Optional { .. } => {
+                                hints["a059_exchange_optional"] = json!(true);
+                            }
+                            PotatoRidgerDecision::Mandatory { .. } => {
+                                hints["a059_exchange_mandatory"] = json!(true);
+                            }
+                            PotatoRidgerDecision::NotEligible => {}
+                        }
+                    }
+                    hints
                 })
                 .unwrap_or(Value::Null),
             _ => Value::Null,
