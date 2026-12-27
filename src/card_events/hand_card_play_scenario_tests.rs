@@ -19,9 +19,7 @@
 //! Neither B097 nor A152's own definitions are changed here; the source
 //! card is a fixture standing in for those handlers' future wiring.
 
-use crate::cards::{
-    card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination,
-};
+use crate::cards::{card_set_for_game, CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, Space};
 use crate::pending::{HandPlayOption, PendingDecision, PendingKind, PendingResolution};
@@ -227,11 +225,8 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     // active player of the honestly constructed game (checked below).
     let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut source = pool
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == kind
+        let mut source = pool.definitions.iter().filter(|card| {
+            card.kind == kind
                     && card.id != OCC_ID
                     && card.id != MIN_ID
                     // Effects that make load_json compare the pending
@@ -245,7 +240,7 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
                                 | CardEffect::AfterFenceBuildExchange { .. }
                         )
                     })
-            });
+        });
         hands[0].extend(source.by_ref().take(7).map(|c| c.id.clone()));
         hands[1].extend(source.by_ref().take(6).map(|c| c.id.clone()));
     }
