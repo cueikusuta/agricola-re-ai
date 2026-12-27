@@ -4188,23 +4188,43 @@ impl Game {
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { plan },
             ) => {
+                let b137_animal = match &pending.kind {
+                    PendingKind::ChooseAnimalPlacement {
+                        source_card,
+                        animal,
+                        amount,
+                    } if source_card == crate::b137_wholesaler_ops::B137_CARD_ID => {
+                        Some((*animal, *amount))
+                    }
+                    _ => None,
+                };
                 let player = &mut self.public.players[pending.player];
-                crate::engine::place_animals(
-                    player,
-                    plan,
-                    plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
-                        + plan.to_stables.len() as u32
-                        + u32::from(plan.pet)
-                        + plan.cook
-                        + plan.discard
-                        + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>(),
-                    &self.card_set.definitions,
-                )
-                .map_err(|e| format!("animal placement failed: {e}"))?;
-                // A153/B154: pending-resolution placement completed — the spec
-                // trigger `after_animal_acquisition` evaluates after every
-                // acquisition route.
-                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                if let Some((animal, amount)) = b137_animal {
+                    crate::b137_wholesaler_ops::resolve_b137_animal_placement(
+                        player,
+                        &self.card_set.definitions,
+                        animal,
+                        amount,
+                        plan,
+                    )?;
+                } else {
+                    crate::engine::place_animals(
+                        player,
+                        plan,
+                        plan.to_pastures.iter().map(|x| x.1).sum::<u32>()
+                            + plan.to_stables.len() as u32
+                            + u32::from(plan.pet)
+                            + plan.cook
+                            + plan.discard
+                            + plan.to_cards.iter().map(|x| x.quantity).sum::<u32>(),
+                        &self.card_set.definitions,
+                    )
+                    .map_err(|e| format!("animal placement failed: {e}"))?;
+                    // A153/B154: pending-resolution placement completed — the spec
+                    // trigger `after_animal_acquisition` evaluates after every
+                    // acquisition route.
+                    crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+                }
                 Ok(())
             }
             (
