@@ -10533,7 +10533,7 @@ fn a167_real_web_room_and_stable_animal_placement() {
         session.game.public.players[0].farm[2].stable_animal,
         Some(Animal::Sheep)
     );
-    assert_eq!(session.game.public.players[0].supply.food, food_before + 0);
+    assert_eq!(session.game.public.players[0].supply.food, food_before);
     assert!(session.game.pending().is_none());
     let _ = AnimalPlan::discard_all(Animal::Sheep, 1);
 }
