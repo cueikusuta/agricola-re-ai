@@ -56,6 +56,26 @@ class TaskTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(SystemExit):
                 self.draft(*args)
 
+    def test_queue_ignores_fenced_examples(self):
+        old = dict(number=1, state="open", title="old", body="Fixes #42")
+        example = dict(old, number=2, body=(
+            "Closes #11\r\n  ````md\r\n```\nCloses #42\n~~~\nSupersedes #1\n"
+            "  `````  \nResolves #12\nFixes\n~~~text\nFixes #42\n~~~\n#99"))
+        first, second = tasks.queue([old, example])
+        self.assertEqual(second["issues"], [11, 12])
+        self.assertEqual(first["replaced_by"], [])
+        self.assertEqual(first["next"], "inspect")
+        self.assertEqual(second["same_issue"], [])
+
+    def test_queue_unclosed_fence_ends_at_pr_boundary(self):
+        old = dict(number=1, state="open", title="old", body="~~~\nFixes #42")
+        new = dict(old, number=2, body="Supersedes #1\nFixes #42")
+        first, second = tasks.queue([old, new])
+        self.assertEqual(first["issues"], [])
+        self.assertEqual(first["replaced_by"], [2])
+        self.assertEqual(second["issues"], [42])
+
+
     def test_queue_colon_keywords_match_plain_references(self):
         first = dict(number=1, state="open", title="first", body="Closes #42")
         second = dict(first, number=2, body="CLOSES: #42\nFixes: #43\nResolved: #44\nFixes:: #45")
