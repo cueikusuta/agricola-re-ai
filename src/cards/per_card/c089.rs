@@ -201,6 +201,15 @@ mod tests {
 
     fn seat0_action(game: &mut Game, space: Space, detail: Detail) {
         game.public.active_player = 0;
+        // Repeated fixture actions reuse the same accumulation space; roll
+        // back its one-shot occupancy (the fencing test in tests/farm_animals.rs
+        // uses the same reset) without touching the card behavior under test.
+        game.public.used.remove(&space);
+        game.public.space_occupants.remove(&space);
+        game.public.space_occupant_owner.remove(&space);
+        if game.public.workers_placed[0] > 0 {
+            game.public.workers_placed[0] -= 1;
+        }
         game.apply(Action { space, detail })
             .expect("scenario action should resolve");
     }
