@@ -1344,7 +1344,7 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
-        for player in &mut self.public.players {
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
             // C108 居候: the owner's harvest has no feeding phase, so the
             // automatic feeding gains must not be granted (previews and the
             // live path share this entry point).
@@ -1352,6 +1352,7 @@ impl Game {
                 continue;
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
+            apply_d108_feeding_exchange(player, plan)?;
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
@@ -3083,6 +3084,20 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     Ok(())
 }
 
+/// D108's printed optional exchange, shared by real feeding and its Web
+/// projection. The existing best-effort affordability/ownership rule remains.
+fn apply_d108_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Result<()> {
+    if plan.d108_exchange
+        && player.played_cards.iter().any(|id| id == "D108")
+        && player.supply.stone >= 1
+    {
+        let food = player.supply.food.checked_add(3).ok_or("food overflow")?;
+        player.supply.stone -= 1;
+        player.supply.food = food;
+    }
+    Ok(())
+}
+
 fn execute_harvest_feeding_exchanges(
     players: &mut [Player],
     plans: &[FeedingPlan],
@@ -3270,11 +3285,7 @@ fn execute_harvest_feeding_exchanges(
             player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
         }
 
-        // D108 石工 (Stone Carver): exchange exactly 1 stone for 3 food.
-        if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
-            player.supply.stone -= 1;
-            player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
-        }
+        apply_d108_feeding_exchange(player, plan)?;
 
         // E142 密輸業者 (Smuggler): up to 2 exchanges per harvest feeding
         // phase, run in the printed order — 1 wood -> 1 grain, then
