@@ -63,8 +63,7 @@ pub(super) fn handle_prerequisite(
                         crate::cards::CardEffect::OnPlayRunFieldPhaseOnlyOwner
                     )
                 })
-            }) || crate::pass_left_special_ops::sown_grain_field_count(p)
-                >= usize::from(*min)
+            }) || crate::pass_left_special_ops::sown_grain_field_count(p) >= usize::from(*min)
         }
         crate::cards::CardRequirement::MinimumFences(min) => p.fences.len() >= usize::from(*min),
         crate::cards::CardRequirement::HasCookingImprovement => {
