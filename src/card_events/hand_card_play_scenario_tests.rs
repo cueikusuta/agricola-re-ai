@@ -204,19 +204,21 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     let pool = crate::cards::CardSet::new(definitions)
         .projected_for_players(2)
         .expect("2697 save fixture set projects");
-    // Full 7+7 drafted hands: seat 0 carries the two fixture cards plus
-    // six more of each kind, seat 1 the next seven of each kind.
+    // Full 7+7 drafted hands: seat 1 (the seed-derived first player)
+    // carries the two fixture cards plus six more of each kind.
+    // The first player is seed-derived, so the fixture hand owner is the
+    // active player of the honestly constructed game (checked below).
     let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
-    hands[0].push(OCC_ID.to_owned());
-    hands[0].push(MIN_ID.to_owned());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut source = pool
             .definitions
             .iter()
             .filter(|card| card.kind == kind && card.id != OCC_ID && card.id != MIN_ID);
-        hands[0].extend(source.by_ref().take(6).map(|c| c.id.clone()));
-        hands[1].extend(source.by_ref().take(7).map(|c| c.id.clone()));
+        hands[0].extend(source.by_ref().take(7).map(|c| c.id.clone()));
+        hands[1].extend(source.by_ref().take(6).map(|c| c.id.clone()));
     }
+    hands[1].push(OCC_ID.to_owned());
+    hands[1].push(MIN_ID.to_owned());
     let mut game = Game::with_cards_and_hands(
         Config {
             players: 2,
@@ -230,7 +232,7 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     // Bank food through a logged action so the save replays cleanly
     // (Day Laborer pays 2 food; the occupation fee is 1, leaving 1).
     let seat = game.public.active_player;
-    assert_eq!(seat, 0, "fixture hand belongs to the first player");
+    assert_eq!(seat, 1, "seed 2697 makes seat 1 the fixture hand owner");
     game.apply(Action {
         space: Space::DayLaborer,
         detail: Detail::None,
@@ -256,10 +258,10 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
         "resumed occupation play accepted: {outcome:?}"
     );
     assert_eq!(
-        restored.public.players[0].supply.food, 1,
+        restored.public.players[1].supply.food, 1,
         "2 banked food minus the 1-food occupation fee"
     );
-    assert!(restored.public.players[0]
+    assert!(restored.public.players[1]
         .played_cards
         .iter()
         .any(|id| id == OCC_ID));
