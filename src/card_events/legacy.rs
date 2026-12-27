@@ -16,6 +16,10 @@ pub fn apply_on_play_effects_legacy(
 ) -> Result<(), String> {
     // This mirrors the original cards::play effect loop (Before phase effects)
     let card = set.definition(id).ok_or("unknown card")?;
+    if id == "E025" {
+        harvest_field_rewards_legacy(set, player)?;
+        crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+    }
     for effect in &card.effects {
         match effect {
             CardEffect::OnPlayGain { good, amount } => {

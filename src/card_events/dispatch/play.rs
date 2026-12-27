@@ -399,12 +399,12 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // post-work pause chain (`ChainStep::AfterWorker`) then owns the
     // resume, exactly as for A095's grant. The generic Before scan stays
     // dormant for this variant (see `effect_condition_holds`).
-    if pending.is_none()
-        && card_set.definition(new_card_id).is_some_and(|card| {
-            card.effects
-                .contains(&CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement)
-        })
-    {
+    // E025 shares the owner-only field phase without the follow-up action.
+    let grant_improvement = card_set.definition(new_card_id).is_some_and(|card| {
+        card.effects
+            .contains(&CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement)
+    });
+    if new_card_id == "E025" || (pending.is_none() && grant_improvement) {
         // Field-phase card effects first (they count the standing fields),
         // into a throwaway pending slot: harvest-field effects never pause
         // here, mirroring `harvest_fields` discarding that dispatch's
@@ -452,6 +452,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 crate::trigger_phase::GainSource::CardEffect,
             )?;
         }
+    }
+    if pending.is_none() && grant_improvement {
         // Candidates are computed AFTER the field phase, so a major or
         // minor the yielded crops can pay for is offered. The printed
         // action is mandatory: with candidates the owner cannot decline,

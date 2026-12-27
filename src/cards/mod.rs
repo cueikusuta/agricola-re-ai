@@ -4243,6 +4243,10 @@ pub(crate) fn apply_on_play_with_receipts(
     {
         return Err("on-play effect requires the current round".into());
     }
+    if id == "E025" {
+        harvest_field_rewards(set, player)?;
+        crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+    }
     for effect in &card.effects {
         match effect {
             CardEffect::HarvestFinalBonusExchange { .. } => {
