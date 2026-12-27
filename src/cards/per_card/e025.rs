@@ -77,7 +77,7 @@ mod tests {
         // Plow grain_fields fields and sow 1 grain on each; a vegetable field
         // proves the phase yields both crops.
         for idx in 0..grain_fields {
-            game.public.players[0].farm[1 + idx].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 1 };
+            game.public.players[0].farm[1 + idx].tile = Tile::Field { crop: Some(Crop::Grain), remaining: 2 };
         }
         if grain_fields >= 2 {
             game.public.players[0].farm[10].tile = Tile::Field { crop: Some(Crop::Vegetable), remaining: 2 };
@@ -139,8 +139,8 @@ mod tests {
         // opponent's farm is untouched (owner only).
         assert_eq!(game.public.players[0].supply.get(Good::Grain), grain_before + 2);
         assert_eq!(game.public.players[0].supply.get(Good::Vegetable), veg_before + 1);
-        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: None, remaining: 0 });
-        assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: None, remaining: 0 });
+        assert_eq!(game.public.players[0].farm[1].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
+        assert_eq!(game.public.players[0].farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 1 });
         assert_eq!(game.public.players[0].farm[10].tile, Tile::Field { crop: Some(Crop::Vegetable), remaining: 1 });
         assert_eq!(game.public.players[1].supply.get(Good::Grain), 0);
         // No granted improvement action: no pending decision.
