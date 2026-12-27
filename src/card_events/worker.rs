@@ -3974,8 +3974,8 @@ pub(super) fn handle_after_worker_bonus_points(
         }
     }
     let p = &mut ctx.player;
-    p.card_points = p
-        .card_points
+    p.bonus_points = p
+        .bonus_points
         .checked_add(i32::try_from(amount).unwrap_or(i32::MAX))
         .ok_or("bonus point overflow")?;
     Ok(EffectResult::Resolved)
