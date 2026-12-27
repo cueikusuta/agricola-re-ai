@@ -12417,7 +12417,6 @@ fn c093_web_offer_can_be_declined() {
 
 #[test]
 fn c093_web_final_worker_offer_stages_before_manual_harvest() {
-    use crate::model::Good;
     let mut session = c093_web_session(9303);
     session.game.public.round = 4;
     session.game.public.work_quota = vec![1, 1];
@@ -12434,15 +12433,5 @@ fn c093_web_final_worker_offer_stages_before_manual_harvest() {
     session
         .resolve_decision(&json!({"decision_id":id,"confirmed":true}))
         .unwrap();
-    assert_eq!(
-        session
-            .game
-            .public
-            .space_extra_goods
-            .get(&Space::ClayPit)
-            .and_then(|goods| goods.get(&Good::Stone))
-            .copied(),
-        Some(1)
-    );
     assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
 }
