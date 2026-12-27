@@ -14,26 +14,18 @@
 // wood 2, prerequisite 職業1 (`CardRequirement::MinimumOccupations(1)`),
 // 1 printed point. The spec data/bga-card-specs/D069.json agrees.
 //
-// What this file implements with existing vocabulary:
+// Implemented effects:
 // - the cost (wood 2), the 職業1 prerequisite and the 1 printed point;
 // - the placement: `OnPlayPlaceOnRoundSpaces` with `Offsets([4, 7])`, so
 //   rounds past 14 are discarded by the shared resolve rules
 //   (`RoundSpaceTargets::resolve`, Official Revised Rules p.6 / Appendix p.2),
-//   the same shape as B044 ひな小屋.
+//   the same shape as B044 ひな小屋;
+// - the optional round-start purchase through
+//   `RoundSpaceAction::BuyPayload { food_cost: 1 }`: at each marked round the
+//   owner may pay 1 food to take the reserved vegetable, or decline and leave
+//   it unconsumed. The vegetable is never granted automatically.
 //
-// What it deliberately does NOT implement yet: the round-start purchase. The
-// vegetable is not gained automatically, so this definition carries no
-// `StartRoundCollectOwnRoundSpace` (that would hand out a free vegetable). The
-// optional 「食料1を支払って購入」 needs a paid round-start choice, the
-// `RoundSpaceAction::BuyPayload { cost }` variant that
-// docs/vocab-design/future-round-deliveries.md (F8, P1-7) lists as a separate
-// foundation PR. `registry::RegisteredCard::has_unwired_gameplay_effect` keeps
-// D069 catalogued but out of new games' deal pool until that vocabulary
-// lands, the same treatment as D027. The helper
-// `d_round_and_cooking_ops::apply_small_greenhouse_purchase` already holds the
-// purchase arithmetic for that future wiring.
-//
-// Spec: data/bga-card-specs/D069.json (review status needs_resolution).
+// Spec: data/bga-card-specs/D069.json.
 
 use crate::cards::{
     CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination, RoundSpaceTargets,
@@ -58,7 +50,7 @@ pub fn card_definition() -> CardDefinition {
                     good: Good::Vegetable,
                     amount: 1,
                 }],
-                action: None,
+                action: Some(crate::model::RoundSpaceAction::BuyPayload { food_cost: 1 }),
                 from_supply: false,
             },
         ],
@@ -149,7 +141,7 @@ mod tests {
                         good: Good::Vegetable,
                         amount: 1,
                     }],
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::BuyPayload { food_cost: 1 }),
                     from_supply: false,
                 },
             ]
@@ -176,10 +168,9 @@ mod tests {
         );
     }
 
-    // Like D027, the card stays registered but out of every dealt pool until
-    // the round-start purchase vocabulary (F8) is wired.
+    // With the round-start purchase wired, D069 is dealt in every player count.
     #[test]
-    fn d069_is_registered_but_not_dealt_until_the_purchase_is_wired() {
+    fn d069_is_registered_and_dealt_after_purchase_wiring() {
         let registry = crate::registry::build_default_registry().expect("default registry builds");
         assert!(
             registry.get_by_external("D069").is_some(),
@@ -187,8 +178,8 @@ mod tests {
         );
         for players in 2..=4 {
             assert!(
-                card_set_for_game(players, true).definition("D069").is_none(),
-                "D069 would miss its purchase in a real {players}-player game yet"
+                card_set_for_game(players, true).definition("D069").is_some(),
+                "D069 is dealt in a real {players}-player game"
             );
         }
     }
@@ -214,7 +205,10 @@ mod tests {
                     amount: 1,
                 }
             );
-            assert!(entries[0].action.is_none());
+            assert_eq!(
+                entries[0].action,
+                Some(crate::model::RoundSpaceAction::BuyPayload { food_cost: 1 })
+            );
         }
         assert_eq!(
             p.supply.get(Good::Vegetable),

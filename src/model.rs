@@ -1251,6 +1251,10 @@ pub enum RoundSpaceAction {
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
     },
+    /// Optional paid purchase of the reserved good at round start.
+    BuyPayload {
+        food_cost: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
