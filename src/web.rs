@@ -1111,7 +1111,10 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
-    if game.pending().is_some_and(|p| p.a159_joiner_offer().is_some()) {
+    if game
+        .pending()
+        .is_some_and(|p| p.a159_joiner_offer().is_some())
+    {
         return game.preview_resume_a159_joiner(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -1265,32 +1268,47 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
 }
 
 fn a159_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
-    if pending.player != 0 { return None; }
+    if pending.player != 0 {
+        return None;
+    }
     let (_, offer) = pending.a159_joiner_offer()?;
     let actor = offer["actor"].as_u64()?;
     let space: Space = serde_json::from_value(offer["space"].clone()).ok()?;
-    let food = crate::multiplayer_and_pass_ops::MarineAccumSpace::from_space(space).a159_food_reward()?;
+    let food =
+        crate::multiplayer_and_pass_ops::MarineAccumSpace::from_space(space).a159_food_reward()?;
     Some(json!({"type":"a159_joiner_of_the_sea","decision_id":id,
         "actor":actor,"space":space,"wood":1,"food":food}))
 }
-fn a159_answer(input: &Value, pending: &PendingDecision, id: u64) -> Result<PendingResolution,String> {
-    check_construction_id(input,id)?;
-    a159_offer(pending,id).ok_or("現在の海の指物師の選択ではありません。")?;
-    if !input.as_object().is_some_and(|value| value.len()==2) {
+fn a159_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    a159_offer(pending, id).ok_or("現在の海の指物師の選択ではありません。")?;
+    if !input.as_object().is_some_and(|value| value.len() == 2) {
         return Err("受諾または辞退を選んでください。".into());
     }
-    let accept=input["accept"].as_bool().ok_or("受諾または辞退を選んでください。")?;
-    Ok(PendingResolution::Custom { payload:json!({"accept":accept}) })
+    let accept = input["accept"]
+        .as_bool()
+        .ok_or("受諾または辞退を選んでください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"accept":accept}),
+    })
 }
 fn a159_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player != 0 && pending.a159_joiner_offer().is_some() {
         pending.headless_default_resolution()
-    } else { None }
+    } else {
+        None
+    }
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
-    if let Some(offer)=a159_offer(decision,id) { return Some(offer); }
+    if let Some(offer) = a159_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1436,7 +1454,10 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game.pending().is_some_and(|p| p.a159_joiner_offer().is_some()) {
+            if game
+                .pending()
+                .is_some_and(|p| p.a159_joiner_offer().is_some())
+            {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
             if game
@@ -1454,7 +1475,9 @@ impl Session {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a159_joiner_of_the_sea") => a159_answer(
-                input,game.pending().ok_or("海の指物師の選択がありません。")?,*id,
+                input,
+                game.pending().ok_or("海の指物師の選択がありません。")?,
+                *id,
             )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
@@ -2036,20 +2059,27 @@ impl Session {
         // accumulation space. Never resolve that owner's choice in CPU policy.
         if self.game.public.active_player != 0
             && matches!(action.space, Space::Fishing | Space::ReedBank)
-            && self.game.public.players[0].played_cards.iter().any(|id| id=="A159")
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "A159")
         {
             let (step, _) = self.game.probe_action(&action)?;
             if matches!(&step, Transition::Paused(offer) if a159_offer(offer,offer.id).is_some()) {
                 if self.game.will_harvest_after_work() {
-                    let mut staged=self.game.clone();
-                    let Transition::Paused(offer)=staged.apply_with_decisions(action.clone())? else {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(offer) = staged.apply_with_decisions(action.clone())?
+                    else {
                         return Err("海の指物師の選択を再現できません。".into());
                     };
-                    if a159_offer(&offer,offer.id).is_none() {
+                    if a159_offer(&offer, offer.id).is_none() {
                         return Err("海の指物師の選択を再現できません。".into());
                     }
-                    self.pending=Some(PendingHarvest::PostWorkSequence {
-                        game:Box::new(staged),action,answers:Vec::new(),offer_id:None,
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
                     });
                     self.bind_stage_id();
                 } else {
@@ -2455,7 +2485,7 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer)=a159_cpu_default(pending) {
+                if let Some(answer) = a159_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -5545,11 +5575,11 @@ impl Session {
             return Ok(());
         }
         if pending.a159_joiner_offer().is_some() {
-            let answer=a159_answer(input,pending,pending.id)?;
-            let mut next=self.clone();
+            let answer = a159_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
-            *self=next;
+            *self = next;
             return Ok(());
         }
         if pending.player != 0 || self.game.public.active_player != 0 {

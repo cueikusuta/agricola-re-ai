@@ -216,7 +216,9 @@ impl Game {
 
     /// Resolve the actual A159 owner answer on a disposable final-work projection.
     pub(crate) fn preview_resume_a159_joiner(
-        &mut self, resolution: PendingResolution, space: Space,
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
     ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| {
             pending.a159_joiner_offer().is_some()
@@ -226,7 +228,8 @@ impl Game {
             return Err("expected an A159 worker continuation".into());
         }
         self.resume_pending_with_room_event(
-            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
