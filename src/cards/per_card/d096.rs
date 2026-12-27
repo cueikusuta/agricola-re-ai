@@ -504,7 +504,9 @@ mod tests {
         let save: serde_json::Value =
             serde_json::from_str(&game.save_json().expect("D096 save")).expect("save JSON");
         let mut session = crate::web::Session::new(game.config.clone()).expect("web session");
-        session.import_save(&save).expect("import D096 save");
+        session
+            .import_save(&serde_json::json!({ "save": save }))
+            .expect("import D096 save");
         let decision = session.view()["decision"].clone();
         assert_eq!(decision["type"], "major_or_minor_improvement");
         assert_eq!(decision["source_card"], CARD);
