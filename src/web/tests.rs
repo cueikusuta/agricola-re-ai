@@ -10259,6 +10259,7 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
 
 fn c042_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
+    use crate::model::RoundCard;
     let mut set = verified_basic_card_set(2).unwrap();
     if set.definition("C042").is_none() {
         set.definitions
