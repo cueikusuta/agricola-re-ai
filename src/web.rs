@@ -868,7 +868,6 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
     options
 }
 
-
 fn e152_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
