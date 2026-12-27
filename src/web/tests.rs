@@ -10449,30 +10449,58 @@ fn a167_real_web_room_and_stable_animal_placement() {
     use crate::engine::AnimalPlan;
     use crate::model::House;
     let set = card_set_for_game(4, true);
-    let mut hands: Vec<Vec<String>> = vec![vec!["A167".to_owned()], Vec::new(), Vec::new(), Vec::new()];
+    let mut hands: Vec<Vec<String>> =
+        vec![vec!["A167".to_owned()], Vec::new(), Vec::new(), Vec::new()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|card| card.kind == kind && card.id != "A167");
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A167");
         for hand in &mut hands {
-            let have = hand.iter().filter(|id| set.definition(id).is_some_and(|card| card.kind == kind)).count();
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
             hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config { players: 4, seed: 167, additional_action_space_enabled: false },
-        set, hands, 0,
-    ).expect("A167 web game setup");
+        Config {
+            players: 4,
+            seed: 167,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .expect("A167 web game setup");
     let p0 = &mut game.public.players[0];
     p0.house = House::Wood;
-    p0.supply.wood = 10; p0.supply.clay = 10; p0.supply.stone = 10; p0.supply.reed = 5;
+    p0.supply.wood = 10;
+    p0.supply.clay = 10;
+    p0.supply.stone = 10;
+    p0.supply.reed = 5;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::Lessons,"detail":{"PlayOccupation":{"card_id":"A167"}}})).unwrap();
-    assert!(session.game.public.players[0].played_cards.iter().any(|id| id == "A167"));
+    session
+        .play(&json!({"space":Space::Lessons,"detail":{"PlayOccupation":{"card_id":"A167"}}}))
+        .unwrap();
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A167"));
     // CPU seats advance; turn returns to seat 0 for the construction action.
     assert_eq!(session.game.public.active_player, 0);
     let food_before = session.game.public.players[0].supply.food;
-    session.play(&json!({"space":Space::FarmExpansion,"detail":{"Build":{"rooms":[1],"stables":[2]}}})).unwrap();
-    assert_eq!(session.game.pending().unwrap().player, 0, "decision seat is the A167 owner");
+    session
+        .play(&json!({"space":Space::FarmExpansion,"detail":{"Build":{"rooms":[1],"stables":[2]}}}))
+        .unwrap();
+    assert_eq!(
+        session.game.pending().unwrap().player,
+        0,
+        "decision seat is the A167 owner"
+    );
     let view = session.view()["decision"].clone();
     assert_eq!(view["type"], "c147_animal_placement");
     assert_eq!(view["source_card"], "A167");
@@ -10490,10 +10518,21 @@ fn a167_real_web_room_and_stable_animal_placement() {
         assert!(session.resolve_decision(&invalid).is_err());
         assert_eq!(session.game.public.players, players_before);
     }
-    let stable_index = options.iter().position(|p| p["to_stables"] == json!([2])).expect("stable 2 plan offered");
-    session.resolve_decision(&json!({"decision_id":id,"c147_animal_option":stable_index})).unwrap();
-    assert_eq!(session.game.public.players[0].animal_count(Animal::Sheep), 1);
-    assert_eq!(session.game.public.players[0].farm[2].stable_animal, Some(Animal::Sheep));
+    let stable_index = options
+        .iter()
+        .position(|p| p["to_stables"] == json!([2]))
+        .expect("stable 2 plan offered");
+    session
+        .resolve_decision(&json!({"decision_id":id,"c147_animal_option":stable_index}))
+        .unwrap();
+    assert_eq!(
+        session.game.public.players[0].animal_count(Animal::Sheep),
+        1
+    );
+    assert_eq!(
+        session.game.public.players[0].farm[2].stable_animal,
+        Some(Animal::Sheep)
+    );
     assert_eq!(session.game.public.players[0].supply.food, food_before + 0);
     assert!(session.game.pending().is_none());
     let _ = AnimalPlan::discard_all(Animal::Sheep, 1);
