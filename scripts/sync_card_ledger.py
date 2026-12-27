@@ -177,7 +177,7 @@ _STATUS_RANK = {"not_started": 0, "in_progress": 1, "implemented": 2, "tested": 
 # inferred from arbitrary source text. Removing one requires review of the
 # named protected test contract; do not change that test through sync.
 _STATUS_CONTRACT_HOLDS = {
-    "C137": ("not_started", "src/cards/per_card/c137.rs"),
+    "C137": ("tested", "src/cards/per_card/c137.rs"),
 }
 
 

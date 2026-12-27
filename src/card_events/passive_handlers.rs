@@ -123,7 +123,8 @@ pub(super) fn handle_prerequisite(
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
         crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
-            p.improvements.len() >= usize::from(*min)
+            crate::multi_role_card_ops::major_improvement_count(&ctx.card_set.definitions, p)
+                >= u32::from(*min)
         }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
