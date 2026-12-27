@@ -259,6 +259,12 @@ pub fn apply_on_play_effects_legacy(
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
+                // C037 人工丘の集落: same latch the dispatcher path applies,
+                // so both play routes agree.
+                crate::cards::PassiveRule::FieldTileFoodCost(n) => {
+                    player.field_tile_food_cost_per_tile =
+                        player.field_tile_food_cost_per_tile.saturating_add(*n);
+                }
                 // C125 夜間労働者: the offer is created by the engine's
                 // round-start path and read live through played-card scans.
                 crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
@@ -330,6 +336,12 @@ pub fn apply_on_play_effects_legacy(
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d117_wood_expert(),
                     );
                 }
+                crate::cards::PassiveRule::WorkingGloves => {
+                    crate::alt_action_access::register_occupation_cost_substitution(
+                        player,
+                        crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
+                    );
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -375,6 +387,14 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing here (the legacy
             // `cards::play` helper never re-scans after-worker effects).
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // C048 農園: the mandatory food grant belongs to the owner's
+            // after-worker snapshot diff (the
+            // `handle_after_turn_unused_farm_space_gain` path), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects). Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.
@@ -502,6 +522,7 @@ pub fn apply_on_play_effects_legacy(
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => {}
+            CardEffect::ReturningHomeApiarySowOneField => {}
             // D102 厩の見本作り: the optional return-stable choice belongs
             // to the RoundEnd returning-home machinery
             // (`returning_home::scheduled_round_end_effects`), never to the
@@ -513,11 +534,17 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // C157 資源分析者: the round-start cross-player stock comparison
+            // belongs to the round-start dispatch; playing the card never
+            // grants anything. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             // E143 炭鉱夫: the work-phase-end gain belongs to the
             // EventKind::WorkPhaseEnd dispatcher, never to the on-play
             // projection. Listed explicitly so the legacy coverage guard
             // sees the variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             _ => {}
         }
     }

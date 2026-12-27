@@ -1457,6 +1457,20 @@ pub enum PassiveRule {
     /// enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     JobContract,
+    /// C037 人工丘の集落 (Dwelling Mound): the owner must pay `n` food for
+    /// each new field tile placed on their farm, and a placement they cannot
+    /// pay for is forbidden outright (the spec's
+    /// `data/bga-card-specs/C037.json` and the unofficial compendium ruling
+    /// "You must be able to pay the food cost before placing the field
+    /// tile"). Field *cards* are not field tiles and never pay. On play the
+    /// amount is latched into `Player::field_tile_food_cost_per_tile` (the
+    /// E017 `sow_yield_delta` pattern) because the placement primitives
+    /// (`engine::plow_at`, `Player::plow_field`,
+    /// `field_sow_occ_ops::place_single_field_with_event`, `available_field`)
+    /// receive only the player, never the card definitions. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    FieldTileFoodCost(u32),
     /// C150 Parrot Breeder: on your turn, pay 1 grain to the general supply
     /// to use the action space your right neighbor just used. Read live from
     /// the played area by the engine shared-space gates; no Player state.
@@ -1466,6 +1480,12 @@ pub enum PassiveRule {
     BlockedFamilyGrowthUntilRound11 {
         until_round: u8,
     },
+    /// E060 Working Gloves: while in play, when paying an occupation cost
+    /// the owner may pay 1 chosen building resource in place of up to 2 food
+    /// (a 1-food cost also, no change; at most 1 building resource per play).
+    /// Registration copies OccupationCostSubstitution::e060_working_gloves().
+    /// Appended at enum tail for serde stability.
+    WorkingGloves,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1975,6 +1995,19 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment whose house material is reduced by `amount`
+    /// (clay when the house is wooden, stone when it is clay), e.g., B128
+    /// Plumber's granted 「レンガ2または石材2安く」 renovation. Unlike
+    /// [`RenovateCost::DiscountOneBuildingResource`] the discount never falls
+    /// back to the reed: the printed text discounts only the building
+    /// material, so the reed stays at the normal amount and the material
+    /// saturates at zero (D081 precedent). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    MaterialDiscount {
+        /// Building resources removed from the house-material cost.
+        amount: u32,
+    },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.

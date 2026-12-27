@@ -178,6 +178,47 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+// C157 資源分析者 (Resource Analyzer): before each round starts, if the owner
+// holds strictly more than EVERY other seat in at least `min_kinds` of the
+// four building-resource kinds (wood, clay, reed, stone), gain `amount` of
+// `good` from the general supply. The comparison reads the round-start
+// `all_players` snapshot and each seat's public supply; a tie in a kind means
+// the owner is not "more than every other player" for that kind, so the kind
+// does not count. Nothing is deducted from the other seats.
+pub(super) fn handle_start_round_gain_if_more_building_resources_than_all(
+    ctx: &mut DispatchContext<'_>,
+    owner: usize,
+    all_players: &[Player],
+    min_kinds: u32,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    const BUILDING_RESOURCES: [Good; 4] = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+    let Some(owner_player) = all_players.get(owner) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let kinds = BUILDING_RESOURCES
+        .iter()
+        .filter(|&&resource| {
+            let mine = owner_player.supply.get(resource);
+            all_players
+                .iter()
+                .enumerate()
+                .all(|(seat, other)| seat == owner || mine > other.supply.get(resource))
+        })
+        .count() as u32;
+    if kinds >= min_kinds {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // C159 漁師の友人 (Fisherman's Friend): at round start, if the goods standing
 // on the `higher` accumulation space exceed those on `lower`, gain the
 // positive difference in `good` from the general supply. The printed text
@@ -766,6 +807,28 @@ pub(super) fn handle_end_of_work_phase_gain_per_accumulation_space_with_good(
         .supply
         .get(*good)
         .checked_add(gain)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// B140 農場労働者 (Farmyard Worker): the end-of-work-phase gain. The condition
+// scan already gated the site to `EventKind::WorkPhaseEnd` and required at
+// least one farmyard good placed by a worker action this phase; re-checked
+// here for defense in depth.
+pub(super) fn handle_end_of_work_phase_gain_if_farmyard_good_placed(
+    ctx: &mut DispatchContext<'_>,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    if p.work_phase_farmyard_goods_placed == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
     Ok(EffectResult::Resolved)

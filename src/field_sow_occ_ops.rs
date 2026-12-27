@@ -1050,6 +1050,10 @@ fn place_single_field_with_event(
     if future_site_locked(player, cell) {
         return Err("future building site locks this space".to_string());
     }
+    // C037 Dwelling Mound: charge (or refuse) the mandatory per-tile food
+    // cost at the same placement boundary as `engine::plow_at`. The preview
+    // clone this runs on is discarded on error, so the charge is atomic.
+    player.pay_field_tile_food_cost()?;
     player.farm[cell].tile = Tile::Field {
         crop: None,
         remaining: 0,

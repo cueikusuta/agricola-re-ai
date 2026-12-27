@@ -1110,6 +1110,9 @@ fn preview_resume_post_work_sequence(
     space: Space,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
+    if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
+        return game.preview_resume_workshop(option, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1271,6 +1274,16 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             _ => None,
         };
     }
+    if let PendingKind::AfterTurnBuildWorkshop {
+        source_card,
+        options,
+    } = &decision.kind
+    {
+        return Some(json!({
+            "type":"b027_workshop", "decision_id":id, "source_card":source_card,
+            "options":options
+        }));
+    }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
     }
@@ -1425,6 +1438,15 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("b027_workshop") => PendingResolution::AfterTurnBuildWorkshop {
+                option: serde_json::from_value(
+                    input
+                        .get("option")
+                        .cloned()
+                        .ok_or("工房を選んでください。")?,
+                )
+                .map_err(|_| "工房の選択が不正です。")?,
+            },
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
@@ -2146,9 +2168,9 @@ impl Session {
             if staged
                 .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
                 .is_ok()
-                && staged
-                    .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
+                && staged.pending().is_some_and(|p| {
+                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                })
             {
                 return Ok(Some(staged));
             }
@@ -2246,10 +2268,9 @@ impl Session {
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         if self.has_cube_cutter_rule() || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
-                if staged
-                    .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
-                {
+                if staged.pending().is_some_and(|p| {
+                    p.is_work_phase_rooms() || crate::returning_home::is_pre_harvest_offer(p)
+                }) {
                     self.game = *staged;
                     self.pending = None;
                     return Ok(());
@@ -2416,6 +2437,18 @@ impl Session {
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"confirmed":false}),
                         })?;
+                    continue;
+                }
+                if pending.player != 0 && pending.is_work_phase_rooms() {
+                    let PendingKind::BuildRooms { default_sites, .. } = &pending.kind else {
+                        return Err("expected room sites".into());
+                    };
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::WorkPhaseRoomsManual {
+                            sites: default_sites.clone(),
+                            wood_sites: vec![],
+                        },
+                    )?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
@@ -2704,6 +2737,15 @@ impl Session {
                     })
                 },
                 PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_apiary_sow_offer(pending) =>
+                {
+                    json!({
+                        "type": "apiary_sow",
+                        "decision_id": pending.id,
+                        "options": crate::returning_home::apiary_sow_offer_options(pending),
+                    })
+                },
+                PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
                 {
                     json!({"type":"ale_benches", "decision_id":pending.id})
@@ -2771,6 +2813,23 @@ impl Session {
                 } if pending.player == 0 && source_card == "B063" => json!({
                     "type":"a168_b063_exchange", "player":0, "source_card":"B063",
                     "decision_id":pending.id, "grain":pay_amount, "food":gain_amount,
+                }),
+                PendingKind::BuildRooms {
+                    source_card,
+                    valid_sites,
+                    default_sites,
+                    reed_discount_per_room,
+                    trigger_space,
+                } if pending.is_work_phase_rooms() => json!({
+                    "type": "build_rooms", "player": pending.player, "decision_id": pending.id,
+                    "source_card": source_card, "valid_sites": valid_sites,
+                    "default_sites": default_sites, "trigger_space": trigger_space,
+                    "payment": crate::engine::room_quote(
+                        &self.game.public.players[pending.player],
+                        *reed_discount_per_room,
+                        &self.game.card_set,
+                    ),
+                    "reed_discount_per_room": reed_discount_per_room,
                 }),
                 PendingKind::BuildRooms {
                     source_card,
@@ -5239,6 +5298,30 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if pending.is_work_phase_rooms() {
+            if pending.player != 0 {
+                return Err("not the human player's room offer".into());
+            }
+            check_construction_id(input, pending.id)?;
+            let sites =
+                serde_json::from_value(input["sites"].clone()).map_err(|e| e.to_string())?;
+            let wood_sites = input
+                .get("wood_sites")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::WorkPhaseRoomsManual {
+                    sites,
+                    wood_sites,
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if crate::returning_home::is_night_school_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の夜学生の選択ではありません。".into());
@@ -5285,6 +5368,31 @@ impl Session {
                         _ => return Err("このマスは選べません。".into()),
                     };
                     json!({"action":"accept", "detail":detail, "manual_harvest":true})
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_apiary_sow_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("apiary sow is not the current decision".into());
+            }
+            let planting: Option<crate::engine::Plant> = serde_json::from_value(
+                input
+                    .get("apiary_sow")
+                    .cloned()
+                    .ok_or("choose a field to sow or decline")?,
+            )
+            .map_err(|_| "this field cannot be chosen")?;
+            let payload = match planting {
+                None => json!({"action":"decline", "manual_harvest":true}),
+                Some(plant) => {
+                    json!({"action":"accept", "detail":plant, "manual_harvest":true})
                 }
             };
             let mut next = self.clone();
