@@ -1041,6 +1041,20 @@ if(decision.type==="b097_play"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="c080_purchase"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：耕した畑の数まで、食料1につき石材1を買えます。";
+  decision.options.forEach((option,index)=>{
+   const button=document.createElement("button");button.type="button";
+   const quantity=option.costs[0][1];button.textContent=`食料${quantity} → 石材${quantity}`;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:index});
+   $("actions").append(button);
+  });
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:null});
+  $("actions").append(decline);
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
  }else if(decision.type==="farmland_plow"){
   const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
   $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
@@ -2228,6 +2242,9 @@ if(smuggler){
  select("密輸業者：2回目の交換（選んだ順に処理）","e142Second",options,"");
 }
 if(owner.played_cards?.includes("E132")&&(owner.supply.grain>0||(smuggler&&owner.supply.wood>0))&&owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
+if(owner.played_cards?.includes("D108")&&owner.supply.stone>0&&!owner.c108_next_harvest_skip?.armed){
+ add("石工：石1を食料3に交換する","d108Exchange","checkbox",false);
+}
  add("野菜愛好家：小麦1と野菜1を食料6に交換する","e132Exchange","checkbox",false);
 }
 const fh=state.feeding_hints;if(fh){const p=document.createElement("p");p.className="minor";p.textContent=(smuggler?"密輸業者の交換前の見積もり。 ":"")+"必要食料: "+fh.owed_food+" / 所持食料: "+fh.stored_food+" / 変換: "+(fh.options.filter(o=>o.available>0&&o.food_each>0).map(o=>feeds[o.source]+"×"+o.available+"→食料"+o.food_each).join("、")||"なし");$("fields").append(p);}
@@ -2252,8 +2269,8 @@ const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
- const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
+  return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
