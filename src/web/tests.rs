@@ -410,6 +410,60 @@ fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {
 }
 
 #[test]
+fn c092_web_payment_and_decline_both_leave_feeding_to_the_player() {
+    let config = Config {
+        players: 2,
+        seed: 92,
+        additional_action_space_enabled: false,
+    };
+    let mut session = Session::new(config.clone()).unwrap();
+    let mut game = Game::with_cards(config, crate::cards::card_set_for_game(2, true)).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "C092");
+    }
+    game.cards.undealt.retain(|id| id != "C092");
+    game.public.players[0].played_cards.push("C092".to_owned());
+    game.public.players[0].farm[1].tile = crate::model::Tile::Room;
+    game.public.players[0].supply.food = 8;
+    game.public.round = 4;
+    game.public.active_player = 0;
+    game.public.start_player = 0;
+    game.public.work_quota = vec![1, 1];
+    game.public.workers_placed = vec![0, 1];
+    session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "returning_home_decision");
+    assert_eq!(offer["source_card"], "C092");
+    assert_eq!(offer["op"]["op"], "optional_payment");
+    for accept in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"],
+                "returning_home_response": accept,
+            }))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 4);
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        let owner = &branch.game.public.players[0];
+        assert_eq!(owner.supply.food, if accept { 5 } else { 8 });
+        assert_eq!(owner.family, 2 + u8::from(accept));
+        assert_eq!(owner.newborns, u8::from(accept));
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let breeding = BreedingPlan::simple(&branch.game.public.players[0]);
+        branch.harvest(&json!({"breeding": breeding})).unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        let remaining = branch.game.public.players[0].supply.food;
+        assert_eq!(remaining, if accept { 0 } else { 4 });
+    }
+}
+
+#[test]
 fn d018_web_offers_farmland_before_the_manual_harvest() {
     use crate::cards::{card_set_for_game, CardKind};
 
