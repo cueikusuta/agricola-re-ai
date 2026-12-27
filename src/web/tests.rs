@@ -13072,7 +13072,6 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
 #[test]
 fn d119_web_final_worker_offer_precedes_manual_harvest() {
     let mut session = d119_web_session();
-    session.game.public.round = 4;
     session.game.public.work_quota = vec![1, 1];
     session.game.public.workers_placed = vec![0, 1];
     session.game.public.active_player = 0;
