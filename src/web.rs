@@ -1313,9 +1313,9 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(value) = b027_workshop_view(decision, id) {
-    if let Some(offer) = e097_web_offer(game, decision, id) {
-        return Some(offer);
-    }
+        if let Some(offer) = e097_web_offer(game, decision, id) {
+            return Some(offer);
+        }
         return Some(value);
     }
     if c016_fences(decision, 0) {
