@@ -847,14 +847,24 @@ impl Game {
             owner.played_cards.iter().any(|id| id == "B022")
                 && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
         });
-        if !eligible { return; }
-        if self.public.temporary_workers.get(&player)
-            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022")) { return; }
+        if !eligible {
+            return;
+        }
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022"))
+        {
+            return;
+        }
         if let Some(q) = self.public.work_quota.get_mut(player) {
             *q = (*q).saturating_add(1);
         }
         grant_temporary_worker_to_seat(
-            &mut self.public, player, "B022",
+            &mut self.public,
+            player,
+            "B022",
             TemporaryWorkerReturnPolicy::RemoveFromGame,
         );
     }
