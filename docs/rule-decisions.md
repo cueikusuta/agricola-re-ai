@@ -3088,3 +3088,23 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **card-worker の語彙規則との関係**: `docs/agents/card-worker.md` は新規 `CardEffect` の追加を禁じているが、`AfterOccupationGain`（固定量）と `AfterImprovementChooseGain`（改善プレイ後）はどちらも「職業プレイ後の選択」を表せないため、この記録をもって例外とする。既存バリアントの意味は変更せず、追加と配線（`card_effect_meta` / `conditions` / `resolve` / `legacy` / `card_set` / `builder` / `policy::card_choice`）に限定した。
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E163.json`、`data/bga-card-tests/E163.json`、BGA wiki `?p=2590`、Unofficial Compendium v4.1、Lookout 公式ルールブック p.2、BGA バグ `#158035`（E097 併用時の2職業プレイに関する報告。開発者の返信は無く状況証拠のみ）。いずれも二次資料で、E163 を名指しした公式裁定は見つかっていない。
 - **状態**: 仕様 `data/bga-card-specs/E163.json` は `bga_checked` / `tested`、台帳は `implementation_status=tested`。2/3/4人適格はどの出典にも記載が無いため spec の `bga.eligibility` は `unknown` のまま維持する。既定レジストリは人数非依存のカードを2〜4人適格として登録し、`CardPool::new` は `Rejected` 以外・配線済み・適格なカードを配るため、E163 は実験デッキ（`card_set_for_game(2..=4, true)`）に入る。`permits_use_at`（`Verified` かつ適格 Yes）は公式照合済みプール用の別ゲートで、E163 はそこには入らない。
+
+## 2026-12-27 裁定待ち代表10枚のカード解釈（AGRI-28 推奨案をユーザー承認済み）
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）を受け、裁定待ちの代表10枚について以下を確定として記録する。各カードの台帳 `card_text` は正本のまま変更せず、仕様 JSON の `review.unresolved_fields` 解消とエンジン・語彙の実装は別作業で行う。印刷カード原文の転載はしない。
+
+| カードID | 確定した解釈 | 補足 |
+|---|---|---|
+| C003 | 効果の人物配置は任意 | 英語 Revised の "can" を採る（日本語 BGA の必須読みとは相違） |
+| C053 | 調理改善による一括変換は「同一ターン・給餌中」をそれぞれ1バッチと数える | Compendium v4.1 の同時使用記述に整合。実装は現行の単一調理進歩単位のまま、4品以上のペア加算などは仕様側に残す |
+| C094 | anytime の厩建設は任意タイミング（他プレイヤーの手番・収穫・保留決定中も可） | 印刷どおり anytime。anytime 窓基盤と整合 |
+| C104 | カードスペースの5回目以降の使用は物乞い1枚のみ・品物0個で可（MQ-13 暫定） | 一次出典なし。現行暫定の維持を明示的に選択 |
+| D093 | `return_placed_person_home` の対象は任意の配置済み人物1人。同一人物の再使用可。支払不能なら不発 | 最小の一般則でフェイルクローズ |
+| D124 | カード上に置けるのは供給の品物のみ（石材は品物として可）。農場の家畜は置けない | 公式ルール優先（家畜は農場ボード） |
+| D129 | 発火は `harvest_start`、木の部屋建設には木の家条件が必要 | Compendium の「収穫に入る時点」表現と通常の Wood Rooms 規則に整合 |
+| D134 | そのラウンドに配置できる人物が残っていない場合も Fishing 使用のボーナス点を得る | 現行実装を維持。次配置スキップ債務は別途エンジン接続 |
+| D150 | Family Growth がアクションスペース以外（カード効果等）で発生した場合も反応する | カード文の条件を優先し発生源不問 |
+| E154 | 所有者自身の石の家への改築そのものでも食料2を得る（after_event） | 日本語 BGA の「あなたを含む」表現に整合 |
+
+- **根拠**: 上表の各論点は `docs/rule-decisions.md` の既存記録および各 `data/bga-card-specs/{ID}.json` の `review`（`checked_by` / `checked_on` / `notes`）に併記した資料（台帳 `card_text` を正本、公式ルールブック・付録、Unofficial Compendium v4.1、BGA wiki・フォーラム、BGA 実行時挙動）を照合した AGRI-28 の整理に基づく。一次出典で断定できない論点を含むため、上表は推奨案の確定として記録する。
+- **影響範囲**: 上記10枚の仕様 JSON の `unresolved_fields` は別 PR で解消し、C104（V02/V11/V13）・D129（V01/V05）・D134（DeferredSkip）などは実装側の基盤不足を加味して対応する。本節はルール解釈の記録であり、実装完了を意味しない。
