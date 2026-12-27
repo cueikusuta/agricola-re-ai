@@ -7772,6 +7772,122 @@ fn e023_real_last_plow_opens_apiary_before_manual_harvest() {
 }
 
 #[test]
+fn c016_live_nonfinal_toolbox_owner_choice_is_not_unsupported() {
+    use crate::cards::{card_set_for_game, CardKind};
+    let set = card_set_for_game(4, true);
+    let featured = ["C016", "B027"];
+    let mut hands = vec![
+        featured.map(str::to_owned).to_vec(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 3709,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::Farmland, Detail::Plow { cell: 2 }),
+        (Space::DayLaborer, Detail::None),
+        (Space::Hollow, Detail::None),
+        (Space::Grove, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B027".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Hollow, Detail::None),
+        (Space::Grove, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Hollow, Detail::None),
+        (Space::Grove, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    assert!(!game.will_harvest_after_work());
+    assert!(game.public.players[0].supply.wood >= 5 && game.public.players[0].supply.stone >= 2);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor {card_id:"C016".into()}})).unwrap();
+    let fence = session.view()["decision"].clone();
+    assert_eq!(fence["type"], "c016_fences");
+    session.resolve_decision(&json!({"decision_id":fence["decision_id"],"detail":Detail::Fence {pastures:vec![vec![3]]}})).unwrap();
+    assert!(session.pending.is_none());
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "b027_workshop");
+    let index = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|option| *option == json!(Improvement::Joinery))
+        .unwrap();
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id+1,"option":index}))
+        .is_err());
+    assert_eq!(session.game.public, before);
+    for accept in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"option":accept.then_some(index)}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 4);
+        assert_eq!(
+            branch.game.public.players[0]
+                .improvements
+                .contains(&Improvement::Joinery),
+            accept
+        );
+        assert_eq!(branch.game.public.players[0].fences.len(), 4);
+        assert_eq!(branch.game.public.workers_placed[0], 1);
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
+    }
+}
+
+#[test]
 fn d130_web_last_worker_and_manual_harvest() {
     for (round, owner, build) in [(1, 0, false), (1, 1, true), (4, 0, true), (4, 1, true)] {
         let config = Config {

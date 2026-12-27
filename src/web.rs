@@ -1231,17 +1231,38 @@ fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Valu
     )
 }
 
-fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
-    let decision = game.pending().filter(|decision| decision.player == 0)?;
-    if let PendingKind::AfterTurnBuildWorkshop {
+fn b027_workshop_view(decision: &PendingDecision, id: u64) -> Option<Value> {
+    let PendingKind::AfterTurnBuildWorkshop {
         source_card,
         options,
     } = &decision.kind
-    {
-        return Some(json!({
-            "type":"b027_workshop", "decision_id":id, "source_card":source_card,
-            "options":options
-        }));
+    else {
+        return None;
+    };
+    if decision.player != 0 || source_card != "B027" {
+        return None;
+    }
+    Some(
+        json!({"type":"b027_workshop","decision_id":id,"source_card":source_card,"options":options}),
+    )
+}
+
+fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let option = serde_json::from_value(
+        input
+            .get("option")
+            .cloned()
+            .ok_or("工房を選んでください。")?,
+    )
+    .map_err(|_| "工房の選択が不正です。")?;
+    Ok(PendingResolution::AfterTurnBuildWorkshop { option })
+}
+
+fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
+    let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(value) = b027_workshop_view(decision, id) {
+        return Some(value);
     }
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
@@ -1397,15 +1418,7 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
-            Some("b027_workshop") => PendingResolution::AfterTurnBuildWorkshop {
-                option: serde_json::from_value(
-                    input
-                        .get("option")
-                        .cloned()
-                        .ok_or("工房を選んでください。")?,
-                )
-                .map_err(|_| "工房の選択が不正です。")?,
-            },
+            Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
@@ -2823,6 +2836,8 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                _ if b027_workshop_view(pending, pending.id).is_some() =>
+                    b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c022_offer() =>
@@ -5474,6 +5489,9 @@ impl Session {
                     input,
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
+            }
+            _ if b027_workshop_view(pending, pending.id).is_some() => {
+                b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
