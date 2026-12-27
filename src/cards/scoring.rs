@@ -408,7 +408,7 @@ pub fn end_game_bonus_for_definitions(
                     .saturating_mul(2),
                 ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces => {
                     crate::multi_role_card_ops::major_improvement_count(definitions, player)
-                        .min(unused_scoring_spaces(player)) as i32
+                        .min(unused_scoring_spaces(player) as u32) as i32
                 }
                 ScoreBonusRule::CookingImprovements => player
                     .improvements
