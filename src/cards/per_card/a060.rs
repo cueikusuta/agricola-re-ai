@@ -607,6 +607,7 @@ mod tests {
     #[test]
     fn a060_engine_play_via_minor_improvement_returns_the_hearth() {
         let mut game = a060_play_game_with(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 1;
         assert!(
             game.detail_hints(Space::MeetingPlace)
                 .minors
@@ -635,6 +636,11 @@ mod tests {
             1,
             "the returned Fireplace is back on the supply board exactly once"
         );
+        assert!(
+            game.pending.is_none(),
+            "A060 has no on-play bake grant even when grain is held"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 1);
         game.validate()
             .expect("valid state after the A060 minor-improvement play");
     }

@@ -690,8 +690,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // A060 東洋かまど (Oriental Fireplace) returns one Fireplace or Cooking
     // Hearth to its designated major-improvement supply board space after the
     // Replace prerequisite has seen it. The spec `play.cost_expr` lists all
-    // four hearths; a deterministic first match picks one when several are
-    // owned (Fireplace2/3 then Hearth4/5).
+    // four hearths; the first matching improvement in the owner's list is
+    // returned when several are owned (player selection is still a known gap).
     if new_card_id == "A060" {
         let owned = &mut ctx.player.improvements;
         let index = owned
