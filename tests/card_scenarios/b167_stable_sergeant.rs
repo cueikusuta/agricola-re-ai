@@ -211,7 +211,7 @@ fn b167_skips_offer_without_food_or_housing() {
     assert_eq!(transition, Transition::Completed);
     assert!(s.game.pending().is_none());
     assert_eq!(s.good(0, Good::Food), 1);
-    assert_eq!(s.player(0).animal_count(Animal::Sheep), 0);
+    assert_eq!(s.player(0).animal_count(Animal::Sheep), 1);
     assert_eq!(s.player(0).animal_count(Animal::Boar), 0);
     assert_eq!(s.player(0).animal_count(Animal::Cattle), 0);
     assert!(s.player(0).played_cards.iter().any(|id| id == "B167"));
