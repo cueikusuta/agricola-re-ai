@@ -167,6 +167,16 @@ impl RegisteredCard {
                 if let ActionTimingEffect::GrantDiscountedImprovement { .. } = &rule.effect {
                     return false;
                 }
+                // D119 森の労役者: the gain-or-exchange offer is opened from
+                // live before-work dispatch (`before_space_exchange`).
+                if self.external_id == "D119"
+                    && matches!(
+                        &rule.effect,
+                        ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                    )
+                {
+                    return false;
+                }
                 // Only Sweep has a live placement-income path for this timing rule.
                 return self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
