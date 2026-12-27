@@ -423,6 +423,9 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                // C092 秋の母: the harvest-start paid family growth needs the
+                // same post-answer harvest tail as the other pre-harvest offers.
+                let c092_growth = crate::returning_home::is_c092_family_growth_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
                 let curator = crate::returning_home::is_curator_offer(&pending);
@@ -585,6 +588,7 @@ impl Game {
                         || curator
                         || free_occ
                         || paper_maker
+                        || c092_growth
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
@@ -605,6 +609,7 @@ impl Game {
                                 || curator
                                 || free_occ
                                 || copy
+                                || c092_growth
                                 || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)

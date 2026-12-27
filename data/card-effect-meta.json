@@ -1262,6 +1262,11 @@
       "tag": "harvest_start_gain_if_fields"
     },
     {
+      "variant": "HarvestStartOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "harvest_start_optional_family_growth"
+    },
+    {
       "variant": "HarvestStartTakeUnbuiltFencesAndBuild",
       "phase": "after",
       "tag": "harvest_start_take_unbuilt_fences_and_build"

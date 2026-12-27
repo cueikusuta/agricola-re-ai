@@ -690,6 +690,9 @@ pub(super) fn effect_condition_holds(
         // D097 無心する学生: the returning-home machinery owns the offer;
         // the generic phase scan never fires it.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: the returning-home machinery owns the offer; the
+        // generic phase scan never fires it.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         // C097 種子研究者: the returning-home machinery owns both halves, so
         // the generic phase scan never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
@@ -1576,6 +1579,9 @@ fn round_phase_condition_holds(
         // D097 無心する学生: the returning-home phase machinery owns the
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: the returning-home phase machinery owns the trigger
+        // check, so the generic dispatcher never fires it.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         // C097 種子研究者: the returning-home phase machinery owns the
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }

@@ -2138,8 +2138,9 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
-        // harvest-start free occupation are offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤, the D097 無心する学生
+        // harvest-start free occupation and the C092 秋の母 harvest-start
+        // paid family growth are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
@@ -2154,6 +2155,7 @@ impl Game {
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::free_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+            && crate::returning_home::harvest_start_optional_family_growth_effects(self).is_empty()
             // C097 種子研究者: the seed-pair fee-0 occupation offer is open at
             // every player count, so it must reach the offer window too.
             && crate::returning_home::seed_pair_free_occupation_effects(self).is_empty()
@@ -2379,6 +2381,9 @@ impl Game {
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::free_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
+                effects.extend(
+                    crate::returning_home::harvest_start_optional_family_growth_effects(self),
+                );
                 let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
                 effects.extend(seed_offers);
             }

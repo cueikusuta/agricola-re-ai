@@ -3724,6 +3724,13 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of each harvest
+    /// (AfterReturningHome window), the owner may pay `food_cost` food
+    /// (printed: 3) to take a Family Growth action if the house has an empty room.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
     /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
     /// at the start of each round the owner chooses exactly one of
     /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
@@ -5342,6 +5349,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // E126 収税官: the stone-house round-start choice belongs to
             // the round-start dispatch
             // (`handle_start_round_choose_gain_if_stone_house`), never to

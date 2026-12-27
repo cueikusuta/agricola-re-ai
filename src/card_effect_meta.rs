@@ -1837,6 +1837,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_optional_family_growth",
+            &[],
+        ),
         CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "returning_home_free_occupation_if_both_spaces_occupied",
