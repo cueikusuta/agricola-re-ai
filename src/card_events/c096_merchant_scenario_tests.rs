@@ -58,7 +58,6 @@ fn hands() -> Vec<Vec<String>> {
     s0.extend(min(0..5));
     let mut s1 = occ(6..13);
     s1.extend(min(5..11));
-    s0.extend(occ(13..14));
     vec![s0, s1]
 }
 fn game_with_c096_played(food: u32) -> Game {
