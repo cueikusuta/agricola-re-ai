@@ -20,9 +20,17 @@ pub(super) fn resolve_after_worker(
 
     Ok(match effect {
         CardEffect::AfterWorkerSpaceAddUnderCrop => {
-            ctx.player
+            let placed = ctx
+                .player
                 .under_crop_overlay
                 .apply_a113_on_lesson(&ctx.player.farm);
+            // Each returned cell is an actual new vegetable placed beneath
+            // standing grain on a physical farm field. The occupied-field
+            // count at ordinary work commit cannot see a second crop layer.
+            ctx.player.work_phase_farmyard_goods_placed = ctx
+                .player
+                .work_phase_farmyard_goods_placed
+                .saturating_add(placed.len() as u32);
             EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainIfRevealedInRounds {

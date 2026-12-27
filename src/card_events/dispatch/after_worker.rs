@@ -394,9 +394,21 @@ fn dispatch_after_worker_any_player(
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];
+                        let before = owner.farmyard_goods_count().1;
                         let plan = auto_animal_plan(owner, *animal, *amount);
                         crate::engine::place_animals(owner, &plan, *amount, &card_set.definitions)
                             .map_err(|e| format!("pig market animal gain failed: {e}"))?;
+                        // The acting player's ordinary worker receipt already
+                        // accounts for their own acquisition. The non-acting
+                        // C164 owner needs the actual physical placement here;
+                        // a discarded, cooked or card-local sheep is not placed
+                        // on the farmyard and cannot trigger B140.
+                        if card_owner != actor {
+                            let placed = owner.farmyard_goods_count().1.saturating_sub(before);
+                            owner.work_phase_farmyard_goods_placed = owner
+                                .work_phase_farmyard_goods_placed
+                                .saturating_add(placed);
+                        }
                         crate::card_events::award_animal_acquisition_bonuses(card_set, owner)?;
                     }
                     CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {

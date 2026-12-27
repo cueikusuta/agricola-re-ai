@@ -173,6 +173,33 @@ def derive_status(
 # Leave derive_status() as the legacy diagnostic used by existing audits.
 _STATUS_RANK = {"not_started": 0, "in_progress": 1, "implemented": 2, "tested": 3}
 
+# An explicitly reviewed hold is an acceptance constraint, not evidence
+# inferred from arbitrary source text. Removing one requires review of the
+# named protected test contract; do not change that test through sync.
+_STATUS_CONTRACT_HOLDS = {
+    "C137": ("not_started", "src/cards/per_card/c137.rs"),
+}
+
+
+def preserve_status_contract(
+    card_id: str, ledger_status: str, spec_status: str,
+    derived: str, reason: str,
+) -> tuple[str, str]:
+    """Keep a protected status contract without weakening either source."""
+    hold = _STATUS_CONTRACT_HOLDS.get(card_id)
+    if hold is None:
+        return derived, reason
+    expected, evidence = hold
+    if ledger_status != expected or spec_status != expected:
+        raise ValueError(
+            f"protected status contract differs from {expected}: {evidence}; "
+            "review explicitly before syncing"
+        )
+    if derived != expected:
+        return expected, "protected_status_contract"
+    return derived, reason
+
+
 
 def accepted_sync_status(
     ledger_status: str,
@@ -520,6 +547,9 @@ def sync(*, check: bool, report_only: bool) -> int:
                 has_definition=bool(definitions_for_card),
                 owning_test=card_id in evidence,
             )
+            derived, reason = preserve_status_contract(
+                card_id, current, spec[2], derived, reason,
+            )
         except (KeyError, TypeError, ValueError) as exc:
             print(f"{card_id}: acceptance evidence invalid: {exc}", file=sys.stderr)
             return 2
@@ -528,6 +558,7 @@ def sync(*, check: bool, report_only: bool) -> int:
             "historical_owning_evidence_missing",
             "runtime_and_executed_test_evidence_unknown",
             "definition_scanners_disagree", "definition_unknown",
+            "protected_status_contract",
         }:
             review_queue.append((card_id, diagnostic, reason))
         derived_counts[derived] += 1

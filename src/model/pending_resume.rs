@@ -4615,6 +4615,12 @@ impl Game {
             {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if pending.c071_sow_options().is_some() =>
+            {
+                let plantings = pending.c071_sow_selection(payload)?;
+                self.apply_c071_sow_plantings(pending, plantings.as_deref())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow { choice, sites, .. },
@@ -5241,6 +5247,7 @@ impl Game {
                         let actor = &mut self.public.players[*actor_seat];
                         actor.supply.gain(crate::model::Good::Food, 1);
                     }
+                    let before = self.public.players[player_idx].farmyard_goods_count();
                     self.play_occupation_with_fee(
                         player_idx,
                         card_id.as_str(),
@@ -5257,6 +5264,16 @@ impl Game {
                             "nested decision from the C152 occupation play is not supported".into(),
                         );
                     }
+                    // The enclosing placement belongs to the other player.
+                    // Account only the actual goods newly placed on C152's
+                    // owner's physical farmyard by this successful free play.
+                    let owner = &mut self.public.players[player_idx];
+                    let after = owner.farmyard_goods_count();
+                    let placed =
+                        after.0.saturating_sub(before.0) + after.1.saturating_sub(before.1);
+                    owner.work_phase_farmyard_goods_placed = owner
+                        .work_phase_farmyard_goods_placed
+                        .saturating_add(placed);
                     Ok(())
                 })();
                 if result.is_err() {
