@@ -764,14 +764,10 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
-<<<<<<< HEAD
-                            || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-||||||| f6fd8ceff
-=======
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
->>>>>>> origin/main
+                            || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::cards::per_card_generated::c080::web_sequence_pending(
                                 &projected, p,
@@ -1741,15 +1737,6 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
-<<<<<<< HEAD
-            Some("c152_puppeteer_interrupt") => c152_answer(
-                game,
-                input,
-                game.pending().ok_or("人形使いの選択がありません。")?,
-                *id,
-            )?,
-||||||| f6fd8ceff
-=======
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
@@ -1762,7 +1749,12 @@ impl Session {
                     .ok_or("家畜の置き先を指定してください。")?;
                 PendingResolution::ChooseAnimalPlacement { plan }
             }
->>>>>>> origin/main
+            Some("c152_puppeteer_interrupt") => c152_answer(
+                game,
+                input,
+                game.pending().ok_or("人形使いの選択がありません。")?,
+                *id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
