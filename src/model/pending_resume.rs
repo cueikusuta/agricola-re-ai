@@ -5769,7 +5769,9 @@ impl Game {
     ) -> Result<(), String> {
         let (options, declinable) = match &pending.kind {
             PendingKind::PlayOneHandCard {
-                options, declinable, ..
+                options,
+                declinable,
+                ..
             } => (options, *declinable),
             _ => return Err("hand-card play requires a PlayOneHandCard decision".into()),
         };

@@ -1690,11 +1690,11 @@ mod b041_hauberg_scenario_tests;
 // (`PlayOneHandCard`) scenarios - the channel B097/A152-style dormant
 // handlers will open right after their source effect triggers.
 #[cfg(test)]
-mod hand_card_play_scenario_tests;
-#[cfg(test)]
 mod b097_scholar_scenario_tests;
 #[cfg(test)]
 mod c064_distillery_scenario_tests;
+#[cfg(test)]
+mod hand_card_play_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
 // `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the

@@ -2198,7 +2198,7 @@ impl PendingKind {
             }),
             Self::WorkPhaseEndOptionalAction { .. } => {
                 Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
-            },
+            }
             // Issue #2697: the printed nested play is DECLINED on the
             // one-shot headless path (the B028/E115/B016 precedent), so
             // simulations never spend resources or play a hand card without

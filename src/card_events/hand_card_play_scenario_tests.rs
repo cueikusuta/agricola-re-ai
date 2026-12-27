@@ -23,8 +23,6 @@ use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestinat
 use crate::model::{Config, Game, Good};
 use crate::pending::{HandPlayOption, PendingDecision, PendingKind, PendingResolution};
 
-
-
 const SOURCE: &str = "TEST_2697_SOURCE";
 const OCC_ID: &str = "TEST_2697_OCC";
 const MIN_ID: &str = "TEST_2697_MINOR";
@@ -120,14 +118,14 @@ fn occ_and_minor_options() -> Vec<HandPlayOption> {
 fn play_one_hand_card_plays_offered_occupation_for_extra_food() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
     offer(&mut game, occ_and_minor_options());
-    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
-        option: Some(0),
-    });
+    let outcome =
+        game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: Some(0) });
     assert!(outcome.is_ok(), "occupation branch accepted: {outcome:?}");
-    assert_eq!(game.public.players[0].supply.food, 2, "exactly the frozen 1-food fee paid");
-    assert!(game
-        .public
-        .players[0]
+    assert_eq!(
+        game.public.players[0].supply.food, 2,
+        "exactly the frozen 1-food fee paid"
+    );
+    assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == OCC_ID));
@@ -139,15 +137,15 @@ fn play_one_hand_card_plays_offered_occupation_for_extra_food() {
 fn play_one_hand_card_plays_offered_minor_at_normal_cost() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
     offer(&mut game, occ_and_minor_options());
-    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
-        option: Some(1),
-    });
+    let outcome =
+        game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: Some(1) });
     assert!(outcome.is_ok(), "minor branch accepted: {outcome:?}");
-    assert_eq!(game.public.players[0].supply.wood, 0, "normal printed cost paid");
+    assert_eq!(
+        game.public.players[0].supply.wood, 0,
+        "normal printed cost paid"
+    );
     assert_eq!(game.public.players[0].supply.food, 3, "no occupation fee");
-    assert!(game
-        .public
-        .players[0]
+    assert!(game.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == MIN_ID));
@@ -163,15 +161,17 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
     let mut restored = Game::load_json(&saved).expect("load restores the pending hand play");
     let pending = restored.pending().expect("pending survives save/load");
     assert_eq!(pending.id, decision.id);
-    assert!(matches!(&pending.kind, PendingKind::PlayOneHandCard { options, .. } if options.len() == 2));
-    let outcome = restored.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
-        option: Some(0),
-    });
-    assert!(outcome.is_ok(), "resumed occupation play accepted: {outcome:?}");
+    assert!(
+        matches!(&pending.kind, PendingKind::PlayOneHandCard { options, .. } if options.len() == 2)
+    );
+    let outcome =
+        restored.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: Some(0) });
+    assert!(
+        outcome.is_ok(),
+        "resumed occupation play accepted: {outcome:?}"
+    );
     assert_eq!(restored.public.players[0].supply.food, 2);
-    assert!(restored
-        .public
-        .players[0]
+    assert!(restored.public.players[0]
         .played_cards
         .iter()
         .any(|id| id == OCC_ID));
@@ -182,9 +182,8 @@ fn play_one_hand_card_survives_save_load_and_resumes() {
 fn play_one_hand_card_declining_changes_nothing() {
     let mut game = fixture_game(&[OCC_ID, MIN_ID], 3, 1);
     offer(&mut game, occ_and_minor_options());
-    let outcome = game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard {
-        option: None,
-    });
+    let outcome =
+        game.resolve_pending_and_resume(PendingResolution::PlayOneHandCard { option: None });
     assert!(outcome.is_ok());
     assert_eq!(game.public.players[0].supply.food, 3);
     assert_eq!(game.public.players[0].supply.wood, 1);
