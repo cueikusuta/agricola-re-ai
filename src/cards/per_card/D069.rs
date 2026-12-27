@@ -22,8 +22,9 @@
 //   the same shape as B044 ひな小屋;
 // - the optional round-start purchase through
 //   `RoundSpaceAction::BuyPayload { food_cost: 1 }`: at each marked round the
-//   owner may pay 1 food to take the reserved vegetable, or decline and leave
-//   it unconsumed. The vegetable is never granted automatically.
+//   owner may pay 1 food to take the reserved vegetable, or decline, which
+//   consumes the reservation without granting the vegetable. The vegetable is
+//   never granted automatically.
 //
 // Spec: data/bga-card-specs/D069.json.
 

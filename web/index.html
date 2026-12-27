@@ -975,6 +975,15 @@ if(decision.type==="b097_play"){
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a019_cell:cell});
   $("actions").append(b);
  }
+}else if(decision.type==="d069_purchase"){
+ $("notice").textContent=`小温室：食料${decision.cost}を支払って予約野菜1を購入できます。`;
+ const buy=document.createElement("button");buy.type="button";
+ buy.textContent=`食料${decision.cost}で野菜を購入`;buy.disabled=!decision.can_buy;
+ buy.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d069_buy:true});
+ $("actions").append(buy);
+ const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+ decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d069_buy:false});
+ $("actions").append(decline);
 }else if(decision.type==="d091_plow"||decision.type==="d091_stable"){
  if(decision.type==="d091_plow"){
  $("notice").textContent=`鋤手：食料${decision.cost}で畑1つを耕せます。`;
