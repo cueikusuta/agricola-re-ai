@@ -311,6 +311,7 @@ pub enum AnytimeWindowKind {
     HarvestFeeding,
     HarvestBeforeBreeding,
     RoundStartAfterSetup,
+    OtherPlayerTurn,
 }
 
 /// Frequency limit for a V10 [`AnytimeSpec`] effect.
