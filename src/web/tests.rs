@@ -10468,7 +10468,11 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         hands[0].push("AW_WEB_OCC".into());
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             for (seat, hand) in hands.iter_mut().enumerate() {
-                let count = if kind == CardKind::Occupation && seat == 0 { 5 } else { 7 };
+                let count = if kind == CardKind::Occupation && seat == 0 {
+                    5
+                } else {
+                    7
+                };
                 for index in 0..count {
                     let id = format!("AW_WEB_{kind:?}_{seat}_{index}");
                     definitions.push(CardDefinition {
@@ -10536,7 +10540,9 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
     let options = view["options"].as_array().unwrap();
     assert!(options.iter().any(|o| o["card_id"] == "AW_WEB_OCC"));
     let id = view["decision_id"].as_u64().unwrap();
-    let wood_after_take = session.game.public.players[0].supply.get(crate::model::Good::Wood);
+    let wood_after_take = session.game.public.players[0]
+        .supply
+        .get(crate::model::Good::Wood);
     assert_eq!(wood_after_take, 3);
     let saved = session.export_save().unwrap();
     let mut restored = Session::new(session.game.config.clone()).unwrap();
@@ -10548,7 +10554,10 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         json!({"decision_id":id,"choice_index":0,"card_id":"AW_WEB_OCC"}),
         json!({"decision_id":id,"cancel":true}),
     ] {
-        assert!(restored.resolve_decision(&invalid).is_err(), "invalid must fail: {invalid}");
+        assert!(
+            restored.resolve_decision(&invalid).is_err(),
+            "invalid must fail: {invalid}"
+        );
         assert_eq!(restored.export_save().unwrap(), saved);
     }
     // Decline: nothing changes for the owner (wood kept, occupation stays in hand).
@@ -10557,14 +10566,15 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         .resolve_decision(&json!({"decision_id":id,"choice_index":null}))
         .unwrap();
     assert_eq!(
-        declined.game.public.players[0].supply.get(crate::model::Good::Wood),
+        declined.game.public.players[0]
+            .supply
+            .get(crate::model::Good::Wood),
         wood_after_take
     );
-    assert!(declined.game.cards.hands[0].iter().any(|c| c == "AW_WEB_OCC"));
-    assert!(!declined
-        .game
-        .public
-        .players[0]
+    assert!(declined.game.cards.hands[0]
+        .iter()
+        .any(|c| c == "AW_WEB_OCC"));
+    assert!(!declined.game.public.players[0]
         .played_cards
         .iter()
         .any(|c| c == "AW_WEB_OCC"));
@@ -10580,17 +10590,18 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         .resolve_decision(&json!({"decision_id":id,"choice_index":index}))
         .unwrap();
     assert_eq!(
-        accepted.game.public.players[0].supply.get(crate::model::Good::Wood),
+        accepted.game.public.players[0]
+            .supply
+            .get(crate::model::Good::Wood),
         wood_after_take - 2
     );
-    assert!(accepted
-        .game
-        .public
-        .players[0]
+    assert!(accepted.game.public.players[0]
         .played_cards
         .iter()
         .any(|c| c == "AW_WEB_OCC"));
-    assert!(!accepted.game.cards.hands[0].iter().any(|c| c == "AW_WEB_OCC"));
+    assert!(!accepted.game.cards.hands[0]
+        .iter()
+        .any(|c| c == "AW_WEB_OCC"));
     let saved2 = accepted.export_save().unwrap();
     let mut replay = Session::new(accepted.game.config.clone()).unwrap();
     replay.import_save(&saved2).unwrap();

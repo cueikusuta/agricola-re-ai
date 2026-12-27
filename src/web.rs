@@ -781,7 +781,10 @@ impl HarvestWork {
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-                            || matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                            || matches!(
+                                &p.kind,
+                                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+                            )
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1296,7 +1299,10 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_c152_interrupt(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+        matches!(
+            &p.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+        )
     }) {
         return game.preview_resume_after_worker_occupation(choice, space);
     }
@@ -1469,7 +1475,10 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
                 || (pending.player != 0
-                    && matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+                    )
                     && pending.headless_default_resolution().as_ref() == Some(answer))
         })
 }
@@ -1856,7 +1865,12 @@ fn after_worker_occupation_offer(game: &Game, pending: &PendingDecision, id: u64
     else {
         return None;
     };
-    if pending.player != 0 || !game.public.players[0].played_cards.iter().any(|c| c == source_card) {
+    if pending.player != 0
+        || !game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == source_card)
+    {
         return None;
     }
     let space_name = serde_json::to_value(trigger_space).ok()?;
@@ -2527,11 +2541,13 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game
-                .pending()
-                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-                    || matches!(&p.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }))
-            {
+            if game.pending().is_some_and(|p| {
+                matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                    || matches!(
+                        &p.kind,
+                        PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+                    )
+            }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
             if game
@@ -4059,7 +4075,10 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0
-                    && matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. })
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+                    )
                 {
                     self.game.resolve_pending_and_resume(
                         PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None },
@@ -7885,7 +7904,10 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if matches!(&pending.kind, PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }) {
+        if matches!(
+            &pending.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+        ) {
             let answer = after_worker_occupation_answer(&self.game, input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
