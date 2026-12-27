@@ -1536,6 +1536,11 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
+// on rooms and the per-room end-game bonus.
+#[cfg(test)]
+mod c132_timber_shingle_maker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 
