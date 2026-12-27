@@ -510,6 +510,16 @@ fn card_priority(
                     // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
                     12 * horizon / 2
                 }
+                // E088: pay wood at round start to build fences; value the
+                // larger printed tier like the B089 stable arm below.
+                CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(wood_cost, fences)| {
+                        card_good_value(Good::Wood) * i64::from(*fences) * horizon / 4
+                            - card_good_value(Good::Wood) * i64::from(*wood_cost) * horizon / 4
+                    })
+                    .max()
+                    .unwrap_or(0),
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
                     // the saved wood is the value of the ability.

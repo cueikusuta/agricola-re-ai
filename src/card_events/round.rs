@@ -525,6 +525,63 @@ pub(super) fn handle_start_round_gain_if_reed_bed_received_reed(
     gain_good(ctx, *good, amount)
 }
 
+// E088 柵作りの達人 (Master Fencer): once the owner lives in a stone
+// house, at the start of each round the owner may pay 2 wood to build 3
+// fences or 3 wood to build 4 fences. The round-start dispatch has no
+// player-decision channel (`pause_permitted: false`; PR #385 finding
+// (c)), so the tier choice is pre-recorded in `Player::round_start_plans`
+// as `RoundStartPlanChoice::Select("2:3" | "3:4")` (C064 precedent) and
+// consumed below; without a recorded plan (or with `Skip`) the card
+// stays dormant: no payment, no fences, no pending. Placement uses the
+// engine's ordinary single-cell fencing path deterministically on a
+// trial clone, and the wood payment is committed only when the printed
+// number of new fence segments can actually be built — an unaffordable
+// or unbuildable choice spends nothing (atomic, never guessed).
+pub(super) fn handle_start_round_build_fences_if_stone_house(
+    ctx: &mut DispatchContext<'_>,
+    options: &[(u32, u32)],
+) -> Result<EffectResult, String> {
+    let current_round = ctx.round;
+    // The plan is consumed either way so a stale choice never repeats.
+    let plan = ctx.player.take_round_start_plan("E088", current_round);
+    let Some(RoundStartPlanChoice::Select(key)) = plan else {
+        return Ok(EffectResult::Resolved);
+    };
+    if ctx.player.house != House::Stone {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(&(wood_cost, fences_target)) = options.iter().find(|&&(cost, fences)| {
+        key == format!("{cost}:{fences}")
+    }) else {
+        return Ok(EffectResult::Resolved);
+    };
+    if ctx.player.supply.wood < wood_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    // Build deterministically on a trial clone through the ordinary
+    // fencing path; each single-cell pasture adds its boundary segments.
+    let mut trial = ctx.player.clone();
+    let before = trial.fences.len();
+    let mut built = 0u32;
+    while built < fences_target {
+        let Some(cell) = crate::engine::single_cell_pasture(&trial) else {
+            return Ok(EffectResult::Resolved);
+        };
+        let segments_before = trial.fences.len();
+        if crate::engine::build_pastures_with_plan(&mut trial, &[vec![cell]], None, None).is_err()
+        {
+            return Ok(EffectResult::Resolved);
+        }
+        built += (trial.fences.len() - segments_before) as u32;
+    }
+    if trial.fences.len() - before != usize::try_from(fences_target).unwrap_or(usize::MAX) {
+        return Ok(EffectResult::Resolved);
+    }
+    trial.supply.pay(Good::Wood, wood_cost)?;
+    *ctx.player = trial;
+    Ok(EffectResult::Resolved)
+}
+
 /// B089 馬手 (Groom): once the owner lives in a stone house, at the start of
 /// each round they may build exactly 1 stable for `wood_cost` wood. The
 /// round-start dispatch has no player-decision channel (`Game::start_round`

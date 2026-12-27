@@ -216,6 +216,11 @@ pub(super) fn resolve_start_round(
         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
             handle_start_round_build_stable_if_stone_house(ctx, *wood_cost)?
         }
+        // E088 柵作りの達人: stone-house-gated optional wood-for-fences
+        // payment (handler judges house, plan and buildability).
+        CardEffect::StartRoundBuildFencesIfStoneHouse { options } => {
+            handle_start_round_build_fences_if_stone_house(ctx, options)?
+        }
         CardEffect::StartRoundChooseExchange { options } => {
             handle_start_round_choose_exchange(ctx, options)?
         }

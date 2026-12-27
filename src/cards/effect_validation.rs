@@ -789,6 +789,12 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. } => 5,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
+                        // E088: the largest printed wood payment.
+                        CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                            .iter()
+                            .map(|(wood_cost, _)| *wood_cost)
+                            .max()
+                            .unwrap_or(1),
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {
                             offers.iter().map(|o| o.gain_amount).max().unwrap_or(1)
                         }
