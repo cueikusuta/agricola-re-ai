@@ -661,13 +661,8 @@ impl Game {
                 }
                 let previous = self.public.players[seat].clone();
                 let mut projected = previous.clone();
-                crate::engine::build_room_with_payment(
-                    &mut projected,
-                    site,
-                    0,
-                    None,
-                )
-                .map_err(|e| format!("B087 room build failed: {e}"))?;
+                crate::engine::build_room_with_payment(&mut projected, site, 0, None)
+                    .map_err(|e| format!("B087 room build failed: {e}"))?;
                 crate::card_events::award_pending_room_build_gains(
                     &self.card_set,
                     &previous,
