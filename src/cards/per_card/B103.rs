@@ -180,9 +180,13 @@ mod tests {
         let mut game = b103_game();
         game.public.players[0].played_cards.push("B103".to_owned());
         // Make the Major Improvement space legal: seat 0 holds an affordable
-        // minor improvement, so `minor_affordable` holds. Give 1 wood to fund
-        // a 1-wood minor; the decline itself pays nothing.
-        game.public.players[0].supply.wood = 1;
+        // minor improvement, so `minor_affordable` holds. Give a generous
+        // stock to cover the dealt minor's cost; the decline itself pays nothing.
+        game.public.players[0].supply.wood = 10;
+        game.public.players[0].supply.clay = 10;
+        game.public.players[0].supply.reed = 10;
+        game.public.players[0].supply.stone = 10;
+        game.public.players[0].supply.food = 10;
         assert!(
             game.available_spaces().contains(&Space::MajorImprovement),
             "Major Improvement must be usable for the decline test"
