@@ -2986,18 +2986,58 @@ impl Session {
         } else {
             Value::Null
         };
+        let feeding_hints_for_owner = |owner: &crate::model::Player| {
+            let mut hints = serde_json::to_value(crate::hints::feeding_hints(owner))
+                .unwrap_or(Value::Null);
+            let mut choices = Vec::new();
+            let mut quote = owner.clone();
+            if !owner.c108_next_harvest_skip.armed
+                && owner.played_cards.iter().any(|id| matches!(id.as_str(), "D133" | "D155"))
+            {
+                crate::harvest::apply_automatic_feeding_gains(
+                    &mut quote,
+                    &self.game.card_set.definitions,
+                );
+                // The live executor traverses the definitions in this order.
+                // These two existing options have fixed costs/goods only.
+                for definition in &self.game.card_set.definitions {
+                    if !matches!(definition.id.as_str(), "D133" | "D155")
+                        || !owner.played_cards.contains(&definition.id)
+                    {
+                        continue;
+                    }
+                    for effect in &definition.effects {
+                        if let crate::cards::CardEffect::SpendResource {
+                            trigger: crate::cards::SpendResourceTrigger::HarvestFeeding,
+                            options,
+                            optional: true,
+                        } = effect
+                        {
+                            for (index, option) in options.iter().enumerate() {
+                                choices.push(json!({
+                                    "card_id": definition.id,
+                                    "index": index,
+                                    "option": option.resolve(&quote, None),
+                                }));
+                            }
+                        }
+                    }
+                }
+            }
+            if !choices.is_empty() {
+                hints["spend_choices"] = json!(choices);
+                hints["spend_supply"] = json!(quote.supply);
+            }
+            hints
+        };
         let feeding_hints = match &self.pending {
             Some(PendingHarvest::CubeCutter(stage)) if stage.phase() == Some("feeding") => {
-                serde_json::to_value(crate::hints::feeding_hints(&stage.staged.public.players[0]))
-                    .unwrap_or(Value::Null)
+                feeding_hints_for_owner(&stage.staged.public.players[0])
             }
             Some(PendingHarvest::Feeding(action)) => action
                 .preview(&self.game, None)
                 .ok()
-                .map(|preview| {
-                    serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
-                        .unwrap_or(Value::Null)
-                })
+                .map(|preview| feeding_hints_for_owner(&preview.players[0]))
                 .unwrap_or(Value::Null),
             _ => Value::Null,
         };
