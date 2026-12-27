@@ -1728,6 +1728,17 @@ impl PendingKind {
                 .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // D119 森の労役者: the printed either/or offer defaults to the
+            // flat 2-wood gain on the one-shot headless path, which is always
+            // legal and never spends resources.
+            Self::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "before_worker_gain_or_exchange",
+                        "choice": "gain",
+                    }),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
@@ -1742,6 +1753,18 @@ impl PendingKind {
             // callers still receive the owner's accept/decline choice, and the
             // decline travels as a real `pending_resolution` event so replay
             // stays exact.
+            // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
+            // is optional, so the one-shot headless path DECLINES it and the
+            // bake proceeds with whatever the player already owns. Interactive
+            // callers still receive the oven offer and may build one.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C060" && payload["type"] == "c060_before_bake_build" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"build": null}),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,

@@ -386,6 +386,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterHarvestBakeGain { .. }
         | CardEffect::BeforeBakeBreadOptionalExchange { .. }
         | CardEffect::AfterBakeBreadOptionalExchange { .. }
+        | CardEffect::BeforeBakeBuildMajorImprovement { .. }
         | CardEffect::HarvestFieldGain { .. }
         | CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. }
         | CardEffect::AfterHarvestGain { .. }

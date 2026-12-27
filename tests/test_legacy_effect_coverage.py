@@ -69,7 +69,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerPlaceOnCard", "AfterWorkerPlowExtraFromCard", "AfterWorkerRoundGatedGain", "AfterWorkerScheduleFood", "AfterWorkerSpacePlayOccupationIfLessonsOccupied", "AfterWorkerSpaceBakeBread", "AfterWorkerSpaceBuildRooms",
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpaceOptionalImprovementAction", "AfterWorkerSpacePayFoodRepeatImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
-    "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
+    "BeforeBakeBreadOptionalExchange", "BeforeBakeBuildMajorImprovement", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
     # B146 pays with a hand card after a space use; the on-play projection has neither.
     "AfterWorkerOptionalDiscardForBuildingResource",
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.

@@ -74,7 +74,7 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Fail-closed: V08 return_improvement engine contract, initiating Bake Bread without an existing baking improvement, nested immediate Bake Bread chaining, and oven card tag remain unresolved."
+      "notes": "Implemented: C060 unlocks Grain Utilization with an affordable market oven and the offer resolves in the before-work stage; the baked action reuses the new oven without re-triggering C060. Only the oven card tag remains unresolved, so the case stays review_status needs_resolution."
     }
   ]
 }
