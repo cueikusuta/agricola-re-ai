@@ -608,6 +608,48 @@ impl HarvestWork {
             .project_harvest_after_final_work(feeding)
     }
 
+    /// Quote only the actual C070 source field's harvest, not vegetables in
+    /// stock or on another field. The cloned card-field receipt must match
+    /// the real unconverted field projection, including the last crop.
+    fn feeding_preview_with_c070_receipt(&self, game: &Game) -> Result<(PublicState, u32), String> {
+        let mut projected = self.final_work_projection(game)?;
+        projected.prepare_pre_harvest()?;
+        let owner = &projected.public.players[0];
+        let quote = if game.card_set.definition("C070").is_some()
+            && owner.played_cards.iter().any(|id| id == "C070")
+            && !owner.c108_next_harvest_skip.armed
+        {
+            let mut clone = owner.clone();
+            let receipt: u32 = crate::card_field::harvest_card_fields(&mut clone)
+                .iter()
+                .filter(|event| {
+                    event.card_id == "C070"
+                        && event.crop == crate::card_field::CardFieldCrop::Vegetable
+                })
+                .map(|event| event.amount)
+                .sum();
+            Some((clone, receipt))
+        } else {
+            None
+        };
+        let preview = projected.project_harvest_after_preparation(None)?;
+        let count = quote.map_or(0, |(expected, receipt)| {
+            let field = |player: &crate::model::Player| {
+                player
+                    .card_fields
+                    .iter()
+                    .find(|field| field.spec.card_id == "C070")
+                    .cloned()
+            };
+            if field(&expected) == field(&preview.players[0]) {
+                receipt
+            } else {
+                0
+            }
+        });
+        Ok((preview, count))
+    }
+
     fn final_work_projection(&self, game: &Game) -> Result<Game, String> {
         match self {
             Self::Ordinary(action) => game.preview_final_work_for_harvest(action, None, None, None),
@@ -2968,11 +3010,17 @@ impl Session {
                     .unwrap_or(Value::Null)
             }
             Some(PendingHarvest::Feeding(action)) => action
-                .preview(&self.game, None)
+                .feeding_preview_with_c070_receipt(&self.game)
                 .ok()
-                .map(|preview| {
-                    serde_json::to_value(crate::hints::feeding_hints(&preview.players[0]))
-                        .unwrap_or(Value::Null)
+                .map(|(preview, c070_receipt)| {
+                    let mut hints = serde_json::to_value(crate::hints::feeding_hints(
+                        &preview.players[0],
+                    ))
+                    .unwrap_or(Value::Null);
+                    if c070_receipt > 0 {
+                        hints["c070_harvested_vegetables"] = json!(c070_receipt);
+                    }
+                    hints
                 })
                 .unwrap_or(Value::Null),
             _ => Value::Null,
