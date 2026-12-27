@@ -2193,7 +2193,8 @@ pub enum CardEffect {
         plow_fields: u32,
     },
     /// C093 / C130: after using either space of `pair`, optionally place `give_amount` of
-    /// `give_good` onto the other space and immediately place another worker.
+    /// `give_good` from the general supply onto the other space and immediately place
+    /// another worker.
     AfterWorkerSpacePlaceOnOtherAndExtraWorker {
         card_id: String,
         pair: crate::accum_hetero_ops::SpacePair,
