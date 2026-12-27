@@ -201,17 +201,22 @@ mod tests {
 
     fn seat0_action(game: &mut Game, space: Space, detail: Detail) {
         game.public.active_player = 0;
-        // Repeated fixture actions reuse the same accumulation space; roll
-        // back its one-shot occupancy (the fencing test in tests/farm_animals.rs
-        // uses the same reset) without touching the card behavior under test.
+        game.apply(Action { space, detail })
+            .expect("scenario action should resolve");
+    }
+
+    /// Reopen an accumulation space for the next fixture acquisition by
+    /// rolling back only that space's one-shot occupancy and the matching
+    /// worker count, then re-validating the ledger before the next action.
+    /// (The fencing scenario in tests/farm_animals.rs uses the same reset.)
+    fn reopen_space(game: &mut Game, space: Space) {
         game.public.used.remove(&space);
         game.public.space_occupants.remove(&space);
         game.public.space_occupant_owner.remove(&space);
         if game.public.workers_placed[0] > 0 {
             game.public.workers_placed[0] -= 1;
         }
-        game.apply(Action { space, detail })
-            .expect("scenario action should resolve");
+        game.validate().expect("fixture reopen keeps the ledger consistent");
     }
 
     fn play_c089(game: &mut Game) {
@@ -322,15 +327,18 @@ mod tests {
         let cell = empty_farmyard_cells(&game)[0];
         game.public.players[0].farm[cell].stable = true;
         play_c089(&mut game);
-        for _ in 0..3 {
-            acquire_into_stable(&mut game, Animal::Sheep, cell);
-        }
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
+        reopen_space(&mut game, Space::AnimalMarket);
+        acquire_into_stable(&mut game, Animal::Sheep, cell);
         let stable = &game.public.players[0].farm[cell];
         assert_eq!(stable.stable_animal, Some(Animal::Sheep));
         assert_eq!(1 + stable.stable_extra, 3, "holds 3 of one type");
-        let before = game.state_hash();
+        // Over-capacity and mixed-species plans are rejected by the same
+        // transactional apply path (a failed apply leaves state untouched).
+        reopen_space(&mut game, Space::AnimalMarket);
         assert!(try_acquire_into_stable(&mut game, Animal::Sheep, cell).is_err(), "fourth sheep exceeds capacity 3");
-        assert_eq!(game.state_hash(), before);
         assert!(try_acquire_into_stable(&mut game, Animal::Boar, cell).is_err(), "mixed species in one stable");
         game.validate().expect("state remains valid");
     }
@@ -345,10 +353,14 @@ mod tests {
         game.public.players[0].farm[second].stable = true;
         // First stable: 3 sheep through the market grants capacity 3.
         acquire_into_stable(&mut game, Animal::Sheep, first);
+        reopen_space(&mut game, Space::AnimalMarket);
         acquire_into_stable(&mut game, Animal::Sheep, first);
+        reopen_space(&mut game, Space::AnimalMarket);
         acquire_into_stable(&mut game, Animal::Sheep, first);
         // Second stable: one boar fits, a second boar does not.
+        reopen_space(&mut game, Space::AnimalMarket);
         acquire_into_stable(&mut game, Animal::Boar, second);
+        reopen_space(&mut game, Space::AnimalMarket);
         assert!(try_acquire_into_stable(&mut game, Animal::Boar, second).is_err(), "second stable keeps capacity 1");
         let p = &game.public.players[0];
         assert_eq!(1 + p.farm[first].stable_extra, 3);

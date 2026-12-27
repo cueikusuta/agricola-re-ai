@@ -56,6 +56,7 @@
                                      "gain_cattle":  1
                                  },
                       "expected":  {
+                                       "review_status":  "needs_resolution",
                                        "stable_animal":  "sheep",
                                        "stable_capacity":  3,
                                        "mixed_species":  "rejected"
