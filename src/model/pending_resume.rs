@@ -130,6 +130,20 @@ impl Game {
         )
     }
 
+    pub(crate) fn preview_resume_livestock_double(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::ChooseAnimalDouble { source_card, .. } if source_card == "E138")
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if completion.action.space == space)
+        }) {
+            return Err("expected an E138 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(resolution, RoomEventSource::PostWorkBeforeHarvest(space))
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,

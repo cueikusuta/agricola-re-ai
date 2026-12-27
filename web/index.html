@@ -991,6 +991,14 @@ if(decision.type==="b097_play"){
     $("actions").append(b);
    }
   }
+ }else if(decision.type==="e138_animal_double"){
+  $("notice").textContent="家畜の専門家：増やす家畜を1種類選んでください。";
+  for(const [index,[animal,amount]] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=animals[animal]+amount+"頭を得る";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e138_option:index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="wares_salesman"){
   $("notice").textContent="セールスマン："+cardLabel(decision.converter)+"で得る資材を1種類選んでください。葦1も得ます。";
   for(const [index,option] of decision.options.entries()){
