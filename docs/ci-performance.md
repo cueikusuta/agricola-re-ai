@@ -22,7 +22,8 @@
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
 | `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
 | その他の未登録パス | 実行 | 実行 | 通常 | 実行 |
-| `workflow_dispatch`、`merge_group` | 実行 | 実行 | 通常 | 実行 |
+| `workflow_dispatch`（既定）、`merge_group` | 実行 | 実行 | 通常 | 実行 |
+| `workflow_dispatch` で `data_specs_only=true`（台帳同期PR用） | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
