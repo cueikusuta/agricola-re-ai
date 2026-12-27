@@ -582,6 +582,64 @@ fn d084_fails_when_no_pasture_room() {
     assert_eq!(p.supply.vegetable, 1); // not consumed
 }
 
+#[test]
+fn d084_e012_uses_compatible_occupied_stable_capacity() {
+    let plan = FeedingPlan {
+        d084_animal: Some(Animal::Sheep),
+        ..Default::default()
+    };
+    for (bedding, extra, stable_species, expected) in [
+        (true, 0, Animal::Sheep, true),
+        (false, 0, Animal::Sheep, false),
+        (true, 1, Animal::Sheep, false),
+        (true, 0, Animal::Boar, false),
+    ] {
+        let mut player = make_player_with_cards(&["D084"]);
+        if bedding {
+            player.played_cards.push("E012".to_owned());
+        }
+        player.supply.vegetable = 1;
+        player.pet = Some(Animal::Sheep);
+        player.farm[3].stable = true;
+        player.farm[3].stable_animal = Some(stable_species);
+        player.farm[3].stable_extra = extra;
+        let before = player.animal_count(Animal::Sheep);
+        let mut players = [player];
+        execute_harvest_feeding_exchanges(
+            &mut players,
+            &[plan.clone()],
+            &[None],
+            &card_defs(),
+        )
+        .unwrap();
+        let owner = &players[0];
+        assert_eq!(owner.supply.vegetable, 1 - u32::from(expected));
+        assert_eq!(owner.animal_count(Animal::Sheep), before + u32::from(expected));
+        assert_eq!(owner.farm[3].stable_animal, Some(stable_species));
+        assert_eq!(owner.farm[3].stable_extra, extra + u32::from(expected));
+    }
+}
+
+#[test]
+fn d084_e012_preserves_existing_empty_stable_priority() {
+    let mut player = make_player_with_cards(&["D084", "E012"]);
+    player.supply.vegetable = 1;
+    player.farm[3].stable = true;
+    player.farm[3].stable_animal = Some(Animal::Sheep);
+    player.farm[4].stable = true;
+    let plan = FeedingPlan {
+        d084_animal: Some(Animal::Sheep),
+        ..Default::default()
+    };
+    let mut players = [player];
+    execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
+    let owner = &players[0];
+    assert_eq!(owner.supply.vegetable, 0);
+    assert_eq!(owner.farm[3].stable_extra, 0);
+    assert_eq!(owner.farm[4].stable_animal, Some(Animal::Sheep));
+    assert_eq!(owner.animal_count(Animal::Sheep), 2);
+}
+
 /// E153 石の彫刻家: 1 stone -> 1 food + 1 bonus point, exactly once per
 /// harvest (spec case E153-normal: stone -1, food +1, bonus_points +1).
 #[test]

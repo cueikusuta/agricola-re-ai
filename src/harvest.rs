@@ -3308,7 +3308,8 @@ fn apply_a061_winnowing_fan(
 
 /// Place one `animal` into the first pasture holding this species (or an
 /// empty pasture) with free capacity, else into the first empty unfenced
-/// stable cell. Returns false when there is no room: the calling exchange
+/// stable cell or an occupied compatible stable with spare capacity.
+/// Returns false when there is no room: the calling exchange
 /// then resolves to nothing (no animal is taken).
 fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
     let capacities: Vec<u32> = player
@@ -3323,15 +3324,16 @@ fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
             return true;
         }
     }
-    if let Some(i) = player
-        .farm
-        .iter()
-        .position(|c| c.stable && matches!(c.tile, Tile::Empty) && c.stable_animal.is_none())
-    {
-        player.farm[i].stable_animal = Some(animal);
-        return true;
-    }
-    false
+    let stable = (0..player.farm.len())
+        .find(|i| {
+            player.farm[*i].stable_animal.is_none()
+                && player.unfenced_stable_free_for(*i, animal) > 0
+        })
+        .or_else(|| {
+            (0..player.farm.len())
+                .find(|i| player.unfenced_stable_free_for(*i, animal) > 0)
+        });
+    stable.is_some_and(|i| player.try_place_unfenced_stable(i, animal))
 }
 
 #[cfg(test)]

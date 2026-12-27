@@ -298,6 +298,161 @@ mod stable_rearrangement_tests {
     use crate::model::{Config, Game, RoundCard};
 
     #[test]
+    fn actual_e012_d084_round_seven_feeding_uses_resident_stable_slot() {
+        use crate::breeding::{BirthDestination, BreedingPlan};
+        use crate::harvest::{FeedingPlan, HarvestDetailPolicy};
+        use crate::model::Observation;
+
+        struct Exchange(bool);
+        impl HarvestDetailPolicy for Exchange {
+            fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+                FeedingPlan {
+                    d084_animal: (self.0 && obs.player_id == 0).then_some(Animal::Sheep),
+                    ..Default::default()
+                }
+            }
+            fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+                let mut plan = BreedingPlan::simple(&obs.public.players[obs.player_id]);
+                // Separate acquisition from birth: decline the same legal
+                // sheep birth whether or not the feeding exchange filled the slot.
+                for choice in &mut plan.births {
+                    choice.destination = BirthDestination::Discard;
+                }
+                plan
+            }
+        }
+
+        let set = card_set_for_game(3, true);
+        let featured = ["D084", "E012"];
+        assert!(featured.iter().all(|id| set.definition(id).is_some()));
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let g = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 3,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                [RoundCard::GrainUtilization, RoundCard::SheepMarket]
+                    .into_iter()
+                    .all(|card| {
+                        g.public.revealed.contains(&card)
+                            || g.hidden_round_deck.iter().rev().take(2).any(|c| *c == card)
+                    })
+                    .then_some(g)
+            })
+            .expect("legal revealed sow and sheep market");
+        let work = |g: &mut Game, seat, space, detail| {
+            assert_eq!(g.public.active_player, seat);
+            g.apply(Action { space, detail }).unwrap();
+        };
+        let round = |g: &mut Game, first: (Space, Detail), second: (Space, Detail)| {
+            work(g, 0, first.0, first.1);
+            work(g, 1, Space::Fishing, Detail::None);
+            work(g, 2, Space::ClayPit, Detail::None);
+            work(g, 0, second.0, second.1);
+            work(g, 1, Space::Grove, Detail::None);
+            work(g, 2, Space::Hollow, Detail::None);
+        };
+        round(
+            &mut game,
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: "D084".into() }),
+            (Space::Farmland, Detail::Plow { cell: 2 }),
+        );
+        assert_eq!(game.public.players[0].pet, Some(Animal::Sheep));
+        round(
+            &mut game,
+            (Space::GrainSeeds, Detail::None),
+            (Space::Forest, Detail::None),
+        );
+        round(
+            &mut game,
+            (
+                Space::GrainUtilization,
+                Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+        );
+        round(
+            &mut game,
+            (Space::MeetingPlace, Detail::PlayMinor { card_id: "E012".into() }),
+            (
+                Space::FarmExpansion,
+                Detail::Build { rooms: vec![], stables: vec![3] },
+            ),
+        );
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        assert!(sheep >= 1);
+        let mut market = AnimalPlan::discard_all(Animal::Sheep, sheep - 1);
+        market.to_stables = vec![3];
+        round(
+            &mut game,
+            (Space::DayLaborer, Detail::None),
+            (Space::SheepMarket, Detail::Animals(market)),
+        );
+        round(
+            &mut game,
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+        );
+        assert_eq!(game.public.round, 7);
+        work(&mut game, 0, Space::VegetableSeeds, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 2, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::Grove, Detail::None);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.vegetable, 1);
+        assert!(owner.supply.food >= 4);
+        assert_eq!(owner.animal_count(Animal::Sheep), 2);
+        assert_eq!(owner.farm[3].stable_extra, 0);
+        for exchange in [false, true] {
+            let mut branch = game.clone();
+            branch
+                .apply_with_harvest_policy(
+                    Action { space: Space::Hollow, detail: Detail::None },
+                    &Exchange(exchange),
+                )
+                .unwrap();
+            assert_eq!(branch.public.round, 8);
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.supply.vegetable, 1 - u32::from(exchange));
+            assert_eq!(owner.farm[3].stable_extra, u32::from(exchange));
+            assert_eq!(owner.animal_count(Animal::Sheep), 2 + u32::from(exchange));
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
+    #[test]
     fn actual_e012_e083_start_empty_stable_then_birth_and_grant_share_it() {
         let set = card_set_for_game(3, true);
         assert!(set.definition("E012").is_some());
