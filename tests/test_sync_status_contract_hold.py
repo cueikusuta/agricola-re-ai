@@ -13,10 +13,10 @@ class StatusContractHold(unittest.TestCase):
     def test_c137_is_preserved_for_review(self):
         self.assertEqual(
             preserve_status_contract(
-                "C137", "not_started", "not_started", "in_progress",
+                "C137", "tested", "tested", "in_progress",
                 "runtime_and_executed_test_evidence_unknown",
             ),
-            ("not_started", "protected_status_contract"),
+            ("tested", "protected_status_contract"),
         )
 
     def test_unrelated_rows_keep_normal_synchronization(self):
@@ -29,9 +29,9 @@ class StatusContractHold(unittest.TestCase):
         )
 
     def test_conflicting_protected_contract_fails_closed(self):
-        for ledger, spec in [("not_started", "in_progress"),
-                             ("in_progress", "not_started"),
-                             ("in_progress", "in_progress")]:
+        for ledger, spec in [("tested", "in_progress"),
+                             ("in_progress", "tested"),
+                             ("not_started", "not_started")]:
             with self.subTest(ledger=ledger, spec=spec):
                 with self.assertRaisesRegex(ValueError, "c137.rs"):
                     preserve_status_contract(
@@ -42,7 +42,7 @@ class StatusContractHold(unittest.TestCase):
 class StatusContractSyncIntegration(unittest.TestCase):
     def sync_two_rows(self, c137_status, *, report_only):
         rows = [
-            {"card_id": "C137", "implementation_status": "not_started"},
+            {"card_id": "C137", "implementation_status": "tested"},
             {"card_id": "C138", "implementation_status": "not_started"},
         ]
         specs = {}
@@ -56,7 +56,7 @@ class StatusContractSyncIntegration(unittest.TestCase):
             {"card_id": card, "in_default_registry": True, "variants": []}
             for card in specs
         ]
-        index = Mock(defined=set(specs), tested=set(specs))
+        index = Mock(defined=set(specs), tested=set())
         ledger_path = Mock(spec=Path)
         output = io.StringIO()
         errors = io.StringIO()
@@ -83,11 +83,11 @@ class StatusContractSyncIntegration(unittest.TestCase):
         return result, rows, output.getvalue(), errors.getvalue()
 
     def test_actual_sync_reports_c137_hold_and_other_status_change(self):
-        result, rows, output, _ = self.sync_two_rows("not_started", report_only=True)
+        result, rows, output, _ = self.sync_two_rows("tested", report_only=True)
         self.assertEqual(result, 0)
-        self.assertEqual(rows[0]["implementation_status"], "not_started")
+        self.assertEqual(rows[0]["implementation_status"], "tested")
         self.assertEqual(rows[1]["implementation_status"], "in_progress")
-        self.assertIn("要確認 C137: static=tested reason=protected_status_contract", output)
+        self.assertIn("要確認 C137: static=implemented reason=protected_status_contract", output)
         self.assertNotIn("仕様 C137:", output)
         self.assertIn("仕様 C138: not_started -> in_progress", output)
 
