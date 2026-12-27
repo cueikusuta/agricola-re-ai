@@ -779,6 +779,7 @@ impl HarvestWork {
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
+                            || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1252,6 +1253,12 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game
+        .pending()
+        .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+    {
+        return game.preview_resume_c152_interrupt(choice, space);
+    }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);
     }
@@ -1619,6 +1626,120 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+// The engine's existing C152 resolution is authoritative. Offer only choices
+// that actually succeed after the food gift, including any occupation cost or
+// prerequisite and the native rollback on unsupported nested choices.
+fn c152_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    let PendingKind::C152PuppeteerInterrupt { actor_seat, .. } = &pending.kind else {
+        return None;
+    };
+    if pending.player != 0 {
+        return None;
+    }
+    let mut choices = Vec::new();
+    for card_id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::Occupation {
+            continue;
+        }
+        let mut options = vec![(
+            Detail::PlayOccupation {
+                card_id: card_id.clone(),
+            },
+            json!({"text":if matches!(card_id.as_str(),"B113"|"B141"|"C085") {"追加の支払いをせず職業を出す"} else {"職業を出す"}}),
+        )];
+        let mut add = |index, hint| {
+            options.push((
+                Detail::PlayOccupationChoice {
+                    card_id: card_id.clone(),
+                    option: index,
+                },
+                hint,
+            ))
+        };
+        match card_id.as_str() {
+            "B113" => {
+                add(0, json!({"text":"食料1を払って麦1"}));
+                add(1, json!({"text":"食料3を払って野菜1"}));
+            }
+            "B141" => {
+                for (i, tier) in crate::cards::B141_TIERS.iter().enumerate() {
+                    add(
+                        i,
+                        json!({"text":format!("レンガ{}を払って麦{}",tier.clay_cost(),tier.grain_gain())}),
+                    );
+                }
+            }
+            "C085" => add(0, json!({"text":"麦1・食料2を払って住居枠を得る"})),
+            _ => {}
+        }
+        for effect in &card.effects {
+            match effect {
+                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                    max_round,
+                    goods,
+                } if game.public.round <= *max_round => {
+                    for (index, good) in goods.iter().enumerate() {
+                        add(index, json!({"double":good}));
+                    }
+                }
+                crate::cards::CardEffect::OnPlayChoiceGain { options } if card_id == "E125" => {
+                    for (index, choice) in options.iter().enumerate() {
+                        add(index, json!({"good":choice.good,"amount":choice.amount}));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (detail, hint) in options {
+            let answer = PendingResolution::C152PuppeteerInterrupt {
+                detail: Some(detail.clone()),
+            };
+            let mut probe = game.clone();
+            if probe.resolve_pending_and_resume(answer).is_ok() {
+                choices.push(json!({"detail":detail,"card_id":card_id,"hint":hint}));
+            }
+        }
+    }
+    Some(json!({"type":"c152_puppeteer_interrupt","decision_id":id,
+        "actor":actor_seat,"cost_food":1,"options":choices}))
+}
+fn c152_answer(
+    game: &Game,
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|v| v.len() == 2) {
+        return Err("提示された職業または辞退を選んでください。".into());
+    }
+    let offer = c152_offer(game, pending, id).ok_or("現在の人形使いの選択ではありません。")?;
+    let index: Option<usize> = serde_json::from_value(
+        input
+            .get("choice_index")
+            .cloned()
+            .ok_or("職業を選ぶか、辞退してください。")?,
+    )
+    .map_err(|_| "提示された職業を選んでください。")?;
+    let detail = match index {
+        None => None,
+        Some(index) => Some(
+            serde_json::from_value(
+                offer["options"]
+                    .as_array()
+                    .and_then(|v| v.get(index))
+                    .ok_or("提示された職業ではありません。")?["detail"]
+                    .clone(),
+            )
+            .map_err(|_| "職業の選択が不正です。")?,
+        ),
+    };
+    Ok(PendingResolution::C152PuppeteerInterrupt { detail })
+}
+
 fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_c138_day_laborer_offer() {
         return None;
@@ -1822,6 +1943,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             _ => None,
         };
     }
+    if let Some(offer) = c152_offer(game, decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
@@ -2002,6 +2126,12 @@ impl Session {
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
             if game
                 .pending()
+                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+            {
+                return Err("相手の手を取り消せません。辞退を選んでください。".into());
+            }
+            if game
+                .pending()
                 .and_then(crate::paper_knife::web_offer)
                 .is_some()
             {
@@ -2051,6 +2181,12 @@ impl Session {
                     .ok_or("家畜の置き先を指定してください。")?;
                 PendingResolution::ChooseAnimalPlacement { plan }
             }
+            Some("c152_puppeteer_interrupt") => c152_answer(
+                game,
+                input,
+                game.pending().ok_or("人形使いの選択がありません。")?,
+                *id,
+            )?,
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
@@ -2848,6 +2984,39 @@ impl Session {
     }
 
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
+        if self.game.public.active_player != 0
+            && action.space == Space::TravelingPlayers
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C152")
+        {
+            let (step, _) = self.game.probe_action(&action)?;
+            if matches!(&step,Transition::Paused(p) if p.player==0 && matches!(&p.kind,PendingKind::C152PuppeteerInterrupt {..}))
+            {
+                if self.game.will_harvest_after_work() {
+                    let mut staged = self.game.clone();
+                    let Transition::Paused(p) = staged.apply_with_decisions(action.clone())? else {
+                        return Err("人形使いの選択を再現できません。".into());
+                    };
+                    if p.player != 0
+                        || !matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                    {
+                        return Err("人形使いの選択を再現できません。".into());
+                    }
+                    self.pending = Some(PendingHarvest::PostWorkSequence {
+                        game: Box::new(staged),
+                        action,
+                        answers: Vec::new(),
+                        offer_id: None,
+                    });
+                    self.bind_stage_id();
+                } else {
+                    self.game.apply_with_decisions(action)?;
+                }
+                return Ok(());
+            }
+        }
         if self.stage_e167_final_worker(&action)? {
             return Ok(());
         }
@@ -3443,6 +3612,14 @@ impl Session {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
+                if pending.player != 0
+                    && matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                {
+                    self.game.resolve_pending_and_resume(
+                        PendingResolution::C152PuppeteerInterrupt { detail: None },
+                    )?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -3685,6 +3862,8 @@ impl Session {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
                 },
+                PendingKind::C152PuppeteerInterrupt { .. } =>
+                    c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if c138_offer(pending, pending.id).is_some() => {
                     c138_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -7035,6 +7214,14 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
+            let answer = c152_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
