@@ -2696,6 +2696,26 @@ impl Session {
                         "cells": cells,
                     })
                 },
+                PendingKind::MajorOrMinorImprovementAction { options, declinable, .. }
+                    if pending.player == 0 && crate::returning_home::is_d102_minor_child(pending) =>
+                {
+                    let minor_options = options
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, option)| match option {
+                            crate::pending::MajorOrMinorOption::Minor { card_id, cost } => {
+                                Some(json!({"index": index, "card_id": card_id, "cost": cost}))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    json!({
+                        "type": "d102_minor_improvement",
+                        "decision_id": pending.id,
+                        "options": minor_options,
+                        "declinable": declinable,
+                    })
+                },
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
                     use crate::round_boundary::{acquirer_offer, RoundBoundaryOfferKind};
                     match acquirer_offer(pending).map(|offer| offer.kind) {
@@ -5376,6 +5396,40 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_d102_minor_child(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の小進歩の選択ではありません。".into());
+            }
+            let PendingKind::MajorOrMinorImprovementAction { options, declinable, .. } =
+                &pending.kind
+            else {
+                return Err("小進歩の選択がありません。".into());
+            };
+            let option = match input.get("option") {
+                Some(Value::Null) if *declinable => None,
+                Some(value) => {
+                    let index = value
+                        .as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("小進歩を選ぶか、辞退してください。")?;
+                    if !matches!(
+                        options.get(index),
+                        Some(crate::pending::MajorOrMinorOption::Minor { .. })
+                    ) {
+                        return Err("その小進歩は選択できません。".into());
+                    }
+                    Some(index)
+                }
+                None => return Err("小進歩を選ぶか、辞退してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            )?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

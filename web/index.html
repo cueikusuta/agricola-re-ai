@@ -1199,6 +1199,31 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,ale_benches});
    $("actions").append(b);
   }
+ }else if(decision.type==="return_stable_for_minor"){
+  $("notice").textContent="厩の見本作り：空いている厩を1つ返すと木材1・小麦1・食料1を得て、小進歩を出せます。";
+  for(const cell of decision.cells){
+   const b=document.createElement("button");b.type="button";b.id="d102Return_"+cell;
+   b.textContent="マス"+cell+"の厩を返す";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,return_stable_cell:cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="d102ReturnDecline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id});
+  $("actions").append(decline);
+ }else if(decision.type==="d102_minor_improvement"){
+  $("notice").textContent="厩の見本作り：出す小進歩を選んでください。";
+  for(const choice of decision.options){
+   const b=document.createElement("button");b.type="button";b.id="d102Minor_"+choice.index;
+   const cost=Object.entries(choice.cost??{}).map(([good,n])=>(goods[good]??good)+n).join("＋");
+   b.textContent=cardLabel(choice.card_id)+(cost?"（"+cost+"）":"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:choice.index});
+   $("actions").append(b);
+  }
+  if(decision.declinable){
+   const decline=document.createElement("button");decline.type="button";decline.id="d102MinorDecline";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+   $("actions").append(decline);
+  }
  }else if(decision.type==="night_school"){
   $("notice").textContent=decision.source_card==="D097"?"無心する学生：職業コストなしで職業を1枚出すか、辞退してください。":"夜学生：食料1で職業を1枚出すか、辞退してください。";
   for(const [occupation,choice] of decision.options.entries()){
