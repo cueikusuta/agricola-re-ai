@@ -3162,3 +3162,12 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - RulesPal による設計者裁定の要約 D9（2022-10-24、Ponton / Uwe）: ラウンド間にも anytime 効果を使える一時期間がある。
 - 確定: anytime は自分の手番外（他プレイヤーの手番中）・収穫中・ラウンド間でも使える。ただし解決中のアクションや、そのための pending decision は中断できない。2026-12-27 の「保留決定中も可」は解決中でない保留に限る。
 - エンジン現状: ActionWindow は C094 を所有者の OwnTurnBeforeWork / OwnTurnAfterWork でのみ提示し、他者手番・収穫・ラウンド間の窓は未配線。仕様の unresolved_fields に記録し、実装完了とはしない。
+
+## 2026-12-28 C104 コレクター（Collector）— 5回目以降使用裁定の仕様同期
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した C104 の5回目以降使用の暫定裁定を、仕様 JSON と契約へ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: C104 の専用アクションスペースは5回目以降も使用でき、その場合は物乞い1枚のみを得て品物は0個とする（MQ-13 暫定）。一次出典はなく、現行暫定の維持を明示的に選択したもの。
+- **仕様同期**: `data/bga-card-specs/C104.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。契約の第5使用ケースを `C104-fifth-use-begging-only` に更新した。
+- **実装ギャップ**: 現行エンジンはカード専用アクションスペース、物乞い付与、使用回数、10種品物からの別種選択を実装済みだが、5回目の使用を `UsesExhausted` で拒否する。5回目以降を物乞い1枚・品物0個で許可する変更は未実装であり、`implementation_status=in_progress` と `src/cards/per_card/c104.rs` のコメントで追跡する。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
