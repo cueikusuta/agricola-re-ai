@@ -1176,6 +1176,18 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="d027_retraining_swap"){
+  $("notice").textContent="再教育：改築手番の終わりに大きい進歩を交換できます。";
+  const swaps={JoineryToPottery:improvements.joinery+" → "+improvements.pottery,PotteryToBasketry:improvements.pottery+" → "+improvements.basketry};
+  for(const [option,swap] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.id="d027Swap_"+option;
+   b.textContent=swaps[swap]||swap;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="d027Decline";
+  decline.textContent="辞退";decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});
+  $("actions").append(decline);
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){

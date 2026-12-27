@@ -8128,3 +8128,121 @@ fn c071_actual_e058_skip_does_not_offer_sow_for_unrealized_births() {
         );
     }
 }
+
+
+fn d027_real_web_before_renovation(source:crate::model::Improvement,final_worker:bool)->Game {
+    use crate::cards::{card_set_for_game,CardDefinition,CardKind,CardSet,PostPlayDestination};
+    use crate::model::Improvement;
+    let actual=card_set_for_game(2,true).definition("D027").unwrap().clone();
+    let mut definitions=vec![actual];
+    let mut hands=vec![Vec::new();2];
+    hands[0].push("D027".into());
+    for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+        for (seat,hand) in hands.iter_mut().enumerate() {
+            let count=if kind==CardKind::MinorImprovement && seat==0 {6} else {7};
+            for index in 0..count {
+                let id=format!("D027_WEB_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {id:id.clone(),kind,cost:vec![],points:0,effects:vec![],
+                    use_limit:None,post_play:PostPlayDestination::PlayedArea});
+                hand.push(id);
+            }
+        }
+    }
+    let mut game=Game::with_cards_and_hands_with_start_player(
+        Config {players:2,seed:3046,additional_action_space_enabled:false},
+        CardSet {definitions},hands,0,
+    ).unwrap();
+    let card=game.cards.hands[0].iter().find(|id|game.card_set.definition(id).is_some_and(|c|c.kind==CardKind::Occupation)).unwrap().clone();
+    a129_use_space(&mut game,0,Space::Lessons,Detail::PlayOccupation {card_id:card});
+    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    a129_use_space(&mut game,0,Space::MeetingPlace,Detail::PlayMinor {card_id:"D027".into()});
+    a129_use_space(&mut game,1,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,0,if source==Improvement::Joinery {Space::Forest}else{Space::ClayPit},Detail::None);
+    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    a129_use_space(&mut game,0,Space::ResourceMarket,Detail::None);
+    a129_use_space(&mut game,1,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,0,Space::ResourceMarket,Detail::None);
+    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    a129_use_space(&mut game,0,Space::ClayPit,Detail::None);
+    a129_use_space(&mut game,1,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,0,Space::MajorImprovement,Detail::Buy {improvement:source,instant_bake:0});
+    a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    a129_use_space(&mut game,0,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,1,Space::Forest,Detail::None);
+    assert_eq!(game.public.round,5);
+    a129_use_space(&mut game,0,Space::ClayPit,Detail::None);
+    a129_use_space(&mut game,1,Space::Forest,Detail::None);
+    a129_use_space(&mut game,0,Space::ReedBank,Detail::None);
+    a129_use_space(&mut game,1,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,0,Space::DayLaborer,Detail::None);
+    a129_use_space(&mut game,1,Space::Forest,Detail::None);
+    a129_use_space(&mut game,0,Space::Fishing,Detail::None);
+    a129_use_space(&mut game,1,if final_worker {Space::MeetingPlace}else{Space::ClayPit},Detail::None);
+    assert_eq!(game.public.round,7);
+    if final_worker {
+        a129_use_space(&mut game,1,Space::Forest,Detail::None);
+        a129_use_space(&mut game,0,Space::DayLaborer,Detail::None);
+        a129_use_space(&mut game,1,Space::Fishing,Detail::None);
+    }
+    assert_eq!(game.public.active_player,0);
+    assert_eq!(game.will_harvest_after_work(),final_worker);
+    assert!(game.public.players[0].improvements.contains(&source));
+    assert!(game.public.players[0].played_cards.iter().any(|id|id=="D027"));
+    game
+}
+
+#[test]
+fn d027_real_web_both_swaps_native_save_and_last_harvest() {
+    use crate::model::Improvement;
+    use crate::anytime_free_action_ops::RetrainingSwap;
+    for (source,target,swap) in [(Improvement::Joinery,Improvement::Pottery,RetrainingSwap::JoineryToPottery),
+        (Improvement::Pottery,Improvement::Basketry,RetrainingSwap::PotteryToBasketry)] {
+        for final_worker in [false,true] {
+            let game=d027_real_web_before_renovation(source,final_worker);
+            let mut session=Session::new(game.config.clone()).unwrap();
+            session.game=game;
+            session.play(&json!({"space":Space::HouseRedevelopment,"detail":Detail::Renovate {
+                bonus_improvement:None,instant_bake:0,pastures:vec![],
+            }})).unwrap();
+            let offer=session.view()["decision"].clone();
+            assert_eq!(offer["type"],"d027_retraining_swap");
+            assert_eq!(offer["options"],json!([swap]));
+            if !final_worker {
+                let saved=session.export_save().unwrap();
+                let mut restored=Session::new(session.game.config.clone()).unwrap();
+                restored.import_save(&saved).unwrap();
+                assert_eq!(restored.view()["decision"],offer);
+                session=restored;
+            }
+            let id=offer["decision_id"].as_u64().unwrap();
+            for invalid in [json!({"decision_id":id+1,"option":0}),json!({"decision_id":id,"option":1}),
+                json!({"decision_id":id,"option":0,"swap":"bad"})] {
+                assert!(session.resolve_decision(&invalid).is_err());
+                assert_eq!(session.view()["decision"],offer);
+            }
+            for accept in [false,true] {
+                let mut branch=session.clone();
+                branch.resolve_decision(&json!({"decision_id":id,"option":accept.then_some(0)})).unwrap();
+                if final_worker {
+                    let Some(PendingHarvest::Feeding(work))=&branch.pending else {panic!("manual feeding expected");};
+                    let projected=work.preview(&branch.game,None).unwrap();
+                    assert_eq!(projected.players[0].improvements.contains(&source),!accept);
+                    assert_eq!(projected.players[0].improvements.contains(&target),accept);
+                    branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+                    let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding expected");};
+                    let projected=work.preview(&branch.game,Some(feeding)).unwrap();
+                    branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
+                    assert_eq!(branch.game.public.round,8);
+                }
+                assert_eq!(branch.game.public.players[0].improvements.contains(&source),!accept);
+                assert_eq!(branch.game.public.players[0].improvements.contains(&target),accept);
+                assert_eq!(branch.game.public.improvement_market.contains(&source),accept);
+                assert_eq!(branch.game.public.improvement_market.contains(&target),!accept);
+                let saved=branch.export_save().unwrap();
+                let mut replay=Session::new(branch.game.config.clone()).unwrap();
+                replay.import_save(&saved).unwrap();
+                assert_eq!(replay.game.public,branch.game.public);
+            }
+        }
+    }
+}

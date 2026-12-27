@@ -696,6 +696,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || matches!(&p.kind, PendingKind::AfterTurnRetrainingSwapOffer { .. })
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1110,6 +1111,9 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game.pending().is_some_and(|p| matches!(&p.kind, PendingKind::AfterTurnRetrainingSwapOffer { .. })) {
+        return game.preview_resume_d027_swap(choice,space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1259,8 +1263,28 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn d027_swap_view(decision: &PendingDecision,id:u64)->Option<Value> {
+    let PendingKind::AfterTurnRetrainingSwapOffer {source_card,options}=&decision.kind else {return None;};
+    if decision.player!=0 || source_card!="D027" {return None;}
+    Some(json!({"type":"d027_retraining_swap","source_card":source_card,"decision_id":id,"options":options}))
+}
+fn d027_swap_answer(input:&Value,decision:&PendingDecision,id:u64)->Result<PendingResolution,String> {
+    check_construction_id(input,id)?;
+    let offer=d027_swap_view(decision,id).ok_or("現在の再教育の交換ではありません。")?;
+    if !input.as_object().is_some_and(|input|input.len()==2) {
+        return Err("提示された交換または辞退を選んでください。".into());
+    }
+    let option:Option<usize>=serde_json::from_value(input.get("option").cloned().ok_or("交換または辞退を選んでください。")?)
+        .map_err(|_|"提示された交換を選んでください。")?;
+    if option.is_some_and(|i|offer["options"].as_array().is_none_or(|options|i>=options.len())) {
+        return Err("提示された交換ではありません。".into());
+    }
+    Ok(PendingResolution::AfterTurnRetrainingSwapOffer {option})
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer)=d027_swap_view(decision,id) {return Some(offer);}
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1420,6 +1444,9 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("d027_retraining_swap") => d027_swap_answer(
+                input,game.pending().ok_or("再教育の交換がありません。")?,*id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -2393,6 +2420,10 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player!=0 && matches!(&pending.kind,PendingKind::AfterTurnRetrainingSwapOffer {..}) {
+                    self.game.resolve_pending_and_resume(PendingResolution::AfterTurnRetrainingSwapOffer {option:None})?;
+                    continue;
+                }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
@@ -2841,6 +2872,8 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::AfterTurnRetrainingSwapOffer {..} =>
+                    d027_swap_view(pending,pending.id).unwrap_or(Value::Null),
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
@@ -4093,6 +4126,23 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection.pending().is_some_and(|p|d027_swap_view(p,p.id).is_some()) {
+            if self.game.will_harvest_after_work() {
+                let mut staged=self.game.clone();
+                let Transition::Paused(p)=staged.apply_with_decisions(action.clone())? else {
+                    return Err("再教育の交換を再現できません。".into());
+                };
+                if d027_swap_view(&p,p.id).is_none() {
+                    return Err("再教育の交換を再現できません。".into());
+                }
+                self.pending=Some(PendingHarvest::PostWorkSequence {
+                    game:Box::new(staged),action,answers:Vec::new(),offer_id:None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .and_then(|p| shelter_offer(&projection, p, 0))
@@ -5512,6 +5562,8 @@ impl Session {
                     &crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap(),
                 )?
             }
+            PendingKind::AfterTurnRetrainingSwapOffer {..} =>
+                d027_swap_answer(input,pending,pending.id)?,
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }

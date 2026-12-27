@@ -81,7 +81,6 @@ PENDING_KIND_ALLOWLIST = {
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
-    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
     "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
