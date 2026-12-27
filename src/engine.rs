@@ -3781,6 +3781,8 @@ impl Game {
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
+                        || crate::returning_home::is_d102_return_stable_offer(pending)
+                        || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer())
                 {

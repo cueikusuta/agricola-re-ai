@@ -1780,6 +1780,8 @@ fn finish_ordinary_harvest_before_final_bonus(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || crate::returning_home::is_ale_benches_offer(pending)
+            || crate::returning_home::is_d102_return_stable_offer(pending)
+            || crate::returning_home::is_d102_minor_child(pending)
             || pending.is_d132_exemption_offer()
         {
             return Ok(transition);
