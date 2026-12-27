@@ -2244,6 +2244,8 @@ if(retained.length){
   for(const cell of retained)add("畑 "+cell+" の小麦を残す","e112_"+cell,"checkbox",false);
 }
 const owner=state.harvest.preview.players[0];
+if(state.feeding_hints?.a059_exchange_optional){add("じゃがいも畝立て機：野菜1を食料6に交換する","a059Exchange","checkbox",false);}
+if(state.feeding_hints?.a059_exchange_mandatory){const note=document.createElement("p");note.textContent="じゃがいも畝立て機：野菜4以上なので、野菜1を食料6に必ず交換します。";$("fields").append(note);}
 const smuggler=owner.played_cards?.includes("E142")&&!owner.c108_next_harvest_skip?.armed;
 if(smuggler){
  const options=[["","交換しない"],["wood_for_grain","木材1 → 小麦1"],["grain_for_stone","小麦1 → 石材1"]];
@@ -2304,7 +2306,7 @@ const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
 if(mode==="feeding"){
  const e112=state.harvest?.e112_fields??[];
 const e142=[$("e142First")?.value,$("e142Second")?.value].filter(Boolean);
- return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...($("a059Exchange")?.checked?{a059_exchange:true}:{}),...($("d062Grain")&&num("d062Grain")>0?{d062_grain:num("d062Grain")}:{}),...($("c059Cook")?.checked?{c059_cook:true}:{}),...($("c109Cook")?.checked?{c109_cook:true}:{}),...($("d108Exchange")?.checked?{d108_exchange:true}:{}),...(e142.length?{e142_exchanges:e142}:{}),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
 }
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);

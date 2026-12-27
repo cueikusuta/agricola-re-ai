@@ -833,6 +833,41 @@ impl Game {
         Ok(())
     }
 
+    /// Project the existing A059 after-field transfer using the same standing
+    /// vegetable receipt predicate as native harvest, before feeding. The
+    /// ordinary field-phase helper remains unchanged for actual harvest and
+    /// previews without an explicit feeding choice.
+    pub(crate) fn harvest_fields_for_preview_with_plan(
+        &mut self,
+        plans: &[FeedingPlan],
+    ) -> Result<()> {
+        let has_a059 = self.card_set.enabled()
+            && self
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "A059"));
+        let vegetable_receipts: Vec<_> = if has_a059 {
+            self.public
+                .players
+                .iter()
+                .map(crate::cards::vegetable_yield)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.harvest_fields_with_plan(plans)?;
+        if has_a059 {
+            apply_a059_potato_ridger_after_fields(
+                &mut self.public.players,
+                &vegetable_receipts,
+                plans,
+                &self.card_set.definitions,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
     pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -1843,7 +1878,7 @@ impl Game {
             return self.project_harvest_through_feeding(plans);
         }
         self.apply_before_harvest_plans(plans)?;
-        self.harvest_fields_with_plan(plans)?;
+        self.harvest_fields_for_preview_with_plan(plans)?;
         self.feed_after_fields(plans)
     }
 
