@@ -1693,8 +1693,7 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
         return None;
     };
     if payload.get("type").and_then(Value::as_str) != Some("after_worker_optional")
-        || payload.get("action").and_then(Value::as_str)
-            != Some("place_on_other_and_extra_worker")
+        || payload.get("action").and_then(Value::as_str) != Some("place_on_other_and_extra_worker")
     {
         return None;
     }
