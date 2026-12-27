@@ -100,6 +100,30 @@
         "food_delta": -2,
         "wood_delta": 0
       }
+    },
+    {
+      "id": "E054-hearth-exchange",
+      "scope": "effect_only",
+      "setup": {
+        "clay": 1
+      },
+      "action": {
+        "play_improvement": {
+          "kind": "major",
+          "cost": [
+            {
+              "good": "clay",
+              "amount": 5
+            }
+          ],
+          "built_via": "return_fireplace"
+        },
+        "pay_extra": "clay"
+      },
+      "expected": {
+        "food_delta": 3,
+        "clay_delta": -1
+      }
     }
   ]
 }
