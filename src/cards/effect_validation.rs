@@ -146,6 +146,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomeCurator
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                         | CardEffect::AfterWorkerPairTakeOther { .. }
                         | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
@@ -228,6 +229,10 @@ pub(crate) fn has_invalid_card_structure(
                         // report the neutral unit for the sanity check
                         // (PR #919 chapter convention).
                         CardEffect::WorkPhaseEndOfferSow { .. } => 1,
+                        // D096's follow-up improvement offer is a dynamic
+                        // action, so report the neutral unit for the sanity
+                        // check instead of binding an amount.
+                        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -688,6 +693,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }

@@ -93,39 +93,41 @@ impl Game {
                 };
             }
         }
-        match delivery.payload {
-            RoundSpacePayload::Good { good, amount } => {
-                let supply = &mut self.public.players[player].supply;
-                let total = supply
-                    .get(good)
-                    .checked_add(amount)
-                    .ok_or("resource overflow")?;
-                supply.set(good, total);
-                if good == Good::Grain {
-                    crate::card_events::settle_grain_receipt(
-                        &mut self.public.players[player],
-                        &mut self.public.card_accumulations,
-                        &mut self.public.card_uses_game,
-                        self.public.round,
+        if !matches!(&action, RoundSpaceAction::BuyPayload { .. }) {
+            match delivery.payload {
+                RoundSpacePayload::Good { good, amount } => {
+                    let supply = &mut self.public.players[player].supply;
+                    let total = supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    supply.set(good, total);
+                    if good == Good::Grain {
+                        crate::card_events::settle_grain_receipt(
+                            &mut self.public.players[player],
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            amount,
+                            crate::trigger_phase::GainSource::Other,
+                        )?;
+                    }
+                }
+                RoundSpacePayload::Animal { animal, amount } => {
+                    let plan = crate::card_events::auto_animal_plan(
+                        &self.public.players[player],
+                        animal,
                         amount,
-                        crate::trigger_phase::GainSource::Other,
+                    );
+                    place_animals(
+                        &mut self.public.players[player],
+                        &plan,
+                        amount,
+                        &self.card_set.definitions,
                     )?;
                 }
+                _ => {}
             }
-            RoundSpacePayload::Animal { animal, amount } => {
-                let plan = crate::card_events::auto_animal_plan(
-                    &self.public.players[player],
-                    animal,
-                    amount,
-                );
-                place_animals(
-                    &mut self.public.players[player],
-                    &plan,
-                    amount,
-                    &self.card_set.definitions,
-                )?;
-            }
-            _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
         if delivery.card_id == "B097" {
@@ -170,6 +172,34 @@ impl Game {
                 let p = &mut self.public.players[player];
                 p.supply.pay(Good::Food, *food_cost)?;
                 plow(p, *cell)
+            }
+            // `Some(Detail::None)` confirms the purchase; omitting the detail
+            // above already returned the deterministic decline.
+            (RoundSpaceAction::BuyPayload { food_cost }, Detail::None) => {
+                let p = &mut self.public.players[player];
+                p.supply.pay(Good::Food, *food_cost)?;
+                match delivery.payload {
+                    RoundSpacePayload::Good { good, amount } => {
+                        let total = p
+                            .supply
+                            .get(good)
+                            .checked_add(amount)
+                            .ok_or("resource overflow")?;
+                        p.supply.set(good, total);
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                amount,
+                                crate::trigger_phase::GainSource::Other,
+                            )?;
+                        }
+                        Ok(())
+                    }
+                    _ => Err("paid round-space purchase requires a good payload".into()),
+                }
             }
             (RoundSpaceAction::ChooseAction { options }, detail) => {
                 let effective_detail = match detail {
@@ -713,6 +743,35 @@ impl Game {
         self.public.players[player]
             .supply
             .gain(crate::model::Good::Food, 1);
+        self.next_worker_or_round(None, None)
+    }
+
+    /// E062 発酵生地 (Sour Dough): once per round, before placing a person,
+    /// when every player still holds at least one unplaced person, the owner
+    /// may skip the placement without consuming a person and take a Bake
+    /// Bread action instead. Wired by played-card id (D053 pattern).
+    fn e062_eligible(&self, player: usize) -> bool {
+        self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "E062")
+            && !self.public.card_uses.contains_key("E062")
+            && (0..self.public.players.len())
+                .all(|seat| self.public.workers_placed[seat] < self.public.work_quota[seat])
+            && crate::engine::can_bake_bread(&self.public.players[player])
+    }
+
+    pub(crate) fn can_declare_e062(&self, player: usize) -> bool {
+        self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.e062_eligible(player)
+    }
+
+    pub(super) fn declare_e062(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_e062(player) {
+            return Err("E062 skip unavailable".into());
+        }
+        self.public.card_uses.insert("E062".to_owned(), 1);
+        crate::engine::bake_bread_max(&mut self.public.players[player])?;
         self.next_worker_or_round(None, None)
     }
 
@@ -3020,6 +3079,17 @@ impl Game {
                     if let Some(payload) = payload {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
+                }
+                Detail::BakeWithSources { baking } => {
+                    if baking.is_empty() {
+                        return Err("must bake at least one grain".into());
+                    }
+                    self.apply_before_bake_gains_for(id)?;
+                    baking::bake_registered_sources(
+                        self.card_set.card_set(),
+                        &mut self.public.players[id],
+                        baking,
+                    )?;
                 }
                 _ => return Err("sow/bake details required".into()),
             },

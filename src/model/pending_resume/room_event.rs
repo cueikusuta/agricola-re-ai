@@ -327,9 +327,13 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // D096: the next improvement offer from a multi-room build.
+                        || decision.is_d096_improvement_offer()
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.

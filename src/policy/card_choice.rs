@@ -450,6 +450,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                 | CardEffect::AfterWorkerPairTakeOther { .. }
                 | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
@@ -872,6 +873,7 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
+                                CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
@@ -985,6 +987,9 @@ fn card_priority(
                                 // Minor Improvement" action with no stone
                                 // requirement, valued like the A095 grant.
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
+                                    horizon * 5
+                                }
+                                CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => {
                                     horizon * 5
                                 }
                                 // B128 配管工: an optional renovation that costs 2

@@ -669,6 +669,24 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ctx.improvement_market.push(owned.remove(index));
     }
 
+    // D059 掘り土窯 (Earth Oven) returns the Fireplace it upgraded from to the
+    // supply board, after the Replace prerequisite (HasImprovementAnyOf over
+    // the two Fireplaces) has seen it. The printed cost_expr option list is
+    // fireplace_2 / fireplace_3 only, never a Cooking Hearth.
+    if new_card_id == "D059" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            })
+            .ok_or("D059 requires a Fireplace to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
     if let Transition::Paused(_) = resolve_phase_for_card(
         &mut ctx,
@@ -766,26 +784,38 @@ pub fn dispatch_play_with_board_spaces<'a>(
                         .collect()
                 })
                 .unwrap_or_default();
-            // Minor candidates: playable at the normal printed cost.
-            let minor_candidates: Vec<String> = hand
-                .map(|hand| {
-                    hand.iter()
-                        .filter(|held| {
-                            card_set.definition(held).is_some_and(|card| {
-                                card.kind == crate::cards::CardKind::MinorImprovement
-                                    && crate::cards::can_play_in_context(
-                                        card_set,
-                                        card,
-                                        player_ref,
-                                        play_context,
-                                        0,
-                                    )
-                            })
-                        })
-                        .cloned()
-                        .collect()
+            // Quote immediate minors for a decline of the occupation. Keep
+            // the actual hand's other minor channels for re-quotation after
+            // an accepted occupation; the second play validates live costs.
+            let minor_hand_candidates: Vec<String> = hand
+                .into_iter()
+                .flatten()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        matches!(
+                            card.kind,
+                            crate::cards::CardKind::MinorImprovement
+                                | crate::cards::CardKind::MultiType
+                        )
+                    })
                 })
-                .unwrap_or_default();
+                .cloned()
+                .collect();
+            let minor_candidates: Vec<String> = minor_hand_candidates
+                .iter()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        crate::cards::can_play_in_context(
+                            card_set,
+                            card,
+                            player_ref,
+                            play_context,
+                            0,
+                        )
+                    })
+                })
+                .cloned()
+                .collect();
             if !occupation_candidates.is_empty() || !minor_candidates.is_empty() {
                 *ctx.pending = Some(PendingDecision::new(
                     0,
@@ -799,6 +829,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                         "type": "e097_beneficiary_play",
                         "occupation_candidates": occupation_candidates,
                         "minor_candidates": minor_candidates,
+                        "minor_hand_candidates": minor_hand_candidates,
                     }),
                 ));
             }
@@ -1135,7 +1166,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             // decision is only meaningful when the owner can actually bake,
             // and declining stays the printed "may" via
             // `PendingResolution::BakeBread { confirmed: false }`.
-            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+            if ctx.pending.is_none()
+                && (crate::engine::can_bake_bread(ctx.player)
+                    || crate::baking_capability::can_open_typed_bake_grant(card_set, ctx.player))
+            {
                 'b025_scan: for id in &played[..owned] {
                     let Some(card) = card_set.definition(id) else {
                         continue;

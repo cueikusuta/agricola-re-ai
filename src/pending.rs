@@ -1138,6 +1138,16 @@ pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> St
 }
 
 impl PendingDecision {
+    /// Exact native two-card market ordering, for either owner or CPU.
+    pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
+        matches!(&self.continuation, Continuation::PostWork { completion, .. }
+                if completion.action.space == Space::CattleMarket)
+            && matches!(&self.kind, PendingKind::ChooseTriggerOrder { triggers, .. }
+                if triggers.len() == 2
+                    && triggers.iter().any(|(card, _, _)| card == "C147")
+                    && triggers.iter().any(|(card, _, _)| card == "D164"))
+    }
+
     /// A B109 occupation hook produces its offer while executing the action,
     /// before the engine has a completed action and state hash to stamp it.
     pub(crate) fn is_b109_occupation_offer(&self) -> bool {
@@ -1654,6 +1664,14 @@ impl PendingDecision {
             }
         }
         None
+    }
+
+    pub(crate) fn is_d096_improvement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                if source_card == "D096"
+        )
     }
 
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
@@ -2289,9 +2307,13 @@ impl PendingDecision {
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
             (
+                PendingKind::ChooseAnimalPlacement { animal, .. },
+                PendingResolution::ChooseAnimalPlacement { plan },
+            ) if plan.animal == *animal => Ok(()),
+            (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
-            ) => Ok(()),
+            ) => Err("animal placement species differs from offer".into()),
             (
                 PendingKind::BuildStable { valid_sites, .. },
                 PendingResolution::BuildStable { site_index },

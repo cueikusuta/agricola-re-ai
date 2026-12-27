@@ -480,6 +480,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_room_build_gain",
             &[ClayConstruction],
         ),
+        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_room_build_discounted_improvement_action",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => row(
             TriggerPhase::After,
             "after_room_build_per_room_food_points",
@@ -897,6 +902,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_space_optional_improvement_action",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_pay_food_repeat_improvement_action",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
@@ -1976,6 +1986,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. } => row(
             TriggerPhase::After,
             "after_worker_forest_return_to_play_free_occ",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_play_occupation_if_lessons_occupied",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => row(

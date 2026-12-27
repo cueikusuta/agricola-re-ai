@@ -45,6 +45,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::FenceDetailed { .. } => "FenceDetailed",
         Detail::Sow { .. } => "Sow",
         Detail::SowDetailed { .. } => "SowDetailed",
+        Detail::BakeWithSources { .. } => "BakeWithSources",
         Detail::Cultivate { .. } => "Cultivate",
         Detail::AgrarianFences { .. } => "AgrarianFences",
         Detail::Buy { .. } => "Buy",

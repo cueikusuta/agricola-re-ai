@@ -129,14 +129,10 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
-            return true;
-        }
-        // D069 小温室 places its vegetables on the round spaces, but the
-        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
-        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
-        // vocabulary yet, and the vegetable is never gained automatically.
-        if self.external_id == "D069" {
+        if self.kind == crate::cards::CardKind::MultiType
+            && self.external_id != "D060"
+            && self.external_id != "D059"
+        {
             return true;
         }
         // The old Bucksaw definition has its printed price but no effect.
@@ -145,6 +141,17 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            // The typed oven capability and allocation kernel exist, but the
+            // ordinary work/granted on-play routes are not yet complete.
+            // Keep these definitions catalog-visible and out of normal deals.
+            if matches!(
+                effect,
+                Passive {
+                    rule: crate::cards::PassiveRule::MinorBakingSlot(_)
+                }
+            ) {
+                return true;
+            }
             if let Passive {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
@@ -194,6 +201,8 @@ impl RegisteredCard {
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // E026 has a trigger index, but no live owner offer (#2700).
+                    | WorkPhaseEndOfferSow { .. }
             )
         })
     }
@@ -216,7 +225,10 @@ impl RegisteredCard {
     // D060 has a minor card back. Keep its catalog identity separate
     // from the hand slot it occupies (rule-decisions, multi_type_counting).
     fn deal_kind(&self) -> CardKind {
-        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+        // D060 大製陶所 and D059 掘り土窯 carry a minor card back in the deal
+        // pool while keeping their printed multi-type role.
+        if matches!(self.external_id.as_str(), "D060" | "D059") && self.kind == CardKind::MultiType
+        {
             CardKind::MinorImprovement
         } else {
             self.kind

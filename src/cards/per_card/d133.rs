@@ -38,15 +38,11 @@
 // `effect_condition_holds == false`), which is why the registry indexes no
 // event candidate for this card.
 //
-// Spec: data/bga-card-specs/D133.json (`effects: null`, `review.status =
-// needs_resolution`, test cases `D133-feeding-phase-convert-wood-grain`,
-// `D133-optional-activation`, `D133-once-per-harvest-limit`), contract:
-// data/bga-card-tests/D133.json. The spec keeps the stale vocabulary note in
-// `unresolved_fields` (it predates the existing SpendResource/HarvestFeeding
-// wiring this card rides) and the ledger and spec both keep
-// `implementation_status: not_started` — they must agree
-// (`scripts/validate_bga_card_specs.py`), so the status flip stays with the
-// batch step that owns the ledger CSV (D155/A061 precedent). Rule sources
+// Spec: data/bga-card-specs/D133.json (`review.status = bga_checked`, test
+// cases `D133-feeding-phase-convert-wood-grain`, `D133-optional-activation`,
+// `D133-once-per-harvest-limit`), contract: data/bga-card-tests/D133.json.
+// The spec and ledger both record `implementation_status: tested`
+// (`scripts/validate_bga_card_specs.py`). Rule sources
 // recorded by the row: Consul Dirigens rules (official Asmodee PDF in the
 // ledger `eligibility_basis` column), agricola.cloudfree.jp ?p=2788
 // (third-party wiki, secondary) and the Unofficial Compendium v4.1
@@ -179,6 +175,20 @@ mod tests {
             serde_json::json!({"2": "no", "3": "yes", "4": "yes"})
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
+        assert_eq!(spec["effects"][0]["trigger"], "harvest_feeding");
+        assert_eq!(spec["effects"][0]["frequency"], "once_per_harvest");
+        assert_eq!(
+            spec["effects"][0]["steps"][0]["params"]["give"][0]["good"],
+            "wood"
+        );
+        assert_eq!(
+            spec["effects"][0]["steps"][0]["params"]["receive"][0]["good"],
+            "food"
+        );
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D133 contract");
         let contract: Vec<&str> = tests["cases"]
