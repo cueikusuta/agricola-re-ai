@@ -6575,8 +6575,8 @@ impl Session {
             return Ok(());
         }
         if input.get("d069_buy").is_some() {
-            let (id, entry, _, _) = d069_offer(&self.game)
-                .ok_or("現在の小温室の購入選択ではありません。")?;
+            let (id, entry, _, _) =
+                d069_offer(&self.game).ok_or("現在の小温室の購入選択ではありません。")?;
             if input["decision_id"].as_u64() != Some(id) {
                 return Err("現在の小温室の購入選択ではありません。".into());
             }

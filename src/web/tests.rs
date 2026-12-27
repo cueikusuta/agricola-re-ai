@@ -13012,13 +13012,9 @@ fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
         additional_action_space_enabled: false,
     };
     let set = card_set_for_game(2, true);
-    let mut game = Game::with_cards_and_hands_with_start_player(
-        config.clone(),
-        set,
-        vec![vec![], vec![]],
-        0,
-    )
-    .unwrap();
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, vec![vec![], vec![]], 0)
+            .unwrap();
     game.public.players[0].supply.food = 1;
     game.public.players[0]
         .schedule_round_space_grant_action(
