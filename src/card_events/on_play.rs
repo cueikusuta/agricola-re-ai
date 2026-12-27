@@ -500,7 +500,9 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
-        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
+        crate::cards::CountKind::MajorImprovements => {
+            crate::multi_role_card_ops::major_improvement_count(&ctx.card_set.definitions, ctx.player)
+        }
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32

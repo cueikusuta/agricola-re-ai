@@ -268,7 +268,12 @@ impl CountSource {
                     count_played_by_kind(p, ctx.card_set, CardKind::Occupation, ctx.source_card_id)
                 })
                 .sum(),
-            Self::MajorImprovementsInPlay => player.improvements.len() as u32,
+            Self::MajorImprovementsInPlay => {
+                crate::multi_role_card_ops::major_improvement_count(
+                    &ctx.card_set.definitions,
+                    player,
+                )
+            }
             Self::BakingImprovementsInPlay => player
                 .improvements
                 .iter()
