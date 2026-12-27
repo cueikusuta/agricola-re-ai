@@ -55,6 +55,13 @@ fn multi_type_role_table() -> BTreeMap<&'static str, Vec<CardRole>> {
             CardRole::MajorImprovement,
         ],
     );
+    // D059 掘り土窯 (Earth Oven) prints 「小進歩または大進歩」: it is dealt
+    // through its minor card back, so the runtime kind is MinorImprovement
+    // while the card may also count as one major improvement.
+    table.insert(
+        "D059",
+        vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
+    );
     table
 }
 
@@ -64,6 +71,14 @@ fn multi_type_role_table() -> BTreeMap<&'static str, Vec<CardRole>> {
 /// every role they are eligible for; the caller is responsible for applying
 /// the single-role-per-condition constraint via [`roles_satisfy_minimums`].
 pub fn card_roles(definitions: &[CardDefinition], card_id: &str) -> Option<CardRoleSet> {
+    // The declared multi-role table wins over the definition kind: a
+    // multi-type card is dealt through one card back, so its runtime kind
+    // does not describe every role it may play.
+    if let Some(roles) = multi_type_role_table().get(card_id) {
+        return Some(CardRoleSet {
+            roles: roles.clone(),
+        });
+    }
     let def = definitions.iter().find(|d| d.id == card_id)?;
     let roles = match def.kind {
         CardKind::Occupation => vec![CardRole::Occupation],
