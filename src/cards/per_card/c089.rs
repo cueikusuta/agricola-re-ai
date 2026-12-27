@@ -399,6 +399,9 @@ mod tests {
         // unfenced stable.
         let mut game = prepare_game(94);
         play_c089(&mut game);
+        // play_c089 auto-builds one stable (wood is 0 in prepare_game, so
+        // the build is skipped; assert that to keep the fixture minimal).
+        assert_eq!(unfenced_stables(&game, 0).len(), 0, "no auto-built stable interferes");
         let cells = empty_farmyard_cells(&game);
         let (first, second) = (cells[0], cells[1]);
         game.public.players[0].farm[first].stable = true;
