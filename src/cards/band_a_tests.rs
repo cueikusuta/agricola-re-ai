@@ -7051,7 +7051,9 @@ mod a092_distribution_exclusion {
 
     #[test]
     fn a092_is_excluded_until_engine_foundation_lands() {
-        assert!(all_per_card_definitions().iter().any(|card| card.id == "A092"));
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == "A092"));
         assert!(!verified_band_a_cards().iter().any(|card| card.id == "A092"));
     }
 }

@@ -139,15 +139,13 @@ mod tests {
     }
 
     #[test]
-    fn a092_is_collected_into_the_game_card_set() {
+    fn a092_is_not_dealt_while_engine_foundation_is_missing() {
         for players in 2..=4 {
             let set = card_set_for_game(players, true);
-            let card = set
-                .definition(CARD)
-                .expect("A092 must join the collected per-card pool");
-            assert_eq!(card.kind, CardKind::Occupation);
-            assert!(card.cost.is_empty());
-            assert_eq!(card.points, 0);
+            assert!(
+                set.definition(CARD).is_none(),
+                "A092 must stay out of the deal pool until engine wiring lands"
+            );
         }
     }
 
