@@ -1,4 +1,4 @@
-// E025 豊作 (Bumper Crop) - per-card definition (Issue #3435, PR #3891).
+// E025 豊作 (Bumper Crop) - per-card definition (Issue #3435, PR #3891; CI retrigger 2026-12-27).
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments fail with E0753.
 //
