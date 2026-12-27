@@ -1022,3 +1022,13 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `anytime`（V10）の `AnytimeActionKind::Exchange`（葦1→食料3、`Unlimited`、`OwnTurnBeforeWork` / `OwnTurnAfterWork`）として実装が先行する（`src/cards/per_card/d159.rs`、Issue #3729）。
 - 他プレイヤーが食料2を所有者へ払ってその葦1を買い取り、複数名乗り出たときは所有者が1人を選ぶ V12 割り込み購入プロトコルは語彙に登録されていない。このため D159 の spec は `effects: null`・`review.status: needs_resolution` を維持し、`review.unresolved_fields` に語彙未定義として記録する。
 - 実装は Custom 決定キュー（`src/engine/anytime.rs` の `declare_d159`、`src/model/pending_resume.rs` の `apply_d159_reed_seller`）でこのプロトコルを扱い、実行テストがあるため `implementation_status` は `tested` とする。
+
+## 2026-12-28追補：E106 急ぎの売り手 — 家族人数の共有上限で建築資材を食料に替える on_play 交換
+
+### 追加した `operation: other` の kind
+- `sell_building_resources_for_food`（`shared_cap: {"source": "family_size"}`, `rates`, `optional: true`, `decision_owner: owner`）: 出したとき任意で、家族人数までの建築資材（木・レンガ・葦・石の種類合計で1つの共有上限）を食料へ替える。`rates` は木・レンガ各2食料、葦・石各3食料。選択はプレイの決定キュー（Custom `e106_emergency_seller`）で受ける。
+
+### 実装と受け入れ
+- 実装: `src/card_events/dispatch/play.rs` が E106 のプレイ時に上限と手持ちを添えた Custom 決定を立て、`src/model/pending_resume.rs` の `apply_e106_emergency_seller` が `on_play_immediate_ops::apply_emergency_seller_exchange` で支払いを検証・適用する。空の販売は辞退として扱い、headless の既定解も空の販売である。
+- テスト: `src/cards/e106_emergency_seller_tests.rs`（共有上限内の混在販売、上限超過の拒否、建築資材なしでは不提示、空の販売＝辞退）。
+- 出典: spec の `bga.references`（BGA wiki ?p=2647、cardlist_en）。2/3/4人用の適格性は未確認のまま（既存カードの扱いに合わせて `bga.eligibility` は unknown を維持）。
