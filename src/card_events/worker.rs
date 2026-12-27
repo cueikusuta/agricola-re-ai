@@ -1224,22 +1224,7 @@ pub(super) fn handle_after_worker_gain_per_baking_improvement(
     if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    let bakers = ctx
-        .player
-        .improvements
-        .iter()
-        .filter(|i| {
-            matches!(
-                i,
-                crate::model::Improvement::Fireplace2
-                    | crate::model::Improvement::Fireplace3
-                    | crate::model::Improvement::Hearth4
-                    | crate::model::Improvement::Hearth5
-                    | crate::model::Improvement::ClayOven
-                    | crate::model::Improvement::StoneOven
-            )
-        })
-        .count() as u32;
+    let bakers = crate::baking_capability::owned_baking_count(ctx.card_set, ctx.player);
     let total = bakers.saturating_mul(amount);
     if total == 0 {
         return Ok(EffectResult::Resolved);
@@ -2525,23 +2510,14 @@ pub(super) fn handle_after_worker_space_bake_bread(
         return Ok(EffectResult::Resolved);
     }
 
-    // Gate on the shared `can_bake_bread` helper (engine::baking::can_bake):
-    // grain > 0 AND at least one baking improvement. This is the single
-    // baking predicate shared with the generic grant-action path
-    // (`action_timing_ops.rs::GrantedTimingAction::BakeBread` ->
-    // `bake_bread_max`); do not re-implement the improvement list inline.
-    if !crate::engine::can_bake_bread(ctx.player) {
+    // Held registered minor ovens may satisfy the existing A024 grant. Keep
+    // physical-only behavior and the existing optional-hook boundary intact.
+    if !crate::engine::can_bake_bread(ctx.player)
+        && !crate::baking_capability::can_open_typed_bake_grant(ctx.card_set, ctx.player)
+    {
         return Ok(EffectResult::Resolved);
     }
 
-    // NOTE (design): the shared baking gate is not a spec condition. It is
-    // kept as a guard on pending creation: a Bake Bread decision is only
-    // meaningful when the player can actually bake. Creating a pending when
-    // nothing can be baked would force a meaningless decision, and the
-    // resolution would have nothing to apply. The actual bake (grain -> food)
-    // is performed by the typed `BakeBread` resolution in
-    // `Game::apply_pending_resolution`, which uses the same shared
-    // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
         source_card: source_card.to_owned(),
         trigger_space: space,
@@ -3012,7 +2988,9 @@ pub(super) fn handle_grant_action_after_space(
         return Ok(EffectResult::Resolved);
     }
     let can_perform = match action {
-        GrantedActionKind::BakeBread => crate::engine::can_bake_bread(ctx.player),
+        GrantedActionKind::BakeBread => {
+            crate::engine::can_bake_registered(ctx.card_set, ctx.player)
+        }
         GrantedActionKind::Sow => {
             let has_empty_field = ctx.player.farm.iter().any(|cell| {
                 matches!(
@@ -4410,9 +4388,6 @@ pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
     let Some(other_space) = pair.other_of(space) else {
         return Ok(EffectResult::Resolved);
     };
-    if ctx.player.supply.get(give_good) < give_amount {
-        return Ok(EffectResult::Resolved);
-    }
     let decision = PendingDecision::new(
         0,
         ctx.card_owner,
@@ -4643,6 +4618,50 @@ pub(super) fn handle_after_worker_forest_return_to_play_free_occ(
                 "space": space,
                 "cost_good": give_good,
                 "cost_amount": give_amount,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+pub(super) fn handle_after_worker_space_play_occupation_if_lessons_occupied(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.space != Some(space)
+        || !(ctx.used_spaces.contains(&Space::Lessons)
+            || ctx.used_spaces.contains(&Space::ExtraLessons))
+        || ctx.player.supply.get(Good::Food) < food_cost
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let owner = ctx.card_owner;
+    let has_occ = owner < ctx.cards.hands.len()
+        && ctx.cards.hands[owner].iter().any(|cid| {
+            ctx.card_set
+                .definition(cid)
+                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+        });
+    if !has_occ {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "play_occupation_for_food",
+                "space": space,
+                "cost_good": Good::Food,
+                "cost_amount": food_cost,
             }),
         },
         String::new(),

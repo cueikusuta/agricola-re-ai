@@ -833,6 +833,41 @@ impl Game {
         Ok(())
     }
 
+    /// Project the existing A059 after-field transfer using the same standing
+    /// vegetable receipt predicate as native harvest, before feeding. The
+    /// ordinary field-phase helper remains unchanged for actual harvest and
+    /// previews without an explicit feeding choice.
+    pub(crate) fn harvest_fields_for_preview_with_plan(
+        &mut self,
+        plans: &[FeedingPlan],
+    ) -> Result<()> {
+        let has_a059 = self.card_set.enabled()
+            && self
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "A059"));
+        let vegetable_receipts: Vec<_> = if has_a059 {
+            self.public
+                .players
+                .iter()
+                .map(crate::cards::vegetable_yield)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.harvest_fields_with_plan(plans)?;
+        if has_a059 {
+            apply_a059_potato_ridger_after_fields(
+                &mut self.public.players,
+                &vegetable_receipts,
+                plans,
+                &self.card_set.definitions,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Pre-field payments must see the same supply and standing crops in
     /// committed play, replay, and any preview with an explicit feeding plan.
     pub(crate) fn harvest_fields_with_plan(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -1358,6 +1393,7 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan per player required".into());
         }
+        apply_a061_winnowing_fan(&mut self.public.players, plans, &self.card_set)?;
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             // C108 居候: the owner's harvest has no feeding phase, so the
             // automatic feeding gains must not be granted (previews and the
@@ -1366,7 +1402,21 @@ impl Game {
                 continue;
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
+            apply_d062_feeding_exchange(player, plan)?;
+            apply_vegetable_feeding_exchange(player, plan.c059_cook, "C059")?;
+            apply_vegetable_feeding_exchange(player, plan.c109_cook, "C109")?;
             apply_d108_feeding_exchange(player, plan)?;
+        }
+        // Reuse the live plan-driven payment kernel before feeding. This also
+        // preserves the definition order for D133/D155 and allows any real
+        // grain gained there to pay E132 at the same later boundary.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
+            )?;
         }
         self.apply_e142_feeding_choices(plans)?;
         self.apply_e132_feeding_choices(plans)?;
@@ -1840,7 +1890,7 @@ impl Game {
             return self.project_harvest_through_feeding(plans);
         }
         self.apply_before_harvest_plans(plans)?;
-        self.harvest_fields_with_plan(plans)?;
+        self.harvest_fields_for_preview_with_plan(plans)?;
         self.feed_after_fields(plans)
     }
 
@@ -3129,7 +3179,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     Ok(())
 }
 
-fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
+pub(crate) fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinition]) {
     for id in &player.played_cards {
         let Some(card) = definitions.iter().find(|card| card.id == *id) else {
             continue;
@@ -3284,6 +3334,48 @@ pub(crate) fn apply_a059_potato_ridger_after_fields(
     Ok(())
 }
 
+/// D062's single linked grain/food choice, shared by live feeding and preview.
+/// Preserve the existing best-effort ownership and affordability rule.
+fn apply_d062_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Result<()> {
+    if plan.d062_grain >= 2
+        && player.played_cards.iter().any(|id| id == "D062")
+        && player.supply.grain >= plan.d062_grain
+    {
+        let food = match plan.d062_grain {
+            2 => 3,
+            3 => 6,
+            4 => 9,
+            _ => return Err("d062_grain is validated to 0/2/3/4".into()),
+        };
+        let next = player
+            .supply
+            .food
+            .checked_add(food)
+            .ok_or("food overflow")?;
+        player.supply.grain -= plan.d062_grain;
+        player.supply.food = next;
+    }
+    Ok(())
+}
+
+/// Shared optional vegetable-to-food exchange for C059/C109. Keep each
+/// printed source separate and preserve their original order in live feeding.
+fn apply_vegetable_feeding_exchange(
+    player: &mut Player,
+    selected: bool,
+    card_id: &str,
+) -> Result<()> {
+    if selected
+        && player.played_cards.iter().any(|id| id == card_id)
+        && player.supply.vegetable >= 1
+    {
+        let food = player.supply.food.checked_add(5).ok_or("food overflow")?;
+        player.supply.vegetable -= 1;
+        player.supply.food = food;
+    }
+    Ok(())
+}
+
 /// D108's printed optional exchange, shared by real feeding and its Web
 /// projection. The existing best-effort affordability/ownership rule remains.
 fn apply_d108_feeding_exchange(player: &mut Player, plan: &FeedingPlan) -> Result<()> {
@@ -3350,10 +3442,7 @@ fn execute_harvest_feeding_exchanges(
 
         // C059 シュナップス蒸留所 (Schnapps Distillery): cook 1 vegetable
         // into 5 food.
-        if plan.c059_cook && owns("C059", &player.played_cards) && player.supply.vegetable >= 1 {
-            player.supply.vegetable -= 1;
-            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
-        }
+        apply_vegetable_feeding_exchange(player, plan.c059_cook, "C059")?;
 
         // C063 クラフトビール醸造所 (Craft Brewery): 1 grain from supply
         // plus the field grain secured at the start of the field phase ->
@@ -3403,26 +3492,7 @@ fn execute_harvest_feeding_exchanges(
             }
         }
 
-        // D062 ビールタップ (Beer Tap): exchange exactly 2/3/4 grain for
-        // 3/6/9 food (one shared choice per harvest).
-        if plan.d062_grain >= 2
-            && owns("D062", &player.played_cards)
-            && player.supply.grain >= plan.d062_grain
-        {
-            let n = plan.d062_grain;
-            player.supply.grain -= n;
-            let food = match n {
-                2 => 3,
-                3 => 6,
-                4 => 9,
-                _ => unreachable!("d062_grain is validated to 0/2/3/4"),
-            };
-            player.supply.food = player
-                .supply
-                .food
-                .checked_add(food)
-                .ok_or("food overflow")?;
-        }
+        apply_d062_feeding_exchange(player, plan)?;
 
         // D084 飼料ペレット (Feed Pellets): convert 1 vegetable into 1
         // animal of a type already owned, placed into an existing pasture
@@ -3480,10 +3550,7 @@ fn execute_harvest_feeding_exchanges(
 
         // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
         // into 5 food.
-        if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
-            player.supply.vegetable -= 1;
-            player.supply.food = player.supply.food.checked_add(5).ok_or("food overflow")?;
-        }
+        apply_vegetable_feeding_exchange(player, plan.c109_cook, "C109")?;
 
         apply_d108_feeding_exchange(player, plan)?;
 
@@ -3625,42 +3692,38 @@ pub(crate) fn apply_c034_post_harvest_exchange(
 /// fires: the printed 「これは「パンを焼く」アクションとみなさない」
 /// (`harvest_conversion_ops` records the same `counts_as_bake_action =
 /// false` metadata for this card).
+pub(crate) fn a061_winnowing_fan_terms(player: &Player, card_set: &CardSet) -> Option<(u32, u32)> {
+    if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|card| card == "A061")
+    {
+        return None;
+    }
+    let (pay_grain, gain_food) = card_set.definition("A061").and_then(|def| {
+        def.effects.iter().find_map(|effect| match effect {
+            CardEffect::HarvestFieldOptionalExchange {
+                cost,
+                cost_amount,
+                gain,
+                gain_amount,
+            } if *cost == Good::Grain && *gain == Good::Food => Some((*cost_amount, *gain_amount)),
+            _ => None,
+        })
+    })?;
+    (crate::engine::can_bake_bread(player) && player.supply.grain >= pay_grain)
+        .then_some((pay_grain, gain_food))
+}
+
 fn apply_a061_winnowing_fan(
     players: &mut [Player],
     plans: &[FeedingPlan],
     card_set: &CardSet,
 ) -> Result<()> {
     for (player, plan) in players.iter_mut().zip(plans.iter()) {
-        // C108 居候: the owner skips the whole harvest (field, feeding, and
-        // breeding phases), so the after-field-phase conversion has no window.
-        if !plan.a061_bake
-            || player.c108_next_harvest_skip.armed
-            || !player.played_cards.iter().any(|card| card == "A061")
-        {
+        if !plan.a061_bake {
             continue;
         }
-        let Some((pay_grain, gain_food)) = card_set.definition("A061").and_then(|def| {
-            def.effects.iter().find_map(|effect| match effect {
-                CardEffect::HarvestFieldOptionalExchange {
-                    cost,
-                    cost_amount,
-                    gain,
-                    gain_amount,
-                } if *cost == Good::Grain && *gain == Good::Food => {
-                    Some((*cost_amount, *gain_amount))
-                }
-                _ => None,
-            })
-        }) else {
+        let Some((pay_grain, gain_food)) = a061_winnowing_fan_terms(player, card_set) else {
             continue;
         };
-        // The bread-marked-improvement gate plus the grain the exchange
-        // pays. `can_bake_bread` is the engine's bake-action gate (grain in
-        // supply AND a fireplace/hearth/oven in play); the explicit grain
-        // check keeps the payment exact if the printed unit ever widens.
-        if !crate::engine::can_bake_bread(player) || player.supply.grain < pay_grain {
-            continue;
-        }
         player.supply.grain -= pay_grain;
         player.supply.food = player
             .supply

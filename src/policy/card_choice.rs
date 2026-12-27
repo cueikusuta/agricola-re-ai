@@ -450,6 +450,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                 | CardEffect::AfterWorkerPairTakeOther { .. }
                 | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }

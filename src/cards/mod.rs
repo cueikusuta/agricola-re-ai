@@ -2193,7 +2193,8 @@ pub enum CardEffect {
         plow_fields: u32,
     },
     /// C093 / C130: after using either space of `pair`, optionally place `give_amount` of
-    /// `give_good` onto the other space and immediately place another worker.
+    /// `give_good` from the general supply onto the other space and immediately place
+    /// another worker.
     AfterWorkerSpacePlaceOnOtherAndExtraWorker {
         card_id: String,
         pair: crate::accum_hetero_ops::SpacePair,
@@ -2215,6 +2216,14 @@ pub enum CardEffect {
         space: Space,
         give_good: Good,
         give_amount: u32,
+    },
+    /// C131 Private Teacher: after using `space` (GrainSeeds) while any
+    /// Lessons space is occupied by any player, optionally pay `food_cost`
+    /// food to play 1 occupation from hand.
+    AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+        card_id: String,
+        space: Space,
+        food_cost: u32,
     },
     /// A082 労働証明書: after using any action space, optionally take 1 building material
     /// from 1 building-material accumulation space with at least `min_on_space` materials.
@@ -4591,7 +4600,9 @@ pub(crate) fn apply_on_play_with_receipts(
                     CountKind::Occupations => occupation_count(set, player) as u32,
                     CountKind::ClayRooms => clay_room_count(player) as u32,
                     CountKind::Improvements => improvement_count_in_front(set, player),
-                    CountKind::MajorImprovements => player.improvements.len() as u32,
+                    CountKind::MajorImprovements => {
+                        crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+                    }
                     CountKind::FamilyMembers => player.family as u32,
                     CountKind::MajorImprovementsBottomRow => {
                         major_improvements_bottom_row(player) as u32
@@ -4806,6 +4817,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
+                | PassiveRule::MinorBakingSlot(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: the permission is read live from the played

@@ -316,13 +316,22 @@ impl Game {
                                         *self = next;
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
-                                    if let Some(dec) = crate::on_play_real_actions::post_play_offer(
-                                        card,
-                                        &mut players[player],
-                                        completion.action.space,
+                                    if let Some(dec) = crate::baking_capability::on_play_bake_offer(
+                                        &card_set,
+                                        &players[player],
+                                        &completion.action,
                                         card_index,
                                         effect_index,
-                                    ) {
+                                    )
+                                    .or_else(|| {
+                                        crate::on_play_real_actions::post_play_offer(
+                                            card,
+                                            &mut players[player],
+                                            completion.action.space,
+                                            card_index,
+                                            effect_index,
+                                        )
+                                    }) {
                                         next.cards = cards;
                                         next.public.players = players;
                                         next.public.improvement_market = improvement_market;

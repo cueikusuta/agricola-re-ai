@@ -271,6 +271,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerForestReturnToPlayFreeOcc { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space.is_some()
         }

@@ -421,4 +421,75 @@ mod tests {
         assert_eq!(restored.state_hash(), before, "save/reload preserves state hash");
         assert_eq!(restored.integrity_hash(), game.integrity_hash());
     }
+    #[test]
+    fn d159_real_ordinary_quote_cannot_bypass_buyout_and_save_replay() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+        let mut set = card_set_for_game(4, true);
+        set.definitions.sort_by_key(|card| card.id != CARD);
+        let mut hands = vec![Vec::new(); 4];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 4, seed: 159, additional_action_space_enabled: false },
+            set, hands, 0,
+        ).unwrap();
+        for (space, detail) in [
+            (Space::ReedBank, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Lessons, Detail::PlayOccupation {card_id: CARD.into()}),
+            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Copse, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+        let offered = game.legal_anytime_actions(0);
+        assert!(offered.contains(&declare()));
+        assert!(game.public.players[0].supply.reed >= 1);
+        assert!(game.public.players[1].supply.food >= 2);
+        let before = game.public.clone();
+        for payload in [AnytimePayload::Quantity(2), AnytimePayload::RateMix(vec![(0, 1)])] {
+            let mut invalid = game.clone();
+            let action = FreeAction::CardAnytime {card_id: CARD.into(), effect_index: 1, payload};
+            assert!(invalid.validate_free(0,&action).is_err());
+            assert!(invalid.apply_free_with_transition(0,action).is_err());
+            assert_eq!(invalid.public,before);
+            assert_eq!(invalid.save_json().unwrap(),game.save_json().unwrap());
+        }
+        for payload in [AnytimePayload::Simple, AnytimePayload::Quantity(1)] {
+            let mut branch = game.clone();
+            assert!(matches!(branch.apply_free_with_transition(0, FreeAction::CardAnytime {
+                card_id: CARD.into(), effect_index: 1, payload,
+            }).unwrap(), Transition::Paused(_)));
+            assert_eq!(branch.public, before);
+            let saved = branch.save_json().unwrap();
+            let mut forged = branch.clone();
+            forged.pending.as_mut().unwrap().context["remaining_players"] = serde_json::json!([]);
+            assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+            branch = Game::load_json(&saved).unwrap();
+            resolve(&mut branch, serde_json::json!({"action":"offer_reed"}));
+            assert_eq!(branch.pending().unwrap().player, 1);
+            resolve(&mut branch, serde_json::json!({"action":"volunteer"}));
+            while branch.has_pending() {
+                resolve(&mut branch, declined());
+            }
+            let owner = &branch.public.players[0];
+            let buyer = &branch.public.players[1];
+            assert_eq!(owner.supply.reed, before.players[0].supply.reed - 1);
+            assert_eq!(owner.supply.food, before.players[0].supply.food + 2);
+            assert_eq!(buyer.supply.reed, before.players[1].supply.reed + 1);
+            assert_eq!(buyer.supply.food, before.players[1].supply.food - 2);
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public, branch.public);
+        }
+    }
+
 }

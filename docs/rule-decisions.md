@@ -80,11 +80,12 @@
 - **確認できた拒否**：重複・非連結・重なり牧場、未接続の2枚目畑、種不足・重複播種、厩の部屋マス設置、牧場の異種混在・頭数不一致、設備の重複使用・炉の能力超過、非炉への即時パン焼き、不正な給餌順序、家畜を増やす再配置。いずれも状態ハッシュ・ログ・使用済みスペースを変えない。
 - **回帰**：非既定詳細を含む操作列が `save_json`/`load_json` と `Game::replay` で同一ハッシュになることを確認（状態を改変しない自然な対戦列で検証）。
 
-### 未判断（公式資料の確認待ち。推測で仕様を変更しない）
+### 確定（Muse 経由で共有された 2026-12-26 の裁定）
 
-1. **同一アクションでの非隣接な複数牧場**：現在 `build_pastures` は「新規牧場は既存牧場（または同じアクションの他の新規牧場）と辺で隣接すること」を要求する（`src/engine.rs` の "new pastures must be adjacent" / "new pasture is not adjacent to existing pasture"）。1アクションで離れた2つの牧場を作る操作は受理されない。`docs/design.md` の柵テスト項目に「隣接」とあるため、意図的な制約か実装上の都合かを公式ルール本文で確認する必要がある。影響：離れた牧場を作る人間操作がUIで拒否される。確認先：2016年改訂版ルールブック柵の項、付録 Fencing。
-2. **部屋数の上限**：`build_room` と `Game::validate` は部屋数の上限を持たず、得点も部屋数に比例する。公式コンポーネントの部屋コマ数が上限なら不変条件の追加が必要。確認先：ルールブック柵・部屋の項、Number of Components。
-3. **調理設備なしの野菜→食料**：`FreeAction::ConvertCrop` は調理設備がない場合も野菜1→食料1を許可する。暖炉・調理場の変換率（野菜1→2／3）は確認済みだが、設備なしの可否は未確認。確認先：付録 p.2。
+1. **柵と牧場**：牧場はすべて柵で囲い、新しい牧場は既存牧場（初回は同時に作る他の牧場）と辺で接続し、全体で一つのネットワークになる。既存牧場を新しい内部柵で分割してよい。すでに置いた柵の撤去・移動は不可。通常アクション、仕様上の例外がないカード付与、および候補表示・保存検証で同じ幾何的条件を確認する。
+2. **部屋数の上限**：人物数上限と別の規則であり、部屋に独自の上限はない。農場15マス、建設場所の辺接続、占有・資材の制約は維持する。6部屋以上も合法。
+3. **生の作物→食料**：小麦・野菜はそのまま、1個あたり食料1に変換できる。暖炉・調理場等を使用する料理はこれと別の選択で、設備の変換率と料理に伴うカード効果を適用する。生食は設備を使用した扱いにしない。保留中のゲームへの割込みの実装は、既存継続・収穫決定の正準契約を維持する別課題。
+
 
 ## C005（改修）・D109（種まきの達人）の照合（PR #669 / #1308）
 
@@ -3036,7 +3037,7 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **タイミング裁定**: 発動は人物を置いた直後で、そのスペース自身の家族増員より前、かつ「基本の子供がほしい」が持つ小進歩アクションよりも前。根拠は BGA Bug `#188362`（`https://br.boardgamearena.com/bug?id=188362`、開発者 alexwjb、2026-07-31 の裁定。BGA の開発者裁定であり、出版社の公式文書ではない）と Unofficial Compendium v4.1（非公式）。このため実装は配置前ディスパッチ（`card_events::dispatch_before_work_step`、C112 と同じ経路）で提示を作り、解決後にスペース本体の処理を続ける。決定論のため、ヘッドレス実行と Web の既定は「辞退」を選ぶ（B016/B028/E115 と同じ扱い。辞退も `pending_resolution` イベントとして記録し、再生ハッシュを保つ）。
 - **スペース対応**: spec の `basic_wish_for_children` / `urgent_wish_for_children` を、エンジンの `Space::FamilyGrowthWithRoom` / `Space::FamilyGrowthNoRoom` に対応させた。2人用の追加スペース `Space::ModestFamilyGrowth`「ささやかな子供がほしい」は印刷スペースが別であり対象外とする（A026 寝床の隅が同じ2スペースだけを扱う記録と一致）。この読みは非公式資料（BGA wiki `?p=2623`、Compendium v4.1）と台帳の `card_text` に基づき、E130 を名指しした公式裁定は見つかっていない。
 - **実装**: `src/cards/per_card/E130.rs` の定義は `CardEffect::Passive { rule: PassiveRule::ActionTiming(ActionTimingRule::e130_overachiever()) }`（`ActionTimingPhase::BeforeWorkerSpace`、`ActionSpaceCondition::SpaceIn([FamilyGrowthWithRoom, FamilyGrowthNoRoom])`、`ActionTimingEffect::GrantDiscountedImprovement { discount: 1 }`、`optional: true`）。提示は `PendingKind::DiscountedImprovementAction`（候補＝改善市場の大進歩＋所有者の手札の小進歩で、軽減後コストを今すぐ払えるもの。1候補＝1資材の組）。軽減算術は `src/improvement_discount_ops.rs` の純粋関数（コストに含まれる資材1つを1減らし、0未満にしない）。解決時は選ばれた候補を再検証し（提示コストが現行正規コストの1資材1減と一致しなければ拒否）、選ばれた資材を支払いの間だけ `Supply::set_uncounted` で戻してから通常の購入／プレイ経路で正規コストを支払う。差額が印刷の「選んだ資材において1つ少なく」になる。`set_uncounted` を使うのは A053 の作業フェイズ建築資材の数え上げを増やさないため。
-- **保留（`needs_resolution` 維持）**: 軽減対象「選んだ資材」の厳密範囲（公式付録 §5 の resources＝建築資材＋農作物か、BGA 日本語訳の建築資材のみか）は一次裁定が無く未確認。エンジンはコストに含まれる任意の `Good` を候補にする（資材リストを決め打ちしない）。`data/bga-card-specs/E130.json` の `review.unresolved_fields` に保持し、`review.status` は `needs_resolution` のまま。`implementation_status` の台帳・仕様同期は台帳同期 PR が行う。
+- **軽減対象の確定（2026-12-27）**: 公式 Appendix §5 の resources は建築資材（木材・レンガ・葦・石材）と農作物（小麦・野菜）を指し、食料・家畜は含まない。`improvement_discount_ops::discounted_cost_options` はこの6種だけを軽減候補にし、対象資材が無い改善は割引なしの通常コストで提示する。`data/bga-card-specs/E130.json` は `review.status=bga_checked`、`unresolved_fields=[]`、`implementation_status=tested` に同期した。
 - **既知の制約**: Web UI にはこの提示専用の画面が無く、Web／ヘッドレスはいずれも既定で辞退する（A095 の「大小進歩アクション」付与と C112 の before-work 提示も同じ状態で、人間の操作画面は未整備）。
 - **検証**: `src/cards/per_card/E130.rs` の `#[cfg(test)]` が、定義・仕様・契約ケースIDの一致、重複定義の無さ、配布、共有タイミング適用器が本効果を解決しないこと、契約ケース `E130-normal` / `E130-timing-before-grow`（配置直後は家族がまだ増えておらず、2粘土の大進歩が1粘土で買え、その後に家族増員が走る）、`E130-urgent-wish`、辞退、候補ゼロ、カード無しの各ケースを固定する。
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E130.json`・`data/bga-card-tests/E130.json`（2026-12-14 作成、2026-12-25 更新）、Lookout 公式 Appendix PDF（公式、`https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf`、§5 resources・§6 Wish for Children。2026-12-14 に台帳 source として確認済み）、BGA アグリコラカード情報 wiki `?p=2623`（非公式）、Agricola (Revised Edition) Unofficial Compendium v4.1（非公式）、BGA Bug `#188362`（非公式の開発者裁定、2026-07-31、2026-12-14 確認）。
@@ -3087,3 +3088,23 @@ Lane-C のアクションスペース使用時トリガー束（Issue #580）で
 - **card-worker の語彙規則との関係**: `docs/agents/card-worker.md` は新規 `CardEffect` の追加を禁じているが、`AfterOccupationGain`（固定量）と `AfterImprovementChooseGain`（改善プレイ後）はどちらも「職業プレイ後の選択」を表せないため、この記録をもって例外とする。既存バリアントの意味は変更せず、追加と配線（`card_effect_meta` / `conditions` / `resolve` / `legacy` / `card_set` / `builder` / `policy::card_choice`）に限定した。
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/E163.json`、`data/bga-card-tests/E163.json`、BGA wiki `?p=2590`、Unofficial Compendium v4.1、Lookout 公式ルールブック p.2、BGA バグ `#158035`（E097 併用時の2職業プレイに関する報告。開発者の返信は無く状況証拠のみ）。いずれも二次資料で、E163 を名指しした公式裁定は見つかっていない。
 - **状態**: 仕様 `data/bga-card-specs/E163.json` は `bga_checked` / `tested`、台帳は `implementation_status=tested`。2/3/4人適格はどの出典にも記載が無いため spec の `bga.eligibility` は `unknown` のまま維持する。既定レジストリは人数非依存のカードを2〜4人適格として登録し、`CardPool::new` は `Rejected` 以外・配線済み・適格なカードを配るため、E163 は実験デッキ（`card_set_for_game(2..=4, true)`）に入る。`permits_use_at`（`Verified` かつ適格 Yes）は公式照合済みプール用の別ゲートで、E163 はそこには入らない。
+
+## 2026-12-27 裁定待ち代表10枚のカード解釈（AGRI-28 推奨案をユーザー承認済み）
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）を受け、裁定待ちの代表10枚について以下を確定として記録する。各カードの台帳 `card_text` は正本のまま変更せず、仕様 JSON の `review.unresolved_fields` 解消とエンジン・語彙の実装は別作業で行う。印刷カード原文の転載はしない。
+
+| カードID | 確定した解釈 | 補足 |
+|---|---|---|
+| C003 | 効果の人物配置は任意 | 英語 Revised の "can" を採る（日本語 BGA の必須読みとは相違） |
+| C053 | 調理改善による一括変換は「同一ターン・給餌中」をそれぞれ1バッチと数える | Compendium v4.1 の同時使用記述に整合。実装は現行の単一調理進歩単位のまま、4品以上のペア加算などは仕様側に残す |
+| C094 | anytime の厩建設は任意タイミング（他プレイヤーの手番・収穫・保留決定中も可） | 印刷どおり anytime。anytime 窓基盤と整合 |
+| C104 | カードスペースの5回目以降の使用は物乞い1枚のみ・品物0個で可（MQ-13 暫定） | 一次出典なし。現行暫定の維持を明示的に選択 |
+| D093 | `return_placed_person_home` の対象は任意の配置済み人物1人。同一人物の再使用可。支払不能なら不発 | 最小の一般則でフェイルクローズ |
+| D124 | カード上に置けるのは供給の品物のみ（石材は品物として可）。農場の家畜は置けない | 公式ルール優先（家畜は農場ボード） |
+| D129 | 発火は `harvest_start`、木の部屋建設には木の家条件が必要 | Compendium の「収穫に入る時点」表現と通常の Wood Rooms 規則に整合 |
+| D134 | そのラウンドに配置できる人物が残っていない場合も Fishing 使用のボーナス点を得る | 現行実装を維持。次配置スキップ債務は別途エンジン接続 |
+| D150 | Family Growth がアクションスペース以外（カード効果等）で発生した場合も反応する | カード文の条件を優先し発生源不問 |
+| E154 | 所有者自身の石の家への改築そのものでも食料2を得る（after_event） | 日本語 BGA の「あなたを含む」表現に整合 |
+
+- **根拠**: 上表の各論点は `docs/rule-decisions.md` の既存記録および各 `data/bga-card-specs/{ID}.json` の `review`（`checked_by` / `checked_on` / `notes`）に併記した資料（台帳 `card_text` を正本、公式ルールブック・付録、Unofficial Compendium v4.1、BGA wiki・フォーラム、BGA 実行時挙動）を照合した AGRI-28 の整理に基づく。一次出典で断定できない論点を含むため、上表は推奨案の確定として記録する。
+- **影響範囲**: 上記10枚の仕様 JSON の `unresolved_fields` は別 PR で解消し、C104（V02/V11/V13）・D129（V01/V05）・D134（DeferredSkip）などは実装側の基盤不足を加味して対応する。本節はルール解釈の記録であり、実装完了を意味しない。
