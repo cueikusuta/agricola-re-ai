@@ -6625,13 +6625,24 @@ mod c094_stable_cleaner_tests {
         use serde_json::json;
 
         fn opening_c093() -> Game {
+            let mut definitions = crate::cards::verified_basic_card_set(2)
+                .expect("base 2p set")
+                .definitions;
+            if definitions.iter().all(|card| card.id != "C093") {
+                definitions.push(
+                    crate::cards::verified_band_c_cards()
+                        .into_iter()
+                        .find(|card| card.id == "C093")
+                        .expect("C093 definition"),
+                );
+            }
             let mut game = Game::with_cards(
                 Config {
                     players: 2,
                     seed: 0,
                     additional_action_space_enabled: false,
                 },
-                crate::cards::card_set_for_game(2, true),
+                crate::cards::CardSet { definitions },
             )
             .expect("game setup");
             let seat = game.public.active_player;
