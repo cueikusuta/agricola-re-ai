@@ -7542,7 +7542,14 @@ fn c147_d164_actual_human_final_cattle_market_orders_both_native_effects() {
         branch
             .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
             .unwrap();
-        assert_eq!(branch.game.public, native.public);
+        // The human is seat zero and the next round starts at seat one:
+        // Web runs the three rival turns before handing control back.
+        // Compare the complete owner state at that common boundary, then
+        // independently verify the complete actually logged Web state.
+        assert_eq!(branch.game.public.round, native.public.round);
+        assert_eq!(branch.game.public.players[0], native.public.players[0]);
+        assert!(branch.game.public.used_by_player[0].is_empty());
+        assert!(native.public.used.is_empty());
         assert_eq!(
             Game::load_json(&branch.game.save_json().unwrap())
                 .unwrap()
