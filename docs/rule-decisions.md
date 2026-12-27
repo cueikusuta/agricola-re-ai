@@ -3029,6 +3029,15 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **保留（`needs_resolution` 維持）**: (a) 候補 B＝2つの調理進歩にまたがる変換、または同ターン内の別アクションに分かれた変換（かまどで小麦1を焼き、別途野菜1を調理する等）を1バッチとして合算するか。一次裁定は未確認のため、単一の調理進歩の使用単位（候補 A）にフェイルクローズした。(b) 4品以上のバッチでペアごと（`floor(n/2)`）に与える読み。印刷文言「2つを同時に…変えるたび」と非公式 Compendium はこの読みを支持するが、一次裁定は未確認。(c) 給餌フェイズ全体を1バッチとする解釈。いずれも `data/bga-card-specs/C053.json` の `unresolved_fields` に保持し、`implementation_status` は `in_progress` とした（台帳 `data/bga-card-base-ledger.csv` と同期）。
 - **出典**: 台帳 `card_text`（正本。`eligibility_basis` は公式 Consul Dirigens ルール PDF）、`data/bga-card-specs/C053.json`・`data/bga-card-tests/C053.json`（2026-12-13 照合）、Agricola (Revised Edition) Unofficial Compendium v4.1（非公式、spec に記録済み）、Unofficial Compendium v7.1（非公式、2026-12-25 確認、http://play-agricola.com/Agricola/HowTo/agricola-comp-v7.1.pdf。4品同時で2、6品同時で3、品物に家畜を含む、パン焼きも数える、2進歩の同時使用でも発動する旨の記載を傍証として確認）、BGA wiki `?p=3036`（非公式）、BGA Bug `#168989`（傍証、非公式）。候補 B・4品以上・給餌バッチを直接確認する公式裁定（Lookout または BGA 開発者）は見つからなかったため、非公式情報のみで断定せず上記のとおり保留した。
 
+## 2026-12-28 C053 三つ足やかん（Gypsy's Crock）— 2026-12-27 バッチ裁定の仕様同期
+
+2026-12-27 のユーザー承認（AGRI-28 の推奨どおりで進める）で確定した C053 のバッチ境界裁定を、仕様 JSON と契約へ同期した。印刷カード原文の転載はしない。
+
+- **確定した解釈**: 調理改善による一括変換は「同一ターン」を1バッチ、「給餌フェイズ中」を1バッチと数える。4品以上のバッチはペアごと（`floor(n/2)`）に追加食料1を与える（4品→2、5品→2）。根拠は 2026-12-27 の承認テーブル、Unofficial Compendium v4.1 の同時使用記述、Unofficial Compendium v7.1 の4品・6品の記載。
+- **仕様同期**: `data/bga-card-specs/C053.json` を `review.status=bga_checked`・`unresolved_fields=[]` に更新し、`implementation_status` は `in_progress` のまま維持した。`data/bga-card-tests/C053.json` の `C053-timing-pending` も契約上のレビュー状態を同期した。
+- **実装ギャップ**: エンジンは現行の単一調理進歩使用単位（候補 A）で付与しており、2つの調理進歩や同ターン内の別アクションにまたがる変換の合算（候補 B）は未実装である。この差は `implementation_status=in_progress` と `src/cards/per_card/C053.rs` のコメント・テストで追跡する。給餌フェイズは既存実装が1バッチで合算している。
+- **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
 ## 2026-12-25 E130 やり手（Overachiever）— 配置直後の任意「大小進歩」割引アクション（Issue #3593）
 
 2026-12-14 に `data/bga-card-specs/E130.json` で意味論を確定し、複合割引アクションの語彙・エンジン不足を理由に `needs_resolution` として残していた E130 を実装した。新しいカード解釈は行わず、印刷本文の範囲だけを実装する。印刷カード原文の転載はしない（台帳 `data/bga-card-base-ledger.csv` の E130 行 `card_text` が正）。
