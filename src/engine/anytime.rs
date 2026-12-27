@@ -341,10 +341,9 @@ impl Game {
                             .flatten()
                             .any(|r| r <= 14);
                         let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
-                        // D106 (Whisky Distiller): the printed payment stays
-                        // due even when current+2 is past round 14; the
-                        // placement is then discarded (D106-round-boundary-14).
-                        if (has_target || card_id == "D106") && can_pay {
+                        // C046 still scores and D106 still allows payment
+                        // when no future round remains.
+                        if (has_target || matches!(card_id.as_str(), "D106" | "C046")) && can_pay {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
@@ -1834,9 +1833,9 @@ impl Game {
                     .flatten()
                     .filter(|&r| r <= 14)
                     .collect();
-                // D106 discards placements past round 14 (never clamps),
+                // C046 and D106 discard placements past round 14 (never clamps),
                 // so an empty target list still pays the printed cost.
-                if rounds.is_empty() && card_id != "D106" {
+                if rounds.is_empty() && !matches!(card_id, "D106" | "C046") {
                     return Err("no remaining future round spaces to place on".into());
                 }
                 let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
@@ -1850,6 +1849,12 @@ impl Game {
                     if p.supply.get(good) < amt {
                         return Err(format!("insufficient {good:?} for round-space placement"));
                     }
+                }
+                if card_id == "C046" {
+                    p.bonus_points = p
+                        .bonus_points
+                        .checked_add(1)
+                        .ok_or("bonus points overflow")?;
                 }
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
