@@ -77,7 +77,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per harvest. When stock has >=5 wood, may discard wood down to exactly 5 (discarding 0 wood if stock has exactly 5 wood, per Compendium v4.1) to take EITHER a 'Build Stables' OR a 'Build Wood Rooms' action (exclusive OR confirmed by BGA #162615), paying normal building costs. Occurs off-turn during harvest (does not trigger on-turn-only effects like Stable Tree A074). Remains needs_resolution due to harvest sub-phase timing ambiguity and unimplemented V01/V05 vocabulary (discard_down_to + harvest-time action grant)."
   }
 }

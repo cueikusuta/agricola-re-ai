@@ -330,6 +330,11 @@ fn renovation_payment_with_e123_stack(
         .into_iter()
         .flatten()
         .collect(),
+        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+        // building resources, so the material saturates at zero while the
+        // reed keeps its normal amount (the printed text discounts only the
+        // building material; no reed fallback, unlike E087 above).
+        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -430,15 +435,18 @@ fn available_room(p: &Player) -> bool {
 }
 
 pub(crate) fn available_field(p: &Player) -> bool {
-    p.farm.iter().enumerate().any(|(i, c)| {
-        matches!(c.tile, Tile::Empty)
-            && !c.stable
-            && !crate::cards::future_site_locked(p, i)
-            && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
-                || neighbors(i)
-                    .iter()
-                    .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
-    })
+    // C037 Dwelling Mound: a field tile the owner cannot pay the mandatory
+    // food cost for cannot be placed, so no cell counts as available.
+    p.supply.food >= p.field_tile_food_cost_per_tile
+        && p.farm.iter().enumerate().any(|(i, c)| {
+            matches!(c.tile, Tile::Empty)
+                && !c.stable
+                && !crate::cards::future_site_locked(p, i)
+                && (!p.farm.iter().any(|x| matches!(x.tile, Tile::Field { .. }))
+                    || neighbors(i)
+                        .iter()
+                        .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
+        })
 }
 
 pub(super) fn room_build_cost(p: &Player) -> u32 {
@@ -1542,5 +1550,69 @@ mod renovation_target_quote_tests {
         assert_eq!(quote.target, super::super::RenovationTarget::Clay);
         assert!(quote.ordinary.is_none());
         assert_eq!(quote.wood.as_ref().unwrap().wood, 1);
+    }
+}
+
+#[cfg(test)]
+mod uncapped_physical_room_tests {
+    use super::*;
+
+    #[test]
+    fn six_rooms_built_with_actual_resources_are_legal_and_replayable() {
+        let mut game = Game::new(Config {
+            seed: 82,
+            players: 2,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        for round in 1..=7 {
+            assert_eq!(game.public.round, round);
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::ReedBank,
+                Space::DayLaborer,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 8);
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.supply.wood, 21);
+        assert_eq!(owner.supply.reed, 8);
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1, 6, 2, 7],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 6);
+        assert_eq!(owner.family, 2);
+        assert_eq!(owner.supply.wood, 1);
+        assert_eq!(owner.supply.reed, 0);
+        game.validate().unwrap();
+        let save = game.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&save).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }

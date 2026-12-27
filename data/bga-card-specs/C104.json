@@ -154,7 +154,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Partially resolved via Compendium v4.1 (p.34), Lookout Official Appendix (p.3), BGA wiki (?p=2985), and BGA forum t=24008: owner-only card action space; 1st/2nd/3rd/4th uses grant 1 begging marker and 6/7/8/9 mutually distinct goods chosen from all 10 Revised Edition goods (wood, clay, reed, stone, grain, vegetable, food, sheep, boar, cattle). Cost: none. Prereq: none. Printed points: 0. Ban: none. Remains needs_resolution due to (a) unresolved 5th+ use rule semantics (see docs/rule-decisions.md) and (b) V02/V11/V13 vocabulary/engine blockers."
   }
 }

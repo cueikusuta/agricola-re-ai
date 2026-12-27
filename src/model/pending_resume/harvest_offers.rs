@@ -50,14 +50,8 @@ impl Game {
         Ok(())
     }
 
-    /// C071 Slurry: apply the immediate Sow granted after breeding at least
-    /// two distinct kept newborn types. `sites` names the chosen cells; for
-    /// each cell the first offered planting on that cell (grain first in
-    /// offer order) is sown through the canonical `engine::sow`, and the
-    /// after-sow trigger fires with the restricted (non-unconditional)
-    /// payload, exactly like the A115 one-field grant. An empty accept
-    /// sows nothing. A stale cell or crop the offer did not contain is
-    /// refused by the canonical sow / offer check, never silently planted.
+    /// Compatibility with the existing site-only answer. New owner choices
+    /// use the explicit Plant payload and share the same validation.
     pub(super) fn apply_c071_sow_offer(
         &mut self,
         pending: &PendingDecision,
@@ -65,50 +59,60 @@ impl Game {
         choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
         sites: &[usize],
     ) -> Result<(), String> {
-        use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
-        let round = self.public.round;
-        if payload.offer.player != pending.player
-            || payload.offer.stage != HarvestSubStage::BreedingPhase
-            || payload.offer.card_id != "C071"
-            || !matches!(
-                &pending.continuation,
-                crate::pending::Continuation::HarvestWindow(window)
-                    if window.round == round
-                        && window.paused_stage == HarvestSubStage::BreedingPhase
-            )
-        {
-            return Err("C071 sow requires its breeding-phase harvest offer".into());
+        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+        if choice == HarvestDecisionChoice::Decline {
+            return self.apply_c071_sow_plantings(pending, None);
         }
-        let player = &mut self.public.players[pending.player];
-        if !player.played_cards.iter().any(|id| id == "C071") || player.c108_next_harvest_skip.armed
+        let plantings: Vec<_> = sites
+            .iter()
+            .map(|site| {
+                payload
+                    .valid_sow_plantings
+                    .iter()
+                    .find(|planting| planting.cell == *site)
+                    .cloned()
+                    .ok_or("chosen sow site was not offered by the harvest decision")
+            })
+            .collect::<std::result::Result<_, _>>()?;
+        self.apply_c071_sow_plantings(pending, Some(&plantings))
+    }
+
+    /// A genuine breeding-phase Sow grant must preserve the chosen crop,
+    /// not reconstruct the first (grain) option for a selected field.
+    pub(super) fn apply_c071_sow_plantings(
+        &mut self,
+        pending: &PendingDecision,
+        plantings: Option<&[crate::engine::Plant]>,
+    ) -> Result<(), String> {
+        let offered = pending
+            .c071_sow_options()
+            .ok_or("C071 sow requires its breeding-phase harvest offer")?;
+        if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+            if window.round == self.public.round)
+        {
+            return Err("C071 sow offer is from another round".into());
+        }
+        let owner = pending.player;
+        let player = self.public.players.get(owner).ok_or("invalid C071 owner")?;
+        if self.card_set.definition("C071").is_none()
+            || !player.played_cards.iter().any(|id| id == "C071")
+            || player.c108_next_harvest_skip.armed
         {
             return Err("C071 sow requires the played C071 owner".into());
         }
-        if choice == HarvestDecisionChoice::Decline {
+        let Some(plantings) = plantings else {
             return Ok(());
-        }
-        // Materialise the plantings first (borrow ends before the dispatch).
-        let mut plantings: Vec<crate::engine::Plant> = Vec::with_capacity(sites.len());
-        for site in sites {
-            let planting = payload
-                .valid_sow_plantings
-                .iter()
-                .find(|p| &p.cell == site)
-                .ok_or("chosen sow site was not offered by the harvest decision")?
-                .clone();
-            plantings.push(planting);
-        }
+        };
         if plantings.is_empty() {
             return Ok(());
         }
-        let owner = pending.player;
-        {
-            let player = &mut self.public.players[owner];
-            crate::engine::sow(player, &plantings)?;
+        if plantings.iter().any(|planting| !offered.contains(planting)) {
+            return Err("chosen sow planting was not offered by the harvest decision".into());
         }
+        crate::engine::sow(&mut self.public.players[owner], plantings)?;
         let player = &self.public.players[owner];
         let sow_payload =
-            crate::sow_hooks::SowPayload::from_plantings(player, None, false, &plantings, &[]);
+            crate::sow_hooks::SowPayload::from_plantings(player, None, false, plantings, &[]);
         self.dispatch_after_sow_with_payload(owner, sow_payload)
     }
 

@@ -241,6 +241,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
@@ -258,6 +259,12 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::SowFieldGoodsReduction { per_field } => {
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
+                }
+                // C037 人工丘の集落: same latch the dispatcher path applies,
+                // so both play routes agree.
+                crate::cards::PassiveRule::FieldTileFoodCost(n) => {
+                    player.field_tile_food_cost_per_tile =
+                        player.field_tile_food_cost_per_tile.saturating_add(*n);
                 }
                 // C125 夜間労働者: the offer is created by the engine's
                 // round-start path and read live through played-card scans.
@@ -336,6 +343,9 @@ pub fn apply_on_play_effects_legacy(
                         crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves(),
                     );
                 }
+                crate::cards::PassiveRule::OneUnfencedStableCapacity3 => {
+                    player.c089_stable_master = true;
+                }
                 crate::cards::PassiveRule::Millwright => {
                     for rule in
                         crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright()
@@ -381,6 +391,14 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing here (the legacy
             // `cards::play` helper never re-scans after-worker effects).
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // C048 農園: the mandatory food grant belongs to the owner's
+            // after-worker snapshot diff (the
+            // `handle_after_turn_unused_farm_space_gain` path), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects). Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.
@@ -390,6 +408,10 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
+            // E054 密輸品: the pay-1-building-resource-for-food offer is opened
+            // by the dedicated minor-play hook and the clay-construction scan,
+            // never as an on-play effect.
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {}
             CardEffect::SpendResource { .. } => {}
             // D153 裕福な男: the harvest-start bonus point is resolved by the
             // generic Harvest dispatcher scan
@@ -402,6 +424,10 @@ pub fn apply_on_play_effects_legacy(
             // the granted improvement action belongs to the production
             // `dispatch_play` scan).
             CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
@@ -448,6 +474,14 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // E163 女パトロン: the mandatory building-resource choice belongs
+            // to dispatch_play's after-occupation scan
+            // (PendingKind::ChooseGain); playing the card itself grants
+            // nothing. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterOccupationChooseGain { .. } => {}
+            CardEffect::OnPlayBakeBread => {}
+            CardEffect::HarvestFeedingBakeBread => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's
@@ -507,6 +541,12 @@ pub fn apply_on_play_effects_legacy(
             // projection. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
+            // E126 収税官: the stone-house round-start choice belongs to
+            // the round-start dispatch
+            // (`handle_start_round_choose_gain_if_stone_house`), never to
+            // the on-play projection. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
             CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. } => {}
             CardEffect::ReturningHomeApiarySowOneField => {}
             // D102 厩の見本作り: the optional return-stable choice belongs
@@ -520,11 +560,17 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // C157 資源分析者: the round-start cross-player stock comparison
+            // belongs to the round-start dispatch; playing the card never
+            // grants anything. Listed explicitly so the legacy coverage guard
+            // sees the variant's disposition.
+            CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {}
             // E143 炭鉱夫: the work-phase-end gain belongs to the
             // EventKind::WorkPhaseEnd dispatcher, never to the on-play
             // projection. Listed explicitly so the legacy coverage guard
             // sees the variant's disposition.
             CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => {}
+            CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => {}
             _ => {}
         }
     }

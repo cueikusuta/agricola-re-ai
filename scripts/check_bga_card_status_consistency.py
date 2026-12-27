@@ -95,6 +95,21 @@ def test_names(code: str) -> list[str]:
     return TEST_ITEM.findall(code)
 
 
+def _repository_definition_ids() -> set[str]:
+    """Card ids that ``card_impl_diff`` parses as actual ``CardDefinition`` values.
+
+    A literal id in an ops or helper file is not a card definition; only the
+    parsed definitions count as definition evidence.
+    """
+    root = str(ROOT)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from scripts.card_impl_diff import collect_sources, index_cards
+
+    definitions, _registry = index_cards(collect_sources())
+    return {definition["card_id"] for definition in definitions}
+
+
 class SourceIndex:
     """Card ids found in production Rust and the tests that own them."""
 
@@ -119,11 +134,15 @@ class SourceIndex:
             file_texts[scan_key] = text
             rel_keys[scan_key] = relative
         test_only = _analyze_module().find_out_of_line_cfg_test_paths(file_texts)
+        allowed: set[str] | None = None
+        if src.resolve() == SRC.resolve():
+            allowed = _repository_definition_ids()
         for scan_key, text in file_texts.items():
             relative = rel_keys[scan_key]
             if scan_key not in test_only:
                 for card_id in sorted(set(CARD_ID_LITERAL.findall(production_code(text)))):
-                    self.defined[card_id].append(relative)
+                    if allowed is None or card_id in allowed:
+                        self.defined[card_id].append(relative)
             for name in test_names(text):
                 match = OWNING_TEST.match(name)
                 if match:

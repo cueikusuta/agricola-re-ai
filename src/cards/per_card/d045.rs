@@ -18,10 +18,8 @@
 // so no new engine vocabulary is needed: the count source is the existing
 // RoundCountSource::SheepOwned behind RoundSpaceTargets::DynamicNextN.
 // Spec: data/bga-card-specs/D045.json; contract cases:
-// data/bga-card-tests/D045.json (`D045-cost-prereq`). The ledger keeps
-// `implementation_status: not_started` for this wave and the spec JSON must
-// match the ledger (`scripts/validate_bga_card_specs.py`), so the status
-// flip is left to the batch step that owns the ledger CSV.
+// data/bga-card-tests/D045.json (`D045-cost-prereq`). The spec and ledger
+// record this card as `tested`.
 
 use crate::cards::{
     CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundCountSource, RoundSpaceTargets,

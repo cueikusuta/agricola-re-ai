@@ -84,11 +84,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "『他のプレイヤーが進歩を出した/建てた』を受ける any-player 発火点が無い: `EventKind::ImprovementPlayed` は存在する（registry.rs）だが、走査は常に所有者自身の `played_cards` に対して行われ（`dispatch_play` の Phase 4b）、他プレイヤーの進歩プレイを見る経路が無い",
-      "『印刷コストに粘土を含む』の判定基盤が無い: マイナー改善の印刷コストは `CardDefinition::cost` で読めるが、メジャー改善（`Improvement::cost`）とカード経由の建設を同一基準で判定する述語が存在しない"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E156-clay-improvement",
       "E156-no-clay",
@@ -96,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "本文は確定済み（BGA wiki ?p=2597 / 英語一覧: 他のプレイヤーが印刷コストに粘土を含む進歩を出すか建てるたび、食料1と粘土1）。保留理由は機構不足: 進歩プレイのイベント種別自体はあるが、所有者スコープの走査しかなく（A109 小商人の Phase 4b と同じ経路）、any-player 版のディスパッチと『粘土を含む』コスト述語の両方が新規に要る。どちらも `src/card_events.rs` と語彙の拡張を伴うためレーンBの範囲外。"
+    "implementation_status": "tested",
+    "notes": "実装済み: 他プレイヤーの改善プレイ/建設を `card_events::trigger_claypit_owner_improvement` が各経路から走査し、印刷コストに粘土を含む場合に食料1と粘土1を付与する。マイナーは `printed_minor_improvement_cost`、メジャーは `Improvement::cost()` で判定し、actor 自身の改善では発動しない。本文は BGA wiki https://agricola.cloudfree.jp/?p=2597 と英語一覧で確認済み。"
   }
 }

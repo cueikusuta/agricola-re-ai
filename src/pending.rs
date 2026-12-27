@@ -201,6 +201,8 @@ pub enum Continuation {
         previous: Box<Player>,
         resume_interrupt: bool,
     },
+    /// Work-phase gains have settled. Start returning home after the room decision.
+    AfterWorkPhaseRooms,
 }
 
 /// The kind of decision pending.
@@ -1078,6 +1080,11 @@ pub enum PendingResolution {
     WorkPhaseEndOptionalAction {
         accepted: bool,
     },
+    /// Like BuildRooms, but return control for manual feeding on harvest rounds.
+    WorkPhaseRoomsManual {
+        sites: Vec<usize>,
+        wood_sites: Vec<usize>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1131,6 +1138,16 @@ pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> St
 }
 
 impl PendingDecision {
+    /// Exact native two-card market ordering, for either owner or CPU.
+    pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
+        matches!(&self.continuation, Continuation::PostWork { completion, .. }
+                if completion.action.space == Space::CattleMarket)
+            && matches!(&self.kind, PendingKind::ChooseTriggerOrder { triggers, .. }
+                if triggers.len() == 2
+                    && triggers.iter().any(|(card, _, _)| card == "C147")
+                    && triggers.iter().any(|(card, _, _)| card == "D164"))
+    }
+
     /// A B109 occupation hook produces its offer while executing the action,
     /// before the engine has a completed action and state hash to stamp it.
     pub(crate) fn is_b109_occupation_offer(&self) -> bool {
@@ -1217,6 +1234,13 @@ impl PendingDecision {
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
+    /// C022 籠椅子 (Basket Chair): the optional on-play move of the first
+    /// person placed this work phase onto the played card.
+    pub(crate) fn is_c022_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C022" && payload["type"] == "c022_move_first_person")
+    }
+
     /// E053 ボアスピア (Boar Spear): true for the engine's optional
     /// 「新たに得た猪を1頭につき食料4に変換」 offer (the E053 post-work hook
     /// in `src/engine/card_hooks.rs`). The payload carries the number of
@@ -1291,6 +1315,28 @@ impl PendingDecision {
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
         }
+        // E022 ゲストルーム (Guest Room): the on-play "place any amount of food
+        // on this card" offer is a real strategic choice, but it must not
+        // strand a simulation. The one-shot headless path answers "place 0" —
+        // the option list always contains `(food, 0)` — following the E115 /
+        // B016 "never spend without a decision" precedent, so a card whose
+        // owner keeps the food stays exactly as before and only the
+        // interactive (or policy-driven) caller stores any. The full offer is
+        // untouched for `apply_with_decisions` and the web UI.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E022" {
+                return options
+                    .iter()
+                    .find(|option| option.amount == 0)
+                    .or_else(|| options.first())
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
         if self.context["paper_knife_gain"] == true {
             if let PendingKind::ChooseGain {
                 source_card,
@@ -1341,6 +1387,22 @@ impl PendingDecision {
                 .first()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
+        }
+        // E163 女パトロン (Patroness): the building-resource choice after a
+        // later occupation play is mandatory, so the one-shot headless path
+        // takes the first offered option (wood, the printed order) — the same
+        // E144 precedent. Interactive callers still receive the choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E163" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
         }
         // E105 開拓者 (Pioneer): mandatory building-resource choice (wood /
         // clay / reed / stone) both on play and before using the most recently
@@ -1423,6 +1485,14 @@ impl PendingDecision {
         // callers still receive the offer and may confirm with a detail for
         // the sibling space.
         if self.is_full_peasant_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // C022 籠椅子: the printed 「移動することができる」 is DECLINED on
+        // the one-shot headless path (the B130 precedent), so simulations
+        // never vacate the first person's space without a decision.
+        if self.is_c022_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1530,6 +1600,50 @@ impl PendingDecision {
         }
     }
 
+    pub(crate) fn c071_sow_options(&self) -> Option<&[crate::engine::Plant]> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        if !matches!(&self.continuation, Continuation::HarvestWindow(window)
+            if window.paused_stage == HarvestSubStage::BreedingPhase)
+        {
+            return None;
+        }
+        match &self.kind {
+            PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "C071"
+                    && payload.offer.player == self.player
+                    && payload.offer.stage == HarvestSubStage::BreedingPhase
+                    && payload.offer.optional
+                    && payload.offer.follow_up == Some(HarvestFollowUpAction::Sow) =>
+            {
+                Some(&payload.valid_sow_plantings)
+            }
+            _ => None,
+        }
+    }
+
+    /// Decode the exact C071 owner answer against its frozen quote.
+    pub(crate) fn c071_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let options = self.c071_sow_options().ok_or("C071 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("C071 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if plantings
+            .as_ref()
+            .is_some_and(|selected| selected.iter().any(|planting| !options.contains(planting)))
+        {
+            return Err("chosen sow planting was not offered by the harvest decision".into());
+        }
+        Ok(plantings)
+    }
+
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         matches!(&self.continuation, Continuation::HarvestWindow(window)
@@ -1557,12 +1671,24 @@ impl PendingDecision {
         None
     }
 
+    pub(crate) fn is_d096_improvement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                if source_card == "D096"
+        )
+    }
+
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B060"
                 && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
                 && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
                 && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
+    pub(crate) fn is_work_phase_rooms(&self) -> bool {
+        matches!(self.continuation, Continuation::AfterWorkPhaseRooms)
     }
 
     pub(crate) fn is_a149_room_offer(&self) -> bool {
@@ -1871,6 +1997,19 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // C022 籠椅子: the printed optional move is DECLINED on the
+            // one-shot headless path (the B130 precedent).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C022"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c022_move_first_person") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
             // on the one-shot headless path (the B094/B017 precedent), so
             // simulations never spend the food without a decision.
@@ -2137,9 +2276,13 @@ impl PendingDecision {
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
             (
+                PendingKind::ChooseAnimalPlacement { animal, .. },
+                PendingResolution::ChooseAnimalPlacement { plan },
+            ) if plan.animal == *animal => Ok(()),
+            (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
-            ) => Ok(()),
+            ) => Err("animal placement species differs from offer".into()),
             (
                 PendingKind::BuildStable { valid_sites, .. },
                 PendingResolution::BuildStable { site_index },
@@ -2347,8 +2490,14 @@ impl PendingDecision {
             (
                 PendingKind::BuildRooms { valid_sites, .. },
                 PendingResolution::BuildRooms { sites }
+                | PendingResolution::WorkPhaseRoomsManual { sites, .. }
                 | PendingResolution::BuildRoomsWithWood { sites, .. },
             ) => {
+                if matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. })
+                    && !self.is_work_phase_rooms()
+                {
+                    return Err("expected work-phase room offer".into());
+                }
                 // The empty list is the player's optional decline. A nonempty
                 // list must use offered farm cells exactly once each; the
                 // resolver checks sequential adjacency and per-room payment.
@@ -2368,6 +2517,11 @@ impl PendingDecision {
                 PendingKind::FinalHarvestBonus { maximum, .. },
                 PendingResolution::FinalHarvestBonus { count },
             ) if count <= maximum => Ok(()),
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.c071_sow_options().is_some() =>
+            {
+                self.c071_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },

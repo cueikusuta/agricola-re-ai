@@ -320,6 +320,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_improvement_gain_printed_cost",
             &[ClayConstruction],
         ),
+        CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_pay_printed_cost_building_resource_for_food",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterImprovementPlayedGain { .. } => row(
             TriggerPhase::After,
             "after_improvement_played_gain",
@@ -355,6 +360,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterOccupationGain { .. } => {
             row(TriggerPhase::After, "after_occupation_gain", &[CardPlayed])
         }
+        // E163 女パトロン: the mandatory building-resource choice follows the
+        // owner's later occupation play (dispatch_play's after-occupation scan).
+        CardEffect::AfterOccupationChooseGain { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_choose_gain",
+            &[CardPlayed],
+        ),
         CardEffect::AfterOccupationGainPerFoodCost { .. } => row(
             TriggerPhase::After,
             "after_occupation_gain_per_food_cost",
@@ -468,6 +480,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_room_build_gain",
             &[ClayConstruction],
         ),
+        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_room_build_discounted_improvement_action",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => row(
             TriggerPhase::After,
             "after_room_build_per_room_food_points",
@@ -512,6 +529,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterSowGainPerStable { .. } => row(
             TriggerPhase::After,
             "after_sow_gain_per_stable",
+            &[AfterSow],
+        ),
+        CardEffect::AfterSowGainPerVegetableField { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_vegetable_field",
             &[AfterSow],
         ),
         CardEffect::AfterSowGainWithRoundAlternative { .. } => row(
@@ -562,6 +584,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerAccumulationCountGain { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_count_gain",
+            &[WorkerPlaced],
+        ),
+        // C154 双子の研究者: the optional point purchase is offered after an
+        // accumulation-space placement (the handler re-checks the pair).
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => row(
+            TriggerPhase::After,
+            "after_worker_accumulation_pair_buy_points",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => row(
@@ -816,6 +845,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_turn_build_workshop_grant",
             &[WorkerPlaced],
         ),
+        // C048 農園: the post-turn unused-farmyard-space food grant rides
+        // the after-worker snapshot diff.
+        CardEffect::AfterTurnUnusedFarmSpaceGain { .. } => row(
+            TriggerPhase::After,
+            "after_turn_unused_farm_space_gain",
+            &[WorkerPlaced],
+        ),
         // D027 再教育: the post-renovation-turn swap offer rides the
         // after-worker snapshot diff.
         CardEffect::AfterTurnRetrainingSwapOffer => row(
@@ -863,6 +899,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_optional_improvement_action",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_pay_food_repeat_improvement_action",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",
@@ -881,6 +922,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => row(
             TriggerPhase::After,
             "after_worker_space_grant_sow_on_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceGrantRenovation { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_grant_renovation",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => row(
@@ -996,9 +1042,19 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "end_of_work_phase_gain_if_spaces_occupied",
             &[WorkPhaseEnd],
         ),
+        CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_farmyard_good_placed",
+            &[WorkPhaseEnd],
+        ),
         CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_unoccupied",
+            &[WorkPhaseEnd],
+        ),
+        CardEffect::EndOfWorkPhaseGainIfOwnerExactlyOneSpaceUnoccupiedByAnyone { .. } => row(
+            TriggerPhase::After,
+            "end_of_work_phase_gain_if_owner_exactly_one_space_unoccupied_by_anyone",
             &[WorkPhaseEnd],
         ),
         CardEffect::EndScoringGainVegetablesByCardSets => row(
@@ -1019,6 +1075,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "returning_home_optional_family_growth",
             &[],
         ),
+        CardEffect::ReturningHomeCurator => row(TriggerPhase::After, "returning_home_curator", &[]),
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             row(TriggerPhase::After, "returning_home_optional_payment", &[])
         }
@@ -1091,6 +1148,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::HarvestFeedingGain { .. } => {
             row(TriggerPhase::After, "harvest_feeding_gain", &[])
+        }
+        CardEffect::HarvestFeedingBakeBread => {
+            row(TriggerPhase::After, "harvest_feeding_bake_bread", &[])
         }
         CardEffect::HarvestFeedingOptionalExchange { .. } => row(
             TriggerPhase::After,
@@ -1232,6 +1292,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_run_field_phase_then_grant_major_or_minor_improvement",
             &[CardPlayed],
         ),
+        CardEffect::OnPlayRunFieldPhaseOnlyOwner => row(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_only_owner",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayBuildFireplace => row(
             TriggerPhase::After,
             "on_play_build_fireplace",
@@ -1323,6 +1388,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayGain { .. } => row(TriggerPhase::Before, "on_play_gain", &[CardPlayed]),
         CardEffect::OnPlayGainBegging { .. } => {
             row(TriggerPhase::Before, "on_play_gain_begging", &[CardPlayed])
+        }
+        CardEffect::OnPlayBakeBread => {
+            row(TriggerPhase::Before, "on_play_bake_bread", &[CardPlayed])
         }
         CardEffect::OnPlayGainAmountEqualRound { .. } => row(
             TriggerPhase::Before,
@@ -1529,6 +1597,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_return_worker_from_space",
             &[CardPlayed],
         ),
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => row(
+            TriggerPhase::Before,
+            "on_play_move_first_person_to_card_and_extra_turn",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => row(
             TriggerPhase::Before,
             "on_play_schedule_non_wood_house",
@@ -1640,9 +1713,19 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_choose_exchange",
             &[RoundStart],
         ),
+        CardEffect::StartRoundChooseGainIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_choose_gain_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundCollectOwnRoundSpace => row(
             TriggerPhase::After,
             "start_round_collect_own_round_space",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_more_building_resources_than_all",
             &[RoundStart],
         ),
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => row(
@@ -1765,6 +1848,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => row(
             TriggerPhase::After,
             "return_first_person_on_second_family_growth",
+            &[WorkerPlaced],
+        ),
+        // D094 恐妻家 (Henpecked Husband): same shape as D150 but tied to the
+        // Build Rooms action space; resolved by the inline post-work hook.
+        CardEffect::ReturnFirstPersonOnSecondBuildRoom => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_build_room",
             &[WorkerPlaced],
         ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => row(
@@ -1896,6 +1986,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. } => row(
             TriggerPhase::After,
             "after_worker_forest_return_to_play_free_occ",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_play_occupation_if_lessons_occupied",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => row(

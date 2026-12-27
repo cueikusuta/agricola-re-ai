@@ -92,8 +92,12 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effect = &spec["effects"][0];
-        assert_eq!(effect["trigger"], "after_field_gained");
+        assert_eq!(effect["trigger"], "after_field_plowed");
         assert_eq!(effect["steps"][0]["params"]["good"], "sheep");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let contract: serde_json::Value =
             serde_json::from_str(CONTRACT).expect("E164 contract JSON");
@@ -163,6 +167,32 @@ mod tests {
             "one plowed field grants one sheep"
         );
         assert_eq!(game.public.players[seat].fields(), 1);
+    }
+
+    /// Contract E164-three: count newly plowed tiles in a single settlement.
+    #[test]
+    fn e164_three_card_plows_grant_three_sheep() {
+        use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
+
+        let mut game = game_with_e164(config(2, 0xE164, false));
+        let seat = game.public.active_player;
+        let player = &mut game.public.players[seat];
+        // Leave spare capacity so an extra sheep would also be observable.
+        for cell in [12, 13, 14] {
+            player.farm[cell].stable = true;
+        }
+        crate::engine::place_auto_fields(player, 1, true).expect("existing field");
+        let before = player.clone();
+        let cells = crate::engine::place_auto_fields(player, 3, true).expect("three new fields");
+        settle_field_gains(&mut game, &before, FieldGainSource::CardPlow, &cells)
+            .expect("settle the entire plow once");
+
+        let after = &game.public.players[seat];
+        assert_eq!(after.fields(), before.fields() + 3);
+        assert_eq!(
+            after.animal_count(Animal::Sheep),
+            before.animal_count(Animal::Sheep) + 3
+        );
     }
 
     /// Contract E164-none: a non-plow action (Fishing) grants no sheep.

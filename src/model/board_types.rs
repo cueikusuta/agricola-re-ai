@@ -192,6 +192,7 @@ pub enum Space {
     /// C162 森林所有者 (Forest Owner): a card-hosted action space shared by
     /// all players (owner 4 wood, visitor 3 wood plus 1 wood to the owner).
     ForestOwner,
+    Collector,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -277,6 +278,7 @@ impl Space {
             Self::Archway => Some("D051"),
             Self::AlchemistsLab => Some("E081"),
             Self::ForestOwner => Some("C162"),
+            Self::Collector => Some("C104"),
             _ => None,
         }
     }
@@ -311,6 +313,7 @@ impl Space {
             "D051" => Some(Self::Archway),
             "E081" => Some(Self::AlchemistsLab),
             "C162" => Some(Self::ForestOwner),
+            "C104" => Some(Self::Collector),
             _ => None,
         }
     }

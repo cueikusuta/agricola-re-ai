@@ -200,6 +200,7 @@ pub(super) fn resolve_harvest_and_sow(
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingBakeBread
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
         | CardEffect::ConvertAnimalToFoodBoar
@@ -216,6 +217,9 @@ pub(super) fn resolve_harvest_and_sow(
         // B-band ch01 remaining effects (B054/B117/B160)
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
+        }
+        CardEffect::AfterSowGainPerVegetableField { good, amount } => {
+            handle_after_sow_gain_per_vegetable_field(ctx, good, *amount)?
         }
         // A079 園芸用くわ / C073 海藻肥料 (after_sow, `sow_unconditional`)
         CardEffect::AfterSowGainIfVegetableSown { gains } => {

@@ -7044,3 +7044,16 @@ mod a031_debt_security_tests {
         assert_eq!(scored.total, crate::score::score(owner).total + 2);
     }
 }
+
+#[cfg(test)]
+mod a130_distribution_exclusion {
+    use crate::cards::{all_per_card_definitions, verified_band_a_cards};
+
+    #[test]
+    fn a130_is_excluded_until_shared_space_vocabulary_lands() {
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == "A130"));
+        assert!(!verified_band_a_cards().iter().any(|card| card.id == "A130"));
+    }
+}

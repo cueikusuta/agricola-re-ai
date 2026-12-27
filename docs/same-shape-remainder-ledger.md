@@ -33,7 +33,7 @@
 | C046 | マンドリン（Mandoline） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C047 | 園芸用熊手（Garden Claw） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 | C048 | 農園（Farmstead） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
-| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
+| C049 | ビール屋台（Beer Stall） | minor_improvement | inventory_only / implemented | 実装完了（src/cards/per_card/c049.rs） |
 | C050 | 厩の庭（Stable Yard） | minor_improvement | inventory_only / not_started | 不明（BGA verification pending） |
 
 - 修正担当の提案: C帯小進歩バッチ（C031-050）の仕様確認担当。未修正。

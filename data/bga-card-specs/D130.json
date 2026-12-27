@@ -69,7 +69,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per round at after_work_phase. If the owner did not use the 'Meeting Place' (meeting_place) action space during that work phase, they may take a normal 'Build Rooms' action (paying usual room costs for their current house material) without placing a person. Archway interaction: if worker moved via Archway to play Recreational Carpenter, it does not trigger that round (timing: end of work phase -> return home phase; BGA #196177). Remains needs_resolution due to unimplemented V02 negative round-history predicate and V05 end-of-work-phase action-grant window."
   }
 }

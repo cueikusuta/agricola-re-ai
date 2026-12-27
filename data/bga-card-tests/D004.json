@@ -6,7 +6,8 @@
       "id": "D004-normal",
       "scope": "effect_only",
       "setup": {
-        "stone": 3
+        "stone": 3,
+        "occupations": 3
       },
       "action": {
         "play": "D004"
@@ -19,7 +20,8 @@
       "id": "D004-zero",
       "scope": "effect_only",
       "setup": {
-        "stone": 0
+        "stone": 0,
+        "occupations": 3
       },
       "action": {
         "play": "D004"
