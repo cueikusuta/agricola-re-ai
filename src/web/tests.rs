@@ -10186,7 +10186,7 @@ fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
         .filter(|c| c.kind == CardKind::Occupation && c.id != "C152")
         .map(|c| c.id.clone())
         .collect();
-    let minors: Vec<String> = set
+    let mut minors: Vec<String> = set
         .definitions
         .iter()
         .filter(|c| c.kind == CardKind::MinorImprovement)
