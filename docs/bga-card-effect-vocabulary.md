@@ -1083,3 +1083,17 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - effect は anytime の `exchange` 3本（野菜1→食料4、羊1→食料3、牛1→食料5。猪は対象外）、`passive` の `minor_baking_slot` と `card_roles`。
 - `play.cost` は資源費用なしの `[]`、返還コストは `play.cost_expr` の `return_improvement`（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す。
 - 実装: `src/cards/per_card/a060.rs`（Issue #3125）。実行テスト4件（A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor）。
+
+## 2026-12-28追補：C060 陶工の小窯 — card_tags（カード属性タグ）の追加
+
+### 追加した spec フィールド `card_tags`
+- 位置: spec の最上位 `card_tags`（オブジェクト、省略可）。
+- `tags`: 文字列配列。カード自体が持つ属性（例: `oven` は「かまど」扱い）。
+- `upgrade`: bool。改良進歩（upgrade）として扱うかどうか。
+- `can_bake`: bool。パン焼き設備として使えるかどうか。
+- `notes`: 任意の補足。
+- 例: `C060` は `{"tags": ["oven"], "upgrade": false, "can_bake": false}`（C075 薪でかまど扱い、改良進歩ではない、パン焼き不可）。
+
+### 受け入れ
+- 実装: `src/cards/per_card/c060.rs`（Issue #3512）。実行テスト4件（C060-normal ほか）。
+- 出典: Compendium v4.1 脚注25 と BGA wiki ?p=3029（いずれも非公式）。
