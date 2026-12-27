@@ -178,7 +178,8 @@ mod tests {
             set,
         );
         let err = result.expect_err("2p game must refuse the 3+ player card");
-        assert!(err.contains("not eligible for this player count"), "{err}");
+        assert!(err.contains("C131"), "{err}");
+        assert!(err.contains("2 players") || err.contains("player count"), "{err}");
     }
 
     #[test]
