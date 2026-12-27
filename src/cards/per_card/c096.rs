@@ -44,7 +44,7 @@ mod tests {
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C096 spec");
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
-        assert_eq!(spec["review"]["implementation_status"], "implemented");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("C096 contract");
         let cases: Vec<&str> = contract["cases"].as_array().expect("cases").iter().map(|c| c["id"].as_str().expect("id")).collect();
         assert_eq!(cases, vec!["C096-major-or-minor-repeat", "C096-minor-repeat", "C096-not-triggered", "C096-decline-repeat"]);
