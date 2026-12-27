@@ -2070,6 +2070,30 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
+fn d151_extra_placement_offer(game: &Game, id: u64) -> Option<Value> {
+    let decision = game.pending().filter(|decision| decision.player == 0)?;
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    else {
+        return None;
+    };
+    if source_card != "D151"
+        || payload.get("type").and_then(Value::as_str) != Some("after_worker_optional")
+        || payload.get("action").and_then(Value::as_str) != Some("d151_extra_placement_any_space")
+    {
+        return None;
+    }
+    let spaces = payload.get("candidate_spaces")?.clone();
+    Some(json!({
+        "type": "d151_extra_placement",
+        "decision_id": id,
+        "source_card": source_card,
+        "spaces": spaces,
+    }))
+}
+
 fn is_before_worker_gain_or_exchange_pending(decision: &crate::pending::PendingDecision) -> bool {
     matches!(
         &decision.kind,
@@ -2179,6 +2203,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(value);
     }
     if let Some(offer) = c042_extra_accumulation_offer(game, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = d151_extra_placement_offer(game, id) {
         return Some(offer);
     }
     if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
@@ -2383,6 +2410,30 @@ impl Session {
                         .is_some_and(|spaces| spaces.iter().any(|candidate| candidate == &space))
                     {
                         return Err("選択できない累積スペースです。".into());
+                    }
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": true, "space": space}),
+                    }
+                }
+            }
+            Some("d151_extra_placement") => {
+                if input.get("confirmed").and_then(Value::as_bool) == Some(false) {
+                    PendingResolution::Custom {
+                        payload: json!({"confirmed": false}),
+                    }
+                } else {
+                    let pending = game.pending().ok_or("D151 の追加配置がありません。")?;
+                    let offer = d151_extra_placement_offer(game, pending.id)
+                        .ok_or("D151 の追加配置を確認できません。")?;
+                    let space = input
+                        .get("space")
+                        .cloned()
+                        .ok_or("もう1人を置くアクションスペースを選んでください。")?;
+                    if !offer["spaces"]
+                        .as_array()
+                        .is_some_and(|spaces| spaces.iter().any(|candidate| candidate == &space))
+                    {
+                        return Err("選択できないアクションスペースです。".into());
                     }
                     PendingResolution::Custom {
                         payload: json!({"confirmed": true, "space": space}),
@@ -5875,6 +5926,22 @@ impl Session {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("累積スペース効果を再現できません".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| d151_extra_placement_offer(&projection, p.id).is_some())
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("D151 の追加配置を再現できません".into());
             };
             self.pending = Some(PendingHarvest::PostWorkSequence {
                 game: Box::new(staged),
