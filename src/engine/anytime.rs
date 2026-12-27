@@ -1666,10 +1666,7 @@ impl Game {
             // E125 shape exactly — `work_quota += 1` plus a ReturnToSupply
             // ledger entry — so the round boundary rebuilds the quota from
             // `Player::family` and nothing has to be undone at the harvest.
-            crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker {
-                good,
-                cost,
-            } => {
+            crate::cards::AnytimeActionKind::SpendCardCounterForTemporaryWorker { good, cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {
                     return Err("unexpected payload for a temporary worker placement".into());
                 }

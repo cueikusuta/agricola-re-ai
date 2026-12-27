@@ -1988,7 +1988,9 @@ impl Game {
                 if chosen.amount == 0 {
                     return Ok(());
                 }
-                self.public.players[pending.player].supply.pay(Good::Food, chosen.amount)?;
+                self.public.players[pending.player]
+                    .supply
+                    .pay(Good::Food, chosen.amount)?;
                 let entry = self
                     .public
                     .card_accumulations
@@ -1998,7 +2000,9 @@ impl Game {
                     .or_default()
                     .entry(Good::Food)
                     .or_insert(0);
-                *entry = entry.checked_add(chosen.amount).ok_or("card counter overflow")?;
+                *entry = entry
+                    .checked_add(chosen.amount)
+                    .ok_or("card counter overflow")?;
                 Ok(())
             }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
