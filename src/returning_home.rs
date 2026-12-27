@@ -889,20 +889,6 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                 // (spec case `D010-not-triggered`). `execute_sorted_queue`
                 // re-checks the room capacity before pausing as well.
                 let op = match effect {
-                    CardEffect::ReturningHomeCurator => {
-                        let ctx = ReturningHomeContext::from_game(game, stage, None);
-                        if ctx.workers_returned_from_accumulation_spaces(owner) < 3 {
-                            continue;
-                        }
-                        ReturningHomeOp::OptionalPayment {
-                            cost: BTreeMap::from([(Good::Food, 1)]),
-                            gain_goods: BTreeMap::new(),
-                            gain_points: 1,
-                            grant_to_others: None,
-                            extra_action: None,
-                            workerless_space: None,
-                        }
-                    }
                     CardEffect::ReturningHomeOptionalPayment {
                         cost,
                         gain_goods,
@@ -1789,6 +1775,7 @@ pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bo
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
+        || is_curator_offer(pending)
         || is_paid_farmland_offer(pending)
         || is_apiary_sow_offer(pending)
         || is_d097_free_occupation_offer(pending)
@@ -1800,6 +1787,7 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     // The last placement can itself play D130. Probe before that action,
     // but check ownership and Meeting Place history only after it commits.
     game.card_set.definition("D130").is_some()
+        || game.card_set.definition("A100").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()
         || !free_farmland_effects(game).is_empty()
@@ -1810,6 +1798,50 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
             .players
             .iter()
             .any(|player| player.played_cards.iter().any(|card| card == "A152"))
+}
+
+pub(crate) fn is_curator_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A100")
+        && is_returning_home_optional_payment_offer(pending)
+}
+
+// Check the final placement records after any start-of-return relocations.
+// This exchange must precede feeding, including in the last round.
+pub(crate) fn curator_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let stage = ReturningHomeStage::AfterReturningHome;
+    let ctx = ReturningHomeContext::from_game(game, stage, None);
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                if !matches!(effect, CardEffect::ReturningHomeCurator)
+                    || ctx.workers_returned_from_accumulation_spaces(owner) < 3
+                {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::OptionalPayment {
+                        cost: BTreeMap::from([(Good::Food, 1)]),
+                        gain_goods: BTreeMap::new(),
+                        gain_points: 1,
+                        grant_to_others: None,
+                        extra_action: None,
+                        workerless_space: None,
+                    },
+                });
+            }
+        }
+    }
+    effects
 }
 
 pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {

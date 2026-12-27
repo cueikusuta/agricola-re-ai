@@ -72,12 +72,15 @@ mod tests {
             (ReturningHomeResolution::Decline, 1, 0),
         ] {
             let mut game = returning_home(Space::ReedBank, 1);
-            assert!(game.pending().is_some());
+            let pending = game.pending().expect("offer before harvest");
+            assert!(crate::returning_home::is_curator_offer(pending));
+            assert_eq!(pending.player, 0);
             game.resolve_pending_and_resume(PendingResolution::Custom {
                 payload: serde_json::to_value(choice).unwrap(),
             })
             .unwrap();
             assert!(game.pending().is_none());
+            assert_eq!(game.public.round, 2);
             assert_eq!(game.public.players[0].supply.get(Good::Food), food);
             assert_eq!(game.public.players[0].bonus_points, points);
             assert_eq!(game.public.players[1].bonus_points, 0);
@@ -90,6 +93,7 @@ mod tests {
         for (last, food) in [(Space::GrainSeeds, 1), (Space::ReedBank, 0)] {
             let game = returning_home(last, food);
             assert!(game.pending().is_none());
+            assert_eq!(game.public.round, 2);
             assert_eq!(game.public.players[0].supply.get(Good::Food), food);
             assert_eq!(game.public.players[0].bonus_points, 0);
         }
