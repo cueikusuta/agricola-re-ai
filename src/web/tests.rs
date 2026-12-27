@@ -8147,7 +8147,7 @@ fn e015_before_forest(last: bool) -> Game {
         Config {
             players: 2,
             seed: 4015,
-            additional_action_space_enabled: false,
+            additional_action_space_enabled: true,
         },
         cards,
         hands,
