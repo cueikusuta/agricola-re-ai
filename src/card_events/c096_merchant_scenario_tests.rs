@@ -1,8 +1,8 @@
 //! C096 scenario tests through real Game::apply paths (Issue #3720).
 use crate::cards::per_card_generated::c096::card_definition;
 use crate::cards::{
-    card_set_for_game, verified_band_c_cards, verified_basic_card_set, CardDefinition,
-    CardKind, CardSet, PostPlayDestination,
+    card_set_for_game, verified_band_c_cards, verified_basic_card_set, CardDefinition, CardKind,
+    CardSet, PostPlayDestination,
 };
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Good, RoundCard, Space};
@@ -263,7 +263,9 @@ fn c096_card_definition_is_registered() {
     );
     for players in [2usize, 3, 4] {
         assert!(
-            card_set_for_game(players, true).definition("C096").is_some(),
+            card_set_for_game(players, true)
+                .definition("C096")
+                .is_some(),
             "C096 dealt at {players} players"
         );
     }
