@@ -18,7 +18,14 @@ use crate::pending::{PendingResolution, Transition};
 const CARD: &str = "C132";
 
 fn c132_game() -> Game {
-    let set: CardSet = card_set_for_game(3, true);
+    let mut set: CardSet = card_set_for_game(3, true);
+    if set.definition(CARD).is_none() {
+        set.definitions.extend(
+            crate::cards::new_mechanism_card_definitions(3)
+                .into_iter()
+                .filter(|card| card.id == CARD),
+        );
+    }
     let mut hands: Vec<Vec<String>> = vec![vec![]; 3];
     hands[0].push(CARD.to_owned());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
