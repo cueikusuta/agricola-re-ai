@@ -1782,15 +1782,25 @@ fn archway_b128_resume(
         || !game.public.used_by_player.get(owner).is_some_and(|spaces| {
             spaces.contains(&Space::MajorImprovement) && !spaces.contains(&Space::Archway)
         })
-        || !game.public.players.get(owner)
+        || !game
+            .public
+            .players
+            .get(owner)
             .and_then(|player| player.played_cards.get(resume.after.card_index))
             .is_some_and(|id| id == "B128")
-        || !game.card_set.definition("B128")
+        || !game
+            .card_set
+            .definition("B128")
             .and_then(|card| card.effects.get(resume.after.effect_index))
-            .is_some_and(|effect| matches!(effect,
-                CardEffect::AfterWorkerSpaceGrantRenovation {
-                    space: Space::MajorImprovement, discount: 2
-                }))
+            .is_some_and(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::AfterWorkerSpaceGrantRenovation {
+                        space: Space::MajorImprovement,
+                        discount: 2
+                    }
+                )
+            })
     {
         return Err("invalid Archway B128 worker receipt".into());
     }
@@ -3177,7 +3187,8 @@ pub fn apply_returning_home_resolution(
                             accumulations: goods,
                             animal_accumulations: animals,
                             after,
-                        }).map_err(|err| err.to_string())?;
+                        })
+                        .map_err(|err| err.to_string())?;
                     child.continuation = pending.continuation.clone();
                     validate_archway_b128_quote(game, &child)?;
                     game.pending = Some(*child);

@@ -2950,9 +2950,10 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_b128_child(pending) {
-                    self.game.resolve_pending_and_resume(
-                        PendingResolution::Renovate { confirmed: false },
-                    )?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Renovate {
+                            confirmed: false,
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_archway_b063_child(pending) {

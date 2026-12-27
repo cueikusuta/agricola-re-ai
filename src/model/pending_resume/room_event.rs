@@ -62,8 +62,10 @@ impl Game {
         // Validate resolution matches pending kind
         pending.validate_resolution(&resolution)?;
         if pending.context.get("archway_b128_resume").is_some()
-            || (matches!(&pending.continuation, crate::pending::Continuation::ReturningHome(_))
-                && matches!(&pending.kind,
+            || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::ReturningHome(_)
+            ) && matches!(&pending.kind,
                     PendingKind::Renovate { source_card, .. }
                     | PendingKind::RenovationPayment { source_card, .. }
                     if source_card == "B128"))
@@ -501,14 +503,16 @@ impl Game {
                         let mut child = self.pending.take().ok_or("missing Archway child")?;
                         if crate::returning_home::is_archway_b128_child(&child) {
                             crate::returning_home::validate_archway_b128_quote(self, &child)?;
-                            let mut answers = vec![PendingResolution::Renovate { confirmed: false }];
+                            let mut answers =
+                                vec![PendingResolution::Renovate { confirmed: false }];
                             match &child.kind {
                                 PendingKind::Renovate { .. } => {
                                     answers.push(PendingResolution::Renovate { confirmed: true });
                                 }
                                 PendingKind::RenovationPayment { ordinary, .. } => {
                                     if *ordinary {
-                                        answers.push(PendingResolution::Renovate { confirmed: true });
+                                        answers
+                                            .push(PendingResolution::Renovate { confirmed: true });
                                     }
                                     answers.push(PendingResolution::RenovateWithWood);
                                 }
@@ -761,7 +765,13 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy || archway || archway_b091 || archway_b128 || archway_c080 || archway_b063 {
+                        if copy
+                            || archway
+                            || archway_b091
+                            || archway_b128
+                            || archway_c080
+                            || archway_b063
+                        {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }
