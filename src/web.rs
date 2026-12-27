@@ -868,34 +868,6 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
     options
 }
 
-// C152 Puppeteer (Issue #3925): occupations in the owner's hand that are
-// playable at fee 0 in the current context, mirroring the engine's
-// performability gate in dispatch_c152_puppeteer_interrupt.
-fn c152_puppeteer_options(game: &Game) -> Vec<String> {
-    use crate::cards::{CardKind, CardPlayContext};
-    if game.public.players[0].supply.get(crate::model::Good::Food) < 1 {
-        return Vec::new();
-    }
-    game.cards.hands[0]
-        .iter()
-        .filter(|id| {
-            game.card_set.definition(id).is_some_and(|card| {
-                card.kind == CardKind::Occupation
-                    && crate::cards::can_play_in_context(
-                        &game.card_set,
-                        card,
-                        &game.public.players[0],
-                        CardPlayContext::with_worker_spaces(
-                            game.public.round,
-                            Some(&game.public.used),
-                        ),
-                        0,
-                    )
-            })
-        })
-        .cloned()
-        .collect()
-}
 
 fn e152_entry(pending: &PendingDecision) -> Option<usize> {
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
@@ -1740,7 +1712,7 @@ fn c152_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> 
         }
     }
     Some(json!({"type":"c152_puppeteer_interrupt","decision_id":id,
-        "actor":actor_seat,"cost_food":1,"options":choices}))
+        "source_card":"C152","actor":actor_seat,"actor_seat":actor_seat,"cost_food":1,"options":choices}))
 }
 fn c152_answer(
     game: &Game,
@@ -7071,25 +7043,14 @@ impl Session {
             return Ok(());
         }
         if matches!(pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
-            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
-                return Err("現在の人形使いの割り込み選択ではありません。".into());
-            }
-            let detail = match input.get("puppeteer_occupation") {
-                None | Some(Value::Null) => None,
-                Some(value) => {
-                    let card_id = value
-                        .as_str()
-                        .ok_or("選ぶ職業を指定してください。")?
-                        .to_owned();
-                    if !c152_puppeteer_options(&self.game).contains(&card_id) {
-                        return Err("その職業は無料で出すことができません。".into());
-                    }
-                    Some(Detail::PlayOccupation { card_id })
-                }
-            };
+            // Single canonical answer path (choice_index), shared with the
+            // post-work sequence and the view above. The legacy
+            // `puppeteer_occupation` field is rejected here: it skipped the
+            // exact-shape / offered-index checks in c152_answer, so an
+            // answer without that field (or with a stale payload) declined.
+            let answer = c152_answer(&self.game, input, pending, pending.id)?;
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt { detail })?;
+            next.game.resolve_pending_and_resume(answer)?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;

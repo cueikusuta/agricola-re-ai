@@ -13084,26 +13084,23 @@ fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
     assert_eq!(decision["actor_seat"], 1);
     let id = decision["decision_id"].as_u64().unwrap();
     assert_eq!(id, pending.id);
-    let options = decision["options"]
-        .as_array()
-        .expect("offer options")
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>();
+    // Canonical offer shape (choice_index): each option is an object with
+    // card_id + detail + hint. index 0 is a playable free occupation.
+    let options = decision["options"].as_array().expect("offer options");
     assert!(!options.is_empty(), "a free occupation must be offered");
-    let free_occ = options[0].to_owned();
+    let free_occ = options[0]["card_id"].as_str().unwrap().to_owned();
 
     // Stale decision_id is rejected without mutating the session.
     let saved = session.export_save().unwrap();
     assert!(session
-        .resolve_decision(&json!({"decision_id": id + 1, "puppeteer_occupation": null}))
+        .resolve_decision(&json!({"decision_id": id + 1, "choice_index": null}))
         .is_err());
     assert_eq!(session.export_save().unwrap(), saved);
 
-    // Decline (headless-default content) closes the interrupt for free.
+    // Decline closes the interrupt for free.
     let mut declined = session.clone();
     declined
-        .resolve_decision(&json!({"decision_id": id, "puppeteer_occupation": null}))
+        .resolve_decision(&json!({"decision_id": id, "choice_index": null}))
         .unwrap();
     assert!(declined.game.pending().is_none());
     assert_eq!(declined.game.public.players[0].supply.food, 2);
@@ -13112,7 +13109,7 @@ fn c152_puppeteer_web_accept_decline_and_stale_id_rejected() {
     let food0 = session.game.public.players[0].supply.food;
     let food1 = session.game.public.players[1].supply.food;
     session
-        .resolve_decision(&json!({"decision_id": id, "puppeteer_occupation": free_occ}))
+        .resolve_decision(&json!({"decision_id": id, "choice_index": 0}))
         .unwrap();
     assert!(session.game.pending().is_none());
     assert_eq!(session.game.public.players[0].supply.food, food0 - 1);
