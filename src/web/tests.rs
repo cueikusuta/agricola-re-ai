@@ -6817,7 +6817,7 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
 
     let mut set = card_set_for_game(2, true);
     set.definitions
-        .sort_by_key(|card| !["D108", "C109", "A145", "C070"].contains(&card.id.as_str()));
+        .sort_by_key(|card| !["D108", "C109", "D112", "C070"].contains(&card.id.as_str()));
     let mut hands = vec![Vec::new(); 2];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
@@ -6836,7 +6836,7 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
         0,
     )
     .unwrap();
-    for (round, occupation) in ["D108", "C109", "A145"].into_iter().enumerate() {
+    for (round, occupation) in ["D108", "C109", "D112"].into_iter().enumerate() {
         assert_eq!(game.public.round, (round + 1) as u8);
         work(
             &mut game,
@@ -6846,7 +6846,7 @@ fn c070_real_virtual_field_harvest_choice_is_source_bound_and_replayed() {
             },
         );
         work(&mut game, Space::Forest, Detail::None);
-        if occupation == "A145" {
+        if occupation == "D112" {
             work(
                 &mut game,
                 Space::MeetingPlace,
