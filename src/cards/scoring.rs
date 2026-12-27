@@ -16,12 +16,28 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
         if let Some(def) = definition(cid) {
             for eff in &def.effects {
                 if matches!(eff, CardEffect::EndScoringGainVegetablesByCardSets) {
+                    let dual = player
+                        .played_cards
+                        .iter()
+                        .filter(|id| {
+                            crate::multi_role_card_ops::counts_as_major_improvement(definitions, id)
+                        })
+                        .count() as u32;
                     let majors = player.improvements.len() as u32;
+                    // A dual minor+major improvement (D060) also occupies the
+                    // minor side here, so it is never missing from `minors`
+                    // while being present in `dual`.
                     let minors = player
                         .played_cards
                         .iter()
                         .filter(|id| {
                             definition(id).is_some_and(|d| d.kind == CardKind::MinorImprovement)
+                                || crate::multi_role_card_ops::card_roles(definitions, id)
+                                    .is_some_and(|set| {
+                                        set.roles.contains(
+                                            &crate::multi_role_card_ops::CardRole::MinorImprovement,
+                                        )
+                                    })
                         })
                         .count() as u32;
                     let occs = player
@@ -29,7 +45,12 @@ fn end_scoring_bonus_vegetables_from(definitions: &[CardDefinition], player: &Pl
                         .iter()
                         .filter(|id| definition(id).is_some_and(|d| d.kind == CardKind::Occupation))
                         .count() as u32;
-                    bonus = bonus.saturating_add(majors.min(minors).min(occs));
+                    // A dual minor+major improvement (D060) picks one role for
+                    // this one check, so take the better of the two readings
+                    // instead of counting it in both halves.
+                    let as_minor = majors.min(minors).min(occs);
+                    let as_major = (majors + dual).min(minors.saturating_sub(dual)).min(occs);
+                    bonus = bonus.saturating_add(as_minor.max(as_major));
                 }
             }
         }
@@ -395,7 +416,8 @@ pub fn end_game_bonus_for_definitions(
                     .count() as i32)
                     .saturating_mul(2),
                 ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces => {
-                    player.improvements.len().min(unused_scoring_spaces(player)) as i32
+                    crate::multi_role_card_ops::major_improvement_count(definitions, player)
+                        .min(unused_scoring_spaces(player) as u32) as i32
                 }
                 ScoreBonusRule::CookingImprovements => player
                     .improvements
