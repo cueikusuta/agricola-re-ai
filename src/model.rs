@@ -3232,6 +3232,25 @@ impl Game {
                 "saved B140 farmyard placement receipt differs from logged action replay".into(),
             );
         }
+        let b124_cards: Vec<String> = result
+            .card_set
+            .definitions
+            .iter()
+            .filter(|card| {
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::AfterFenceNewPastureGain { .. }))
+            })
+            .map(|card| card.id.clone())
+            .collect();
+        if b124_cards.iter().any(|card_id| {
+            (0..result.public.players.len()).any(|seat| {
+                let key = format!("{card_id}:once_per_work_phase:{seat}");
+                result.public.card_uses.get(&key) != replayed.public.card_uses.get(&key)
+            })
+        }) {
+            return Err("saved B124 work-phase cap differs from logged action replay".into());
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
