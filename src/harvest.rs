@@ -1544,6 +1544,9 @@ impl Game {
                 let round = self.public.round;
                 for (idx, player) in self.public.players.iter().enumerate() {
                     if player.c108_next_harvest_skip.armed
+                        || feeding
+                            .get(idx)
+                            .is_some_and(|plan| plan.e058_skip_field_and_breeding)
                         || !player.played_cards.iter().any(|id| id == "C071")
                         || self.card_set.definition("C071").is_none()
                     {

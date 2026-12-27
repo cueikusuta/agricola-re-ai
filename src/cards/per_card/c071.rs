@@ -334,6 +334,45 @@ mod tests {
     }
 
     #[test]
+    fn c071_does_not_sow_when_e058_skips_actual_breeding() {
+        let mut game = game_with_c071();
+        game.card_set = std::sync::Arc::new(
+            (CardSet {
+                definitions: vec![
+                    card_definition(),
+                    crate::cards::per_card_generated::e058::card_definition(),
+                ],
+            })
+            .into(),
+        );
+        owner_ready(&mut game.public.players[0]);
+        game.public.players[0].played_cards.push("E058".into());
+        let mut feeding = vec![crate::harvest::FeedingPlan::default(); 2];
+        feeding[0].e058_skip_field_and_breeding = true;
+        let breeding: Vec<BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect();
+        assert_eq!(kept_newborn_types(&breeding[0]), 2);
+        game.run_harvest_from_stage(HarvestSubStage::FieldPhase, &feeding, &breeding, None, false)
+            .unwrap();
+        assert!(game.pending().is_none());
+        let owner = &game.public.players[0];
+        assert_eq!(owner.animal_count(Animal::Sheep), 2);
+        assert_eq!(owner.animal_count(Animal::Boar), 2);
+        assert_eq!(owner.supply.grain, 1);
+        assert_eq!(
+            owner.farm[1].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        );
+    }
+
+    #[test]
     fn c071_declining_the_granted_sow_plants_nothing() {
         let mut game = game_with_c071();
         owner_ready(&mut game.public.players[0]);
