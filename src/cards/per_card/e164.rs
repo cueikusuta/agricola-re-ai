@@ -92,8 +92,12 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effect = &spec["effects"][0];
-        assert_eq!(effect["trigger"], "after_field_gained");
+        assert_eq!(effect["trigger"], "after_field_plowed");
         assert_eq!(effect["steps"][0]["params"]["good"], "sheep");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let contract: serde_json::Value =
             serde_json::from_str(CONTRACT).expect("E164 contract JSON");
