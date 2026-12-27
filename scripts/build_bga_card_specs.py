@@ -2376,11 +2376,13 @@ CARDS = {
                   "::d016_wooden_whey_bucket_cattle (BeforeWorkerSpace + "
                   "OptionalBuildStable, optional). The definition reaches the default "
                   "registry through the build.rs-collected per-card chain in "
-                  "verified_band_a_cards; like B092 it stays out of new games' deal pool "
-                  "until the live worker dispatch reads OptionalBuildStable. Unit tests in "
+                  "verified_band_a_cards. Live dispatch presents the optional stable offer "
+                  "via build_stable_before_space_offer and resolves it through "
+                  "PendingResolution::BuildStable; D016 is dealt in the 2-4 player pool. "
+                  "Unit tests in "
                   "the per-card file cover D016-sheep / D016-cattle / D016-not-triggered "
                   "through ActionTimingScenario."),
-        "implementation_status": "in_progress",
+        "implementation_status": "tested",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
