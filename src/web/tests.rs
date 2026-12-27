@@ -12335,7 +12335,6 @@ fn d093_real_web_last_worker_return_reopens_work_or_declines_into_manual_harvest
     }
 }
 
-
 fn c093_web_session(seed: u64) -> Session {
     use crate::cards::verified_basic_card_set;
     let mut set = verified_basic_card_set(2).unwrap();
