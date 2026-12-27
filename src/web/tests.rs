@@ -6913,7 +6913,7 @@ fn e090_real_web_harvest_can_accept_or_decline_optional_plow_and_replay() {
         let count = game
             .public
             .animal_accumulations
-            .get(&Space::BoarMarket)
+            .get(&Space::PigMarket)
             .copied()
             .unwrap_or(0);
         let acquire_boars = !boars_acquired && count >= 2;
@@ -6921,7 +6921,7 @@ fn e090_real_web_harvest_can_accept_or_decline_optional_plow_and_replay() {
             let mut placement = AnimalPlan::discard_all(Animal::Boar, count - 2);
             placement.to_stables = vec![12];
             placement.pet = true;
-            work(&mut game, Space::BoarMarket, Detail::Animals(placement));
+            work(&mut game, Space::PigMarket, Detail::Animals(placement));
             boars_acquired = true;
         } else {
             work(&mut game, Space::DayLaborer, Detail::None);
