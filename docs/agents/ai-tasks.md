@@ -53,7 +53,7 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 
 `review` の `files` には、移動・改名したファイルの旧パスと新パスが両方入る。編集範囲を確認するときは、移動元の削除も確認する。
 
-両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[独立レビュー](reviewer.md)を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
+両SHAは40桁で指定する。ベース名は実際のPRに合わせる。オフラインの `checks: null` は未取得。オンラインの空配列も成功扱いしない。check runs は必須判定や外部statusの全体を保証しない。最新HEADのActions、ブランチ保護、未解決スレッド、[レビュー規約](reviewer.md) の独立レビューまたは明示された文書限定・Persistent 専用例外の記録を別途確認する。skipped、neutral、cancelled、実行中はsuccessに数えない。
 
 - **verify_already_integrated** は仮マージのtreeがベースと一致した場合。元Issueの完了条件、既存コミット、テストを照合し、残る作業を記録する。ツールからはcloseしない。
 - **independent_review** では `git diff BASE_SHA...HEAD_SHA` を読み、仕様、実際に通る経路、境界値、テストを確認する。ベース側で変更された呼出元も調べる。競合なしはレビュー合格を意味しない。判定は [reviewer.md](reviewer.md) の「GitHub 上の記録」に従い、PR の review object（作れない場合は PR コメント）へ定型で残す。PR 本文の自己申告だけを証跡にしない。
