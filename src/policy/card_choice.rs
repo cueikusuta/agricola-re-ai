@@ -1593,6 +1593,7 @@ fn card_priority(
                                 | CardEffect::EndGameScoreFromCard { .. }
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
+                                | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
