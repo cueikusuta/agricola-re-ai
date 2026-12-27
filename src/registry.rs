@@ -223,8 +223,7 @@ impl RegisteredCard {
     fn deal_kind(&self) -> CardKind {
         // D060 大製陶所 and D059 掘り土窯 carry a minor card back in the deal
         // pool while keeping their printed multi-type role.
-        if matches!(self.external_id.as_str(), "D060" | "D059")
-            && self.kind == CardKind::MultiType
+        if matches!(self.external_id.as_str(), "D060" | "D059") && self.kind == CardKind::MultiType
         {
             CardKind::MinorImprovement
         } else {

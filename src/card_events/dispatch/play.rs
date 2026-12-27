@@ -680,8 +680,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
             .position(|major| {
                 matches!(
                     major,
-                    crate::model::Improvement::Fireplace2
-                        | crate::model::Improvement::Fireplace3
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
                 )
             })
             .ok_or("D059 requires a Fireplace to return")?;
