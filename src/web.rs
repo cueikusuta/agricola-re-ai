@@ -2342,6 +2342,8 @@ fn finish_ordinary_harvest_before_final_bonus(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || crate::returning_home::is_ale_benches_offer(pending)
+            || crate::returning_home::is_d102_return_stable_offer(pending)
+            || crate::returning_home::is_d102_minor_child(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
         {
@@ -3501,6 +3503,26 @@ impl Session {
                         "type": "return_stable_for_minor",
                         "decision_id": pending.id,
                         "cells": cells,
+                    })
+                },
+                PendingKind::MajorOrMinorImprovementAction { options, declinable, .. }
+                    if pending.player == 0 && crate::returning_home::is_d102_minor_child(pending) =>
+                {
+                    let minor_options = options
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, option)| match option {
+                            crate::pending::MajorOrMinorOption::Minor { card_id, cost } => {
+                                Some(json!({"index": index, "card_id": card_id, "cost": cost}))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>();
+                    json!({
+                        "type": "d102_minor_improvement",
+                        "decision_id": pending.id,
+                        "options": minor_options,
+                        "declinable": declinable,
                     })
                 },
                 PendingKind::Custom { source_card, .. } if source_card == "E102" && pending.player == 0 => {
@@ -6511,6 +6533,43 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::returning_home::is_d102_minor_child(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の小進歩の選択ではありません。".into());
+            }
+            let PendingKind::MajorOrMinorImprovementAction {
+                options,
+                declinable,
+                ..
+            } = &pending.kind
+            else {
+                return Err("小進歩の選択がありません。".into());
+            };
+            let option = match input.get("option") {
+                Some(Value::Null) if *declinable => None,
+                Some(value) => {
+                    let index = value
+                        .as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("小進歩を選ぶか、辞退してください。")?;
+                    if !matches!(
+                        options.get(index),
+                        Some(crate::pending::MajorOrMinorOption::Minor { .. })
+                    ) {
+                        return Err("その小進歩は選択できません。".into());
+                    }
+                    Some(index)
+                }
+                None => return Err("小進歩を選ぶか、辞退してください。".into()),
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            )?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
