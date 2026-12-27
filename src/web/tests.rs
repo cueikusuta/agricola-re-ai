@@ -12908,8 +12908,8 @@ fn d151_web_session(seed: u64) -> Session {
         seed,
         additional_action_space_enabled: false,
     };
-    let mut game = Game::with_cards(config.clone(), card_set_for_game(4, true))
-        .expect("D151 web game setup");
+    let mut game =
+        Game::with_cards(config.clone(), card_set_for_game(4, true)).expect("D151 web game setup");
     for hand in &mut game.cards.hands {
         hand.retain(|id| id != "D151");
     }
@@ -12940,13 +12940,20 @@ fn d151_web_offer_places_second_person_on_occupied_space() {
     assert!(!spaces.contains(&json!(Space::TravelingPlayers)));
     let id = offer["decision_id"].as_u64().unwrap();
     assert!(session
-        .resolve_decision(&json!({"decision_id":id,"confirmed":true,"space":Space::TravelingPlayers}))
+        .resolve_decision(
+            &json!({"decision_id":id,"confirmed":true,"space":Space::TravelingPlayers})
+        )
         .is_err());
     session
         .resolve_decision(&json!({"decision_id":id,"confirmed":true,"space":Space::DayLaborer}))
         .unwrap();
     assert_eq!(
-        session.game.public.space_occupants.get(&Space::DayLaborer).copied(),
+        session
+            .game
+            .public
+            .space_occupants
+            .get(&Space::DayLaborer)
+            .copied(),
         Some(2)
     );
     assert_eq!(session.game.public.workers_placed[0], 2);

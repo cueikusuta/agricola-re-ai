@@ -2081,8 +2081,7 @@ fn d151_extra_placement_offer(game: &Game, id: u64) -> Option<Value> {
     };
     if source_card != "D151"
         || payload.get("type").and_then(Value::as_str) != Some("after_worker_optional")
-        || payload.get("action").and_then(Value::as_str)
-            != Some("d151_extra_placement_any_space")
+        || payload.get("action").and_then(Value::as_str) != Some("d151_extra_placement_any_space")
     {
         return None;
     }
