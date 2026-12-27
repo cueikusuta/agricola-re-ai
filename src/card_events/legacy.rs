@@ -407,6 +407,10 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
+            // E054 密輸品: the pay-1-building-resource-for-food offer is opened
+            // by the dedicated minor-play hook and the clay-construction scan,
+            // never as an on-play effect.
+            CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. } => {}
             CardEffect::SpendResource { .. } => {}
             // D153 裕福な男: the harvest-start bonus point is resolved by the
             // generic Harvest dispatcher scan

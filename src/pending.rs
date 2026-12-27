@@ -1298,6 +1298,28 @@ impl PendingDecision {
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
         }
+        // E022 ゲストルーム (Guest Room): the on-play "place any amount of food
+        // on this card" offer is a real strategic choice, but it must not
+        // strand a simulation. The one-shot headless path answers "place 0" —
+        // the option list always contains `(food, 0)` — following the E115 /
+        // B016 "never spend without a decision" precedent, so a card whose
+        // owner keeps the food stays exactly as before and only the
+        // interactive (or policy-driven) caller stores any. The full offer is
+        // untouched for `apply_with_decisions` and the web UI.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E022" {
+                return options
+                    .iter()
+                    .find(|option| option.amount == 0)
+                    .or_else(|| options.first())
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
         if self.context["paper_knife_gain"] == true {
             if let PendingKind::ChooseGain {
                 source_card,

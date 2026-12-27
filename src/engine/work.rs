@@ -834,6 +834,41 @@ impl Game {
         );
     }
 
+    /// B022 Walking Boots: on play, gain is handled by OnPlayGain; here grant
+    /// 1 temporary worker from supply usable this round only. Recorded with
+    /// RemoveFromGame so it never joins family/feeding/scoring. The round
+    /// boundary clears the ledger (removed from game). Guard: B022 in played
+    /// area, family < 5 (a person left in supply), no existing B022 grant.
+    pub(crate) fn grant_b022_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "B022")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+        });
+        if !eligible {
+            return;
+        }
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|g| g.iter().any(|(s, _)| s == "B022"))
+        {
+            return;
+        }
+        if let Some(q) = self.public.work_quota.get_mut(player) {
+            *q = (*q).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "B022",
+            TemporaryWorkerReturnPolicy::RemoveFromGame,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
@@ -1989,7 +2024,14 @@ impl Game {
                             );
                         }
                         let round = self.public.round;
-                        grow(&mut self.public.players[id], true, round)?;
+                        let extra_residence_slots =
+                            self.d085_residence_slots(&self.public.players[id]);
+                        grow_with_extra_capacity(
+                            &mut self.public.players[id],
+                            true,
+                            round,
+                            extra_residence_slots,
+                        )?;
                     }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
@@ -2682,13 +2724,12 @@ impl Game {
                 }
                 // Get player reference first for grow check
                 let round = self.public.round;
+                let extra_residence_slots = self.d085_residence_slots(&self.public.players[id]);
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                // E151 is authorized only by the checked worker path and is
-                // consumed there; this flag does not leak into nested effects.
-                grow(p, !delivery_nurse, round)?;
+                grow_with_extra_capacity(p, !delivery_nurse, round, extra_residence_slots)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }

@@ -3,6 +3,7 @@
 //! (`A048`, `A081`, `B113`, `E039`).
 
 use crate::model::{Good, Supply};
+use serde::{Deserialize, Serialize};
 
 fn add_good(supply: &mut Supply, good: Good, amount: u32) {
     let current = supply.get(good);
@@ -157,8 +158,15 @@ pub fn apply_b113_seedbed_caretaker_on_play(
 }
 
 /// Optional once-per-harvest clay conversion for `E039` Paintbrush (絵筆).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// Carried plan-driven by `FeedingPlan::e039_paintbrush` (Issue #3362), so
+/// the choice serializes with the harvest plan; `Skip` is the declined
+/// default and is omitted from save JSON by the plan field's
+/// `skip_serializing_if` (the A061 byte-identical pattern).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PaintbrushChoice {
+    #[default]
     Skip,
     Clay1ForFood2,
     Clay1ForBonus1,

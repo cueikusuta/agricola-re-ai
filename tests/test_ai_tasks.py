@@ -78,6 +78,21 @@ class TaskTests(unittest.TestCase):
         self.assertEqual(first["replaced_by"], [2])
         self.assertEqual(second["next"], "check_overlap")
 
+    def test_duplicate_pr_across_pages_fails_before_filtering(self):
+        old = dict(number=1, state="open", title="old", body="Fixes #42")
+        changed = dict(old, body="Closes #43")
+        with patch.object(tasks, "gh", return_value=[[old], [changed, dict(old, number=2)]]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as error:
+                self.listing("--pr", "2", "--summary")
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn("duplicate open PR #1", err.getvalue())
+
+    def test_duplicate_pr_with_legacy_number_is_rejected(self):
+        row = dict(state="open", title="same")
+        with self.assertRaisesRegex(ValueError, "duplicate open PR #7"):
+            tasks.queue([dict(row, number=7), dict(row, issue_number="7")])
+
     def listing(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

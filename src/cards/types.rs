@@ -544,6 +544,19 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and CardSet::content_hash
     /// stay identical.
     ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
+    /// E022 ゲストルーム (Guest Room): spend `cost` units of `good` held on this
+    /// card's own counter (`public.card_accumulations`, placed there at play by
+    /// the card's on-play food placement) to place one person from the owner's
+    /// personal supply in the current round. The grant is the V05 round-only
+    /// person model (`work_quota += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`, the E093 /
+    /// E125 shape): the family never grows, the guest is not fed at the harvest
+    /// and returns to the supply at the round boundary, and one use needs a
+    /// person token still in the supply (`family < 5`). The payload is
+    /// `AnytimePayload::Simple` (nothing else to choose). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -601,6 +614,8 @@ impl AnytimeActionKind {
             Self::ExchangeStoredDistinctForPoints { tiers } => {
                 tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
+            // E022 ゲストルーム: the discard of stored food must be a real cost.
+            Self::SpendCardCounterForTemporaryWorker { cost, .. } => *cost > 0,
             _ => true,
         }
     }
@@ -1494,18 +1509,6 @@ pub enum PassiveRule {
     OneUnfencedStableCapacity3,
 }
 
-/// Single shared constant for the major improvements on the bottom row of the
-/// supply board (shared between `MajorViaMinorScope::SupplyBoardBottomRow` and
-/// bottom-row counting).
-pub const SUPPLY_BOARD_BOTTOM_ROW_MAJORS: [Improvement; 5] = [
-    Improvement::ClayOven,
-    Improvement::StoneOven,
-    Improvement::Joinery,
-    Improvement::Pottery,
-    Improvement::Basketry,
-];
-
-/// Which major improvements a remapping or scoped-discount rule targets.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MajorViaMinorScope {

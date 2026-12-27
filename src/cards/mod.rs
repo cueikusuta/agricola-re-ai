@@ -4153,6 +4153,23 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// E054 密輸品 (Contraband): each time the owner plays a minor improvement
+    /// from hand or builds a major improvement (including the Fireplace-to-
+    /// Cooking-Hearth exchange), the owner may pay 1 additional building
+    /// resource (wood/clay/reed/stone) of a type listed in that improvement's
+    /// PRINTED cost to gain `food` food. The offered resources are derived at
+    /// trigger time from the printed cost, so the variant carries only the
+    /// food amount; the decision rides the shared
+    /// [`crate::pending::PendingKind::SpendResource`] carrier (one option per
+    /// qualifying building resource, each paying 1 for `food`). Wiring mirrors
+    /// E146 転売人: the minor-play hook in `engine::apply_post_work_card_effects`
+    /// (plus its `AfterMinorFromHand` resume path) and the `EventKind::
+    /// ClayConstruction` After scan for major builds. Appended at the enum tail
+    /// so existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterImprovementPayPrintedCostBuildingResourceForFood {
+        food: u32,
+    },
 }
 
 impl CardEffect {

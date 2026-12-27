@@ -521,6 +521,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
         | CardEffect::AfterImprovementGainPrintedCost
+        | CardEffect::AfterImprovementPayPrintedCostBuildingResourceForFood { .. }
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }

@@ -77,6 +77,24 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
             self.assertEqual(lines["mode"], "sharded")
             self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
 
+    def test_job_page_must_match_reported_total(self):
+        jobs = [{"status": "completed"}] * 49 + [{"status": "queued"}]
+        for total in (49, 50, 51):
+            responses = [
+                {"workflow_runs": [{"id": 101}]},
+                {"workflow_runs": []},
+                {"total_count": total, "jobs": jobs},
+            ]
+            with self.subTest(total=total), mock.patch.object(
+                mod, "_github_get_json", side_effect=responses
+            ) as request:
+                if total == 50:
+                    self.assertEqual(mod.query_live_job_counts("o/r", "tok"), (0, 1))
+                else:
+                    with self.assertRaisesRegex(ValueError, f"run 101: received 50 of {total}"):
+                        mod.query_live_job_counts("o/r", "tok")
+                self.assertEqual(request.call_count, 3)
+
     def test_invalid_run_lists_raise_before_job_queries(self):
         empty = {"workflow_runs": []}
         malformed = [None, {}, {"workflow_runs": None}, {"workflow_runs": {}}]
@@ -112,6 +130,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 "workflow_runs": [{"id": 202}]
             },
             "https://api.example/repos/o/r/actions/runs/101/jobs?per_page=50": {
+                "total_count": 3,
                 "jobs": [
                     {"status": "in_progress"},
                     {"status": "in_progress"},
@@ -119,6 +138,7 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
                 ]
             },
             "https://api.example/repos/o/r/actions/runs/202/jobs?per_page=50": {
+                "total_count": 0,
                 "jobs": []
             },
         }
