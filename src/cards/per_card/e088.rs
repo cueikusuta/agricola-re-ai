@@ -65,7 +65,7 @@ mod tests {
     use crate::engine::action_grant_tests::draft;
     use crate::engine::{Action, Detail};
     use crate::future_delivery_ops::RoundStartPlanChoice;
-    use crate::model::{Good, House, Player, Space, Supply};
+    use crate::model::{House, Player, Space, Supply};
     use std::collections::{BTreeMap, BTreeSet};
 
     const CARD: &str = "E088";
@@ -316,8 +316,7 @@ mod tests {
             (FenceMasterChoice::Pay2WoodBuild3Fences, 2, 3),
             (FenceMasterChoice::Pay3WoodBuild4Fences, 3, 4),
         ] {
-            let mut supply = Supply::default();
-            supply.wood = 6;
+            let mut supply = Supply { wood: 6, ..Supply::default() };
             assert_eq!(
                 apply_fence_master_round_start(&mut supply, true, Some(choice)),
                 Ok(fences)
@@ -330,16 +329,14 @@ mod tests {
             );
             assert_eq!(supply.wood, 6 - cost, "the non-stone call paid nothing");
         }
-        let mut supply = Supply::default();
-        supply.wood = 6;
+        let mut supply = Supply { wood: 6, ..Supply::default() };
         assert_eq!(
             apply_fence_master_round_start(&mut supply, true, None),
             Ok(0),
             "no choice, no payment"
         );
         assert_eq!(supply.wood, 6);
-        let mut poor = Supply::default();
-        poor.wood = 1;
+        let mut poor = Supply { wood: 1, ..Supply::default() };
         assert!(
             apply_fence_master_round_start(&mut poor, true, Some(FenceMasterChoice::Pay2WoodBuild3Fences)).is_err(),
             "cannot pay 2 wood with 1"
