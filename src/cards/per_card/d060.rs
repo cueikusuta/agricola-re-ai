@@ -707,4 +707,38 @@ mod tests {
         game.validate()
             .expect("valid state after D060 play via the Major Improvement action");
     }
+    /// B133 村の農婦 counts majors and minors at once. A played D060 whose
+    /// definition kind is the printed MultiType must not be missing from the
+    /// minor side while it is counted as the dual card on the major side.
+    #[test]
+    fn d060_card_set_scoring_keeps_the_dual_card_on_both_sides_safely() {
+        use crate::cards::{CardEffect, CardSet};
+        let definitions = vec![
+            card_definition(),
+            CardDefinition {
+                use_limit: None,
+                id: "B133".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::EndScoringGainVegetablesByCardSets],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "OCC_TEST".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ];
+        let set = CardSet { definitions };
+        let mut player = Player::new(0, 2);
+        player.played_cards = vec![CARD.to_owned(), "B133".to_owned(), "OCC_TEST".to_owned()];
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 0);
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
+    }
 }
