@@ -3774,8 +3774,7 @@ impl Session {
             Value::Null
         };
         let feeding_hints_for_owner = |owner: &crate::model::Player| {
-            let mut hints =
-                serde_json::to_value(crate::hints::feeding_hints(owner)).unwrap_or(Value::Null);
+            let mut hints = web_feeding_hints(owner, &self.game.card_set);
             let mut choices = Vec::new();
             let mut quote = owner.clone();
             if !owner.c108_next_harvest_skip.armed
@@ -3817,9 +3816,6 @@ impl Session {
             if !choices.is_empty() {
                 hints["spend_choices"] = json!(choices);
                 hints["spend_supply"] = json!(quote.supply);
-            }
-            if crate::harvest::a061_winnowing_fan_terms(owner, &self.game.card_set).is_some() {
-                hints["a061_bake_available"] = json!(true);
             }
             hints
         };
