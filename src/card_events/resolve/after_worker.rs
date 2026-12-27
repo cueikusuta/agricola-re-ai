@@ -405,6 +405,17 @@ pub(super) fn resolve_after_worker(
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
             handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
         }
+        // B128 配管工: grant an optional renovation that costs 2 fewer
+        // building resources after the printed space is used.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(
+                ctx,
+                card_id,
+                *space,
+                *discount,
+                trigger_data,
+            )?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?

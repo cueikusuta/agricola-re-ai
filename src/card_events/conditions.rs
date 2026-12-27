@@ -547,6 +547,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
@@ -1125,6 +1126,12 @@ fn worker_condition_holds(
         // D112 若い農夫 (PR #809): sow grant on Major Improvement use; the
         // grant itself is gated on `can_sow` inside the handler.
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // B128 配管工: the granted discounted renovation follows the same
+        // worker-space placement gate as the sibling after-worker grants; the
+        // handler gates the offer on the discounted payment being affordable.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {

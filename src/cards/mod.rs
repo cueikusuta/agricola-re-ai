@@ -3314,6 +3314,18 @@ pub enum CardEffect {
     AfterWorkerSpaceGrantSowOnSpace {
         space: Space,
     },
+    /// B128 配管工 (Plumber): each time the owner uses the printed action
+    /// space, grant a discounted renovation through the shared card-triggered
+    /// renovation decision (`RenovateCost::MaterialDiscount`). The discount
+    /// covers that one offer only, never a permanent modifier. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerSpaceGrantRenovation {
+        /// Action space whose use grants the discounted renovation.
+        space: Space,
+        /// Building-resource discount applied to the granted renovation.
+        discount: u32,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -5107,7 +5119,10 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
             // These offers resolve on worker placement, never when played.
             CardEffect::AfterWorkerSpaceOptionalPlow { .. }
-            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
+            // B128 配管工's granted renovation resolves on worker placement,
+            // never when played, so the on-play projection applies nothing here.
+            | CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by

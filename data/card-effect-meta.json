@@ -812,6 +812,11 @@
       "tag": "after_worker_space_family_growth"
     },
     {
+      "variant": "AfterWorkerSpaceGrantRenovation",
+      "phase": "after",
+      "tag": "after_worker_space_grant_renovation"
+    },
+    {
       "variant": "AfterWorkerSpaceGrantSowOnSpace",
       "phase": "after",
       "tag": "after_worker_space_grant_sow_on_space"
