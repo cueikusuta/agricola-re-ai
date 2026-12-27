@@ -4369,7 +4369,153 @@ impl Game {
         stage: crate::pending::BeforeWorkStage,
         next_owner: usize,
         next_card_index: usize,
+        completion: crate::pending::WorkCompletion,
+    ) -> Result<Transition> {
+        self.resume_before_work_impl(player, stage, next_owner, next_card_index, completion, None)
+    }
+
+    pub(crate) fn post_work_resume_from_pending(
+        pending: &crate::pending::PendingDecision,
+        pause_step: Option<crate::pending::ChainStep>,
+        space_applied: bool,
+    ) -> crate::pending::PostWorkResume {
+        let after = pending
+            .context
+            .get("card_index")
+            .and_then(|v| v.as_u64())
+            .and_then(|ci| {
+                pending
+                    .context
+                    .get("effect_index")
+                    .and_then(|v| v.as_u64())
+                    .map(|ei| crate::pending::ChainPosition {
+                        card_index: ci as usize,
+                        effect_index: ei as usize,
+                    })
+            })
+            .unwrap_or(crate::pending::ChainPosition {
+                card_index: 0,
+                effect_index: 0,
+            });
+        let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
+        let phase = pending
+            .context
+            .get("phase")
+            .and_then(|v| v.as_str())
+            .map(|s| match s {
+                "After" => crate::card_events::TriggerPhase::After,
+                _ => crate::card_events::TriggerPhase::Interrupt,
+            })
+            .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
+        crate::pending::PostWorkResume {
+            step,
+            phase,
+            after,
+            space_applied,
+        }
+    }
+
+    pub(crate) fn install_nested_decision(
+        &mut self,
+        mut pending: crate::pending::PendingDecision,
+        inner: crate::pending::Continuation,
+        outer: &crate::pending::Continuation,
+        allow_occupied: bool,
+    ) -> Result<Transition> {
+        if let Some(context) = pending.context.as_object_mut() {
+            context.remove(crate::card_events::BYPASSED_TRIGGER_ORDER);
+        }
+        let decision_id = self.next_decision_id;
+        self.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
+        pending.id = decision_id;
+        pending.state_hash_before = self.state_hash();
+        pending.continuation = crate::pending::Continuation::Nested {
+            inner: Box::new(inner),
+            outer: Box::new(outer.clone()),
+            allow_occupied,
+        };
+        let boxed = Box::new(pending.clone());
+        self.pending = Some(pending);
+        Ok(Transition::Paused(boxed))
+    }
+
+    pub(crate) fn resume_after_action_execution(
+        &mut self,
+        player: usize,
+        completion: crate::pending::WorkCompletion,
+        nested: Option<(&crate::pending::Continuation, bool)>,
+    ) -> Result<Transition> {
+        let mut next = self.clone();
+        let (goods, animals) = match &completion.placement {
+            Some(snapshot) => (
+                snapshot.accumulations.clone(),
+                snapshot.animal_accumulations.clone(),
+            ),
+            None => (
+                next.public.accumulations.clone(),
+                next.public.animal_accumulations.clone(),
+            ),
+        };
+        let (card_transition, pause_step) = next.apply_post_work_card_effects(
+            player,
+            &completion.action,
+            &completion.previous_player,
+            PostWorkMode::Commit(true),
+            &goods,
+            &animals,
+        )?;
+        let (card_transition, pause_step) =
+            next.defer_last_work_occupation_offer(player, card_transition, pause_step);
+        if let Transition::Paused(mut pending) = card_transition {
+            let resume = Self::post_work_resume_from_pending(&pending, pause_step, false);
+            let inner = crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion: Box::new(completion),
+            };
+            if let Some((outer, allow_occupied)) = nested {
+                let transition =
+                    next.install_nested_decision(*pending, inner, outer, allow_occupied)?;
+                *self = next;
+                return Ok(transition);
+            }
+            let decision_id = next.next_decision_id;
+            next.next_decision_id = decision_id.checked_add(1).ok_or("decision ID overflow")?;
+            pending.id = decision_id;
+            pending.state_hash_before = next.state_hash();
+            pending.continuation = inner;
+            next.pending = Some((*pending).clone());
+            *self = next;
+            return Ok(Transition::Paused(pending));
+        }
+        let typed_commit =
+            next.commit_typed_card_action(player, &completion.action, &completion.previous_player)?;
+        if !typed_commit {
+            if let Detail::UseCardActionSpace { card_id } = &completion.action.detail {
+                next.commit_card_action_space_placement(player, card_id);
+            } else {
+                next.consume_bassinet_share(player, completion.action.space);
+                next.consume_c150_share(player, completion.action.space);
+                next.commit_work_action(player, &completion.action)?;
+                next.record_work_phase_commit(
+                    player,
+                    completion.action.space,
+                    &completion.previous_player,
+                );
+            }
+        }
+        *self = next;
+        Ok(Transition::Completed)
+    }
+
+    pub(crate) fn resume_before_work_impl(
+        &mut self,
+        player: usize,
+        stage: crate::pending::BeforeWorkStage,
+        next_owner: usize,
+        next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
+        nested: Option<(&crate::pending::Continuation, bool)>,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -4394,17 +4540,24 @@ impl Game {
                     next_owner,
                 )?
             {
-                let decision_id = next.next_decision_id;
-                next.next_decision_id += 1;
-                decision.id = decision_id;
-                decision.state_hash_before = next.state_hash();
-                decision.continuation = crate::pending::Continuation::BeforeWork {
+                let inner = crate::pending::Continuation::BeforeWork {
                     player,
                     stage: next_stage,
                     next_owner: next_next_owner,
                     next_card_index: next_idx,
                     completion: Box::new(completion),
                 };
+                if let Some((outer, allow_occupied)) = nested {
+                    let transition =
+                        next.install_nested_decision(decision, inner, outer, allow_occupied)?;
+                    *self = next;
+                    return Ok(transition);
+                }
+                let decision_id = next.next_decision_id;
+                next.next_decision_id += 1;
+                decision.id = decision_id;
+                decision.state_hash_before = next.state_hash();
+                decision.continuation = inner;
                 next.pending = Some(decision.clone());
                 *self = next;
                 return Ok(Transition::Paused(Box::new(decision)));
@@ -4414,6 +4567,26 @@ impl Game {
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
         next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
+        if let Some(play_pending) = next.pending.take() {
+            if let Some((outer, allow_occupied)) = nested {
+                let mut updated_completion = completion;
+                updated_completion.previous_player = pre_work_player;
+                updated_completion.placement = Some(crate::pending::PlacementSnapshot {
+                    ordinal: next.public.workers_placed[player] + 1,
+                    accumulations: pre_work_accum,
+                    animal_accumulations: pre_work_animal_accum,
+                });
+                let inner = crate::pending::Continuation::AfterActionExecution {
+                    player,
+                    completion: Box::new(updated_completion),
+                };
+                let transition =
+                    next.install_nested_decision(play_pending, inner, outer, allow_occupied)?;
+                *self = next;
+                return Ok(transition);
+            }
+            next.pending = Some(play_pending);
+        }
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -4425,50 +4598,30 @@ impl Game {
         let (card_transition, pause_step) =
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         if let Transition::Paused(mut pending) = card_transition {
+            let resume = Self::post_work_resume_from_pending(&pending, pause_step, false);
+            let mut updated_completion = completion;
+            updated_completion.previous_player = pre_work_player;
+            updated_completion.placement = Some(crate::pending::PlacementSnapshot {
+                ordinal: next.public.workers_placed[player] + 1,
+                accumulations: pre_work_accum,
+                animal_accumulations: pre_work_animal_accum,
+            });
+            let inner = crate::pending::Continuation::PostWork {
+                player,
+                resume,
+                completion: Box::new(updated_completion),
+            };
+            if let Some((outer, allow_occupied)) = nested {
+                let transition =
+                    next.install_nested_decision(*pending, inner, outer, allow_occupied)?;
+                *self = next;
+                return Ok(transition);
+            }
             let decision_id = next.next_decision_id;
             next.next_decision_id += 1;
             pending.id = decision_id;
             pending.state_hash_before = next.state_hash();
-            let after = pending
-                .context
-                .get("card_index")
-                .and_then(|v| v.as_u64())
-                .and_then(|ci| {
-                    pending
-                        .context
-                        .get("effect_index")
-                        .and_then(|v| v.as_u64())
-                        .map(|ei| crate::pending::ChainPosition {
-                            card_index: ci as usize,
-                            effect_index: ei as usize,
-                        })
-                })
-                .unwrap_or(crate::pending::ChainPosition {
-                    card_index: 0,
-                    effect_index: 0,
-                });
-            let step = pause_step.unwrap_or(crate::pending::ChainStep::AfterWorker);
-            let pause_phase = pending
-                .context
-                .get("phase")
-                .and_then(|v| v.as_str())
-                .map(|s| match s {
-                    "After" => crate::card_events::TriggerPhase::After,
-                    _ => crate::card_events::TriggerPhase::Interrupt,
-                })
-                .unwrap_or(crate::card_events::TriggerPhase::Interrupt);
-            let mut updated_completion = completion;
-            updated_completion.previous_player = pre_work_player;
-            pending.continuation = crate::pending::Continuation::PostWork {
-                player,
-                resume: crate::pending::PostWorkResume {
-                    step,
-                    phase: pause_phase,
-                    after,
-                    space_applied: false,
-                },
-                completion: Box::new(updated_completion),
-            };
+            pending.continuation = inner;
             next.pending = Some((*pending).clone());
             *self = next;
             return Ok(Transition::Paused(pending));
@@ -4485,6 +4638,10 @@ impl Game {
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
+        }
+        if nested.is_some() {
+            *self = next;
+            return Ok(Transition::Completed);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -4545,7 +4702,7 @@ impl Game {
 
     /// An occupation may open B109 during the core action. At the last worker,
     /// the decision must finish before harvest or the next round, not afterwards.
-    fn defer_last_work_occupation_offer(
+    pub(crate) fn defer_last_work_occupation_offer(
         &mut self,
         player: usize,
         transition: Transition,

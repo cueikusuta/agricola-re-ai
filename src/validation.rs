@@ -395,17 +395,52 @@ pub fn check_incremental_resume_completion(post: &Game, pre: &Game) -> Verdict {
     check_incremental_impl(post, pre, RESUME_COMPLETION)
 }
 
+/// Incremental validation for a single logical turn that includes one extra
+/// placement onto any action space (currently D151 Spin Doctor on Traveling
+/// Players). Only admits the `worker_delta == 2` / `used_added ∈ {1, 2}` shape
+/// when the pre-action active player holds D151 and Traveling Players was
+/// newly marked used; otherwise enforces `PLAIN_MOVE` so tampering with
+/// `workers_placed` still fails closed.
+pub fn check_incremental_extra_placement(post: &Game, pre: &Game) -> Verdict {
+    let actor = pre.public.active_player;
+    let d151_turn = actor < pre.public.players.len()
+        && pre.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "D151")
+        && !pre.public.used.contains(&Space::TravelingPlayers)
+        && post.public.used.contains(&Space::TravelingPlayers);
+    let expect = if d151_turn {
+        EXTRA_PLACEMENT_MOVE
+    } else {
+        PLAIN_MOVE
+    };
+    check_incremental_impl(post, pre, expect)
+}
+
+/// Incremental extra-placement validation with automatic fallback to full
+/// validation on [`Verdict::Unsure`].
+pub fn check_incremental_extra_placement_or_full(post: &Game, pre: &Game) -> Result<(), String> {
+    match check_incremental_extra_placement(post, pre) {
+        Verdict::Pass => Ok(()),
+        Verdict::Fail(e) => Err(e),
+        Verdict::Unsure => check_full(post),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DeltaExpectation {
     worker_delta: i32,
-    used_added: usize,
+    used_added_min: usize,
+    used_added_max: usize,
 }
 
 /// Delta expectations for a plain mid-round work move: the active player
 /// places exactly one worker on exactly one previously unused space.
 const PLAIN_MOVE: DeltaExpectation = DeltaExpectation {
     worker_delta: 1,
-    used_added: 1,
+    used_added_min: 1,
+    used_added_max: 1,
 };
 
 /// Delta expectations for the completion segment of a resumed work action:
@@ -414,7 +449,17 @@ const PLAIN_MOVE: DeltaExpectation = DeltaExpectation {
 /// other mid-round law is unchanged.
 const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     worker_delta: 0,
-    used_added: 0,
+    used_added_min: 0,
+    used_added_max: 0,
+};
+
+/// Delta expectations for a turn with one extra placement onto any action
+/// space (D151 Spin Doctor): two workers placed, adding 1 used space when the
+/// second person joins an occupied space or 2 when it takes a free space.
+const EXTRA_PLACEMENT_MOVE: DeltaExpectation = DeltaExpectation {
+    worker_delta: 2,
+    used_added_min: 1,
+    used_added_max: 2,
 };
 
 /// E125 / B022: playing either card legitimately raises the actor's work
@@ -633,7 +678,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // A094 怠惰な種まき (Lazy Sowman): the follow-up placement of a declined
     // unconditional Sow may re-enter an already-used action space.
     let a094_reentry = pre.public.a094_stage(actor) == crate::engine::A094_STAGE_PLACING;
-    let used_added_ok = if added.len() == expect.used_added {
+    let used_added_ok = if (expect.used_added_min..=expect.used_added_max).contains(&added.len()) {
         true
     } else if added.is_empty() && expect.worker_delta == 1 {
         // A025 Bassinet / A026 Sleeping Corner re-entry: the actor enters an
@@ -693,13 +738,20 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if c023_dual_move {
             return Verdict::Unsure;
         }
-        return Verdict::Fail(if expect.used_added == 1 {
+        return Verdict::Fail(if expect.worker_delta == 2 {
+            "an extra-placement turn must add one or two used spaces".into()
+        } else if expect.used_added_max == 1 {
             "a work move must add exactly one used space".into()
         } else {
             "a resumed completion must not add a used space".into()
         });
     }
-    if expect.used_added == 1 && added.len() == 1 {
+    if expect.worker_delta == 2 {
+        // Defer full legality of both newly occupied spaces to `check_full`
+        // rather than returning `Pass` from single-space cheap checks.
+        return Verdict::Unsure;
+    }
+    if expect.used_added_max == 1 && added.len() == 1 {
         let added_space = added[0];
         // 6b. The added space must be available (same logic as full validation).
         // Pre is assumed valid, so we only need to check the newly added space.

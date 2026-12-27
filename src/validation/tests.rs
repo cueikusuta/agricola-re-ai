@@ -1360,3 +1360,52 @@ fn replay_layer_contract_round_trip_consistency() {
         "a tampered save must not load"
     );
 }
+
+#[test]
+fn extra_placement_incremental_check_admits_only_d151_traveling_players() {
+    let mut pre = cardless(4, 4111);
+    pre.public.active_player = 0;
+    pre.public.players[0].played_cards.push("D151".to_owned());
+
+    // Without Traveling Players newly used, a +2 worker delta stays rejected.
+    let mut tampered = pre.clone();
+    tampered.public.workers_placed[0] = 2;
+    tampered.public.used.insert(Space::Forest);
+    tampered.public.used.insert(Space::ClayPit);
+    tampered.public.active_player = 1;
+    assert!(matches!(
+        check_incremental_extra_placement(&tampered, &pre),
+        Verdict::Fail(_)
+    ));
+
+    // Free second space: worker_delta == 2, used_added == 2 -> Unsure (deferred to full check).
+    let mut post_free = pre.clone();
+    post_free.public.workers_placed[0] = 2;
+    post_free.public.used.insert(Space::TravelingPlayers);
+    post_free.public.used.insert(Space::Forest);
+    post_free.public.active_player = 1;
+    assert_eq!(
+        check_incremental_extra_placement(&post_free, &pre),
+        Verdict::Unsure
+    );
+
+    // Occupied second space: worker_delta == 2, used_added == 1 -> Unsure (deferred to full check).
+    let mut pre_occ = pre.clone();
+    pre_occ.public.used.insert(Space::DayLaborer);
+    let mut post_occ = pre_occ.clone();
+    post_occ.public.workers_placed[0] = 2;
+    post_occ.public.used.insert(Space::TravelingPlayers);
+    post_occ.public.active_player = 1;
+    assert_eq!(
+        check_incremental_extra_placement(&post_occ, &pre_occ),
+        Verdict::Unsure
+    );
+
+    // Adding 3 used spaces on a D151 turn fails closed.
+    let mut too_many = post_free.clone();
+    too_many.public.used.insert(Space::ClayPit);
+    assert!(matches!(
+        check_incremental_extra_placement(&too_many, &pre),
+        Verdict::Fail(_)
+    ));
+}

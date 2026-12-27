@@ -530,7 +530,14 @@ impl Game {
         }
         let card_owner = order.card_owner;
         let player_count = self.public.players.len();
-        let in_flight_space = match &pending.continuation {
+        let effective_continuation = {
+            let mut cursor = &pending.continuation;
+            while let crate::pending::Continuation::Nested { inner, .. } = cursor {
+                cursor = inner;
+            }
+            cursor
+        };
+        let in_flight_space = match effective_continuation {
             crate::pending::Continuation::PostWork {
                 player,
                 completion,
@@ -546,7 +553,7 @@ impl Game {
         };
         let allow_e131_pause = order.phase == crate::card_events::TriggerPhase::After
             && matches!(
-                &pending.continuation,
+                effective_continuation,
                 crate::pending::Continuation::PostWork {
                     player,
                     resume,
@@ -555,9 +562,10 @@ impl Game {
                     && resume.step == crate::pending::ChainStep::AfterWorker
                     && resume.phase == crate::card_events::TriggerPhase::After
             );
-        let placement = match &pending.continuation {
+        let placement = match effective_continuation {
             crate::pending::Continuation::PostWork { completion, .. }
-            | crate::pending::Continuation::BeforeWork { completion, .. } => {
+            | crate::pending::Continuation::BeforeWork { completion, .. }
+            | crate::pending::Continuation::AfterActionExecution { completion, .. } => {
                 completion.placement.as_ref()
             }
             crate::pending::Continuation::None
@@ -567,7 +575,8 @@ impl Game {
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
             | crate::pending::Continuation::AfterWorkPhaseRooms
-            | crate::pending::Continuation::ReturningHome(_) => None,
+            | crate::pending::Continuation::ReturningHome(_)
+            | crate::pending::Continuation::Nested { .. } => None,
         };
         let mut all_players = self.public.players.clone();
         let owner_history_available = crate::card_events::set_e131_owner_history_snapshot(
@@ -691,6 +700,13 @@ impl Game {
     ) -> Result<(), String> {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
+        // D151's extra placement already executes its own field gains and
+        // room-build rewards (and may leave a nested decision installed whose
+        // `state_hash_before` must remain exact). Running them again against
+        // the outer pre-action snapshot would double-fire or stale the hash.
+        if pending.is_d151_extra_placement_offer() {
+            return Ok(());
+        }
         self.dispatch_room_build_rewards(pending.player, &previous.public.players[pending.player])?;
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
@@ -1401,7 +1417,9 @@ impl Game {
     }
 
     /// D151 executes the second action inside the pending transaction. A
-    /// rejected target, invalid detail or nested choice restores the offer.
+    /// rejected target or invalid detail restores the offer; a nested decision
+    /// opened during before-work, action execution, or post-work is wrapped in
+    /// `Continuation::Nested` so the triggering action resumes afterward.
     fn apply_d151_spin_doctor_placement(
         &mut self,
         pending: &PendingDecision,
@@ -1475,20 +1493,79 @@ impl Game {
         }
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
-        self.execute_growth_checked_worker(&before, &second)?;
-        if self.pending.is_some() {
-            return Err("unresolved D151 action detail".into());
+        let ordinal = self.public.workers_placed[owner] + 1;
+        let outer = &pending.continuation;
+        let make_completion = || crate::pending::WorkCompletion {
+            action: second.clone(),
+            previous_player: before.clone(),
+            placement: Some(crate::pending::PlacementSnapshot {
+                ordinal,
+                accumulations: goods.clone(),
+                animal_accumulations: animals.clone(),
+            }),
+            harvest_plans: None,
+            breeding_plans: None,
+            site_manager_baked: false,
+            logged_before: String::new(),
+        };
+        if self.card_set.enabled() {
+            if let Some((before_decision, next_stage, next_card_index, next_owner)) =
+                crate::card_events::dispatch_before_work_step(
+                    &self.card_set,
+                    owner,
+                    &second,
+                    &self.public.players,
+                    &self.cards.hands,
+                    &self.public.improvement_market,
+                    self.public.round,
+                    &mut self.event_budget,
+                    &mut self.public.card_uses,
+                    &mut self.public.card_uses_game,
+                    &self.card_use_limits,
+                    crate::pending::BeforeWorkStage::Actor,
+                    0,
+                    0,
+                )?
+            {
+                let inner = crate::pending::Continuation::BeforeWork {
+                    player: owner,
+                    stage: next_stage,
+                    next_owner,
+                    next_card_index,
+                    completion: Box::new(make_completion()),
+                };
+                self.install_nested_decision(before_decision, inner, outer, true)?;
+                return Ok(());
+            }
         }
-        let (transition, _) = self.apply_post_work_card_effects(
+        self.execute_growth_checked_worker(&before, &second)?;
+        if let Some(play_pending) = self.pending.take() {
+            let inner = crate::pending::Continuation::AfterActionExecution {
+                player: owner,
+                completion: Box::new(make_completion()),
+            };
+            self.install_nested_decision(play_pending, inner, outer, true)?;
+            return Ok(());
+        }
+        let (transition, pause_step) = self.apply_post_work_card_effects(
             owner,
             &second,
             &before,
-            crate::engine::PostWorkMode::Commit(false),
+            crate::engine::PostWorkMode::Commit(true),
             &goods,
             &animals,
         )?;
-        if !matches!(transition, crate::pending::Transition::Completed) {
-            return Err("unresolved D151 follow-up choice".into());
+        let (transition, pause_step) =
+            self.defer_last_work_occupation_offer(owner, transition, pause_step);
+        if let crate::pending::Transition::Paused(inner_pending) = transition {
+            let resume = Self::post_work_resume_from_pending(&inner_pending, pause_step, false);
+            let inner = crate::pending::Continuation::PostWork {
+                player: owner,
+                resume,
+                completion: Box::new(make_completion()),
+            };
+            self.install_nested_decision(*inner_pending, inner, outer, true)?;
+            return Ok(());
         }
         if !self.commit_typed_card_action(owner, &second, &before)? {
             self.commit_work_action(owner, &second)?;

@@ -43,9 +43,12 @@
 // Occupied Meeting Place is excluded and the trigger space itself is
 // excluded (no recursion) as the resolved fail-closed rule.
 //
-// The second action dispatches post-work effects using the original
-// accumulations. The direct-placement path cannot open nested choices
-// yet; that engine-fidelity limitation remains the spec unresolved field.
+// The second action runs the before-work chain, executes the chosen space
+// using the second action's pre-action accumulations, dispatches post-work
+// effects, and commits before the triggering Traveling Players action resumes.
+// Any nested interactive decision opened in any of those phases is wrapped in
+// `Continuation::Nested` (Issue #4111) so the outer continuation survives
+// pause, save/reload, rollback on invalid input, and completion.
 // The Web client offers the target-space picker.
 //
 // Registration: build.rs auto-collects this file into
@@ -505,5 +508,303 @@ mod tests {
         })
         .expect("declining after a rejected confirmation resolves");
         assert!(!game.has_pending());
+    }
+
+    /// Four-player D151 game carrying extra real per-card definitions.
+    fn d151_game_with_cards(seed: u64, extra_ids: &[&str]) -> Game {
+        let corf = crate::cards::verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B079")
+            .expect("B079 Corf definition");
+        let collected = all_per_card_definitions();
+        let mut definitions = vec![card_definition(), corf];
+        for extra_id in extra_ids {
+            let def = collected
+                .iter()
+                .find(|card| card.id == *extra_id)
+                .unwrap_or_else(|| panic!("missing per-card definition {extra_id}"))
+                .clone();
+            definitions.push(def);
+        }
+        for index in 0..27 {
+            definitions.push(plain_card(
+                format!("D151_SCEN_OCC_{index}"),
+                CardKind::Occupation,
+            ));
+        }
+        for index in 0..27 {
+            definitions.push(plain_card(
+                format!("D151_SCEN_MINOR_{index}"),
+                CardKind::MinorImprovement,
+            ));
+        }
+        let set = CardSet { definitions };
+        set.validate(4)
+            .expect("the D151 nested scenario set must validate at 4 players");
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("D151 nested scenario game setup");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != CARD && id != "B079" && !extra_ids.contains(&id.as_str()));
+        }
+        game.cards
+            .undealt
+            .retain(|id| id != CARD && id != "B079" && !extra_ids.contains(&id.as_str()));
+        game.public.players[1].played_cards.push("B079".to_owned());
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        game.public.players[0].family = 2;
+        game.public.work_quota[0] = 2;
+        game.public.active_player = 0;
+        game
+    }
+
+    /// Issue #4111: the second placement enters an OCCUPIED Day Laborer space
+    /// whose post-work trigger (C138 Animal Feeder) opens a nested decision.
+    /// Rejecting an invalid answer leaves state and pending intact; a
+    /// save/reload roundtrip preserves the nested frame; answering completes
+    /// both the second action and the outer Traveling Players action.
+    #[test]
+    fn d151_nested_after_worker_choice_on_occupied_day_laborer() {
+        use crate::pending::Continuation;
+        let mut game = d151_game_with_cards(4111, &["C138"]);
+        game.public.players[0].played_cards.push("C138".to_owned());
+        game.commit_worker_placement(1, Space::DayLaborer);
+        let turn_start = game.clone();
+        let tp_food = game
+            .public
+            .accumulations
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0);
+        let starting_food = game.public.players[0].supply.food;
+
+        assert!(matches!(use_traveling_players(&mut game), Transition::Paused(_)));
+        let transition = confirm(&mut game, Space::DayLaborer, Detail::None)
+            .expect("confirming D151 on occupied Day Laborer opens C138");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let pending = game.pending().expect("nested C138 decision pending");
+        assert!(matches!(
+            &pending.continuation,
+            Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied: true,
+            } if matches!(inner.as_ref(), Continuation::PostWork { .. })
+                && matches!(outer.as_ref(), Continuation::PostWork { .. })
+        ));
+
+        // Invalid answer rolls back atomically.
+        let paused_hash = game.state_hash();
+        let paused_id = pending.id;
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "bogus"}),
+            })
+            .is_err());
+        assert_eq!(game.state_hash(), paused_hash);
+        assert_eq!(game.pending().map(|p| p.id), Some(paused_id));
+
+        // Save/reload keeps the nested continuation intact.
+        let saved = serde_json::to_string(&game).expect("serialize nested D151 game");
+        let mut game: Game = serde_json::from_str(&saved).expect("deserialize nested D151 game");
+
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "grain"}),
+            })
+            .expect("resolving nested C138 resumes both actions");
+        assert!(matches!(transition, Transition::Completed));
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(
+            game.public.players[0].supply.food,
+            starting_food + tp_food + 2
+        );
+        assert_eq!(
+            game.public.space_occupants.get(&Space::DayLaborer).copied(),
+            Some(2)
+        );
+        assert!(game.public.used.contains(&Space::TravelingPlayers));
+        assert_eq!(game.public.workers_placed[0], 2);
+        crate::validation::check_incremental_extra_placement_or_full(&game, &turn_start)
+            .expect("turn delta including D151 extra placement validates");
+    }
+
+    /// Issue #4111: the second placement plays E167 Dairy Crier at Lessons,
+    /// pausing inside `execute_growth_checked_worker` and chaining all four
+    /// seats before committing Lessons and resuming Traveling Players.
+    #[test]
+    fn d151_nested_during_action_e167_chains_all_seats() {
+        use crate::model::Good;
+        use crate::pending::Continuation;
+        let mut game = d151_game_with_cards(4112, &["E167"]);
+        game.cards.hands[0].push("E167".to_owned());
+        game.public.players[0].supply.food = 0;
+        let tp_food = game
+            .public
+            .accumulations
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0);
+        // Ensure Lessons food cost (1, since D151 is already played) is met
+        // regardless of the seed's initial Traveling Players pile.
+        if tp_food < 1 {
+            game.public.players[0].supply.food = 1;
+        }
+        let starting_food: Vec<u32> = game.public.players.iter().map(|p| p.supply.food).collect();
+
+        assert!(matches!(use_traveling_players(&mut game), Transition::Paused(_)));
+        let transition = confirm(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "E167".to_owned(),
+            },
+        )
+        .expect("confirming D151 on Lessons with E167 opens the nested chain");
+        assert!(matches!(transition, Transition::Paused(_)));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "E167"));
+        assert!(matches!(
+            &game.pending().expect("E167 pending").continuation,
+            Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied: true,
+            } if matches!(inner.as_ref(), Continuation::AfterActionExecution { .. })
+                && matches!(outer.as_ref(), Continuation::PostWork { .. })
+        ));
+
+        // Invalid answer rolls back atomically.
+        let paused_hash = game.state_hash();
+        let paused_id = game.pending().unwrap().id;
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"good": Good::Stone, "amount": 99}),
+            })
+            .is_err());
+        assert_eq!(game.state_hash(), paused_hash);
+        assert_eq!(game.pending().map(|p| p.id), Some(paused_id));
+
+        for step in 0..4 {
+            let seat = game.pending().expect("next seat E167 choice").player;
+            assert_eq!(seat, step, "4-player turn order starting from owner");
+            let transition = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"good": Good::Food, "amount": 2}),
+                })
+                .expect("E167 seat choice resolves");
+            if step < 3 {
+                assert!(matches!(transition, Transition::Paused(_)));
+            } else {
+                assert!(matches!(transition, Transition::Completed));
+            }
+        }
+        assert!(!game.has_pending());
+        assert!(game.public.used.contains(&Space::Lessons));
+        assert!(game.public.used.contains(&Space::TravelingPlayers));
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert_eq!(
+            game.public.players[0].supply.food,
+            starting_food[0] + tp_food - 1 + 2
+        );
+        for seat in 1..4 {
+            assert_eq!(game.public.players[seat].supply.food, starting_food[seat] + 2);
+        }
+    }
+
+    /// Issue #4111: the second placement enters Basic Wish for Children with
+    /// E130 Overachiever played, opening a nested `BeforeWork` offer before
+    /// the family grows; invalid input rolls back, and resolving completes
+    /// the discounted improvement, family growth, and Traveling Players.
+    #[test]
+    fn d151_nested_before_work_e130_resumes_both_actions() {
+        use crate::model::{Good, Improvement, Tile};
+        use crate::pending::{Continuation, MajorOrMinorOption};
+        let mut game = d151_game_with_cards(4113, &["E130"]);
+        game.public.players[0].played_cards.push("E130".to_owned());
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.clay = 2;
+        if !game.public.revealed.contains(&RoundCard::FamilyGrowthWithRoom) {
+            game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
+        }
+        let turn_start = game.clone();
+
+        assert!(matches!(use_traveling_players(&mut game), Transition::Paused(_)));
+        let transition = confirm(&mut game, Space::FamilyGrowthWithRoom, Detail::None)
+            .expect("confirming D151 on FamilyGrowthWithRoom opens E130");
+        assert!(matches!(transition, Transition::Paused(_)));
+        let pending = game.pending().expect("nested E130 decision pending");
+        assert!(matches!(
+            &pending.continuation,
+            Continuation::Nested {
+                inner,
+                outer,
+                allow_occupied: true,
+            } if matches!(inner.as_ref(), Continuation::BeforeWork { .. })
+                && matches!(outer.as_ref(), Continuation::PostWork { .. })
+        ));
+        let PendingKind::DiscountedImprovementAction {
+            source_card,
+            options,
+            ..
+        } = &pending.kind
+        else {
+            panic!("expected E130 discounted improvement offer, got {:?}", pending.kind);
+        };
+        assert_eq!(source_card, "E130");
+        assert_eq!(game.public.players[0].family, 2, "growth has not run yet");
+        let fp_option = options
+            .iter()
+            .position(|option| {
+                matches!(
+                    option,
+                    MajorOrMinorOption::Major { improvement_id, .. }
+                        if improvement_id == Improvement::Fireplace2.id()
+                )
+            })
+            .expect("Fireplace2 offered with E130 discount");
+
+        // Invalid answer rolls back atomically.
+        let paused_hash = game.state_hash();
+        let paused_id = pending.id;
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(999),
+            })
+            .is_err());
+        assert_eq!(game.state_hash(), paused_hash);
+        assert_eq!(game.pending().map(|p| p.id), Some(paused_id));
+
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(fp_option),
+            })
+            .expect("resolving nested E130 completes growth and Traveling Players");
+        assert!(matches!(transition, Transition::Completed));
+        assert!(!game.has_pending());
+        assert!(game.public.players[0]
+            .improvements
+            .contains(&Improvement::Fireplace2));
+        assert_eq!(game.public.players[0].supply.get(Good::Clay), 1);
+        assert_eq!(game.public.players[0].family, 3);
+        assert!(game.public.used.contains(&Space::FamilyGrowthWithRoom));
+        assert!(game.public.used.contains(&Space::TravelingPlayers));
+        assert_eq!(game.public.workers_placed[0], 2);
+        crate::validation::check_incremental_extra_placement_or_full(&game, &turn_start)
+            .expect("turn delta including D151 extra placement validates");
     }
 }

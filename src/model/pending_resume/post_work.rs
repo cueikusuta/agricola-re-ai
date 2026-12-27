@@ -9,9 +9,66 @@ impl Game {
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
+        completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+        keep_fencing_actor: bool,
+    ) -> Result<Transition, String> {
+        self.resume_post_work_impl(
+            player,
+            resume,
+            completion,
+            stop_before_harvest,
+            keep_fencing_actor,
+            None,
+        )
+    }
+
+    /// Execute the post-work continuation, wrapping any follow-up pause in
+    /// `Continuation::Nested` when running inside an outer continuation
+    /// (such as D151 Spin Doctor's extra placement).
+    pub(super) fn resume_post_work_impl(
+        &mut self,
+        player: usize,
+        resume: crate::pending::PostWorkResume,
+        completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
+        keep_fencing_actor: bool,
+        nested: Option<(&crate::pending::Continuation, bool)>,
+    ) -> Result<Transition, String> {
+        let allow_occupied = nested.is_some_and(|(_, allowed)| allowed);
+        let result = self.resume_post_work_body(
+            player,
+            resume,
+            completion,
+            stop_before_harvest,
+            keep_fencing_actor,
+            nested.is_some(),
+            allow_occupied,
+        );
+        match (result, nested) {
+            (Ok(Transition::Paused(mut pending)), Some((outer, allow_occupied))) => {
+                pending.continuation = crate::pending::Continuation::Nested {
+                    inner: Box::new(pending.continuation),
+                    outer: Box::new(outer.clone()),
+                    allow_occupied,
+                };
+                self.pending = Some((*pending).clone());
+                Ok(Transition::Paused(pending))
+            }
+            (other, _) => other,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resume_post_work_body(
+        &mut self,
+        player: usize,
+        resume: crate::pending::PostWorkResume,
         mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        is_nested: bool,
+        allow_occupied: bool,
     ) -> Result<Transition, String> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -33,13 +90,19 @@ impl Game {
         } else {
             available.contains(&space)
         };
+        let occupied_reentry_allowed = allow_occupied
+            && self.public.used.contains(&space)
+            && !matches!(space, Space::TravelingPlayers | Space::MeetingPlace);
         if resume.space_applied {
             if !self.public.used.contains(&space) {
                 return Err(format!(
                     "resume claims space {space:?} already applied, but it is not marked used"
                 ));
             }
-        } else if !space_available && !self.passive_shared_space_allowed(player, space) {
+        } else if !space_available
+            && !occupied_reentry_allowed
+            && !self.passive_shared_space_allowed(player, space)
+        {
             // A025/A026 shared entry: same passive-gate exception as the
             // pre-resume re-check in `resolve_pending_and_resume` — the
             // target space is in `used` by definition when it is shared.
@@ -1163,6 +1226,11 @@ impl Game {
                     &completion,
                 );
             }
+        }
+
+        if is_nested {
+            *self = next;
+            return Ok(Transition::Completed);
         }
 
         if let Some(expected_space) = stop_before_harvest {
