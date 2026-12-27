@@ -1086,12 +1086,13 @@ mod tests {
             seed: 1,
             additional_action_space_enabled: false,
         });
-        game.public.players[0].played_cards.push("C140".to_owned());
-        game.public.players[0]
+        let seat = game.public.active_player;
+        game.public.players[seat].played_cards.push("C140".to_owned());
+        game.public.players[seat]
             .improvements
             .push(Improvement::Fireplace2);
-        game.public.players[0].supply.grain = 1;
-        let food_before = game.public.players[0].supply.food;
+        game.public.players[seat].supply.grain = 1;
+        let food_before = game.public.players[seat].supply.food;
         assert_eq!(
             serde_json::from_value::<Detail>(serde_json::json!("substitute_bake_bread")).unwrap(),
             Detail::SubstituteBakeBread
@@ -1103,10 +1104,10 @@ mod tests {
         })
         .expect("C140 substitution must execute through Game::apply");
 
-        assert_eq!(game.public.players[0].supply.grain, 0);
-        assert_eq!(game.public.players[0].supply.food, food_before + 2);
-        assert_eq!(game.public.workers_placed[0], 1);
-        assert_eq!(game.public.start_player, 0);
+        assert_eq!(game.public.players[seat].supply.grain, 0);
+        assert_eq!(game.public.players[seat].supply.food, food_before + 2);
+        assert_eq!(game.public.workers_placed[seat], 1);
+        assert_eq!(game.public.start_player, seat);
     }
 
     #[test]
