@@ -293,27 +293,30 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
     assert_eq!(unplayed.fields(), 0);
     assert_eq!(unplayed.supply.food, 2);
 
-    // Requesting > 3 plows fails closed.
+    // Requesting more than one plow per harvest fails closed (the printed card
+    // pays once per breeding phase; see E090_MAX_PLOWS_PER_HARVEST).
     let mut over_max = base_plan.clone();
-    over_max.e090_plows = 4;
+    over_max.e090_plows = 2;
     assert!(over_max.apply(&mut player).is_err());
     assert_eq!(player.fields(), 0);
     assert_eq!(player.supply.food, 2);
 
-    // Requesting 3 plows with only 2 food fails closed atomically (no births or plows applied).
+    // Requesting 1 plow with no food fails closed atomically (no births or plows applied).
     let mut no_food = base_plan.clone();
-    no_food.e090_plows = 3;
-    assert!(no_food.apply(&mut player).is_err());
-    assert_eq!(player.fields(), 0);
-    assert_eq!(player.supply.food, 2);
-    assert_eq!(player.animal_count(Animal::Sheep), 2);
+    no_food.e090_plows = 1;
+    let mut broke = player.clone();
+    broke.supply.food = 0;
+    assert!(no_food.apply(&mut broke).is_err());
+    assert_eq!(broke.fields(), 0);
+    assert_eq!(broke.supply.food, 0);
+    assert_eq!(broke.animal_count(Animal::Sheep), 2);
 
-    // Requesting 2 plows succeeds: spends 2 food and plows 2 adjacent fields.
+    // Requesting 1 plow succeeds: spends 1 food and plows 1 adjacent field.
     let mut valid = base_plan.clone();
-    valid.e090_plows = 2;
+    valid.e090_plows = 1;
     valid.apply(&mut player).unwrap();
-    assert_eq!(player.fields(), 2);
-    assert_eq!(player.supply.food, 0);
+    assert_eq!(player.fields(), 1);
+    assert_eq!(player.supply.food, 1);
     assert_eq!(player.animal_count(Animal::Sheep), 3);
     assert_eq!(player.animal_count(Animal::Boar), 3);
 

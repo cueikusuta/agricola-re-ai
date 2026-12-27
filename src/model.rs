@@ -813,7 +813,7 @@ pub struct Player {
     /// E016 茨の垣根 (Briar Hedge): fences on the farm perimeter cost no wood.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_outer_edge_fences: bool,
-    /// C016 畑の柵 (Field Fences): one-shot flag — the next fencing action
+    /// C016 畑の柵 (Field Fences): one-shot flag — the immediate fencing action
     /// builds fences adjacent to field tiles for free.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub free_field_fences_once: bool,
@@ -828,6 +828,16 @@ pub struct Player {
     /// D036 品種登録 (Breed Registry): sheep gained outside the breeding phase.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub sheep_gained_excluding_breeding: u32,
+    /// E053 ボアスピア (Boar Spear): wild boars gained through the ordinary
+    /// acquisition funnel (`engine::place_animals` — markets, card effects,
+    /// worker triggers, ...) during the work action currently executing,
+    /// eligible for the optional 4-food-per-boar conversion. Cleared at the
+    /// start of every work action (`engine::apply_work_with_pause_options`);
+    /// breeding-phase births (`src/breeding.rs`) and breeding-phase-start
+    /// grants never reach `place_animals`, so they stay untracked (the D036
+    /// counter precedent).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub boars_gained_pending_convert: u32,
     /// D036: whether any sheep were converted to food during the game.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
@@ -906,6 +916,14 @@ pub struct Player {
     /// models feeding-requirement modifiers).
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub feeding_discount_per_person: u32,
+    /// B140 農場労働者 (Farmyard Worker): goods newly placed on the owner's
+    /// farmyard by worker actions during the current work phase (crops sown
+    /// plus animals placed from supply; animal moves and card-local zones
+    /// excluded; see `Player::farmyard_goods_count`). Cleared at round start.
+    /// Zero-skipped so saves without B140 keep their JSON, and excluded from
+    /// `PlayerHashMaterialV5` (allowlisted in `data/player-model-allowlist.json`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub work_phase_farmyard_goods_placed: u32,
     /// Animal-holding spaces provided by played cards (the common card-holding
     /// infrastructure, see [`crate::card_animal_hold`]). Empty for players
     /// without such cards and for saves written before the feature existed.
@@ -928,6 +946,17 @@ pub struct Player {
     /// E012 家畜の寝床: +1 animal per unfenced stable.
     #[serde(default)]
     pub unfenced_stable_bonus: u32,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched by
+    /// `PassiveRule::OneUnfencedStableCapacity3`; the chosen stable is
+    /// derived live from board state (see
+    /// `Player::c089_chosen_stable_cell`). Zero/false is skipped in
+    /// serialization so existing saves and the LOG_VERSION=5 state hash
+    /// stay byte-identical; deliberately absent from
+    /// `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json`.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c089_stable_master: bool,
     /// E012 家畜の寝床: +2 animals per pasture that contains a stable.
     #[serde(default)]
     pub pasture_with_stable_bonus: u32,
@@ -1037,6 +1066,17 @@ pub struct Player {
     /// Skipped when zero for `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::bonus_points_is_zero")]
     pub sow_yield_delta: i32,
+    /// C037 人工丘の集落 (Dwelling Mound): food that must be paid for each
+    /// new field tile placed on the farm, accumulated on play by
+    /// `PassiveRule::FieldTileFoodCost`. Zero-skipped so pre-C037 saves and
+    /// JSON stay byte-identical, and excluded from `PlayerHashMaterialV5`
+    /// (C3a: allowlisted in `data/player-model-allowlist.json` because the
+    /// placement primitives `engine::plow_at` / `Player::plow_field` /
+    /// `available_field` receive only the player and no typed extension slot
+    /// models a per-placement mandatory cost; the value is derived from
+    /// `played_cards`, like `sow_yield_delta`).
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub field_tile_food_cost_per_tile: u32,
     /// C108 居候 (Layabout) one-shot skip flag for the next harvest.
     /// Excluded from `PlayerHashMaterialV5` and skipped when unarmed for
     /// `LOG_VERSION=5` compatibility.
@@ -1210,6 +1250,10 @@ pub enum RoundSpaceAction {
     },
     ChooseAction {
         options: Vec<RoundSpaceGrantedAction>,
+    },
+    /// Optional paid purchase of the reserved good at round start.
+    BuyPayload {
+        food_cost: u32,
     },
 }
 
@@ -1398,7 +1442,30 @@ pub struct PublicState {
     /// stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consecutive_bonus_remaining: Vec<u8>,
+    /// Per-seat A094 怠惰な種まき (Lazy Sowman) follow-up placement stage
+    /// (engine/work.rs; `A094_STAGE_*` in engine.rs). Missing entries are
+    /// inactive, `1` means the owner declined an unconditional Sow on their
+    /// own turn and owes one follow-up placement at the end of that turn, and
+    /// `2` means the follow-up placement turn is open (every action space is
+    /// enterable, even an occupied one). Cleared at each round boundary and
+    /// when the follow-up placement commits. Skipped when empty so
+    /// pre-existing saves, the `initial_public_state` snapshot and the
+    /// `LOG_VERSION=5` `state_hash` stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub a094_followup_stage: Vec<u8>,
     pub additional_action_space_enabled: bool,
+    /// D085 読書家 (Reader): whether this game uses a draft variant for card
+    /// selection. The printed threshold is 6 played occupations in a
+    /// non-draft random-hand game but 7 when a draft variant is used
+    /// (BGA's simplified Keep 7 out of 10 counts as draft variant, BGA bug
+    /// #195340). Set at game construction from the selection mode
+    /// (`Game::with_cards_and_hands*` are drafted-hand entries and default
+    /// to `true`; `draft_game::start_game_from_draft` overrides it from the
+    /// `DraftMode`, where `Deal7` is the non-draft random deal). Excluded
+    /// from `PublicStateHashMaterialV5` so v5 state hashes stay identical;
+    /// `serde(default)` + skip-when-false keeps pre-D085 saves byte-identical.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub draft_variant_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
     /// player receives one food at which future round from a Well purchase.
@@ -1580,6 +1647,12 @@ impl PublicState {
         u8::try_from(remaining).unwrap_or(u8::MAX)
     }
 
+    /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `seat`
+    /// (`A094_STAGE_*` in engine.rs). Missing entries are inactive.
+    pub fn a094_stage(&self, seat: usize) -> u8 {
+        self.a094_followup_stage.get(seat).copied().unwrap_or(0)
+    }
+
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
     fn hash_material_v5(&self) -> PublicStateHashMaterialV5<'_> {
         PublicStateHashMaterialV5 {
@@ -1702,6 +1775,98 @@ impl PublicState {
             })
             .unwrap_or(0)
     }
+
+    /// Count `good` in the personal supply plus every card-storage container
+    /// owned by `player` (bag, irretrievable bank, LIFO stack, unique types,
+    /// and heterogeneous pairs). D107 釣鐘鋳造師 uses this for 「レンガ全て」.
+    pub fn count_owned_good_including_card_storage(
+        &self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut total = self
+            .players
+            .get(player)
+            .map(|p| p.supply.get(good))
+            .unwrap_or(0);
+        if let Some(cards) = self.card_storage.get(&player) {
+            for state in cards.values() {
+                total = total.saturating_add(state.bag_count(good));
+                total = total.saturating_add(state.bank_count(good));
+                total = total.saturating_add(
+                    state
+                        .stack
+                        .iter()
+                        .filter(|item| matches!(item, CardStorageItem::Good(g) if *g == good))
+                        .count() as u32,
+                );
+                total = total.saturating_add(u32::from(
+                    state.unique_types.contains(&CardStorageItem::Good(good)),
+                ));
+                total = total.saturating_add(
+                    state
+                        .pairs
+                        .iter()
+                        .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                        .sum::<u32>(),
+                );
+            }
+        }
+        total
+    }
+
+    /// Discard every `good` from the personal supply and every card-storage
+    /// container owned by `player`, returning the total discarded count.
+    pub fn discard_all_owned_good_including_card_storage(
+        &mut self,
+        player: usize,
+        good: crate::model::Good,
+    ) -> u32 {
+        use crate::card_storage::CardStorageItem;
+        let mut discarded: u32 = 0;
+        if let Some(p) = self.players.get_mut(player) {
+            let amount = p.supply.get(good);
+            if amount > 0 {
+                let _ = p.supply.pay(good, amount);
+                discarded = discarded.saturating_add(amount);
+            }
+        }
+        let remove_player = if let Some(cards) = self.card_storage.get_mut(&player) {
+            for state in cards.values_mut() {
+                discarded = discarded.saturating_add(state.take_all_bag(good));
+                let bank = state.bank_count(good);
+                if bank > 0 {
+                    let _ = state.discard_from_bank(good, bank);
+                    discarded = discarded.saturating_add(bank);
+                }
+                let before_stack = state.stack.len();
+                state
+                    .stack
+                    .retain(|item| *item != CardStorageItem::Good(good));
+                discarded = discarded
+                    .saturating_add((before_stack.saturating_sub(state.stack.len())) as u32);
+                if state.unique_types.remove(&CardStorageItem::Good(good)) {
+                    discarded = discarded.saturating_add(1);
+                }
+                let pair_hits = state
+                    .pairs
+                    .iter()
+                    .map(|(a, b)| u32::from(*a == good) + u32::from(*b == good))
+                    .sum::<u32>();
+                state.pairs.retain(|(a, b)| *a != good && *b != good);
+                discarded = discarded.saturating_add(pair_hits);
+            }
+            cards.retain(|_, state| !state.is_empty_for_pruning());
+            cards.is_empty()
+        } else {
+            false
+        };
+        if remove_player {
+            self.card_storage.remove(&player);
+        }
+        discarded
+    }
 }
 
 impl PublicState {
@@ -1724,6 +1889,18 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // B023 最終章 lets its owner use round 14's action space before it is
+        // revealed; Game::available_spaces exposes that early option, so
+        // structural validation must accept the same use by an owner.
+        if card_set_enabled
+            && self.round < 14
+            && self
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|id| id == "B023"))
+        {
+            available.insert(Space::FarmRedevelopment);
+        }
         available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
@@ -1937,12 +2114,15 @@ impl Game {
         let card_set = card_set.projected_for_players(config.players)?;
         card_set.validate(config.players)?;
         let cards = CardState::deal(&card_set, config.seed, config.players);
+        // A seed-based random deal is the non-draft random hand (D085
+        // threshold 6; BGA bug #195340).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             None,
             None,
+            false,
         )
     }
     /// Start a game from explicit, already-drafted hands instead of the random
@@ -1967,12 +2147,17 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands, so the draft-variant reading
+        // (D085 threshold 7) applies unless the draft bridge overrides it
+        // for a non-draft selection mode (`Deal7`, see
+        // `draft_game::start_game_from_draft`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             None,
+            true,
         )
     }
     /// Reuse a start player selected and announced *before* drafting. The
@@ -1995,12 +2180,14 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands (see `with_cards_and_hands`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             Some(start_player),
+            true,
         )
     }
 
@@ -2020,6 +2207,7 @@ impl Game {
         cards: CardState,
         initial_hands: Option<Vec<Vec<String>>>,
         initial_start_player_override: Option<usize>,
+        draft_variant_enabled: bool,
     ) -> Result<Self, String> {
         let round_seed = config.seed ^ 0x38DB_3BE3_DF45_3FAF;
         let action_seed = config.seed ^ 0x6A09_E667_F3BC_C909;
@@ -2067,7 +2255,9 @@ impl Game {
             workers_placed: vec![0; config.players],
             temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
+            a094_followup_stage: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
+            draft_variant_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
             card_uses: BTreeMap::new(),
@@ -2811,6 +3001,7 @@ impl Game {
                     cards,
                     Some(hands),
                     Some(starter),
+                    result.public.draft_variant_enabled,
                 )?
             }
             (Some(hands), None) => {
@@ -2824,6 +3015,7 @@ impl Game {
                     cards,
                     Some(hands),
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, None) => {
@@ -2835,6 +3027,7 @@ impl Game {
                     cards,
                     None,
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
@@ -2896,6 +3089,7 @@ impl Game {
                 matches!(
                     pending.continuation,
                     crate::pending::Continuation::ReturningHome(_)
+                        | crate::pending::Continuation::AfterWorkPhaseRooms
                 )
             })
         };
@@ -2991,6 +3185,15 @@ impl Game {
                 return Err("saved worker placements differ from logged action replay".into());
             }
         }
+        // The legacy state hash omits the card space registry. Collector's
+        // next reward depends on its persistent use count.
+        let saved_spaces = &result.public.card_action_spaces;
+        let replay_spaces = &replayed.public.card_action_spaces;
+        if saved_spaces.get("C104") != replay_spaces.get("C104")
+            || saved_spaces.space_for_card("C104") != replay_spaces.space_for_card("C104")
+        {
+            return Err("saved C104 space differs from logged action replay".into());
+        }
         if a162_played
             && !crate::card_action_space_ops::a162_replay_state_matches(
                 &result.public,
@@ -3007,6 +3210,28 @@ impl Game {
                 .iter()
                 .flat_map(|card| &card.effects)
         };
+        // B140's work-phase receipt is not part of the legacy v5 hash,
+        // but determines a later end-of-work food reward. A player can
+        // learn B140 after placing goods in the same phase, so compare every
+        // seat whenever this effect is available, not only current owners.
+        if effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::EndOfWorkPhaseGainIfFarmyardGoodPlaced { .. }
+            )
+        }) && result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.work_phase_farmyard_goods_placed != actual.work_phase_farmyard_goods_placed
+            })
+        {
+            return Err(
+                "saved B140 farmyard placement receipt differs from logged action replay".into(),
+            );
+        }
         let skimmer_enabled = effects().any(|effect| {
             matches!(
                 effect,
@@ -3024,6 +3249,39 @@ impl Game {
                 .any(|(saved, actual)| saved.sow_yield_delta != actual.sow_yield_delta)
         {
             return Err("saved sow yield differs from logged action replay".into());
+        }
+        let field_food_cost_enabled = effects().any(|effect| {
+            matches!(
+                effect,
+                CardEffect::Passive {
+                    rule: crate::cards::PassiveRule::FieldTileFoodCost(..)
+                }
+            )
+        });
+        if field_food_cost_enabled
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, actual)| {
+                    saved.field_tile_food_cost_per_tile != actual.field_tile_food_cost_per_tile
+                })
+        {
+            return Err("saved field tile food cost differs from logged action replay".into());
+        }
+        let animal_placement = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::ChooseAnimalPlacement { .. }
+                )
+            })
+        };
+        if (animal_placement(&result.pending) || animal_placement(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved animal placement offer differs from logged action replay".into());
         }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
@@ -3055,6 +3313,17 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let e097_offer = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(&p.kind, crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "E097")
+            })
+        };
+        if (e097_offer(&result.pending) || e097_offer(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved E097 offer differs from logged action replay".into());
+        }
         let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
             pending
                 .as_ref()
@@ -3064,6 +3333,82 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        // A genuine Bake Bread grant may accept either physical or minor
+        // typed allocations. Never allow saved data to substitute its source
+        // or continuation, regardless of whether minor ovens are registered.
+        let bake_grant = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::GrantedAction {
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        ..
+                    }
+                ) || ((matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::BakeBread { .. }
+                ) || matches!(&decision.kind,
+                    crate::pending::PendingKind::Custom { source_card, .. }
+                    if source_card == "B130"))
+                    && result.card_set.definitions.iter().any(|definition| {
+                        definition.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                crate::cards::CardEffect::Passive {
+                                    rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                                }
+                            )
+                        })
+                    }))
+            })
+        };
+        if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved typed baking grant differs from logged action replay".into());
+        }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d159_reed_seller_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D159 offer differs from logged action replay".into());
+        }
+        let c080_purchase = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(&decision.kind, crate::pending::PendingKind::SpendResource {
+                    source_card, ..
+                } if source_card == "C080")
+            })
+        };
+        if (c080_purchase(&result.pending) || c080_purchase(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C080 purchase differs from logged action replay".into());
+        }
+        let references_c071 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id=="C071")
+            || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                if window.remaining_offers.iter().any(|offer| offer.offer.card_id=="C071"))
+        })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "C071")
+        {
+            return Err("saved external C071 sow offer is not allowed".into());
+        }
+        if (references_c071(&result) || references_c071(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
@@ -3333,6 +3678,7 @@ impl Game {
             // D024 simultaneous-pair progress is per-round as well.
             p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
+            p.work_phase_farmyard_goods_placed = 0;
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
             p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
@@ -3363,6 +3709,9 @@ impl Game {
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
         self.public.temporary_workers.clear();
         self.public.consecutive_bonus_remaining = Vec::new();
+        // A094 怠惰な種まき's follow-up placement is a within-turn state, so a
+        // new round never inherits it.
+        self.public.a094_followup_stage = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.
@@ -3470,6 +3819,59 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // A022 電報 / D022 労働許可証: an action-less Marker delivery is a
+            // person parked on the marked round from the general supply. When
+            // that round starts it becomes one extra placement for this round
+            // only; the round boundary rebuilds work_quota from family and
+            // clears temporary_workers, so the person returns to the supply.
+            for seat in 0..players {
+                let due_persons: Vec<String> = self.public.players[seat]
+                    .round_space_deliveries
+                    .get_mut(&self.public.round)
+                    .map(|entries| {
+                        let mut due = Vec::new();
+                        entries.retain(|delivery| {
+                            if delivery.action.is_none()
+                                && matches!(
+                                    &delivery.payload,
+                                    crate::model::RoundSpacePayload::Marker
+                                )
+                            {
+                                due.push(delivery.card_id.clone());
+                                false
+                            } else {
+                                true
+                            }
+                        });
+                        due
+                    })
+                    .unwrap_or_default();
+                if self.public.players[seat]
+                    .round_space_deliveries
+                    .get(&self.public.round)
+                    .is_some_and(|entries| entries.is_empty())
+                {
+                    self.public.players[seat]
+                        .round_space_deliveries
+                        .remove(&self.public.round);
+                }
+                for source_card in due_persons {
+                    if self.public.players[seat].family
+                        >= crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                    {
+                        continue;
+                    }
+                    if let Some(quota) = self.public.work_quota.get_mut(seat) {
+                        *quota = quota.saturating_add(1);
+                    }
+                    crate::worker_placement_ops::grant_temporary_worker_to_seat(
+                        &mut self.public,
+                        seat,
+                        source_card,
+                        crate::worker_placement_ops::TemporaryWorkerReturnPolicy::ReturnToSupply,
+                    );
+                }
+            }
             // Drain automatic deliveries left by sources without a collection hook.
             for offset in 0..players {
                 let seat = (self.public.start_player + offset) % players;
@@ -3607,32 +4009,50 @@ impl Game {
         Ok(Transition::Completed)
     }
 
-    /// A granted minor is a hand play, not a worker placement. If the owner
-    /// has a paid plow, finish that decision before advancing the reservation
-    /// queue. Resolving the plow cannot itself be another hand play.
+    /// Finish a granted minor's immediate action before its after-play
+    /// observers, then resume the same reservation queue.
     pub(super) fn finish_reserved_action(
         &mut self,
         previous: &Self,
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<Transition, String> {
-        if let (
-            PendingKind::RoundSpace { .. },
-            PendingResolution::RoundSpace {
-                detail: Some(detail),
-                ..
-            },
-        ) = (&pending.kind, resolution)
-        {
-            let player = pending.player;
-            if let Some((_, mut dec)) = crate::field_sow_special_ops::after_minor_plow_offer(
-                &self.card_set,
-                &previous.public.players[player],
-                &self.public.players[player],
-                Space::MajorImprovement,
-                detail,
-                None,
-            ) {
+        use crate::cards::per_card_generated::c016;
+        use crate::engine::Detail;
+        let player = pending.player;
+        let before = &previous.public.players[player];
+        let owner = &mut self.public.players[player];
+        let detail = match (&pending.kind, resolution) {
+            (
+                PendingKind::RoundSpace { .. },
+                PendingResolution::RoundSpace {
+                    detail: Some(detail),
+                    ..
+                },
+            ) => Some(detail.clone()),
+            // The optional fencing choice is over. A paid plow may still
+            // follow the same hand play, whether or not fencing was accepted.
+            (PendingKind::GrantedAction { source_card, .. }, _) if source_card == "C016" => {
+                Some(Detail::PlayMinor {
+                    card_id: source_card.clone(),
+                })
+            }
+            _ => None,
+        };
+        if let Some(detail) = detail {
+            let mut offer = c016::reserved_offer(&self.card_set, before, owner);
+            if offer.is_none() {
+                offer = crate::field_sow_special_ops::after_minor_plow_offer(
+                    &self.card_set,
+                    before,
+                    owner,
+                    Space::MajorImprovement,
+                    &detail,
+                    None,
+                )
+                .map(|(_, decision)| decision);
+            }
+            if let Some(mut dec) = offer {
                 if self.pending.is_some() {
                     return Err("another decision is pending".into());
                 }
@@ -3841,7 +4261,26 @@ impl Game {
                 )
             })
             .count();
-        let placed = placed + dual_secondaries;
+        // A worker placed on a card (D103) consumes quota without a board
+        // space, even after returning home. Temporary supply workers use a
+        // board space and remain part of the ordinary occupancy count.
+        let history = &p.round_placement_history;
+        let card_workers = history
+            .card_hosted_workers
+            .iter()
+            .chain(&history.returned_card_workers)
+            .filter(|w| w.card_id != "TEMPORARY_SUPPLY");
+        let mut off_board = [0usize; 4];
+        for worker in card_workers {
+            if worker.round != p.round || worker.player >= p.players.len() {
+                return Err("invalid card worker placement".into());
+            }
+            off_board[worker.player] += 1;
+            if off_board[worker.player] > usize::from(p.workers_placed[worker.player]) {
+                return Err("card workers exceed placed workers".into());
+            }
+        }
+        let placed = placed - off_board.iter().sum::<usize>() + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed

@@ -669,6 +669,10 @@ pub struct ReturningHomeChoiceOption {
     pub extra_action: Option<ExtraHomeAction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
+    /// D107: discard clay from the supply and every card-storage container,
+    /// not only the personal-supply amount frozen in `cost`.
+    #[serde(default)]
+    pub discard_all_clay: bool,
 }
 
 /// Execution primitive executed by the returning-home / round-end foundation.
@@ -745,6 +749,20 @@ pub enum ReturningHomeOp {
     /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
     /// owner supplies the ordinary Farmland detail when accepting.
     PaidFarmlandUse { cost: BTreeMap<Good, u32> },
+    /// D051 Archway (Issue #3724): the person standing on Archway may
+    /// move onto one of the currently unoccupied action spaces just
+    /// before the returning-home phase. The effect owner is the D051
+    /// card owner; the occupant (ScheduledHomeEffect owner of the
+    /// pause) is the player deciding/moving. Declining leaves the
+    /// worker on Archway. Appended at the enum tail so existing
+    /// `op`-tagged serde payloads stay byte-identical.
+    RelocateArchwayWorker { candidate_spaces: Vec<Space> },
+    /// E023 Apiary: optionally sow exactly one crop on one empty plowed
+    /// field. options is the frozen candidate list computed at scheduling
+    /// time; acceptance re-validates the chosen planting via the canonical
+    /// sow. Appended at the enum tail so existing op-tagged serde payloads
+    /// stay byte-identical.
+    ApiarySowOneField { options: Vec<crate::engine::Plant> },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -843,13 +861,49 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                     op,
                 });
             }
+            // C155 食料供給人 (Food Distributor): at the start of the
+            // returning-home phase of the play round only, gain 1 food per
+            // occupied Round 1-14 action space card (any player's people,
+            // 1 per card). Uses the existing `ReturningHomeOp::Gain` primitive
+            // and `max_per_round: Some(1)` to guard against duplicate triggers,
+            // keeping the CardEffect enum closed (C140 id-hook precedent).
+            if card_id == "C155" && stage == ReturningHomeStage::ReturningHomeStart {
+                if let Some(op) = c155_food_distributor_op(game, owner) {
+                    effects.push(ScheduledHomeEffect {
+                        stage,
+                        owner,
+                        card_id: card_id.clone(),
+                        effect_order: 0,
+                        max_per_round: Some(1),
+                        worker_index: None,
+                        op,
+                    });
+                }
+            }
         }
     }
     effects
 }
 
+/// C155's returning-home food grant: `None` unless the owner played C155 in
+/// the current round and at least one Round 1-14 action space card is occupied.
+fn c155_food_distributor_op(game: &Game, owner: usize) -> Option<ReturningHomeOp> {
+    let ctx = ReturningHomeContext::from_game(game, ReturningHomeStage::ReturningHomeStart, None);
+    if !ctx.card_played_this_round(owner, "C155") {
+        return None;
+    }
+    let count = ctx.occupied_round_action_space_card_count() as u32;
+    if count == 0 {
+        return None;
+    }
+    Some(ReturningHomeOp::Gain {
+        goods: BTreeMap::from([(Good::Food, count)]),
+        points: 0,
+    })
+}
+
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
-/// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`;
+/// stage (A029 ビールベンチ `CardEffect::ReturningHomeOptionalPayment`;
 /// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`;
 /// D107 釣鐘鋳造師, `CardEffect::ReturningHomeDiscardAllClayChoice`).
 /// Only played owners' effects are collected; the once-per-round cap
@@ -903,20 +957,20 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             workerless_space: None,
                         }
                     }
-                    // D107 釣鐘鋳造師: the printed 「レンガ全てを破棄して」
-                    // discard-all is frozen into the choice costs from the
-                    // owner's supply clay count at scheduling time. The
-                    // queue executes immediately after scheduling, no
-                    // RoundEnd sibling spends or grants clay, and the
-                    // pending decision blocks further supply changes, so
-                    // the frozen amount is the amount the resolution pays.
-                    // An owner without clay never pauses (spec case
+                    // D107 釣鐘鋳造師: 「レンガ全て」 includes clay in the
+                    // personal supply and on the owner's cards (official
+                    // Appendix holding principle). The amount is frozen at
+                    // scheduling for display; resolution clears supply and
+                    // all card-storage containers through the discard-all flag.
+                    // An owner without clay anywhere never pauses (spec case
                     // `D107-no-brick`).
                     CardEffect::ReturningHomeDiscardAllClayChoice {
                         food_amount,
                         bonus_points,
                     } => {
-                        let clay = player.supply.get(Good::Clay);
+                        let clay = game
+                            .public
+                            .count_owned_good_including_card_storage(owner, Good::Clay);
                         if clay == 0 {
                             continue;
                         }
@@ -929,6 +983,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     gain_points: 0,
                                     extra_action: None,
                                     workerless_space: None,
+                                    discard_all_clay: true,
                                 },
                                 ReturningHomeChoiceOption {
                                     label: "discard_all_clay_for_points".to_owned(),
@@ -937,8 +992,59 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                                     gain_points: *bonus_points,
                                     extra_action: None,
                                     workerless_space: None,
+                                    discard_all_clay: true,
                                 },
                             ],
+                            allow_decline: true,
+                        }
+                    }
+                    // D102 厩の見本作り: one choice option per EMPTY built stable
+                    // (built and holding no animal). The cell list is frozen
+                    // at scheduling: the queue executes immediately
+                    // afterwards, no RoundEnd sibling builds or empties
+                    // stables, and the pending decision blocks further
+                    // farm changes before the owner answers, so the frozen
+                    // cells are exactly the cells the resolution returns.
+                    // An owner without an empty stable never pauses (spec
+                    // case `D102-home-phase-no-stable`). Whether a stable
+                    // holding an animal could be returned at all stays
+                    // unresolved in the spec JSON; the foundation's
+                    // `ReturnStable` primitive refuses such a cell, so
+                    // animal-held stables are never offered.
+                    CardEffect::ReturningHomeReturnStableForMinorAction { wood, grain, food } => {
+                        let mut gain_goods = BTreeMap::new();
+                        if *wood > 0 {
+                            gain_goods.insert(Good::Wood, *wood);
+                        }
+                        if *grain > 0 {
+                            gain_goods.insert(Good::Grain, *grain);
+                        }
+                        if *food > 0 {
+                            gain_goods.insert(Good::Food, *food);
+                        }
+                        let options: Vec<ReturningHomeChoiceOption> = player
+                            .farm
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, cell)| cell.stable && cell.stable_animal.is_none())
+                            .map(|(cell, _)| ReturningHomeChoiceOption {
+                                label: format!("return_stable_{cell}"),
+                                cost: BTreeMap::new(),
+                                gain_goods: BTreeMap::new(),
+                                gain_points: 0,
+                                extra_action: Some(ExtraHomeAction::ReturnStable {
+                                    cell,
+                                    gain_goods: gain_goods.clone(),
+                                }),
+                                workerless_space: None,
+                                discard_all_clay: false,
+                            })
+                            .collect();
+                        if options.is_empty() {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options,
                             allow_decline: true,
                         }
                     }
@@ -960,7 +1066,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
 }
 
 /// Whether `pending` is a returning-home optional-payment offer
-/// (`ReturningHomeOp::OptionalPayment`, e.g. A029 ビールベンチ). The one-shot
+/// (`ReturningHomeOp::OptionalPayment`, e.g. A029 ビールベンチ. The one-shot
 /// headless path declines it — the printed 「may」 is never spent without a
 /// decision.
 pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision) -> bool {
@@ -1114,8 +1220,198 @@ pub(crate) fn night_school_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
         .collect()
 }
 
+/// The `(first, second)` space pair carried by a
+/// [`CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied`] effect.
+fn free_occupation_space_pair(effect: &CardEffect) -> Option<(Space, Space)> {
+    match effect {
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { first, second } => {
+            Some((*first, *second))
+        }
+        _ => None,
+    }
+}
+
+/// Collect the C097 種子研究者 free occupation offers. The printed trigger
+/// pairs the two seed spaces: in a round where BOTH Grain Seeds and Vegetable
+/// Seeds held a person during the work phase (any player's person — the owner
+/// need not have used either space), the owner MAY play one occupation from
+/// hand without paying the occupation cost, once that round. The offer rides
+/// the shared `ReturningHomeOp::NightSchoolOccupation` op at fee 0 in the
+/// AfterReturningHome window (the D097 無心する学生 / D018 蒸気鋤 window): the
+/// headless path declines, and accepting runs the canonical
+/// `play_occupation_with_fee(..., 0, ...)` helper, so the play still counts as
+/// an occupation played. `max_per_round: Some(1)` keeps it to the printed
+/// once-per-round frequency, an owner without a playable hand occupation is
+/// never offered, and the pair condition is the same
+/// `ReturningHomeGainCondition::BothSpacesOccupied` check the card's mandatory
+/// 2-food half uses, so both halves agree on when the round qualifies.
+pub(crate) fn seed_pair_free_occupation_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    if !game.card_set.enabled() {
+        return effects;
+    }
+    let stage = ReturningHomeStage::AfterReturningHome;
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let (first, second) = match free_occupation_space_pair(effect) {
+                    Some(pair) => pair,
+                    None => continue,
+                };
+                let condition = ReturningHomeGainCondition::BothSpacesOccupied { first, second };
+                // The pair condition is read from the round's occupancy
+                // ledger, which stays intact through the whole returning-home
+                // phase (it is cleared only at `start_round`), so the
+                // AfterReturningHome offer sees the same answer the
+                // ReturningHomeStart food gain did.
+                let ctx = ReturningHomeContext::from_game(game, stage, None);
+                if !condition.holds(&ctx, owner) {
+                    continue;
+                }
+                let choices = night_school_occupation_choices(game, owner, 0);
+                if choices.is_empty() {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::NightSchoolOccupation {
+                        food_cost: 0,
+                        choices,
+                    },
+                });
+            }
+        }
+    }
+    effects
+}
+
+/// Legal (field, crop) plantings for the E023 Apiary offer: every empty
+/// plowed field cell paired with each affordable crop, in Crop enum order
+/// (grain first) so the headless default is deterministic. Grain is refused
+/// on B068 vegetable-only fields, matching engine::sow (the A115 handler
+/// enumeration).
+pub(crate) fn apiary_sow_options(player: &Player) -> Vec<crate::engine::Plant> {
+    let mut options = Vec::new();
+    for cell in 0..player.farm.len() {
+        if !matches!(
+            player.farm[cell].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) {
+            continue;
+        }
+        if player.supply.grain > 0 && !player.vegetable_only_fields.contains(&cell) {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: Crop::Grain,
+                extra: false,
+            });
+        }
+        if player.supply.vegetable > 0 {
+            options.push(crate::engine::Plant {
+                cell,
+                crop: Crop::Vegetable,
+                extra: false,
+            });
+        }
+    }
+    options
+}
+
+/// Collect the E023 Apiary sow offers, made immediately after returning
+/// home at the end of each work phase. An offer is scheduled only when a
+/// legal planting exists right now; max_per_round Some(1) keeps it to the
+/// printed once-per-round frequency.
+pub(crate) fn apiary_sow_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                if !matches!(effect, CardEffect::ReturningHomeApiarySowOneField) {
+                    continue;
+                }
+                let options = apiary_sow_options(player);
+                if options.is_empty() {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::AfterReturningHome,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::ApiarySowOneField { options },
+                });
+            }
+        }
+    }
+    effects
+}
+
+/// Whether owner personally placed a person on every space in spaces this round.
+fn owner_occupied_all_spaces(game: &Game, owner: usize, spaces: &[Space]) -> bool {
+    // The returning-home receipt tracks the original work action. A129 can
+    // vacate that action space and occupy its destination within the same
+    // turn. Only the person's active location satisfies this printed rule.
+    spaces.iter().all(|space| {
+        game.public
+            .round_placement_history
+            .has_active_worker_on(owner, *space)
+    })
+}
+
+/// E020 Iron Hoe: fee-0 Farmland use after returning home when the owner personally used both seed spaces.
+pub(crate) fn free_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied {
+                    first,
+                    second,
+                } = effect
+                else {
+                    continue;
+                };
+                if !owner_occupied_all_spaces(game, owner, &[*first, *second]) {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::AfterReturningHome,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::PaidFarmlandUse {
+                        cost: BTreeMap::new(),
+                    },
+                });
+            }
+        }
+    }
+    effects
+}
+
 /// Collect the paid Farmland uses offered immediately after returning home
-/// (D018 蒸気鋤). Affordability and a free site are checked at execution.
+/// (D018). Affordability and a free site are checked at execution.
 pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
     let mut effects = Vec::new();
     for (owner, player) in game.public.players.iter().enumerate() {
@@ -1344,6 +1640,159 @@ pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "copy_round_space"
 }
 
+/// D051 Archway (Issue #3724): for each played D051 whose action space
+/// currently has an occupant, offer that occupant the choice of the
+/// currently unoccupied action spaces (or decline) at
+/// ReturningHomeStart. The effect owner is the occupant (not the card
+/// owner): the card says "the person on this card" may use an
+/// unoccupied space, whoever they are. Virtual/card spaces (including
+/// Archway itself) are never candidates. No occupant or no candidate
+/// means no offer. Unlike the four-player copy offers this is offered
+/// at every player count.
+pub(crate) fn archway_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut offers = Vec::new();
+    let free_spaces: Vec<Space> = game
+        .available_spaces_for_resume()
+        .into_iter()
+        .filter(|space| !space.is_virtual_action_space())
+        .collect();
+    for (card_owner, player) in game.public.players.iter().enumerate() {
+        for id in &player.played_cards {
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeRelocateArchwayWorker = effect else {
+                    continue;
+                };
+                let Some(space) = game.public.card_action_spaces.get(id) else {
+                    continue;
+                };
+                let Some(occupant) = space.occupied_by else {
+                    continue;
+                };
+                let candidates: Vec<Space> = free_spaces
+                    .iter()
+                    .copied()
+                    .filter(|space| *space != Space::Archway)
+                    .collect();
+                if candidates.is_empty() || occupant >= game.public.players.len() {
+                    continue;
+                }
+                let _ = card_owner;
+                offers.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::ReturningHomeStart,
+                    owner: occupant,
+                    card_id: id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::RelocateArchwayWorker {
+                        candidate_spaces: candidates,
+                    },
+                });
+            }
+        }
+    }
+    offers
+}
+
+pub(crate) fn is_archway_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "relocate_archway_worker"
+}
+
+/// Whether `pending` is the D102 厩の見本作り return-stable choice: a
+/// declinable `ReturningHomeOp::Choice` whose options are all
+/// `ExtraHomeAction::ReturnStable`. Used by the resume path to open the
+/// granted minor-improvement decision after an accepted return.
+pub(crate) fn is_d102_return_stable_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "D102")
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(effect.op, ReturningHomeOp::Choice { options, allow_decline: true }
+        if !options.is_empty()
+            && options.iter().all(|option| {
+                matches!(
+                    option.extra_action,
+                    Some(ExtraHomeAction::ReturnStable { .. })
+                )
+            }))
+    })
+    .unwrap_or(false)
+}
+
+/// Minor-only candidates for the D102 granted Minor Improvement action:
+/// hand minors the owner can pay for right now (cost and prerequisites
+/// satisfied), in hand order. Mirrors the minor half of
+/// `major_or_minor_improvement_options` (including the
+/// `OnPlayChoiceGain` exclusion the granted action has no channel for),
+/// without offering any market major — the printed grant is
+/// 「小さい進歩」only.
+pub(crate) fn d102_minor_improvement_options(
+    game: &Game,
+    owner: usize,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    let mut options = Vec::new();
+    let hand = &game.cards.hands[owner];
+    let player = &game.public.players[owner];
+    let round = game.public.round;
+    for card_id in hand {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(&game.card_set, card, player, round, 0) {
+            continue;
+        }
+        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        options.push(crate::pending::MajorOrMinorOption::Minor {
+            card_id: card_id.clone(),
+            cost,
+        });
+    }
+    options
+}
+
+/// Whether this pending is any returning-home decision (the shared
+/// `returning_home_decision` custom payload) pausing on the
+/// `ReturningHome` continuation. The Web layer uses this helper for the
+/// generic offer view/answer (Issue #3947); dedicated views for specific
+/// ops (apiary/steam-plow/curator/ale-benches/night-school/D102) are
+/// matched earlier and keep their own shapes.
+pub(crate) fn is_returning_home_decision(pending: &PendingDecision) -> bool {
+    pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+        && matches!(&pending.kind, PendingKind::Custom { .. })
+}
+
+/// The paused effect carried by a returning-home decision, if it decodes.
+pub(crate) fn returning_home_effect(pending: &PendingDecision) -> Option<ScheduledHomeEffect> {
+    serde_json::from_value::<ScheduledHomeEffect>(pending.context.get("effect")?.clone()).ok()
+}
+
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
         && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
@@ -1351,13 +1800,49 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 }
 
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
-    is_pre_harvest_offer(pending) || is_copy_offer(pending) || is_ale_benches_offer(pending)
+    is_pre_harvest_offer(pending)
+        || pending.is_work_phase_rooms()
+        || is_copy_offer(pending)
+        || is_archway_offer(pending)
+        || is_ale_benches_offer(pending)
+        || is_d102_return_stable_offer(pending)
+        || is_d102_minor_child(pending)
+}
+
+/// Whether `pending` is the minor-only child decision D102 opens after an
+/// accepted stable return (source `D102`, parent RoundEnd continuation).
+pub(crate) fn is_d102_minor_child(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "D102")
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
 /// The paid Farmland use of D018 蒸気鋤.
 pub(crate) fn is_paid_farmland_offer(pending: &PendingDecision) -> bool {
     matches!(pending.continuation, Continuation::ReturningHome(_))
         && pending.context["effect"]["op"]["op"] == "paid_farmland_use"
+}
+
+/// The E023 Apiary optional one-field sow.
+pub(crate) fn is_apiary_sow_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "apiary_sow_one_field"
+}
+
+/// The frozen E023 candidate plantings carried by pending.
+pub(crate) fn apiary_sow_offer_options(pending: &PendingDecision) -> Vec<crate::engine::Plant> {
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .ok()
+    .and_then(|effect| match effect.op {
+        ReturningHomeOp::ApiarySowOneField { options } => Some(options),
+        _ => None,
+    })
+    .unwrap_or_default()
 }
 
 /// The harvest-start free occupation play of D097 無心する学生 (the shared
@@ -1376,25 +1861,136 @@ pub(crate) fn is_c092_family_growth_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+/// Any fee-0 free occupation offer of the shared
+/// `ReturningHomeOp::NightSchoolOccupation` op, recognised by the op itself
+/// rather than by the source card: D097 無心する学生's per-harvest play
+/// (source `D097`) and C097 種子研究者's seed-pair play (source `C097`).
+/// The paid A152 夜学生 offer carries its printed 1-food fee, so it never
+/// matches this fee-0 predicate.
+pub(crate) fn is_fee_zero_free_occupation_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { .. })
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(
+            effect.op,
+            ReturningHomeOp::NightSchoolOccupation { food_cost: 0, .. }
+        )
+    })
+    .unwrap_or(false)
+}
+
 /// Offers of the `AfterReturningHome` stage. Each one must be answered before
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
+        || is_curator_offer(pending)
         || is_paid_farmland_offer(pending)
+        || is_apiary_sow_offer(pending)
         || is_d097_free_occupation_offer(pending)
         || is_c092_family_growth_offer(pending)
+        || is_fee_zero_free_occupation_offer(pending)
 }
 
-/// Whether a played card can open an [`is_pre_harvest_offer`] decision.
+/// Whether a genuine final-work projection could open a pre-harvest
+/// decision. In the pre-work state, the last worker may not yet occupy
+/// the second seed space or may still be carrying the card in hand.
+/// Do not evaluate completed-round trigger requirements until the actual
+/// final action has been replayed. This is only a conservative probe
+/// gate, never a grant or choices list.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !paid_farmland_effects(game).is_empty()
+    let possible_from_hand_or_played = game.public.players.iter().enumerate().any(|(owner, player)| {
+        player
+            .played_cards
+            .iter()
+            .chain(game.cards.hands.get(owner).into_iter().flatten())
+            .any(|card_id| {
+                card_id == "A152"
+                    || game.card_set.definition(card_id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
+                            matches!(
+                                effect,
+                                CardEffect::ReturningHomeApiarySowOneField
+                                    | CardEffect::ReturningHomePaidFarmlandUse { .. }
+                                    | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
+                                    | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+                                    | CardEffect::HarvestStartFreeOccupation
+                                    | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
+                            )
+                        })
+                    })
+            })
+    });
+    // The last placement can itself play D130. Probe before that action,
+    // but check ownership and Meeting Place history only after it commits.
+    game.card_set.definition("D130").is_some()
+        || game.card_set.definition("A100").is_some()
+        || !apiary_sow_effects(game).is_empty()
+        || !paid_farmland_effects(game).is_empty()
+        || !free_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
         || !harvest_start_optional_family_growth_effects(game).is_empty()
+        || !seed_pair_free_occupation_effects(game).is_empty()
         || game
             .public
             .players
             .iter()
             .any(|player| player.played_cards.iter().any(|card| card == "A152"))
+        || possible_from_hand_or_played
+}
+
+pub(crate) fn is_curator_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A100")
+        && is_returning_home_optional_payment_offer(pending)
+}
+
+// Check the final placement records after any start-of-return relocations.
+// This exchange must precede feeding, including in the last round.
+pub(crate) fn curator_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let stage = ReturningHomeStage::AfterReturningHome;
+    let ctx = ReturningHomeContext::from_game(game, stage, None);
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                if !matches!(effect, CardEffect::ReturningHomeCurator)
+                    || ctx.workers_returned_from_accumulation_spaces(owner) < 3
+                {
+                    continue;
+                }
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::OptionalPayment {
+                        cost: BTreeMap::from([(Good::Food, 1)]),
+                        gain_goods: BTreeMap::new(),
+                        gain_points: 1,
+                        grant_to_others: None,
+                        extra_action: None,
+                        workerless_space: None,
+                    },
+                });
+            }
+        }
+    }
+    effects
 }
 
 pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
@@ -1806,7 +2402,7 @@ fn execute_sorted_queue(
             }
             ReturningHomeOp::ExtraAction { action } => {
                 // An extra family-growth action is an actual Family Growth
-                // action for listeners such as E113 教母, even though it does
+                // action for listeners such as E113 教母 even though it does
                 // not come from a growth action space. Settle before moving
                 // on to the next queued effect, mirroring the GainIf grain
                 // receipt above.
@@ -1867,6 +2463,25 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::ApiarySowOneField { .. } => {
+                // Recompute at execution: an earlier effect in this queue may
+                // have spent the last crop or sown the last empty field.
+                let options = apiary_sow_options(&game.public.players[effect.owner]);
+                if options.is_empty() {
+                    continue;
+                }
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::ApiarySowOneField { options };
+                let decision = build_returning_home_pending(
+                    game,
+                    &effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::PaidFarmlandUse { cost } => {
                 let player = &game.public.players[effect.owner];
                 if !can_afford(player, cost) || !crate::engine::available_field(player) {
@@ -1906,6 +2521,27 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::RelocateArchwayWorker { .. } => {
+                let decision = build_returning_home_pending(
+                    game,
+                    effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                // D051: expose the relocation candidates on the pending
+                // payload so the deciding player (and tests) can read them.
+                let mut decision = decision;
+                if let PendingKind::Custom { payload, .. } = &mut decision.kind {
+                    if let ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } = &effect.op
+                    {
+                        payload["candidate_spaces"] = serde_json::to_value(candidate_spaces)
+                            .unwrap_or(serde_json::Value::Null);
+                    }
+                }
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::CopyRoundSpace { .. }
             | ReturningHomeOp::NightSchoolOccupation { .. } => {
                 let decision = build_returning_home_pending(
@@ -1922,9 +2558,17 @@ fn execute_sorted_queue(
                 options,
                 allow_decline,
             } => {
-                let any_affordable = options
-                    .iter()
-                    .any(|opt| can_afford(&game.public.players[effect.owner], &opt.cost));
+                let owner = effect.owner;
+                let owned_clay = game
+                    .public
+                    .count_owned_good_including_card_storage(owner, Good::Clay);
+                let any_affordable = options.iter().any(|opt| {
+                    if opt.discard_all_clay {
+                        owned_clay > 0
+                    } else {
+                        can_afford(&game.public.players[owner], &opt.cost)
+                    }
+                });
                 if !any_affordable && !allow_decline {
                     continue;
                 }
@@ -2029,7 +2673,106 @@ pub fn apply_returning_home_resolution(
                 .increment_stage_use(&effect.card_id, effect.stage);
             Ok(())
         }
+        (ReturningHomeOp::RelocateArchwayWorker { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::RelocateArchwayWorker { candidate_spaces },
+            ReturningHomeResolution::Accept,
+        ) => {
+            // D051 Archway (Issue #3724): the occupant moves from Archway
+            // onto the chosen unoccupied space and uses it once. The
+            // target must still be in the offered candidate list; the
+            // relocation itself refuses an occupied target, keeping the
+            // whole resolution atomic on the caller's transaction clone.
+            let target: Space = serde_json::from_value(payload["space"].clone())
+                .map_err(|e| format!("invalid Archway relocation target: {e}"))?;
+            if !candidate_spaces.contains(&target) {
+                return Err("Archway relocation target was not offered".into());
+            }
+            let occupant = effect.owner;
+            let second = crate::engine::Action {
+                space: target,
+                detail: crate::engine::Detail::None,
+            };
+            // Validate the target before mutating anything so a refused
+            // move leaves the live game (and pending) untouched.
+            {
+                let probe = game.public.clone();
+                let mut probe_game_public = probe;
+                crate::worker_relocation::relocate_worker(
+                    &mut probe_game_public,
+                    occupant,
+                    Space::Archway,
+                    target,
+                    crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                        ignore_occupancy: false,
+                    },
+                )?;
+            }
+            crate::worker_relocation::relocate_worker(
+                &mut game.public,
+                occupant,
+                Space::Archway,
+                target,
+                crate::worker_relocation::WorkerRelocationMode::MoveAndVacate {
+                    ignore_occupancy: false,
+                },
+            )?;
+            game.public
+                .space_occupancy_ledger
+                .move_latest_worker(Space::Archway, target, occupant);
+            game.public
+                .card_action_spaces
+                .clear_occupied_by(&effect.card_id);
+            let before = game.public.players[occupant].clone();
+            let goods = game.public.accumulations.clone();
+            let animals = game.public.animal_accumulations.clone();
+            game.execute_worker_with_field_gains(&before, &second)?;
+            let (transition, _) = game.apply_post_work_card_effects(
+                occupant,
+                &second,
+                &before,
+                crate::engine::PostWorkMode::Commit(false),
+                &goods,
+                &animals,
+            )?;
+            if !matches!(transition, Transition::Completed) {
+                return Err("unresolved Archway relocation follow-up choice".into());
+            }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
         (ReturningHomeOp::PaidFarmlandUse { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (ReturningHomeOp::ApiarySowOneField { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (ReturningHomeOp::ApiarySowOneField { options }, ReturningHomeResolution::Accept) => {
+            let planting: crate::engine::Plant = serde_json::from_value(payload["detail"].clone())
+                .map_err(|e| format!("invalid Apiary planting: {e}"))?;
+            // The chosen planting must be one of the frozen candidates; the
+            // canonical sow then re-validates it against the live farm, so a
+            // stale or tampered answer is refused instead of planting
+            // elsewhere (the A115 precedent).
+            if !options.contains(&planting) {
+                return Err("Apiary planting was not offered".into());
+            }
+            {
+                let player = &mut game.public.players[effect.owner];
+                crate::engine::sow(player, std::slice::from_ref(&planting))?;
+            }
+            let player = &game.public.players[effect.owner];
+            let sow_payload = crate::sow_hooks::SowPayload::from_plantings(
+                player,
+                None,
+                false,
+                std::slice::from_ref(&planting),
+                &[],
+            );
+            game.dispatch_after_sow_with_payload(effect.owner, sow_payload)?;
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
         (ReturningHomeOp::PaidFarmlandUse { cost }, ReturningHomeResolution::Accept) => {
             let detail: crate::engine::Detail =
                 serde_json::from_value(payload["detail"].clone())
@@ -2131,9 +2874,15 @@ pub fn apply_returning_home_resolution(
             let opt = options
                 .get(index)
                 .ok_or_else(|| format!("choice index {index} out of bounds"))?;
-            {
+            if opt.discard_all_clay {
+                game.public
+                    .discard_all_owned_good_including_card_storage(effect.owner, Good::Clay);
+            } else {
                 let p = &mut game.public.players[effect.owner];
                 pay_cost(p, &opt.cost)?;
+            }
+            {
+                let p = &mut game.public.players[effect.owner];
                 grant_goods(p, &opt.gain_goods);
                 p.bonus_points += opt.gain_points;
             }
@@ -2188,3 +2937,138 @@ pub fn resume_returning_home_continuation(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod e020_active_occupancy_regressions {
+    use super::*;
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, ConstructionPayment, Detail};
+    use crate::model::Config;
+    use crate::pending::PendingResolution;
+
+    #[test]
+    fn e020_checks_actual_swagman_destination_not_original_work_space() {
+        for source in [Space::GrainSeeds, Space::FarmExpansion] {
+            let set = card_set_for_game(3, true);
+            let named = ["A129", "E020"];
+            let mut hands = vec![named.map(str::to_owned).to_vec(), Vec::new(), Vec::new()];
+            for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+                let mut pool = set
+                    .definitions
+                    .iter()
+                    .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()))
+                    .map(|card| card.id.clone());
+                hands[0].extend(pool.by_ref().take(6));
+                hands[1].extend(pool.by_ref().take(7));
+                hands[2].extend(pool.take(7));
+            }
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 3,
+                    seed: 1,
+                    additional_action_space_enabled: false,
+                },
+                set,
+                hands,
+                0,
+            )
+            .unwrap();
+            for round in 1..=8 {
+                let first = match round {
+                    1 => (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "A129".into(),
+                        },
+                    ),
+                    2 => (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "E020".into(),
+                        },
+                    ),
+                    _ => (Space::DayLaborer, Detail::None),
+                };
+                let last = if round < 3 {
+                    Space::DayLaborer
+                } else {
+                    Space::GrainSeeds
+                };
+                for (space, detail) in [
+                    first,
+                    (Space::Fishing, Detail::None),
+                    (Space::ClayPit, Detail::None),
+                    (Space::Forest, Detail::None),
+                    (Space::ReedBank, Detail::None),
+                    (last, Detail::None),
+                ] {
+                    game.apply(Action { space, detail }).unwrap();
+                }
+            }
+            assert_eq!(game.public.round, 9);
+            assert_eq!(game.public.active_player, 0);
+            game.apply(Action {
+                space: source,
+                detail: Detail::WithConstructionPayment {
+                    detail: Box::new(Detail::Build {
+                        rooms: vec![],
+                        stables: vec![4],
+                    }),
+                    payment: ConstructionPayment::SwagmanBuild,
+                },
+            })
+            .unwrap();
+            for space in [Space::Fishing, Space::ClayPit, Space::VegetableSeeds] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            let at_grain = source == Space::FarmExpansion;
+            assert_eq!(
+                game.public
+                    .round_placement_history
+                    .has_active_worker_on(0, Space::GrainSeeds),
+                at_grain
+            );
+            assert!(game
+                .public
+                .round_placement_history
+                .has_active_worker_on(0, Space::VegetableSeeds));
+            assert_eq!(
+                free_farmland_effects(&game)
+                    .iter()
+                    .filter(|e| e.card_id == "E020" && e.owner == 0)
+                    .count(),
+                usize::from(at_grain)
+            );
+            game.apply(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap();
+            let transition = game
+                .apply_with_decisions(Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            if at_grain {
+                assert!(matches!(&transition,Transition::Paused(pending)
+                    if is_paid_farmland_offer(pending) && pending.player==0));
+                game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"action":"decline"}),
+                })
+                .unwrap();
+            } else {
+                assert!(matches!(transition, Transition::Completed));
+            }
+            assert_eq!(game.public.round, 10);
+            assert_eq!(
+                Game::load_json(&game.save_json().unwrap()).unwrap().public,
+                game.public
+            );
+        }
+    }
+}

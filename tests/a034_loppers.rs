@@ -216,15 +216,27 @@ fn a034_decision_survives_save_load_and_resolves_once() {
 
     let saved = game.save_json().expect("save must succeed");
     let food_before = game.public.players[seat].supply.food;
-    let mut restored = Game::load_json(&saved).expect("load must succeed");
+    let restored = Game::load_json(&saved).expect("load must succeed");
     assert!(restored.has_pending(), "pending survives save/load");
+    assert_eq!(game.pending(), restored.pending());
 
-    restored
-        .resolve_pending(PendingResolution::Custom {
-            payload: json!({ "confirmed": true }),
-        })
-        .expect("the confirmed decision resolves");
-    assert!(!restored.has_pending(), "the decision is consumed");
+    let resolve_both = |confirmed: bool| {
+        let mut live = game.clone();
+        let mut loaded = restored.clone();
+        for state in [&mut live, &mut loaded] {
+            state
+                .resolve_pending(PendingResolution::Custom {
+                    payload: json!({ "confirmed": confirmed }),
+                })
+                .expect("resolve pending decision");
+            assert!(!state.has_pending());
+        }
+        assert_eq!(live.state_hash(), loaded.state_hash());
+        loaded
+    };
+    let declined = resolve_both(false);
+    assert_eq!(declined.public.players[seat], game.public.players[seat]);
+    let restored = resolve_both(true);
     let p = &restored.public.players[seat];
     assert_eq!(p.supply.wood, banked - 1, "1 wood paid");
     assert_eq!(p.supply.food, food_before + 2, "2 food received");

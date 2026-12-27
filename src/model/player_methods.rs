@@ -55,6 +55,7 @@ impl Player {
             timber_shingle_maker: false,
             has_discarded_from_hand: false,
             sheep_gained_excluding_breeding: 0,
+            boars_gained_pending_convert: 0,
             sheep_converted_to_food: false,
             e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
@@ -65,12 +66,14 @@ impl Player {
             vegetable_only_fields: BTreeSet::new(),
             round_space_deliveries: BTreeMap::new(),
             feeding_discount_per_person: 0,
+            work_phase_farmyard_goods_placed: 0,
             card_animal_holdings: Vec::new(),
             card_fields: Vec::new(),
             feeding_phases_completed: 0,
             pasture_without_stable_bonus: 0,
             lawn_fertilizer_size_one: false,
             unfenced_stable_bonus: 0,
+            c089_stable_master: false,
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
             granted_sow_actions: 0,
@@ -93,6 +96,7 @@ impl Player {
             space_scoped_discounts: Vec::new(),
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
+            field_tile_food_cost_per_tile: 0,
             c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip::default(),
             c024_next_harvest_family_growth: false,
             round_gated_gain_rules: Vec::new(),
@@ -131,6 +135,18 @@ impl Player {
                 .any(|rule| rule.source_card == "D117")
     }
 
+    /// E060 Working Gloves ratio rules active for occupation costs.
+    pub(crate) fn e060_gloves_rules(
+        &self,
+    ) -> Vec<&crate::alt_action_access::OccupationCostSubstitution> {
+        self.occupation_cost_substitutions
+            .iter()
+            .filter(|r| {
+                r.card_id == "E060" && r.food_covered_per_unit > 0 && r.max_units_per_play > 0
+            })
+            .collect()
+    }
+
     /// Resolve a post-discount cost map using either an explicit player-chosen
     /// [`CostSubstitutionPlan`] (`Some(plan)`) or the deterministic automatic
     /// shortfall-only fallback (`None`).
@@ -159,6 +175,15 @@ impl Player {
             .filter(|(_, &amount)| amount > 0)
             .map(|(&good, &amount)| (good, amount))
             .collect();
+        let gloves = if scope == CostSubstitutionScope::OccupationCost {
+            self.e060_gloves_rules()
+        } else {
+            Vec::new()
+        };
+        // E060 and existing one-for-one rules may pay distinct portions of
+        // the same occupation fee. Keep the legacy meaning of a pair which
+        // also has an ordinary rule until the plan can name the source rule.
+        let mut gloves_units = 0u32;
         if !plan.substitutions.is_empty() {
             let mut base_remaining = actual_payment.clone();
             let mut rule_remaining: Vec<Option<u32>> = self
@@ -190,9 +215,31 @@ impl Player {
                 let grouped_wood = self.wood_expert_discount(scope)
                     && entry.material_from == Good::Wood
                     && entry.material_to == Good::Food;
+                let ordinary_pair = self.cost_substitutions.iter().any(|rule| {
+                    rule.scope == scope
+                        && rule.material_from == entry.material_from
+                        && rule.material_to == entry.material_to
+                });
+                let ratio_rule = (entry.material_from == Good::Food && !ordinary_pair)
+                    .then(|| {
+                        gloves
+                            .iter()
+                            .find(|rule| rule.allowed_resources.contains(&entry.material_to))
+                    })
+                    .flatten();
                 let mut needed = entry.amount;
                 let mut matched_any = grouped_wood;
-                if grouped_wood {
+                if let Some(rule) = ratio_rule {
+                    if entry.amount > rule.food_covered_per_unit {
+                        return Err("E060 substitution exceeds food per building resource".into());
+                    }
+                    gloves_units = gloves_units.checked_add(1).ok_or("overflow")?;
+                    if gloves_units > rule.max_units_per_play {
+                        return Err("E060 substitution exceeds one resource per occupation".into());
+                    }
+                    matched_any = true;
+                    needed = 0;
+                } else if grouped_wood {
                     needed = needed.saturating_sub(2);
                 } else {
                     for (idx, rule) in self.cost_substitutions.iter().enumerate() {
@@ -244,7 +291,11 @@ impl Player {
                 }
                 let to_entry = actual_payment.entry(entry.material_to).or_default();
                 *to_entry = to_entry
-                    .checked_add(if grouped_wood { 1 } else { entry.amount })
+                    .checked_add(if grouped_wood || ratio_rule.is_some() {
+                        1
+                    } else {
+                        entry.amount
+                    })
                     .ok_or_else(|| "cost substitution payment overflow".to_string())?;
             }
         }
@@ -287,6 +338,15 @@ impl Player {
         if self.wood_expert_discount(scope) && base_costs.get(&Good::Wood).copied().unwrap_or(0) > 0
         {
             pairs.insert((Good::Wood, Good::Food));
+        }
+        if scope == CostSubstitutionScope::OccupationCost
+            && base_costs.get(&Good::Food).copied().unwrap_or(0) > 0
+        {
+            for rule in self.e060_gloves_rules() {
+                for &good in &rule.allowed_resources {
+                    pairs.insert((Good::Food, good));
+                }
+            }
         }
         let pair_list: Vec<(Good, Good)> = pairs.into_iter().collect();
         if pair_list.is_empty() {
@@ -337,6 +397,22 @@ impl Player {
                 && ctx.player.wood_expert_discount(ctx.scope)
             {
                 rem_from.min(2)
+            } else if ctx.scope == CostSubstitutionScope::OccupationCost
+                && from == Good::Food
+                && !ctx.player.cost_substitutions.iter().any(|rule| {
+                    rule.scope == ctx.scope && rule.material_from == from && rule.material_to == to
+                })
+                && ctx.player.supply.get(to) > 0
+            {
+                let ratio_cap = ctx
+                    .player
+                    .e060_gloves_rules()
+                    .iter()
+                    .filter(|rule| rule.allowed_resources.contains(&to))
+                    .map(|rule| rule.food_covered_per_unit)
+                    .max()
+                    .unwrap_or(0);
+                rem_from.min(ratio_cap)
             } else {
                 rem_from.min(cap_sum).min(ctx.player.supply.get(to))
             };
@@ -389,8 +465,58 @@ impl Player {
         scope: CostSubstitutionScope,
         base_costs: &BTreeMap<Good, u32>,
     ) -> Option<BTreeMap<Good, u32>> {
+        if let Some(payment) = self.resolve_cost_with_substitutions_greedy(scope, base_costs, true)
+        {
+            return Some(payment);
+        }
+        // Preserve all successful legacy automatic payments. If an ordinary
+        // one-for-one rule took the only resource which E060 could use to
+        // cover more food, try the actual one-resource reservation first.
+        if scope != CostSubstitutionScope::OccupationCost {
+            return None;
+        }
+        let food_cost = base_costs.get(&Good::Food).copied().unwrap_or(0);
+        let shortage = food_cost.saturating_sub(self.supply.food);
+        for rule in self.e060_gloves_rules() {
+            let covered = shortage.min(rule.food_covered_per_unit);
+            if covered == 0 {
+                continue;
+            }
+            for &good in &rule.allowed_resources {
+                if self.supply.get(good) == 0 {
+                    continue;
+                }
+                let mut payer = self.clone();
+                payer.supply.pay(good, 1).ok()?;
+                let mut remaining_costs = base_costs.clone();
+                if covered == food_cost {
+                    remaining_costs.remove(&Good::Food);
+                } else {
+                    remaining_costs.insert(Good::Food, food_cost - covered);
+                }
+                if let Some(mut payment) =
+                    payer.resolve_cost_with_substitutions_greedy(scope, &remaining_costs, false)
+                {
+                    let amount = payment.entry(good).or_default();
+                    *amount = amount.checked_add(1)?;
+                    return Some(payment);
+                }
+            }
+        }
+        None
+    }
+
+    fn resolve_cost_with_substitutions_greedy(
+        &self,
+        scope: CostSubstitutionScope,
+        base_costs: &BTreeMap<Good, u32>,
+        allow_gloves: bool,
+    ) -> Option<BTreeMap<Good, u32>> {
         let wood_expert = self.wood_expert_discount(scope);
-        if self.cost_substitutions.is_empty() && !wood_expert {
+        let gloves_auto = allow_gloves
+            && scope == CostSubstitutionScope::OccupationCost
+            && !self.e060_gloves_rules().is_empty();
+        if self.cost_substitutions.is_empty() && !wood_expert && !gloves_auto {
             return base_costs
                 .iter()
                 .all(|(&good, &amount)| self.supply.get(good) >= amount)
@@ -399,6 +525,8 @@ impl Player {
         let mut remaining_supply = self.supply.clone();
         let mut actual_payment = BTreeMap::<Good, u32>::new();
         let mut shortfalls = BTreeMap::<Good, u32>::new();
+        // E060 auto fallback: if food shortfall remains after all 1:1 rules,
+        // let 1 building resource cover up to 2 food (see tail handling).
         for (&good, &amount) in base_costs {
             if amount == 0 {
                 continue;
@@ -437,6 +565,28 @@ impl Player {
                 }
                 if shortfall == 0 {
                     break;
+                }
+            }
+            if shortfall > 0 && missing_good == Good::Food && gloves_auto {
+                // E060: 1 building resource covers up to 2 missing food.
+                for rule in self.e060_gloves_rules() {
+                    let mut units_left = rule.max_units_per_play;
+                    for &good in &rule.allowed_resources {
+                        if shortfall == 0 || units_left == 0 {
+                            break;
+                        }
+                        if remaining_supply.get(good) > 0 {
+                            remaining_supply.set(good, remaining_supply.get(good) - 1);
+                            let e = actual_payment.entry(good).or_default();
+                            *e = e.checked_add(1)?;
+                            let covered = shortfall.min(rule.food_covered_per_unit);
+                            shortfall -= covered;
+                            units_left -= 1;
+                        }
+                    }
+                    if shortfall == 0 {
+                        break;
+                    }
                 }
             }
             if shortfall > 0 {
@@ -706,6 +856,10 @@ impl Player {
                 | (RoundSpacePayload::Room, RoundSpaceAction::BuildRoom { .. })
                 | (RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { .. })
                 | (
+                    RoundSpacePayload::Good { .. },
+                    RoundSpaceAction::BuyPayload { .. }
+                )
+                | (
                     RoundSpacePayload::Good { .. } | RoundSpacePayload::Marker,
                     RoundSpaceAction::ChooseAction { .. }
                 )
@@ -894,6 +1048,26 @@ impl Player {
     pub fn fields(&self) -> usize {
         self.farm_fields() + self.card_field_count()
     }
+    /// Pay the mandatory per-field-tile food cost latched by C037
+    /// 人工丘の集落 for one newly placed field tile. Returns Ok(()) without
+    /// touching the supply when no such card is in play; otherwise the
+    /// cost is validated through the shared foundation gate
+    /// (`validate_field_tile_food_gate`) and deducted, or the placement is
+    /// refused outright when the owner cannot pay.
+    pub fn pay_field_tile_food_cost(&mut self) -> Result<(), String> {
+        if self.field_tile_food_cost_per_tile == 0 {
+            return Ok(());
+        }
+        let remaining = crate::field_and_unused_space_triggers::validate_field_tile_food_gate(
+            self.supply.food,
+            self.field_tile_food_cost_per_tile,
+            1,
+        )
+        .map_err(|err| format!("field tile requires food payment (C037): {err:?}"))?;
+        self.supply.food = remaining;
+        Ok(())
+    }
+
     /// Plow one field on the first valid empty tile.
     /// Returns Ok(()) on success, Err if no valid spot.
     pub fn plow_field(&mut self) -> Result<(), String> {
@@ -907,6 +1081,7 @@ impl Player {
                         .iter()
                         .any(|&j| matches!(self.farm[j].tile, Tile::Field { .. })))
             {
+                self.pay_field_tile_food_cost()?;
                 self.farm[i].tile = Tile::Field {
                     crop: None,
                     remaining: 0,
@@ -918,6 +1093,68 @@ impl Player {
     }
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
+    }
+    /// `(crops, animals)` currently on this player's farmyard: crops sown on
+    /// farm fields, and animals in pastures, stables and the house pet slot.
+    /// Card-local zones (`card_animal_holdings`, `card_fields`) are excluded.
+    /// Used by B140 to detect goods newly placed by a worker action; moves
+    /// between farmyard spaces leave both totals unchanged.
+    pub fn farmyard_goods_count(&self) -> (u32, u32) {
+        let crops = self
+            .farm
+            .iter()
+            .filter(|c| matches!(c.tile, Tile::Field { crop: Some(_), .. }))
+            .count() as u32;
+        let pasture_animals: u32 = self
+            .pastures
+            .iter()
+            .filter(|p| p.animal.is_some())
+            .map(|p| p.quantity)
+            .sum();
+        let stable_animals: u32 = self
+            .farm
+            .iter()
+            .filter(|c| c.stable_animal.is_some())
+            .map(|c| 1 + c.stable_extra)
+            .sum();
+        let animals = pasture_animals + stable_animals + u32::from(self.pet.is_some());
+        (crops, animals)
+    }
+    /// Number of fields holding at least one planted vegetable standing
+    /// after a sow resolves: farmyard field tiles plus virtual card
+    /// fields (counted per sown slot). Used by D058 Gritter, which pays
+    /// per vegetable field including ones sown by the triggering action.
+    pub fn vegetable_field_count(&self) -> usize {
+        let farm = self
+            .farm
+            .iter()
+            .filter(|c| {
+                matches!(
+                    c.tile,
+                    Tile::Field {
+                        crop: Some(Crop::Vegetable),
+                        remaining: 1..
+                    }
+                )
+            })
+            .count();
+        let card = self
+            .card_fields
+            .iter()
+            .map(|field| {
+                field
+                    .slots
+                    .iter()
+                    .filter(|slot| {
+                        slot.is_some_and(|p| {
+                            p.crop == crate::card_field::CardFieldCrop::Vegetable
+                                && p.remaining >= 1
+                        })
+                    })
+                    .count()
+            })
+            .sum::<usize>();
+        farm + card
     }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
@@ -1055,9 +1292,42 @@ impl Player {
         }
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,
-    /// raised by E012 家畜の寝床 (and later C089 厩の親方 for one chosen stable).
+    /// raised per stable by E012 家畜の寝床. The C089 厩の親方 bonus applies
+    /// to exactly one unfenced stable (see `unfenced_stable_cell_capacity`).
     pub fn unfenced_stable_capacity(&self) -> u32 {
         1 + self.unfenced_stable_bonus
+    }
+    /// The farm cell of the single unfenced stable enhanced by C089, if the
+    /// card is latched: the first unfenced stable (farm order) that already
+    /// holds animals of one type, else the first empty unfenced stable.
+    /// `None` when C089 is not in play or no unfenced stable exists. The
+    /// choice is derived live from board state, so fencing the enhanced
+    /// stable into a pasture ends its enhancement.
+    pub fn c089_chosen_stable_cell(&self) -> Option<usize> {
+        if !self.c089_stable_master {
+            return None;
+        }
+        let unfenced = |c: &Cell| c.stable && matches!(c.tile, Tile::Empty);
+        self.farm
+            .iter()
+            .position(|c| unfenced(c) && c.stable_animal.is_some())
+            .or_else(|| {
+                self.farm
+                    .iter()
+                    .position(|c| unfenced(c) && c.stable_animal.is_none())
+            })
+    }
+    /// Capacity of one unfenced stable cell: the C089-chosen stable holds up
+    /// to 3 animals of one type (plus any E012 bonus); every other unfenced
+    /// stable keeps the normal capacity. Fenced (pasture) cells are not
+    /// unfenced stables and return the normal capacity.
+    pub fn unfenced_stable_cell_capacity(&self, cell: usize) -> u32 {
+        let base = self.unfenced_stable_capacity();
+        if self.c089_chosen_stable_cell() == Some(cell) {
+            base.max(3)
+        } else {
+            base
+        }
     }
     /// Sheep required for one sheep birth in the breeding phase: 2 by the
     /// base rule, 1 while E084 ドリーの母 is played.

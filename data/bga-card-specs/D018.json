@@ -47,24 +47,54 @@
     "printed_points": 1,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_returning_home",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "grant_action",
+          "target": "owner",
+          "params": {
+            "action": "farmland",
+            "without_person": true,
+            "cost": [
+              {
+                "good": "wood",
+                "amount": 2
+              },
+              {
+                "good": "food",
+                "amount": 1
+              }
+            ],
+            "notes": "帰宅フェイズの直後（収穫のないラウンドも含む）に1ラウンド1回、木材2と食料1を払って人物を置かずに農地アクションを使用する"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "Immediately after each returning-home phase (including rounds without a harvest), once per round the owner may pay 2 wood and 1 food to use the Farmland space without placing a person. The space is not marked used and no worker is placed."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Persistent optional ability after each returning home phase."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: V01 after_returning_home trigger and V05 grant_action with without_person (farmland space, pay 2 wood + 1 food, no person placed) are proposed but not implemented in the engine; effects remains null rather than approximating the ability. Confirmed via BGA wiki (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19) and the ledger card_text; the once-per-round frequency rests on the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14, Issue #1238) and PR #1205, not on explicit wording on the BGA card page.",
-      "test coverage: existing D018-normal and D018-not-triggered contracts do not isolate payment, round frequency, or harvest timing; executable coverage is needed when the vocabulary is implemented."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D018-normal",
       "D018-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "not_started",
-    "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19): immediately after the returning-home phase, pay 2 wood and 1 food to use the Farmland action space without placing a person. 2/3/4-player eligibility per ledger and BGA page. The once-per-round reading is the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14) and PR #1205 (Compendium v4.1 pp. 28-29, BGA bug #198495); the BGA card page itself does not state the frequency explicitly. effects stays null pending V01/V05 vocabulary and engine support; status stays needs_resolution. Test IDs retained because tests/ is out of scope for this issue."
+    "implementation_status": "tested",
+    "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2903, fetched 2026-12-19): immediately after the returning-home phase, pay 2 wood and 1 food to use the Farmland action space without placing a person. The once-per-round reading is the C4-2 ruling recorded in docs/rule-decisions.md (2026-12-14) and PR #1205 (Compendium v4.1 pp. 28-29, BGA bug #198495). 2026-12-27 (Issue #3984): effects filled with the registered after_returning_home trigger and grant_action without_person; implemented as CardEffect::ReturningHomePaidFarmlandUse in src/cards/per_card/d018.rs (returning_home::paid_farmland_effects) with nine tests covering payment, the once-per-round offer, site legality and pre-harvest timing. unresolved_fields cleared and implementation_status set to tested."
   }
 }

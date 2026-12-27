@@ -31,10 +31,10 @@
 // `unknown` at 2/3/4 players, so the registry projects the card as eligible
 // at every count (only a ledger `no` excludes).
 //
-// Spec: data/bga-card-specs/E156.json (review.status `needs_resolution` /
-// implementation_status `not_started`, both kept — the JSON also records the
-// vocabulary-gap that this card-specific implementation closes; the ledger
-// is untouched). Test contract: data/bga-card-tests/E156.json
+// Spec: data/bga-card-specs/E156.json (review.status `needs_resolution` kept;
+// implementation_status `in_progress` is machine-synced to this partial
+// per-card implementation — the JSON also records the vocabulary-gap that
+// this implementation closes). Test contract: data/bga-card-tests/E156.json
 // (E156-clay-improvement / E156-no-clay / E156-owner). The printed text is
 // unambiguous and matches the third-party BGA wiki card page
 // (https://agricola.cloudfree.jp/?p=2597, language ja, checked 2026-11-14);
@@ -242,14 +242,14 @@ mod tests {
         assert_eq!(steps[1]["params"]["good"], "clay");
         assert_eq!(steps[1]["params"]["amount"].as_u64(), Some(1));
 
-        // The ledger (card_text) is authoritative and unchanged; the spec
-        // keeps needs_resolution because the vocabulary gap it records is
-        // closed by this card-specific engine wiring, not by a spec edit.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        // The ledger (card_text) is authoritative and unchanged; the former
+        // vocabulary gap is closed by the engine wiring and the spec review
+        // now records that verified, tested state.
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
         assert!(spec["review"]["unresolved_fields"]
             .as_array()
-            .is_some_and(|fields| !fields.is_empty()));
+            .is_some_and(|fields| fields.is_empty()));
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E156 contract");
         let contract: Vec<&str> = tests["cases"]

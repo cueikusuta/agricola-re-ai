@@ -102,11 +102,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].trigger (V01): after_good_gain with exclude_sources=['harvest_breeding'] is still a proposal in docs/bga-card-effect-vocabulary.md and not yet engine-implemented",
-      "effects[0].conditions (V02): animal_is and not_harvest_breeding predicates plus variable partial-conversion choice (0..=gained_count newly gained boars bypassing accommodation capacity) are not yet registered in the vocabulary/engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E053-convert",
       "E053-multi-boar-partial",
@@ -115,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Kept needs_resolution pending V01 (after_good_gain) and V02 (source-exclusion predicate + partial-conversion choice) vocabulary/engine implementation."
+    "implementation_status": "tested",
+    "notes": "Cost 1 wood + 1 stone (base ledger still marks cost=unknown with cost_alternative='1 木, 1_石'), no prereqs, 1 VP. Rule semantics resolved via Compendium v4.1, BGA wiki (?p=2700), and BGA reports (#168416, #198628): triggers on any wild boar gain outside harvest breeding phase; owner may immediately convert any subset of the newly gained boars at 4 food each (pre-existing boars excluded; converted boars bypass capacity). Implemented in src/cards/per_card/e053.rs and engine::place_animals via boars_gained_pending_convert and e053_boar_spear_offer."
   }
 }

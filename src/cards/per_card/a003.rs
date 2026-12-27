@@ -7,26 +7,9 @@ use crate::model::Good;
 
 /// Returns the CardDefinition for A003 ペーパーナイフ (Paper Knife).
 ///
-/// Minor improvement, cost 1 wood, 0 printed points (ledger
-/// `data/bga-card-base-ledger.csv` row A003; printed body:
-/// 「手札の職業から3枚選び、そこから1枚を無作為に選ぶ。その職業をすぐに
-/// 職業コストを払わずに出せる。このカードはあなたの前に置かず、左隣の
-/// プレイヤーの手札に入れる。」). On play, three occupations are chosen from
-/// the owner's hand, one of the three is picked at random, and that occupation
-/// is played immediately WITHOUT paying its occupation cost. The knife itself
-/// is never placed in front of the owner: it moves to the left neighbour's
-/// hand (spec `post_play.destination = left_neighbor_hand`).
-///
-/// The effect keeps the registry's existing draw-play vocabulary, but A003
-/// itself uses the owner-choice Paper Knife continuation, not Moonshine's
-/// Auto choice or its distinct pass-the-drawn-occupation branch.
-///
-///
-/// Spec: data/bga-card-specs/A003.json, test contract:
-/// data/bga-card-tests/A003.json. The ledger keeps
-/// `implementation_status: not_started` for this wave and the spec JSON must
-/// match the ledger (`scripts/validate_bga_card_specs.py`), so the status
-/// flip is left to the batch step that owns the ledger CSV.
+/// Choose three occupations (all if fewer), then optionally play the random
+/// draw without tuition. Only the knife passes left. The shared effect tag
+/// routes A003 to its own continuation. See data/bga-card-specs/A003.json.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -42,14 +25,11 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::card_events::{handle_moonshine, DispatchContext, EffectResult, MoonshineDecision};
     use crate::cards::{
-        card_set_for_game, CardDefinition, CardEffect, CardKind, CardSet, CardState,
-        PostPlayDestination,
+        card_set_for_game, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Player, Space};
-    use std::collections::{BTreeMap, BTreeSet};
+    use crate::model::{Config, Game, Good, Space};
 
     const CARD: &str = "A003";
     const SPEC: &str = include_str!(concat!(
@@ -343,123 +323,44 @@ mod tests {
             .expect("state stays valid after the wrapped play");
     }
 
-    // ---------------- handler-level contract edges ----------------
+    // A003-few-cards uses the same worker continuation as a full hand.
+    #[test]
+    fn a003_short_hands_play_only_an_available_occupation_and_pass_the_knife() {
+        for count in 0..=2 {
+            let mut game = engine_game(2, 0);
+            game.start_round().expect("round 1 must start");
+            game.public.players[0].supply.set(Good::Wood, 1);
+            game.public.players[0].supply.set(Good::Food, 0);
+            // engine_hands deals seven occupations before the minors.
+            let discarded = game.cards.hands[0].drain(count..7).collect();
+            game.cards.discarded.insert(0, discarded);
+            game.public.players[0].has_discarded_from_hand = true;
+            let mut expected = game.cards.hands[0].clone();
+            expected.retain(|id| id != CARD);
+            let grain = game.public.players[0].supply.grain;
 
-    /// Drive the shared draw handler with an explicit Auto decision and a
-    /// `CardState` whose hands really exist for `num_players` seats.
-    fn resolve(
-        set: &CardSet,
-        cards: &mut CardState,
-        player: &mut Player,
-        num_players: usize,
-    ) -> Result<EffectResult, String> {
-        let seat = player.id;
-        let mut card_accumulations = BTreeMap::new();
-        let mut improvement_market = Vec::new();
-        let mut delayed_well = BTreeMap::new();
-        let used_spaces = BTreeSet::new();
-        let mut event_budget = 64u32;
-        let mut card_uses = BTreeMap::new();
-        let mut card_uses_game = BTreeMap::new();
-        let card_use_limits = BTreeMap::new();
-        let mut pending = None;
-        handle_moonshine(
-            &mut DispatchContext {
-                card_set: set,
-                player,
-                card_accumulations: &mut card_accumulations,
-                cards,
-                improvement_market: &mut improvement_market,
-                delayed_well: &mut delayed_well,
-                round: 1,
-                start_player: 0,
-                used_spaces: &used_spaces,
-                accumulations: None,
-                well_food_schedule: None,
-                animal_accumulations: None,
-                event_budget: &mut event_budget,
-                card_uses: &mut card_uses,
-                card_uses_game: &mut card_uses_game,
-                card_use_limits: &card_use_limits,
-                pending: &mut pending,
-                actor: seat,
-                card_owner: seat,
-                beneficiary: seat,
-                pause_permitted: false,
-                previous_accumulations: None,
-                previous_animal_accumulations: None,
-                worker_ordinal: 1,
-                animal_accumulations_mut: None,
-                space_extra_goods: None,
-                player_count: 2,
-            },
-            0,
-            num_players,
-            MoonshineDecision::Auto,
-        )
-    }
+            play_a003(&mut game, 0);
 
-    /// One hand holding `occupations` for the actor and nothing for the others.
-    fn state(occupations: &[&str], num_players: usize, actor: usize) -> CardState {
-        let mut hands = vec![Vec::new(); num_players];
-        hands[actor] = occupations.iter().map(|id| (*id).to_owned()).collect();
-        CardState {
-            hands,
-            ..Default::default()
+            let owner = &game.public.players[0];
+            assert_eq!(owner.supply.wood, 0);
+            assert_eq!(owner.supply.food, 0);
+            assert!(game.cards.hands[1].iter().any(|id| id == CARD));
+            if count == 0 {
+                assert!(owner.played_cards.is_empty());
+                assert_eq!(owner.supply.grain, grain);
+            } else {
+                assert_eq!(owner.played_cards.len(), 1);
+                let drawn = &owner.played_cards[0];
+                assert!(drawn.starts_with("A003_SCEN_OCC_") && expected.contains(drawn));
+                expected.retain(|id| id != drawn);
+                assert_eq!(owner.supply.grain, grain + 1);
+                assert_eq!(owner.card_points, 2);
+            }
+            expected.sort();
+            let mut remaining = game.cards.hands[0].clone();
+            remaining.sort();
+            assert_eq!(remaining, expected);
+            game.validate().expect("valid short-hand play");
         }
-    }
-
-    // Contract A003-few-cards: a two-occupation hand is sampled in full and
-    // still yields one free play; the other candidate stays in hand.
-    #[test]
-    fn a003_few_cards_contract_plays_one_of_the_two_hand_occupations_free() {
-        let defs = vec![occ("A003_SCEN_OCC_B"), occ("A003_SCEN_OCC_A")];
-        let set = CardSet { definitions: defs };
-        let mut cards = state(&["A003_SCEN_OCC_A", "A003_SCEN_OCC_B"], 2, 0);
-        let mut player = Player::new(0, 0);
-        player.supply.set(Good::Food, 3);
-
-        let outcome = resolve(&set, &mut cards, &mut player, 2);
-
-        assert_eq!(outcome, Ok(EffectResult::Resolved));
-        // The ID-sorted-first candidate is played and the fee 0 pays nothing.
-        assert_eq!(player.played_cards, vec!["A003_SCEN_OCC_A".to_owned()]);
-        assert_eq!(player.supply.food, 3, "occupation_cost_paid must be 0");
-        assert_eq!(player.card_points, 2);
-        assert_eq!(cards.hands[0], vec!["A003_SCEN_OCC_B".to_owned()]);
-        assert!(cards.hands[1].is_empty());
-    }
-
-    #[test]
-    fn a003_without_hand_occupations_draws_nothing() {
-        let set = CardSet {
-            definitions: vec![],
-        };
-        let mut cards = state(&[], 2, 0);
-        let mut player = Player::new(0, 0);
-        player.supply.set(Good::Food, 3);
-
-        let outcome = resolve(&set, &mut cards, &mut player, 2);
-
-        assert_eq!(outcome, Ok(EffectResult::Resolved));
-        assert!(player.played_cards.is_empty());
-        assert_eq!(player.supply.food, 3);
-        assert!(cards.hands.iter().all(|hand| hand.is_empty()));
-    }
-
-    #[test]
-    fn a003_draw_never_takes_a_minor_improvement_from_the_hand() {
-        let set = CardSet {
-            definitions: vec![plain_minor("A003_SCEN_MIN_X"), occ("A003_SCEN_OCC_A")],
-        };
-        let mut cards = state(&["A003_SCEN_MIN_X", "A003_SCEN_OCC_A"], 2, 0);
-        let mut player = Player::new(0, 0);
-        player.supply.set(Good::Food, 3);
-
-        let outcome = resolve(&set, &mut cards, &mut player, 2);
-
-        assert_eq!(outcome, Ok(EffectResult::Resolved));
-        assert_eq!(player.played_cards, vec!["A003_SCEN_OCC_A".to_owned()]);
-        assert_eq!(cards.hands[0], vec!["A003_SCEN_MIN_X".to_owned()]);
     }
 }

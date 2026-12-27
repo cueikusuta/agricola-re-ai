@@ -1,5 +1,7 @@
 # HERMES_PROGRESS.md - Issue #225: A/C/D/E 001-069 needs_resolution 解消
 
+> **過去スナップショット（2026-11-16 開始時点）。** 本文のチェック状態・カード分類・PR番号は当時の記録であり、現行の実装状況・カード仕様JSONの状態ではない。現行の自律開発オーケストレーションは Hermes Atelier v2（`atelier:*` ラベルの状態機械と公開 gist の `status.json` / `report.md`）であり、本書の進捗管理とは無関係である。現行の正本は `data/bga-card-specs/`・`src/cards/`・`docs/agents/operations-policy.md` を参照する。
+
 ## 作業開始: 2026-11-16
 
 ### 対象カード一覧 (needs_resolution / inventory_only / partial)

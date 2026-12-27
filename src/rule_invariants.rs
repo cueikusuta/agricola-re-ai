@@ -425,8 +425,8 @@ fn check_player_invariants(
         ));
     }
 
-    let stable_cap = player.unfenced_stable_capacity();
     for (idx, cell) in player.farm.iter().enumerate() {
+        let stable_cap = player.unfenced_stable_cell_capacity(idx);
         let is_fenced = matches!(cell.tile, Tile::Pasture { .. });
         if is_fenced && (cell.stable_animal.is_some() || cell.stable_extra > 0) {
             out.push(InvariantViolation::new(

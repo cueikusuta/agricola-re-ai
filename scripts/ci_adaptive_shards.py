@@ -8,13 +8,13 @@ Usage:
   python3 scripts/ci_adaptive_shards.py timings [path/to/cargo-timing.html]
 
 Design goals:
-  - Keep Speculative CI fast by fanning out test execution across 2-4 shards via
-    `cargo nextest archive` / `--archive-file` when Actions runner capacity has
-    comfortable headroom.
-  - Under congestion (queued jobs > 0 or low free slots), fall back to 1 inline
-    shard right on the build runner with ZERO archive overhead and ZERO extra
-    runner consumption so PR throughput (PRs/hour) never degrades.
-  - Always fail-safe to 1 inline shard on any GitHub API or network error.
+  - Split `--lib` (fast-compile `ci-test-unit` profile) from the integration
+    tests so PR CI finishes in ~240s instead of ~430-500s.
+  - Fan out further to `split3` (2 balanced integration shards) only when no
+    jobs are queued and there is comfortable runner headroom.
+  - `single` is the last resort: it compiles `lib (test)` at opt-level 1
+    (~293s), so it is chosen only when the pool has no room for a second
+    runner (< 2 free slots) or the planner cannot query live load.
 """
 
 from __future__ import annotations
@@ -45,25 +45,33 @@ def choose_build_mode(
     allow_split: bool = True,
     allow_split3: bool = True,
 ) -> tuple[str, str]:
-    """Choose adaptive test topology before Rust compilation starts:
+    """Choose adaptive test topology before Rust compilation starts.
 
-      - `single` (1 test runner): when `allow_split=False`, `queued > 0`,
-        or `free_slots < 5`.
-      - `split` (2 test runners: `--lib` + 1 integration runner): when
-        `queued == 0` and `5 <= free_slots < 9` (or `allow_split3=False`).
+    Measured on GitHub Actions (2026-12-25, rust-ci runs 51856234476,
+    51856047014, 51855809491, 51857602011, 51857568161):
+
+      - `single` compiles `lib (test)` at opt-level 1 (~293s) and took
+        432-508s end to end.
+      - `split` (2 runners: `--lib` on `ci-test-unit` + 1 integration runner)
+        took ~240s and uses *less* total runner time than `single`.
+      - `split3` (3 runners) took ~208s but costs an extra runner slot.
+
+    So a queued backlog alone no longer forces `single`; it only keeps the
+    topology at `split` (2 runners) instead of `split3`:
+
+      - `single` (1 test runner): `allow_split=False`, or `free_slots < 2`.
       - `split3` (3 test runners: `--lib` + 2 balanced integration shards):
-        when `queued == 0` and `free_slots >= 9`.
+        `queued == 0`, `allow_split3`, and `free_slots >= 9`.
+      - `split` (2 test runners): everything else.
     """
     if not allow_split:
         return "single", "allow_split=false -> single"
-    if queued > 0:
-        return "single", f"queued={queued}>0 (active={active_in_progress}) -> single"
 
     effective_other_active = max(0, active_in_progress - 1)
     free_slots = max(0, max_concurrent - effective_other_active)
-    if free_slots < 5:
+    if free_slots < 2:
         mode = "single"
-    elif allow_split3 and free_slots >= 9:
+    elif queued == 0 and allow_split3 and free_slots >= 9:
         mode = "split3"
     else:
         mode = "split"
@@ -140,19 +148,25 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
     workflow runs waiting on concurrency groups or manual approvals can sit in
     `status=queued` with zero queued jobs (`jobs=[]`) even when runners are idle.
     """
-    in_prog_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=in_progress&per_page=50",
-        token,
-    ).get("workflow_runs", [])
-    queued_runs = _github_get_json(
-        f"{api_base}/repos/{repo}/actions/runs?status=queued&per_page=50",
-        token,
-    ).get("workflow_runs", [])
+    def fetch_runs(status: str) -> list[int]:
+        data = _github_get_json(
+            f"{api_base}/repos/{repo}/actions/runs?status={status}&per_page=50",
+            token,
+        )
+        runs = data.get("workflow_runs") if isinstance(data, dict) else None
+        if not isinstance(runs, list):
+            raise ValueError(f"invalid workflow_runs for {status}")
+        ids = []
+        for run in runs:
+            rid = run.get("id") if isinstance(run, dict) else None
+            if type(rid) is not int or rid <= 0:
+                raise ValueError(f"invalid workflow run ID for {status}")
+            ids.append(rid)
+        return ids
 
     seen: set[int] = set()
     run_ids: list[int] = []
-    for run in in_prog_runs + queued_runs:
-        rid = int(run["id"])
+    for rid in fetch_runs("in_progress") + fetch_runs("queued"):
         if rid not in seen:
             seen.add(rid)
             run_ids.append(rid)
@@ -166,9 +180,14 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
             f"{api_base}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=50",
             token,
         )
+        # Keep the request budget fixed. A partial page can hide busy runners.
+        jobs = data["jobs"]
+        total = data["total_count"]
+        if len(jobs) != total:
+            raise ValueError(f"run {run_id}: received {len(jobs)} of {total} jobs")
         ip = 0
         q = 0
-        for job in data.get("jobs", []):
+        for job in jobs:
             st = job.get("status")
             if st == "in_progress":
                 ip += 1
@@ -195,11 +214,25 @@ def _write_github_outputs(outputs: dict[str, str]) -> None:
         print(f"[adaptive-shards] {k}={v}")
 
 
+def _positive_limit(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        print(f"warning: {name} must be a positive integer, using 1", file=sys.stderr)
+        return 1
+    return value
+
+
 def cmd_plan_build() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS", str(DEFAULT_MAX_CONCURRENT_JOBS)))
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
     allow_split = os.environ.get("CI_ALLOW_SPLIT_BUILD", "true").strip().lower() not in ("0", "false", "no")
     allow_split3 = os.environ.get("CI_ALLOW_SPLIT3_BUILD", "true").strip().lower() not in ("0", "false", "no")
 
@@ -235,8 +268,8 @@ def cmd_plan_build() -> int:
 
 
 def cmd_plan() -> int:
-    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS") or DEFAULT_MAX_CONCURRENT_JOBS)
-    max_shards = int(os.environ.get("CI_MAX_SHARDS") or DEFAULT_MAX_SHARDS)
+    max_concurrent = _positive_limit("CI_MAX_CONCURRENT_JOBS", DEFAULT_MAX_CONCURRENT_JOBS)
+    max_shards = _positive_limit("CI_MAX_SHARDS", DEFAULT_MAX_SHARDS)
     forced = (os.environ.get("CI_FORCE_SHARDS") or "").strip()
 
     if forced:
@@ -355,17 +388,23 @@ def cmd_timings(path_arg: str | None) -> int:
 
 
 
-# Pinned 2-shard assignment balancing measured CPU (~118s vs ~121s at opt-1)
-# and build cost (2 bundles per shard), with slowest standalone tests front-loaded.
+# Pinned 2-shard assignment balancing measured test CPU and bundle compile
+# cost. Re-measured on 2026-12-26 (rust-ci runs 51883046151 / 51883060087):
+# per-test durations summed to ~104s on shard 1 vs ~153s on shard 2 (bundle 1/3
+# are larger than bundle 0/2), so shard 2 finished ~120-200s vs ~110-135s.
+# Pairing bundle 0+3 and bundle 1+2 balances both test CPU (~128s vs ~128s)
+# and bundle compile (~69s vs ~67s); slowest standalone tests are split across
+# shards (m1_final_acceptance/integration_acceptance on 1, eval_harness_smoke/
+# card_scenarios on 2).
 _SHARD2_PINNED_SHARD: dict[str, int] = {
     "m1_final_acceptance": 1,
     "tests_bundle_0": 1,
-    "tests_bundle_2": 1,
-    "card_scenarios": 2,
+    "tests_bundle_3": 1,
     "integration_acceptance": 1,
+    "card_scenarios": 2,
     "eval_harness_smoke": 2,
     "tests_bundle_1": 2,
-    "tests_bundle_3": 2,
+    "tests_bundle_2": 2,
 }
 
 

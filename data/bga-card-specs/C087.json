@@ -55,16 +55,48 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [
+        {
+          "predicate": "has_stone_house",
+          "params": {}
+        },
+        {
+          "predicate": "room_count",
+          "params": {
+            "min": 4
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "build_room",
+          "target": "owner",
+          "params": {
+            "amount": 1,
+            "free": true,
+            "counts_as_build_rooms_action": false,
+            "source": "stone_room_on_card"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "once_per_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "On play the owner places 1 stone room on this card. While the owner has a stone house with at least 4 rooms, once per game at any time they may build that stored stone room for free on an orthogonally adjacent unused farmyard space."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary/engine blocker (V07): storing a stone room tile on the card (add_to_card_storage with item_kind='stone_room') and consuming it into an orthogonally adjacent unused farmyard space is not yet registered/implemented in the active vocabulary",
-      "vocabulary/engine blocker (V10): 'anytime' free-action window (turn boundary, undo boundary, deterministic replay hash) is not yet defined in the engine (same fail-closed rule as A071/C018/C057)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C087-normal",
       "C087-under-4-rooms-blocked",
@@ -72,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Kept needs_resolution (effects=null) solely due to V07 card-stored room and V10 anytime free-action window blockers."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via Compendium v4.1, Lookout Official Rules (pp.7-8), BGA wiki (?p=3002), and BGA bug #111642: on play, place 1 stone room on this card; once the owner lives in a stone house with 4 or more rooms, they may add that stone room at any time (once per game, optional) to an orthogonally adjacent unused farmyard space without paying building resources. Implemented in src/cards/per_card/c087.rs as CardEffect::Anytime with AnytimeActionKind::BuildRoomWithoutPerson { minimum_rooms: 4, stone_only: true } (OncePerGame, hard commit, own-turn before/after work windows), reusing the shared anytime foundation; tests cover C087-normal, C087-under-4-rooms-blocked and C087-once-only. The any-time window beyond the owner own turn remains the shared V10 boundary tracked like D087."
   }
 }

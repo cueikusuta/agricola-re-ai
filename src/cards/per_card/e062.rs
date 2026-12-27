@@ -18,7 +18,7 @@
 // placing a person on their work-phase turn - keeping that person unplaced for
 // a later turn in the same round - and take a "Bake Bread" action instead.
 //
-// IMPLEMENTED HALF: the play gate only. Both printed prerequisites ride
+// IMPLEMENTED: the play gate and the once-per-round skip-and-bake effect. Both printed prerequisites ride
 // existing `CardRequirement` vocabulary; no variant or field is invented (docs/
 // agents/card-worker.md §3):
 // - 「職業3」 -> `CardEffect::Prerequisite { MinimumOccupations(3) }`, counted by
@@ -32,41 +32,12 @@
 // the real turn path, not only in the boardless validator (asserted by
 // `e062_engine_play_is_gated_and_lands_in_the_played_area`).
 //
-// NOT IMPLEMENTED: the once-per-round effect. Skipping a person placement
-// without consuming the person and taking a different action in its place is the
-// V05 `replace_action` turn-flow change, whose trigger (V01
-// `before_worker_placement`) and predicate (V02
-// `has_unplaced_person(scope = all_players, min = 1)`) are still unformalized in
-// the core vocabulary. V02 also names the prerequisite predicate
-// `improvement_matches(kind = "baking")`, and that half needs no new variant:
-// `HasImprovementAnyOf` over `baking_improvements()` reads the same category off
-// the improvement list the engine already keeps, so the play gate below does not
-// depend on the unwired trigger.
-// The building blocks exist but the live work phase never
-// consults them: `turn_flow_ops::ActionReplacementRule`,
-// `turn_flow_ops::ReplaceableAction::BakeBread`,
-// `turn_flow_ops::apply_skip_next_placement` and
-// `worker_placement_ops::TurnOrderException::DeferredSkip` are dead code as far
-// as `Game` is concerned - the same gap D134 牡蠣食べ records for its skip duty,
-// and E063 鉄窯 / E064 簡易窯 record for their baking-capability registration
-// (the V04 `counts_as_baking_improvement` gap). Wiring E062 needs work-phase
-// turn-order machinery that lives outside this Issue's scope ("src/cards/ 配下の
-// E062 定義・配線とそのテストのみ"), so the effect stays recorded in
-// `data/bga-card-specs/E062.json` `review.unresolved_fields` instead of being
-// approximated with an unrelated `CardEffect` (no dummy effects, card-worker
-// §4). Nothing here grants a bake: the card currently buys its printed point and
-// its prerequisites only.
-//
-// The spec JSON and the ledger row are deliberately untouched.
-// `scripts/validate_bga_card_specs.py` requires the two status records to agree
-// (both stay `not_started` while the effect is unwired), and
-// `scripts/build_bga_card_specs.py` regenerates the committed spec snapshots in
-// the `bga-spec-contract` workflow, so hand-editing one JSON file would break
-// that reproducibility check. The status flip belongs to the ledger batch step
-// (E068 / D134 / E119 precedent). The decided semantics of the unwired half
-// already live in `src/hard_cluster_6_ops.rs` (`e062_play_prerequisites_met`,
-// `e062_all_players_have_unplaced_person`) and are asserted below, so this
-// definition and those helpers cannot drift apart.
+// The once-per-round effect is wired in the engine by played-card id (same
+// pattern as D053): `engine/anytime.rs` offers `CardAnytime { card_id: "E062" }`
+// in the owner's OwnTurnBeforeWork window when every player still has an
+// unplaced person, the card has not been used this round, and a bake is legal.
+// `engine/work.rs::declare_e062` records the use, bakes with `bake_bread_max`,
+// and advances the turn without consuming a person.
 //
 // Registration: build.rs auto-collects this file into
 // `all_per_card_definitions()`, which `verified_band_a_cards()` chains, so E062
@@ -661,51 +632,89 @@ mod tests {
         }
     }
 
-    // ---------------- fail-closed guard for the unwired half ----------------
+    // ---------------- live effect wiring ----------------
+
+    fn e062_game(seed: u64) -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        if set.definition(CARD).is_none() {
+            set.definitions.push(card_definition());
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("E062 scenario setup");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != CARD);
+        }
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.players[0].family = 2;
+        game.public.players[1].family = 2;
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        game.public.players[0].card_points += card_definition().points;
+        grant_baking_improvement(&mut game, Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 2;
+        game.public.start_player = 0;
+        game.start_round().expect("round start");
+        game
+    }
+
+    fn e062_action() -> crate::engine::FreeAction {
+        use crate::engine::{AnytimePayload, FreeAction};
+        FreeAction::CardAnytime {
+            card_id: CARD.to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::Simple,
+        }
+    }
 
     #[test]
-    fn e062_declares_no_effect_until_the_turn_flow_lands() {
-        let definition = card_definition();
-        let prerequisites_only = definition
-            .effects
-            .iter()
-            .all(|effect| matches!(effect, CardEffect::Prerequisite { .. }));
-        assert!(
-            prerequisites_only,
-            "E062's effect half has no vocabulary yet, so the definition must not \
-             carry an approximated CardEffect"
-        );
+    fn e062_skips_placement_bakes_and_advances_turn() {
+        let mut game = e062_game(6201);
+        let action = e062_action();
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        let food_before = game.public.players[0].supply.food;
+        let quota_before = game.public.work_quota[0];
+        game.apply_free(0, action.clone()).expect("E062 activation");
 
+        assert_eq!(game.public.workers_placed[0], 0);
+        assert_eq!(game.public.work_quota[0], quota_before);
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert!(game.public.players[0].supply.food > food_before);
+        assert_eq!(game.public.card_uses.get(CARD), Some(&1));
+        assert_ne!(game.public.active_player, 0);
+        assert!(!game.legal_anytime_actions(0).contains(&action));
+    }
+
+    #[test]
+    fn e062_requires_every_player_to_have_an_unplaced_person() {
+        let mut game = e062_game(6202);
+        let quota = game.public.work_quota[1];
+        game.public.workers_placed[1] = quota;
+        assert!(!game.can_declare_e062(0));
+        assert!(!game.legal_anytime_actions(0).contains(&e062_action()));
+    }
+
+    #[test]
+    fn e062_requires_a_usable_bake_bread_source_and_grain() {
+        let mut game = e062_game(6203);
+        game.public.players[0].supply.grain = 0;
+        assert!(!game.can_declare_e062(0));
+        let mut game = e062_game(6204);
+        game.public.players[0].improvements.clear();
+        assert!(!game.can_declare_e062(0));
+    }
+
+    #[test]
+    fn e062_spec_records_implemented_effect() {
         let spec = spec();
         let review = &spec["review"];
-        assert_eq!(
-            review["status"], "needs_resolution",
-            "E062 stays needs_resolution while V01/V02/V05 are open"
-        );
-        assert_eq!(review["implementation_status"], "not_started");
-        let unresolved = string_array(&review["unresolved_fields"]);
-        assert_eq!(unresolved.len(), 3, "V01, V02 and V05 stay recorded");
-        let v01 = unresolved.iter().any(|entry| entry.starts_with("V01"));
-        assert!(v01, "the before_worker_placement trigger blocker must stay recorded");
-        let v02 = unresolved.iter().any(|entry| entry.starts_with("V02"));
-        assert!(v02, "the unplaced-person predicate blocker must stay recorded");
-        let v05 = unresolved.iter().any(|entry| entry.starts_with("V05"));
-        assert!(v05, "the replace_action turn-flow blocker must stay recorded");
-
-        // The decided semantics of the unwired half live in the shared helpers;
-        // assert them here so this definition and those predicates cannot drift
-        // apart while the engine wiring is missing.
-        use crate::hard_cluster_6_ops::{
-            e062_all_players_have_unplaced_person, e062_play_prerequisites_met,
-        };
-        assert!(e062_play_prerequisites_met(3, true));
-        assert!(!e062_play_prerequisites_met(2, true));
-        assert!(!e062_play_prerequisites_met(3, false));
-        assert!(e062_all_players_have_unplaced_person(&[1, 1, 1]));
-        assert!(
-            !e062_all_players_have_unplaced_person(&[1, 0]),
-            "E062-not-all: one player with nobody left cancels the option"
-        );
-        assert!(!e062_all_players_have_unplaced_person(&[]));
+        assert_eq!(review["status"], "bga_checked");
+        assert_eq!(review["implementation_status"], "tested");
+        assert!(string_array(&review["unresolved_fields"]).is_empty());
     }
 }
