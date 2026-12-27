@@ -1423,6 +1423,19 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="worker_stable"){
+  const cost=decision.wood_cost? `木材${decision.wood_cost}` : "無料";
+  $("notice").textContent=cardLabel(decision.source_card)+"：厩を建てるか、辞退してください（"+cost+"）。";
+  for(const [siteIndex,cell] of decision.valid_sites.entries()){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=`マス${cell}に厩を建てる（${cost}）`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,site_index:siteIndex});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";
+  decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,site_index:null});
+  $("actions").append(decline);
  }else if(decision.type==="shelter_stable"){
   $("notice").textContent="雨除け：1マス牧場に無料で厩を建てるか、辞退してください。";
   for(const [siteIndex,cell] of decision.valid_sites.entries()){

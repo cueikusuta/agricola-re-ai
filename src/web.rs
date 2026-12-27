@@ -696,6 +696,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || worker_stable_options(p).is_some()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                     }))
                 {
@@ -1110,6 +1111,9 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game.pending().is_some_and(|p| worker_stable_options(p).is_some()) {
+        return game.preview_resume_worker_stable(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1202,6 +1206,35 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
     None
 }
 
+fn worker_stable_options(pending: &PendingDecision) -> Option<(&str, &[usize], u32)> {
+    let PendingKind::BuildStable { source_card, valid_sites, wood_cost, trigger_space } = &pending.kind else {
+        return None;
+    };
+    if !matches!(source_card.as_str(), "A015" | "D089")
+        || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, player, .. }
+            if *player == pending.player && completion.action.space == *trigger_space)
+    {
+        return None;
+    }
+    Some((source_card, valid_sites, *wood_cost))
+}
+
+fn worker_stable_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    let (source_card, valid_sites, wood_cost) = worker_stable_options(pending)?;
+    Some(json!({"type":"worker_stable", "source_card":source_card, "decision_id":id,
+        "valid_sites":valid_sites, "wood_cost":wood_cost}))
+}
+
+fn worker_stable_answer(input: &Value, pending: &PendingDecision, id: u64) -> Result<PendingResolution, String> {
+    if pending.player != 0 {
+        return Err("厩の所有者ではありません。".into());
+    }
+    let (_, sites, _) = worker_stable_options(pending).ok_or("現在の厩の選択ではありません。")?;
+    // Same offered-index/null contract as A001; native engine still validates
+    // the actual site, stock, and payment when resuming the worker.
+    web_shelter_resolution(input, id, sites)
+}
+
 fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
     matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if matches!(completion.action.space, Space::HouseRedevelopment | Space::FarmRedevelopment))
         && match &pending.kind {
@@ -1261,6 +1294,9 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(view) = worker_stable_view(decision, id) {
+        return Some(view);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1418,6 +1454,8 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("worker_stable") => worker_stable_answer(input,
+                game.pending().ok_or("厩の選択がありません。")?, *id)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
@@ -2603,6 +2641,9 @@ impl Session {
                     json!({"type":"a019_plow","decision_id":offer.decision_id,
                         "source_card":offer.card_id,"card_name":offer.card_name(),"cells":offer.cells})
                 },
+                PendingKind::BuildStable { .. }
+                    if pending.player == 0 && worker_stable_options(pending).is_some() =>
+                    worker_stable_view(pending, pending.id).unwrap_or(Value::Null),
                 PendingKind::ChooseGain { options, .. }
                     if pending.player == 0 && pending.wares_salesman_options().is_some() =>
                     json!({"type":"wares_salesman","source_card":"E144","decision_id":pending.id,
@@ -4130,6 +4171,20 @@ impl Session {
             }
             return Ok(());
         }
+        if projection.pending().is_some_and(|p| p.player == 0 && worker_stable_options(p).is_some()) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("厩の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection.pending().is_some_and(|p| c016_fences(p, 0)) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -5145,6 +5200,14 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if worker_stable_options(pending).is_some() {
+            let answer = worker_stable_answer(input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.c071_sow_options().is_some() {
             if pending.player != 0
                 || input["decision_id"].as_u64() != Some(pending.id)
