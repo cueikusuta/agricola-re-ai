@@ -1070,6 +1070,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "returning_home_optional_family_growth",
             &[],
         ),
+        CardEffect::ReturningHomeCurator => row(TriggerPhase::After, "returning_home_curator", &[]),
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             row(TriggerPhase::After, "returning_home_optional_payment", &[])
         }

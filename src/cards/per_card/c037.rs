@@ -433,4 +433,56 @@ mod tests {
             }
         ));
     }
+    #[test]
+    fn c037_charges_actual_d001_zigzag_tile_and_skips_unaffordable_optional_plow() {
+        let set=card_set_for_game(2,true);
+        let mut hands=vec![vec![ID.to_owned(),"D001".to_owned()],Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!matches!(card.id.as_str(),ID|"D001"));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed:3716,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let work=|g:&mut Game,space,detail|g.apply(Action {space,detail}).unwrap();
+        work(&mut game,Space::MeetingPlace,Detail::PlayMinor {card_id:ID.into()});
+        for space in [Space::Fishing,Space::Forest,Space::ClayPit] {work(&mut game,space,Detail::None);}
+        assert_eq!(game.public.players[0].field_tile_food_cost_per_tile,1);
+        for cell in [1,2,7] {
+            work(&mut game,Space::Farmland,Detail::Plow {cell});
+            work(&mut game,Space::Forest,Detail::None);
+            if cell==7 {
+                work(&mut game,Space::Fishing,Detail::None);
+                work(&mut game,Space::ClayPit,Detail::None);
+            } else {
+                work(&mut game,Space::DayLaborer,Detail::None);
+                work(&mut game,Space::Fishing,Detail::None);
+            }
+        }
+        assert_eq!(game.public.round,5);
+        let before=game.public.players[0].clone();
+        assert_eq!(before.farm_fields(),3);
+        assert_eq!(before.supply.food,0);
+        assert!(crate::pass_left_special_ops::zigzag_plow_candidates(&before).contains(&8));
+        let mut poor=game.clone();
+        work(&mut poor,Space::MajorImprovement,Detail::PlayMinor {card_id:"D001".into()});
+        assert_eq!(poor.public.players[0].farm_fields(),3);
+        assert_eq!(poor.public.players[0].supply.food,0);
+        assert_eq!(poor.public.players[0].supply.wood,before.supply.wood-1);
+        assert!(poor.cards.hands[1].iter().any(|card|card=="D001"));
+        assert_eq!(Game::load_json(&poor.save_json().unwrap()).unwrap().public,poor.public);
+        work(&mut game,Space::DayLaborer,Detail::None);
+        work(&mut game,Space::Forest,Detail::None);
+        let before=game.public.players[0].supply.clone();
+        work(&mut game,Space::MajorImprovement,Detail::PlayMinor {card_id:"D001".into()});
+        assert_eq!(game.public.players[0].farm_fields(),4);
+        assert_eq!(game.public.players[0].supply.food,before.food-1);
+        assert_eq!(game.public.players[0].supply.wood,before.wood-1);
+        assert!(game.cards.hands[1].iter().any(|card|card=="D001"));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+    }
+
 }
