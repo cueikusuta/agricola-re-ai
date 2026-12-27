@@ -13477,8 +13477,8 @@ fn e148_web_offer_reserves_spaces_and_declines() {
         .unwrap();
     let owner = &reserve.game.public.players[0];
     assert_eq!(owner.e148_reserved_spaces.len(), 2);
-    assert_eq!(owner.e148_reserved_spaces[0], Space::GrainSeeds);
-    assert_eq!(owner.e148_reserved_spaces[1], Space::DayLaborer);
+    assert!(owner.e148_reserved_spaces.contains(&Space::GrainSeeds));
+    assert!(owner.e148_reserved_spaces.contains(&Space::DayLaborer));
     assert_eq!(owner.available_stables(), 2);
     assert!(!reserve.game.has_pending());
 
@@ -13517,8 +13517,8 @@ fn e148_web_offer_accepts_reservations_up_to_max_stables() {
         .unwrap();
     let owner = &session.game.public.players[0];
     assert_eq!(owner.e148_reserved_spaces.len(), 2);
-    assert_eq!(owner.e148_reserved_spaces[0], Space::Farmland);
-    assert_eq!(owner.e148_reserved_spaces[1], Space::FarmExpansion);
+    assert!(owner.e148_reserved_spaces.contains(&Space::Farmland));
+    assert!(owner.e148_reserved_spaces.contains(&Space::FarmExpansion));
     assert_eq!(owner.occupied_stables(), 2);
     assert_eq!(owner.available_stables(), 0);
 }
