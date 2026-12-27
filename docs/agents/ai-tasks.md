@@ -4,6 +4,8 @@
 
 ## 1. 作業を選ぶ
 
+`queue` は絞り込み前に同じ open PR 番号を複数回検出すると、関連付けの混在を防ぐため集計を中止する。`duplicate open PR` が出たら再実行する。`--input` の場合は一覧を取り直してから再実行する。
+
 ```sh
 python scripts/ai_tasks.py queue --summary
 python scripts/ai_tasks.py queue --next check_overlap
