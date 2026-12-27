@@ -6806,7 +6806,6 @@ fn d130_web_last_worker_and_manual_harvest() {
     }
 }
 
-
 #[test]
 fn e090_real_web_harvest_can_accept_or_decline_optional_plow_and_replay() {
     use crate::cards::{card_set_for_game, CardKind};
@@ -6971,7 +6970,10 @@ fn e090_real_web_harvest_can_accept_or_decline_optional_plow_and_replay() {
     session
         .harvest(&json!({"feeding": FeedingPlan::default()}))
         .unwrap();
-    assert_eq!(session.view()["breeding_hints"]["e090_plow_available"], true);
+    assert_eq!(
+        session.view()["breeding_hints"]["e090_plow_available"],
+        true
+    );
     let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
         panic!("actual ordinary manual breeding");
     };
