@@ -196,6 +196,21 @@ mod tests {
     }
 
     #[test]
+    fn a081_indexes_deposits_and_release_at_their_respective_events() {
+        use crate::card_effect_meta::meta;
+        use crate::registry::EventKind;
+
+        let definition = card_definition();
+        for deposit in &definition.effects[..5] {
+            assert_eq!(meta(deposit).event_kinds, &[EventKind::WorkerPlaced]);
+        }
+        assert_eq!(
+            meta(&definition.effects[5]).event_kinds,
+            &[EventKind::RoundStart]
+        );
+    }
+
+    #[test]
     fn a081_is_collected_into_the_game_card_set() {
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which the registered game set chains:

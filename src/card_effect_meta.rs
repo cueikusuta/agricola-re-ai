@@ -810,9 +810,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_pay_to_schedule_food",
             &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerPlaceOnCard { .. } => {
-            row(TriggerPhase::After, "after_worker_place_on_card", &[])
-        }
+        CardEffect::AfterWorkerPlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "after_worker_place_on_card",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerPlowExtraFromCard { .. } => row(
             TriggerPhase::After,
             "after_worker_plow_extra_from_card",
