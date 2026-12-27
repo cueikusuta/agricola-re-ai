@@ -214,6 +214,26 @@ impl Game {
         )
     }
 
+    /// Resolve a D093 answer at the actual post-work boundary, before harvest.
+    pub(crate) fn preview_resume_d093_return(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            pending.is_d093_return_placed_person_home_offer()
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+        }) || !matches!(&resolution, PendingResolution::Custom { payload } if payload.get("space").is_some_and(serde_json::Value::is_null))
+        {
+            return Err("expected the recorded D093 decline before harvest".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve an A003 answer on a disposable clone without entering harvest.
     pub(crate) fn preview_resume_paper_knife(
         &mut self,

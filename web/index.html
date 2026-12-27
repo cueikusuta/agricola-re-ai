@@ -1176,6 +1176,17 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="d093_return_placed_person_home"){
+  $("notice").textContent="羊調査員：羊"+decision.sheep_cost+"と食料"+decision.food_cost+"を払って、配置済みの別の人物を家に戻せます。";
+  for(const space of decision.candidates){
+   const b=document.createElement("button");b.type="button";b.id="d093Return_"+space;
+   b.textContent=(names[space]??space)+"から帰宅させる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,return_space:space});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="d093Decline";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,return_space:null});
+  $("actions").append(decline);
  }else if(decision.type==="night_school_paper_maker"){
   $("notice").textContent="紙すき：木材1を払って食料を得るか、辞退してください。";
   for(const confirmed of [true,false]){
