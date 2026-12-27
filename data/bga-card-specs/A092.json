@@ -62,7 +62,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "engine_foundation: allow_family_member_to_act lacks a formal per-member action-window, 1-food payment timing, and newborn-flag clearing contract in the engine (rule semantics resolved in docs/rule-decisions.md)"
+      "engine_foundation: allow_family_member_to_act lacks a formal per-member action-window, 1-food payment timing, and newborn-flag clearing contract in the engine (rule semantics resolved in docs/rule-decisions.md)",
+      "distribution: A092 is excluded from verified_band_a_cards until the engine foundation is wired"
     ],
     "test_case_ids": [
       "A092-normal",
@@ -72,7 +73,7 @@
     ],
     "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "tested",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Kept needs_resolution because the engine lacks the per-member same-round activation and payment-window foundation. See docs/rule-decisions.md."
   }
 }

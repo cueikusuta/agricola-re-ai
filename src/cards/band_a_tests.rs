@@ -7044,3 +7044,14 @@ mod a031_debt_security_tests {
         assert_eq!(scored.total, crate::score::score(owner).total + 2);
     }
 }
+
+#[cfg(test)]
+mod a092_distribution_exclusion {
+    use crate::cards::{all_per_card_definitions, verified_band_a_cards};
+
+    #[test]
+    fn a092_is_excluded_until_engine_foundation_lands() {
+        assert!(all_per_card_definitions().iter().any(|card| card.id == "A092"));
+        assert!(!verified_band_a_cards().iter().any(|card| card.id == "A092"));
+    }
+}
