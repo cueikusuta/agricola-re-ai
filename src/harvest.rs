@@ -3411,8 +3411,7 @@ pub(crate) fn apply_c034_post_harvest_exchange(
 /// (`harvest_conversion_ops` records the same `counts_as_bake_action =
 /// false` metadata for this card).
 pub(crate) fn a061_winnowing_fan_terms(player: &Player, card_set: &CardSet) -> Option<(u32, u32)> {
-    if player.c108_next_harvest_skip.armed
-        || !player.played_cards.iter().any(|card| card == "A061")
+    if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|card| card == "A061")
     {
         return None;
     }
@@ -3423,9 +3422,7 @@ pub(crate) fn a061_winnowing_fan_terms(player: &Player, card_set: &CardSet) -> O
                 cost_amount,
                 gain,
                 gain_amount,
-            } if *cost == Good::Grain && *gain == Good::Food => {
-                Some((*cost_amount, *gain_amount))
-            }
+            } if *cost == Good::Grain && *gain == Good::Food => Some((*cost_amount, *gain_amount)),
             _ => None,
         })
     })?;
