@@ -661,7 +661,10 @@ pub(crate) fn typed_bake_grant_is_genuine(
                 .previous_player
                 .played_cards
                 .contains(source_card)
-            && owner.played_cards.get(resume.after.card_index).map(String::as_str)
+            && owner
+                .played_cards
+                .get(resume.after.card_index)
+                .map(String::as_str)
                 == Some(source_card.as_str())
             && on_play_bake_offer(
                 game.card_set.card_set(),

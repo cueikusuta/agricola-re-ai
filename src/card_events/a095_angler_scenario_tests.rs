@@ -64,9 +64,8 @@ fn game_set() -> CardSet {
         effects: vec![],
         post_play: PostPlayDestination::PlayedArea,
     });
-    definitions.push(
-        crate::cards::card_definition("E064").expect("the real E064 minor oven definition"),
-    );
+    definitions
+        .push(crate::cards::card_definition("E064").expect("the real E064 minor oven definition"));
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for index in 0..13 {
             definitions.push(filler_card(kind, index));
