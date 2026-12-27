@@ -6827,9 +6827,9 @@ mod c094_stable_cleaner_tests {
             ));
             assert_eq!(
                 confirm
-                    .resolve_pending_and_resume(
-                        PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true }
-                    )
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: true
+                    })
                     .unwrap(),
                 Transition::Completed
             );
@@ -6841,9 +6841,9 @@ mod c094_stable_cleaner_tests {
             assert!(matches!(bake_one(&mut decline), Transition::Paused(_)));
             assert_eq!(
                 decline
-                    .resolve_pending_and_resume(
-                        PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false }
-                    )
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: false
+                    })
                     .unwrap(),
                 Transition::Completed
             );
