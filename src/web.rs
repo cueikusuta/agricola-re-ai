@@ -1888,16 +1888,13 @@ fn after_worker_occupation_offer(game: &Game, pending: &PendingDecision, id: u64
         // Choice variants (e.g. occupations with printed play choices) are
         // probed individually; only succeeding dry-runs are offered.
         for effect in &card.effects {
-            match effect {
-                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
-                    for (index, _) in options.iter().enumerate() {
-                        details.push(Detail::PlayOccupationChoice {
-                            card_id: card_id.clone(),
-                            option: index,
-                        });
-                    }
+            if let crate::cards::CardEffect::OnPlayChoiceGain { options } = effect {
+                for (index, _) in options.iter().enumerate() {
+                    details.push(Detail::PlayOccupationChoice {
+                        card_id: card_id.clone(),
+                        option: index,
+                    });
                 }
-                _ => {}
             }
         }
         for detail in details {

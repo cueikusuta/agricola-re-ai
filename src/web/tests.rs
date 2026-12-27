@@ -10532,7 +10532,7 @@ fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
         session
     }
 
-    let mut session = web_b028_pending_session();
+    let session = web_b028_pending_session();
     let view = session.view()["decision"].clone();
     assert_eq!(view["type"], "after_worker_occupation");
     assert_eq!(view["source_card"], "B028");
