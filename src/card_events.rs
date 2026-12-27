@@ -1536,6 +1536,10 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E127 勤勉な農夫 (Diligent Farmer): the free room with three maxed scoring categories.
+#[cfg(test)]
+mod e127_diligent_farmer_scenario_tests;
+
 // E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
 #[cfg(test)]
 mod e096_elder_scenario_tests;
