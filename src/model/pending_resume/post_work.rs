@@ -1172,6 +1172,9 @@ impl Game {
             next.public.active_player = player;
             next.free_actions_this_turn = 0;
             next.card_uses_turn.clear();
+            next.public.players[player]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             if next.legal_spaces().is_empty() {
                 return Err("there is no legal placement for your remaining person".into());
             }

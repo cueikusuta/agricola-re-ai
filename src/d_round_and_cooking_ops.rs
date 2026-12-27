@@ -141,13 +141,22 @@ pub fn gypsy_crock_bonus_food(owner: &Player, goods_converted: u32) -> u32 {
     goods_converted / 2
 }
 
-/// Applies the `C053` 三つ足やかん bonus for one completed
-/// cooking-improvement use outside the harvest feeding phase: the owner gains
-/// 1 additional food per pair of goods converted at the same time. Returns
-/// the food granted. (The feeding phase uses `gypsy_crock_feeding_bonus`
-/// directly so the bonus joins the owed split, like the `D056` bonus.)
+/// Applies the `C053` 三つ足やかん bonus for cooking conversions outside the
+/// harvest feeding phase. The 2026-12-27 ruling counts all cooking-improvement
+/// conversions in the same turn as one batch, so each conversion adds to the
+/// player's per-turn total and only the incremental pair bonus is granted.
+/// Returns the food granted by this call. (The feeding phase uses
+/// `gypsy_crock_feeding_bonus` directly so the bonus joins the owed split,
+/// like the `D056` bonus.)
 pub fn apply_gypsy_crock_bonus(owner: &mut Player, goods_converted: u32) -> u32 {
-    let bonus = gypsy_crock_bonus_food(owner, goods_converted);
+    if !owner.played_cards.iter().any(|id| id == "C053") {
+        return 0;
+    }
+    let previous = owner.special_ops.c053_cooking_goods_this_turn;
+    let total = previous.saturating_add(goods_converted);
+    owner.special_ops.c053_cooking_goods_this_turn = total;
+    let bonus = gypsy_crock_bonus_food(owner, total)
+        .saturating_sub(gypsy_crock_bonus_food(owner, previous));
     if bonus > 0 {
         owner.supply.gain(Good::Food, bonus);
     }
