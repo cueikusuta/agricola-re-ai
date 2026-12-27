@@ -103,7 +103,13 @@ pub(crate) fn maybe_build_center_stable(
     if player.card_housing_latches.contains(B085_CARD_ID) {
         return false;
     }
-    if !crate::hard_cluster_2_ops::b085_has_2x2_field_cluster(&player.farm) {
+    let cluster = player
+        .farm
+        .as_slice()
+        .try_into()
+        .ok()
+        .is_some_and(crate::hard_cluster_2_ops::b085_has_2x2_field_cluster);
+    if !cluster {
         return false;
     }
     if player.remove_stables_from_stock(1).is_err() {
