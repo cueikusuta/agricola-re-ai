@@ -577,9 +577,10 @@ pub(super) fn handle_start_round_build_fences_if_stone_house(
     let Some(cell) = crate::engine::free_single_cell_pasture_candidates(&trial)
         .into_iter()
         .find(|&cell| {
-            let shared = crate::model::neighbors(cell).iter().filter(|&&j| {
-                matches!(trial.farm[j].tile, crate::model::Tile::Pasture { .. })
-            }).count();
+            let shared = crate::model::neighbors(cell)
+                .iter()
+                .filter(|&&j| matches!(trial.farm[j].tile, crate::model::Tile::Pasture { .. }))
+                .count();
             let new_segments = 4u32.saturating_sub(shared as u32);
             new_segments == fences_target
         })
