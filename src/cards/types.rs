@@ -1980,6 +1980,16 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
