@@ -74,15 +74,15 @@ fn c130_play_at_lessons_has_no_on_play_effect() {
 }
 
 #[test]
-fn c130_copse_places_two_reed_on_hollow_from_general_supply_and_repeats_turn() {
+fn c130_grove_places_two_reed_on_hollow_from_general_supply_and_repeats_turn() {
     let mut game = c130_game(130);
     let reed_before = game.public.players[0].supply.reed;
 
-    expect_c130_offer(&mut game, Space::Copse);
+    expect_c130_offer(&mut game, Space::Grove);
     confirm(&mut game);
 
     assert_eq!(extra_reed(&game, Space::Hollow), 2);
-    assert_eq!(extra_reed(&game, Space::Copse), 0);
+    assert_eq!(extra_reed(&game, Space::Grove), 0);
     assert_eq!(
         game.public.players[0].supply.reed, reed_before,
         "the reed comes from the general supply, not the owner's stock"
@@ -95,14 +95,14 @@ fn c130_copse_places_two_reed_on_hollow_from_general_supply_and_repeats_turn() {
 }
 
 #[test]
-fn c130_hollow_places_two_reed_on_copse_and_repeats_turn() {
+fn c130_hollow_places_two_reed_on_grove_and_repeats_turn() {
     let mut game = c130_game(131);
     let reed_before = game.public.players[0].supply.reed;
 
     expect_c130_offer(&mut game, Space::Hollow);
     confirm(&mut game);
 
-    assert_eq!(extra_reed(&game, Space::Copse), 2);
+    assert_eq!(extra_reed(&game, Space::Grove), 2);
     assert_eq!(extra_reed(&game, Space::Hollow), 0);
     assert_eq!(game.public.players[0].supply.reed, reed_before);
     assert_eq!(game.public.active_player, 0);
@@ -112,14 +112,14 @@ fn c130_hollow_places_two_reed_on_copse_and_repeats_turn() {
 fn c130_decline_leaves_the_other_space_unchanged_and_passes_turn() {
     let mut game = c130_game(132);
 
-    expect_c130_offer(&mut game, Space::Copse);
+    expect_c130_offer(&mut game, Space::Grove);
     game.resolve_pending_and_resume(PendingResolution::Custom {
         payload: json!({"confirmed": false}),
     })
     .expect("declining C130 resolves");
 
     assert_eq!(extra_reed(&game, Space::Hollow), 0);
-    assert_eq!(extra_reed(&game, Space::Copse), 0);
+    assert_eq!(extra_reed(&game, Space::Grove), 0);
     assert_ne!(game.public.active_player, 0);
 }
 
@@ -128,7 +128,7 @@ fn c130_still_places_the_reed_when_no_extra_person_remains() {
     let mut game = c130_game(133);
     game.public.work_quota[0] = 1;
 
-    expect_c130_offer(&mut game, Space::Copse);
+    expect_c130_offer(&mut game, Space::Grove);
     confirm(&mut game);
 
     assert_eq!(extra_reed(&game, Space::Hollow), 2);
@@ -141,7 +141,7 @@ fn c130_still_places_the_reed_when_no_extra_person_remains() {
 }
 
 #[test]
-fn c130_chains_hollow_to_copse_with_two_extra_placements() {
+fn c130_chains_hollow_to_grove_with_two_extra_placements() {
     let mut game = c130_game(134);
     game.public.players[0].family = 3;
     game.public.work_quota[0] = 3;
@@ -149,17 +149,17 @@ fn c130_chains_hollow_to_copse_with_two_extra_placements() {
 
     expect_c130_offer(&mut game, Space::Hollow);
     confirm(&mut game);
-    assert_eq!(extra_reed(&game, Space::Copse), 2);
+    assert_eq!(extra_reed(&game, Space::Grove), 2);
     assert_eq!(game.public.active_player, 0);
 
-    expect_c130_offer(&mut game, Space::Copse);
+    expect_c130_offer(&mut game, Space::Grove);
     assert_eq!(
         game.public.players[0].supply.reed,
         reed_before + 2,
-        "the extra Copse placement collects the previously placed reed"
+        "the extra Grove placement collects the previously placed reed"
     );
     confirm(&mut game);
-    assert_eq!(extra_reed(&game, Space::Copse), 0);
+    assert_eq!(extra_reed(&game, Space::Grove), 0);
     assert_eq!(extra_reed(&game, Space::Hollow), 2);
     assert_eq!(game.public.active_player, 0);
 
@@ -169,7 +169,7 @@ fn c130_chains_hollow_to_copse_with_two_extra_placements() {
 }
 
 #[test]
-fn c130_does_not_trigger_outside_copse_and_hollow() {
+fn c130_does_not_trigger_outside_grove_and_hollow() {
     let mut game = c130_game(135);
     let transition = game
         .apply_with_decisions(use_space(Space::Forest))

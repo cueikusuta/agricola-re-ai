@@ -57,7 +57,7 @@
           "predicate": "worker_space_used",
           "params": {
             "spaces": [
-              "copse",
+              "grove",
               "hollow"
             ]
           }
@@ -72,7 +72,7 @@
             "good": "reed",
             "amount": 2,
             "space": "other_of_used_space_pair",
-            "notes": "2 reed are taken from the general supply and set on whichever of the Copse (小さな森) / Hollow (窪地) pair was not used"
+            "notes": "2 reed are taken from the general supply and set on whichever of the Grove / Hollow pair was not used"
           }
         },
         {
@@ -92,7 +92,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time the owner uses the Copse (小さな森) or Hollow (窪地) accumulation space, they may move 2 reed from the general supply onto the other of the two spaces; only when they do so may they immediately place one more of their unplaced people. Per BGA bug #171530, the ability may be chained on the same turn (Hollow -> 2 reed on Copse -> extra person on Copse -> 2 reed on Hollow -> another extra person)."
+      "notes": "Each time the owner uses the Grove or Hollow accumulation space, they may move 2 reed from the general supply onto the other of the two spaces; only when they do so may they immediately place one more of their unplaced people. Per BGA bug #171530, the ability may be chained on the same turn (Hollow -> 2 reed on Grove -> extra person on Grove -> 2 reed on Hollow -> another extra person)."
     }
   ],
   "post_play": {
@@ -103,13 +103,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "C130-normal",
-      "C130-copse-to-hollow",
-      "C130-hollow-to-copse-chain",
+      "C130-grove-to-hollow",
+      "C130-hollow-to-grove-chain",
       "C130-edge"
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "notes": "Rule semantics resolved via Compendium v4.1 and BGA bug #171530: after each use of Copse (小さな森) or Hollow (窪地), the owner may place 2 reed from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person and may chain the ability. Cost: none. Prereq: none. Printed points: 0. Ban: none. Implemented in src/cards/band_c.rs with AfterWorkerSpacePlaceOnOtherAndExtraWorker via general-supply placement and the immediate extra-worker turn."
+    "notes": "Rule semantics resolved via Compendium v4.1 and BGA bug #171530: after each use of Grove or Hollow, the owner may place 2 reed from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person and may chain the ability. Cost: none. Prereq: none. Printed points: 0. Ban: none. Implemented in src/cards/band_c.rs with AfterWorkerSpacePlaceOnOtherAndExtraWorker via general-supply placement and the immediate extra-worker turn."
   }
 }
