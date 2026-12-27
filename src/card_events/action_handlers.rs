@@ -80,35 +80,37 @@ pub(super) fn handle_place_clay_on_unused_farmyard(
 pub(super) fn handle_open_air_farmer(
     ctx: &mut DispatchContext<'_>,
 ) -> Result<EffectResult, String> {
-    let p = &mut ctx.player;
-    if p.occupied_stables() < 3 {
+    // Removing the stables is part of the same transaction: do not charge
+    // or mutate the owner if no legal adjoining pasture can be completed.
+    let mut prepared = ctx.player.clone();
+    if prepared.occupied_stables() < 3 {
         return Err("open air farmer requires 3 stables".into());
     }
     let mut removed = 0;
-    for cell in &mut p.farm {
+    for cell in &mut prepared.farm {
         if cell.stable && removed < 3 {
             cell.stable = false;
             cell.stable_animal = None;
             removed += 1;
         }
     }
-    let pair = (0..crate::model::FARM_CELLS).find_map(|i| {
-        if !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable || future_site_locked(p, i) {
-            return None;
-        }
-        crate::model::neighbors(i).into_iter().find_map(|j| {
-            if matches!(p.farm[j].tile, Tile::Empty)
-                && !p.farm[j].stable
-                && !future_site_locked(p, j)
+    let completed = (0..crate::model::FARM_CELLS)
+        .find_map(|i| {
+            if !matches!(prepared.farm[i].tile, Tile::Empty)
+                || prepared.farm[i].stable
+                || future_site_locked(&prepared, i)
             {
-                Some((i, j))
-            } else {
-                None
+                return None;
             }
+            crate::model::neighbors(i).into_iter().find_map(|j| {
+                let mut trial = prepared.clone();
+                crate::engine::build_specified_pasture(&mut trial, &[i, j], 2)
+                    .ok()
+                    .map(|()| trial)
+            })
         })
-    });
-    let (a, b) = pair.ok_or("no two adjacent empty farm spaces for the pasture")?;
-    crate::engine::build_specified_pasture(p, &[a, b], 2)?;
+        .ok_or("no legal adjacent two-cell pasture for open air farmer")?;
+    *ctx.player = completed;
     Ok(EffectResult::Resolved)
 }
 

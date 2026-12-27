@@ -112,29 +112,28 @@ mod tests {
             .any(|id| id == ID));
     }
 
-    /// Fixture surgery: two fenced single-cell pastures on cells 3 and 9
-    /// so cell 4 (their common neighbour) is a legal new pasture costing
-    /// exactly 2 new fence segments — 1 payable after the printed free
-    /// segment. Cell 4 borders only cells 3 and 9 on the 5x3 grid, so its
-    /// shared edges are already fenced and the offer/resolution math is
-    /// independent of the round's pile size.
+    /// Fixture surgery: two edge-connected fenced single-cell pastures on
+    /// cells 2 and 3, so cell 4 is a legal new pasture costing 3 new fence
+    /// segments — 2 payable after the printed free segment. The connected
+    /// pair keeps the farm invariant satisfied while leaving cell 4's
+    /// shared edge with cell 3 already fenced.
     fn seed_two_pastures(game: &mut Game) {
         let owner = &mut game.public.players[0];
-        owner.farm[3].tile = Tile::Pasture { id: 0 };
-        owner.farm[9].tile = Tile::Pasture { id: 1 };
+        owner.farm[2].tile = Tile::Pasture { id: 0 };
+        owner.farm[3].tile = Tile::Pasture { id: 1 };
         owner.pastures.push(Pasture {
             id: 0,
-            cells: vec![3],
+            cells: vec![2],
             animal: None,
             quantity: 0,
         });
         owner.pastures.push(Pasture {
             id: 1,
-            cells: vec![9],
+            cells: vec![3],
             animal: None,
             quantity: 0,
         });
-        for cell in [3usize, 9usize] {
+        for cell in [2usize, 3usize] {
             owner.fences.extend(crate::model::cell_edges(cell));
         }
     }
@@ -225,12 +224,12 @@ mod tests {
             matches!(owner.farm[4].tile, Tile::Pasture { .. }),
             "the accepted answer built the cell-4 pasture"
         );
-        // Cell 4 needs 2 new fence segments; the printed free segment
-        // makes exactly 1 of them payable.
+        // Cell 4 needs 3 new fence segments; the printed free segment
+        // makes exactly 2 of them payable.
         assert_eq!(
             owner.supply.wood,
-            wood_at_pause - 1,
-            "one fence segment is free, one is paid from the gained wood"
+            wood_at_pause - 2,
+            "one fence segment is free, two are paid from the gained wood"
         );
         assert_eq!(owner.pastures.len(), 3, "exactly one pasture was built");
         // The printed free segment is applied per build through a
@@ -346,7 +345,7 @@ mod tests {
     /// The offer gate only pre-filters; the resolution re-checks the plan
     /// against live state, so an answer that would cost more wood than the
     /// space use paid out is rejected and commits nothing. The seeded
-    /// cell-4 site (1 payable) opens the offer on a 2-wood Forest payout;
+    /// cell-4 site (2 payable) opens the offer on a 2-wood Forest payout;
     /// the answered two-cell region [13, 14] is legal but needs 5 new
     /// segments — 4 payable, above the budget — and the owner holds enough
     /// pre-existing wood that the canonical builder would happily pay it:
@@ -373,7 +372,7 @@ mod tests {
             .unwrap();
         assert!(
             matches!(transition, Transition::Paused(_)),
-            "the seeded cell-4 site (1 payable) fits the 2-wood budget"
+            "the seeded cell-4 site (2 payable) fits the 2-wood budget"
         );
         assert_eq!(game.public.players[0].supply.wood, 7);
         let result = game.resolve_pending_and_resume(
@@ -477,8 +476,8 @@ mod tests {
         ));
         assert_eq!(
             reloaded.public.players[0].supply.wood,
-            wood_at_pause - 1,
-            "one fence segment is free, one is paid from the gained wood"
+            wood_at_pause - 2,
+            "one fence segment is free, two are paid from the gained wood"
         );
     }
 }
