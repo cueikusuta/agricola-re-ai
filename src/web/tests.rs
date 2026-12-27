@@ -7218,3 +7218,131 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
         session.game.public
     );
 }
+
+#[test]
+fn c147_d164_actual_cpu_final_cattle_market_matches_native_compound_order() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let set = card_set_for_game(4, true);
+    let featured = ["C147", "D164"];
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        featured.map(str::to_owned).to_vec(),
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 19,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |g: &mut Game, seat, space, detail| {
+        assert_eq!(g.public.active_player, seat);
+        g.apply(Action { space, detail }).unwrap();
+    };
+    for round in 1..=11 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [(0, Space::Forest), (1, Space::Grove), (2, Space::Copse)] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 1 || round == 2 {
+            work(
+                &mut game,
+                3,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: (if round == 1 { "C147" } else { "D164" }).into(),
+                },
+            );
+        } else {
+            work(&mut game, 3, Space::DayLaborer, Detail::None);
+        }
+        for (seat, space) in [(0, Space::Fishing), (1, Space::ClayPit), (2, Space::Hollow)] {
+            work(&mut game, seat, space, Detail::None);
+        }
+        if round == 11 {
+            break;
+        }
+        work(
+            &mut game,
+            3,
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::GrainSeeds
+            },
+            Detail::None,
+        );
+    }
+    assert!(game.available_spaces().contains(&Space::CattleMarket));
+    assert_eq!(game.public.active_player, 3);
+    assert!(game.will_harvest_after_work());
+    let owner = &game.public.players[3];
+    assert!(featured
+        .iter()
+        .all(|id| owner.played_cards.iter().any(|played| played.as_str() == *id)));
+    assert_eq!(owner.pet, None);
+    let total = game.public.animal_accumulations[&Space::CattleMarket];
+    let market = Action {
+        space: Space::CattleMarket,
+        detail: Detail::Animals(AnimalPlan::discard_all(Animal::Cattle, total)),
+    };
+    // Do not invent a combined-card ruling: the existing native headless
+    // engine's exact choice sequence is the comparison authority.
+    let mut native = game.clone();
+    native.apply(market.clone()).unwrap();
+    assert_eq!(native.public.round, 12);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.public.clone();
+    assert!(session.try_cpu_candidate(&market));
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU compound cattle market must offer manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    for animal in [Animal::Sheep, Animal::Cattle] {
+        assert_eq!(
+            projected.players[3].animal_count(animal),
+            native.public.players[3].animal_count(animal)
+        );
+    }
+    assert_eq!(projected.players[3].pet, native.public.players[3].pet);
+    assert_eq!(session.game.public, before);
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding follows feeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public, native.public);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
+}
