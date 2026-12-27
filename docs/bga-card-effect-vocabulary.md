@@ -1043,3 +1043,9 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 
 - 裁定（`docs/rule-decisions.md` 2026-12-28）: 効果の人物配置は英語 Revised の can を採って任意とする（日本語 BGA wiki の必須読みとは相違）。spec の `effects[0].optional` を true に更新した。
 - 現状: `CardEffect::OnPlayCarriageTrip` は dispatch で no-op、レジストリの dormant 一覧に載っており対戦では配られない。実装は `anytime_free_action_ops::apply_carriage_trip_on_play` のヘルプと `band_c_tests` の1テストのみで、前提 `has_unplaced_person` の登録と即時追加配置のフック（`immediate_extra_worker_player` か A094 型のフォローアップ段階）は未接続のため `needs_resolution`・`implementation_status: in_progress` を維持する。
+
+## 2026-12-28追補：D124 密使 — 供給品物だけを置く anytime の石材1獲得
+
+- 裁定（`docs/rule-decisions.md` 2026-12-28）: カード上に置けるのは供給の品物（木・レンガ・葦・石・小麦・野菜・食料）のみで、石材も品物として置ける。農場の家畜（羊・猪・牛）は置けない（公式 2016 Rules p.4 / Appendix §5 で家畜は農場ボード）。
+- 表現: `anytime` トリガー + `add_to_card_storage`（`item_kind: good`, `amount: 1`, `source: supply`, `unique_types: true`, `irretrievable: true`, `allowed_goods` に上記7品目）+ `gain_resource` 石材1。
+- 実装: `src/cards/per_card/d124.rs` の `AnytimeActionKind::PlaceUniqueGoodOnCardForGain`（Issue #3517、`OwnTurnBeforeWork` / `OwnTurnAfterWork`、Unlimited、HardCommitImmediate）と実行テスト群。自手番外の anytime ウィンドウは V10 の共有境界として未解決のまま。
