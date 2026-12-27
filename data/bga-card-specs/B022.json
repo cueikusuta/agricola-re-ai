@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-27",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Cost: free. Prereq: family_size_lte 4 via CardRequirement::MaximumFamilyMembers(4). 0 points. Strong ban. Effect: OnPlayGain food 2 + engine temporary-worker grant (RemoveFromGame). post_play played_area per Issue #715 (2026-12-13). Primary source: ledger card_text (resource) + BGA wiki p=3235 (unofficial secondary, congruence); official Consul Dirigens rulebook covers deck eligibility only. No card-specific official FAQ ruling found; recorded as secondary congruence, not official proof."
   }
 }
