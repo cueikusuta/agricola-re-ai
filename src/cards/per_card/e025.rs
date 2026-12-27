@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(case_ids, spec_ids);
         // Wiring: collected exactly once and dealt at every player count.
         assert_eq!(all_per_card_definitions().iter().filter(|d| d.id == CARD).count(), 1);
-        assert!(build_default_registry().get_by_external(CARD).is_some());
+        assert!(build_default_registry().expect("registry").get_by_external(CARD).is_some());
         for players in 2..=4 { assert!(card_set_for_game(players, true).definition(CARD).is_some()); }
     }
 
