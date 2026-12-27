@@ -1110,6 +1110,9 @@ fn preview_resume_post_work_sequence(
     if let PendingResolution::AfterTurnBuildWorkshop { option } = choice {
         return game.preview_resume_workshop(option, space);
     }
+    if game.pending().is_some_and(|p| p.is_c138_day_laborer_offer()) {
+        return game.preview_resume_c138_choice(choice, space);
+    }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
@@ -1259,8 +1262,59 @@ fn b027_workshop_answer(input: &Value, id: u64) -> Result<PendingResolution, Str
     Ok(PendingResolution::AfterTurnBuildWorkshop { option })
 }
 
+fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_c138_day_laborer_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    let mut options = Vec::new();
+    for (choice, flag, amount, cost) in [
+        ("sheep", "can_sheep", "sheep_amount", None),
+        ("grain", "can_grain", "grain_amount", None),
+        ("buy_boar", "can_boar", "", Some("boar_food")),
+        ("buy_cattle", "can_cattle", "", Some("cattle_food")),
+    ] {
+        if payload[flag] == true {
+            let amount = if amount.is_empty() { 1 } else { payload[amount].as_u64()? };
+            let food = match cost {
+                Some(key) => payload[key].as_u64()?,
+                None => 0,
+            };
+            options.push(json!({"choice":choice,"amount":amount,"food":food}));
+        }
+    }
+    Some(json!({
+        "type":"c138_day_laborer_choice",
+        "decision_id":id,
+        "options":options,
+    }))
+}
+
+fn c138_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = c138_offer(pending, id).ok_or("現在の日雇いの選択ではありません。")?;
+    let choice = input["choice"].as_str().ok_or("品物を選ぶか、辞退してください。")?;
+    if choice != "none"
+        && !offer["options"].as_array().is_some_and(|options| {
+            options.iter().any(|option| option["choice"] == choice)
+        })
+    {
+        return Err("提示された選択ではありません。".into());
+    }
+    Ok(PendingResolution::Custom { payload: json!({"choice":choice}) })
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = c138_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(value) = b027_workshop_view(decision, id) {
         return Some(value);
     }
@@ -1420,6 +1474,11 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("c138_day_laborer_choice") => c138_answer(
+                input,
+                game.pending().ok_or("日雇いの選択がありません。")?,
+                *id,
+            )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
                 paper_knife_grant_answer(input, &offer)?
             }
@@ -2635,6 +2694,9 @@ impl Session {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
                 },
+                PendingKind::Custom { .. } if c138_offer(pending, pending.id).is_some() => {
+                    c138_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -4088,6 +4150,23 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection.pending().is_some_and(|p| c138_offer(p, p.id).is_some()) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("日雇いの選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if projection
             .pending()
             .and_then(|p| shelter_offer(&projection, p, 0))
@@ -5494,6 +5573,9 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
+            _ if pending.is_c138_day_laborer_offer() => {
+                c138_answer(input, pending, pending.id)?
+            }
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
             PendingKind::ChooseGain { options, .. }
                 if pending.context["paper_knife_gain"] == true =>
