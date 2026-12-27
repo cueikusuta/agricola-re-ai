@@ -76,7 +76,7 @@ mod tests {
         verified_band_c_cards, CardEffect, CardKind, CardRequirement, CardSet, Good,
         PostPlayDestination,
     };
-    use crate::model::{Config, Game, Improvement, Player};
+    use crate::model::{Config, Game, Improvement, Player, Space};
 
     const CARD: &str = "C060";
     const SPEC: &str = include_str!(concat!(
