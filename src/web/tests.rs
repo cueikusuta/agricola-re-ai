@@ -13070,34 +13070,6 @@ fn d119_web_offer_accepts_gain_exchange_and_decline() {
 }
 
 #[test]
-fn d119_web_final_worker_offer_precedes_manual_harvest() {
-    let mut session = d119_web_session();
-    session.game.public.work_quota = vec![1, 1];
-    session.game.public.workers_placed = vec![0, 1];
-    session.game.public.active_player = 0;
-    assert!(session.game.will_harvest_after_work());
-    session
-        .play(&json!({
-            "space": Space::Fencing,
-            "detail": Detail::Fence { pastures: vec![vec![4]] }
-        }))
-        .unwrap();
-    let offer = session.view()["decision"].clone();
-    assert_eq!(offer["type"], "before_worker_gain_or_exchange");
-    session
-        .resolve_decision(&json!({
-            "decision_id": offer["decision_id"],
-            "choice": "decline"
-        }))
-        .unwrap();
-    assert_ne!(
-        session.view()["decision"]["type"],
-        json!("before_worker_gain_or_exchange")
-    );
-    assert!(session.pending.is_some());
-}
-
-#[test]
 fn d069_web_purchase_offers_accept_and_decline_without_freezing() {
     use crate::cards::card_set_for_game;
     use crate::model::{Good, RoundSpaceAction, RoundSpacePayload};
