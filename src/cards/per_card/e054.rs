@@ -158,10 +158,13 @@ mod tests {
     }
 
     /// A payable printed building resource opens the optional
-    /// `PendingKind::SpendResource` decision (pay 1 for 3 food).
+    /// `PendingKind::SpendResource` decision (pay 1 for 3 food). The owner
+    /// plays E054 first and then the improvement whose printed cost names a
+    /// building resource, so `skip_last` excludes only that newer copy.
     #[test]
     fn e054_offer_opens_an_optional_spend_resource_pending() {
-        let owner = owner_with(2, 0, 0, 0);
+        let mut owner = owner_with(2, 0, 0, 0);
+        owner.played_cards.push("A015".to_owned());
         let decision = build_after_improvement_pay_printed_cost_pending(
             &owner,
             &e054_set(),
@@ -193,7 +196,8 @@ mod tests {
     /// never opens the offer.
     #[test]
     fn e054_no_offer_without_a_qualifying_resource() {
-        let owner = owner_with(0, 0, 0, 0);
+        let mut owner = owner_with(0, 0, 0, 0);
+        owner.played_cards.push("A015".to_owned());
         let decision = build_after_improvement_pay_printed_cost_pending(
             &owner,
             &e054_set(),
