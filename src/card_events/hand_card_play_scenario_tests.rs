@@ -68,13 +68,21 @@ fn fixture_game(hand: &[&str], food: u32, wood: u32) -> Game {
     // `card_set` (the `load_json` metadata check compares them): deal
     // first, then move the requested hand cards into seat 0, keeping the
     // card partition complete.
+    // Project BEFORE handing the set to the entry point: `with_cards`
+    // projects internally, and `projected_for_players` rebuilds each
+    // definition (dropping nothing but rewriting effects), so the stored
+    // set and `log.card_set` must be the projected form on both sides of
+    // a save/load round-trip.
+    let set = crate::cards::CardSet::new(definitions)
+        .projected_for_players(2)
+        .expect("2697 fixture set projects");
     let mut game = Game::with_cards(
         Config {
             players: 2,
             seed: 2697,
             additional_action_space_enabled: false,
         },
-        crate::cards::CardSet::new(definitions),
+        set,
     )
     .expect("2697 fixture game");
     let moved: Vec<String> = hand.iter().map(|id| id.to_string()).collect();
