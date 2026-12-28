@@ -13844,6 +13844,27 @@ fn b128_web_quotes_discounted_material_and_reed_before_confirmation() {
 }
 
 #[test]
+fn c015_write_browser_fixtures() {
+    if let Some(dir) = std::env::var_os("AGRICOLA_C015_FIXTURE_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        for (name, final_worker) in [("normal", false), ("final", true)] {
+            let game = crate::cards::per_card_generated::c015::real_game_for_test(final_worker);
+            let mut session = Session::new(game.config.clone()).unwrap();
+            session.game = game;
+            let save = session.export_save().unwrap();
+            std::fs::write(
+                dir.join(format!("{name}.json")),
+                serde_json::to_vec(&save).unwrap(),
+            )
+            .unwrap();
+            let mut restored = Session::new(session.game.config.clone()).unwrap();
+            restored.import_save(&save).unwrap();
+            assert_eq!(restored.game.public, session.game.public);
+        }
+    }
+}
+
+#[test]
 fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
     use crate::engine::AnimalPlan;
     use crate::model::Animal;

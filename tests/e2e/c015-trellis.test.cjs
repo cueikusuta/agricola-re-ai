@@ -56,6 +56,7 @@ test("C015: build and select the new pasture in Chromium", async t => {
       const page=await browser.newPage({locale:"ja-JP"});
       try {
         await page.goto(base);
+        await page.waitForFunction(() => state !== null && !busy);
         const initial=await load(page,path.join(dir,final?"final.json":"normal.json"));
         const wood=initial.public.players[0].supply.wood;
         const amount=initial.public.animal_accumulations.pig_market;

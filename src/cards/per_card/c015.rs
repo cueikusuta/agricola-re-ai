@@ -206,16 +206,6 @@ mod tests {
     }
 
     #[test]
-    fn c015_write_browser_fixtures() {
-        if let Ok(dir) = std::env::var("AGRICOLA_C015_FIXTURE_DIR") {
-            for (final_move, name) in [(false, "normal.json"), (true, "final.json")] {
-                let game = super::real_game_for_test(final_move);
-                std::fs::write(std::path::Path::new(&dir).join(name), game.save_json().unwrap()).unwrap();
-            }
-        }
-    }
-
-    #[test]
     fn c015_real_paid_fencing_and_decline_precede_pig_market() {
         use crate::pending::PendingResolution;
         let base = super::real_game_for_test(false);
