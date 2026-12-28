@@ -2425,8 +2425,7 @@ impl Session {
         let choice = match offer["type"].as_str() {
             Some("e138_animal_double") => livestock_double_answer(
                 input,
-                game.pending()
-                    .ok_or("家畜の専門家の選択がありません。")?,
+                game.pending().ok_or("家畜の専門家の選択がありません。")?,
                 *id,
             )?,
             Some("c042_extra_accumulation") => {
