@@ -525,3 +525,31 @@ fn b048_real_play_counter_replays_from_log() {
     .unwrap();
     assert_eq!(replayed.public, game.public);
 }
+
+#[test]
+fn b048_growth_minor_cost_option_pays_once_and_grows_family() {
+    let mut s = Scenario::new(2);
+    s.set_round(5)
+        .reveal_round_card(RoundCard::FamilyGrowthWithRoom)
+        .set_rooms(0, 3)
+        .add_played_occupations(0, 1, &[])
+        .give_hand_card(0, CARD)
+        .set_good(0, Good::Wood, 2)
+        .set_good(0, Good::Stone, 1);
+    let points_before = s.player(0).card_points;
+
+    s.must_apply(
+        Space::FamilyGrowthWithRoom,
+        Detail::PlayMinorCostOption {
+            card_id: CARD.into(),
+            cost_option: 1,
+        },
+    );
+
+    assert_eq!(s.player(0).family, 3, "the growth itself resolves");
+    assert_eq!(s.good(0, Good::Stone), 0, "the chosen stone branch pays once");
+    assert_eq!(s.good(0, Good::Wood), 2, "wood is untouched");
+    assert_eq!(card_food(&s), 2);
+    assert!(s.player(0).played_cards.iter().any(|id| id == CARD));
+    assert_eq!(s.player(0).card_points, points_before + 1);
+}

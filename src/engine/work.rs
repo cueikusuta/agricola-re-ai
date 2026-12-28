@@ -2116,6 +2116,7 @@ impl Game {
                     Space::MeetingPlace,
                     Detail::PlayMinor { .. }
                         | Detail::PlayMinorChoice { .. }
+                        | Detail::PlayMinorCostOption { .. }
                         | Detail::Buy { .. }
                         | Detail::BuyDetailed { .. }
                         | Detail::BuyWithMode { .. }
@@ -2129,11 +2130,13 @@ impl Game {
                     | (
                         Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
                         Detail::GrowWithMinor { .. }
+                            | Detail::PlayMinorCostOption { .. }
                     )
                     | (
                         Space::MajorImprovement,
                         Detail::PlayMinor { .. }
                             | Detail::PlayMinorChoice { .. }
+                            | Detail::PlayMinorCostOption { .. }
                             | Detail::Buy { .. }
                             | Detail::BuyDetailed { .. }
                             | Detail::BuyWithMode { .. }
@@ -3028,25 +3031,30 @@ impl Game {
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
-                    Detail::GrowWithMinor { card_id } => Some((card_id, None)),
+                    Detail::GrowWithMinor { card_id } => Some((card_id, None, None)),
                     Detail::PlayMinorChoice { card_id, option }
                         if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
                     {
-                        Some((card_id, Some(*option)))
+                        Some((card_id, Some(*option), None))
                     }
+                    Detail::PlayMinorCostOption {
+                        card_id,
+                        cost_option,
+                    } => Some((card_id, None, Some(*cost_option))),
                     _ => None,
                 };
-                if let Some((card_id, payment)) = growth_minor {
+                if let Some((card_id, payment, cost_option)) = growth_minor {
                     if !self.card_set.enabled() {
                         return Err("card set not enabled for GrowWithMinor".into());
                     }
                     // Validate and pay costs
-                    self.pay_for_card_play(
+                    self.pay_for_card_play_with_cost_option(
                         id,
                         card_id,
                         crate::cards::CardKind::MinorImprovement,
                         0,
                         substitution_plan,
+                        cost_option,
                     )?;
                     if let Some(option) = payment {
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
