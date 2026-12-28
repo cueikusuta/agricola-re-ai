@@ -1066,22 +1066,24 @@ impl Game {
                     && self.engine_card_prereqs_met(c, self.public.active_player)
             })
         };
-        let round_space_payer = |space| {
-            let mut payer = placement_payer(
+        let round_space_payers = |space| {
+            let mut payers = candidate_placement_payers(
                 &self.card_set.definitions,
                 &self.public.players[self.public.active_player],
                 &self.public,
-                Some(space),
+                space,
             );
-            // C112 can supply the first grain for the action being selected.
-            if matches!(space, Space::GrainUtilization | Space::Cultivation)
-                && me.supply.food > 0
-                && payer.supply.grain == 0
-                && me.played_cards.iter().any(|id| id == "C112")
-            {
-                payer.to_mut().supply.grain = 1;
+            for payer in &mut payers {
+                // C112 can supply the first grain for the action being selected.
+                if matches!(space, Space::GrainUtilization | Space::Cultivation)
+                    && me.supply.food > 0
+                    && payer.supply.grain == 0
+                    && me.played_cards.iter().any(|id| id == "C112")
+                {
+                    payer.to_mut().supply.grain = 1;
+                }
             }
-            payer
+            payers
         };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(

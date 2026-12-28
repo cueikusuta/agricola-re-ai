@@ -196,6 +196,10 @@ impl Game {
                 return Err(error);
             }
         };
+        // Set by the PostWork/FreeRenovation arms once the queued on-play
+        // choices have been transferred or opened, so the tail transfer
+        // below never hands the same queue to the decision just opened.
+        let mut queued_handed_off = false;
         let mut transition = match continuation {
             // A resolution may queue a follow-up decision (Night-School
             // harvest plans; D159's volunteer queue). With no work
@@ -280,6 +284,7 @@ impl Game {
                     resume_interrupt,
                 };
                 let next = if !queued.is_empty() {
+                    queued_handed_off = true;
                     if self.pending.is_some() {
                         self.transfer_queued_on_play_choices(queued, stamp)
                     } else {
