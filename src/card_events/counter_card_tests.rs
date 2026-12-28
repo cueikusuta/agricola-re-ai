@@ -2866,3 +2866,101 @@ fn c120_real_grain_receipts_not_sow_and_two_crop_harvest() {
         game.public
     );
 }
+
+#[test]
+fn c120_and_b021_share_the_real_rival_triggered_grain_receipt() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(3, true);
+    let featured = ["C120", "A142", "B021"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 3,
+            seed: 120,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("C120"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("A142"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    // A142's existing headless policy takes the free grain only when
+    // food is below two. Reach that state through the real R4 feeding,
+    // not by editing the supply or changing the card policy.
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 4);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::DayLaborer, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 5);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+    assert!(game.public.accumulations[&Space::ReedBank] >= 2);
+    let before = game.public.players[0].supply.clone();
+    assert!(before.food < 2);
+    work(&mut game, 1, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+    assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+    assert_eq!(game.public.players[0].supply.food, before.food + 1);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}
