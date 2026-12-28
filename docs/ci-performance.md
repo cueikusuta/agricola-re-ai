@@ -8,6 +8,14 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
+## main の Rust CI は 30 分バッチ（2026-12-28）
+
+- main へのマージごとに起動していた Rust CI を、`schedule`（毎時 7 分・37 分の 30 分間隔）に移した。`ci.yml` の `push` は `develop` のみに限定し、main push では起動しない。
+- 起動した schedule run でも、`changes` ジョブの `main_batch` ステップが、このワークフローの直近の成功した schedule run の `head_sha` と `GITHUB_SHA` を比較し、同じなら `rust` / `runtime` を `false` にして重いジョブを省略する（HEAD 変化時のみ実行）。前回の run が失敗していれば HEAD が同じでも再実行する。
+- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が `ci.yml` の concurrency（`cancel-in-progress: true`、group `rust-ci-${{ github.event.pull_request.number || github.ref }}`）によるキャンセルだった。連続する main push の間隔は中央値 2.5 分で、5 分以内が 151/239 組。30 分バケットでまとめると 45 run / 約 300 分（約 720 分/24 時間の削減）を見込む。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
+- PR、`merge_group`、`workflow_dispatch`、`develop` への push の挙動と、`CI required` の判定条件は変更しない。`main: CI required` ルールセットの required status check は PR 向けで、main push の CI はもともとマージを止めるチェックではない。
+- 日次の 1 本化（nightly 案 A）との違い: nightly は 1〜2 run / 7〜13 分で、約 1,010 分/24 時間の削減と削減量は最大だが、マージ後の統合不具合の検出が最大 24 時間遅れる。30 分バッチは削減量が約 720 分とやや小さい代わりに、検出の遅れを最大 30 分に抑える。統合回帰を翌日まで許容できるなら nightly を選べばよい。
+
 ## 開発支援スクリプトの検証
 
 リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
