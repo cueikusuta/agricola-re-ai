@@ -54,12 +54,7 @@ pub(crate) fn snapshot(game: &Game) -> Vec<(u32, u32)> {
     game.public
         .players
         .iter()
-        .map(|player| {
-            (
-                player.pastures.len() as u32,
-                player.farm_fields() as u32,
-            )
-        })
+        .map(|player| (player.pastures.len() as u32, player.farm_fields() as u32))
         .collect()
 }
 
