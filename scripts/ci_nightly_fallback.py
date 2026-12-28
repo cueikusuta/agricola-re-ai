@@ -17,6 +17,9 @@ import time
 
 
 WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-sync.yml")
+# ledger-sync.yml previously ran on main pushes; only count post-stop daily
+# workflow_dispatch runs so legacy push runs do not suppress the first check.
+EVENT_FILTERS = {"ledger-sync.yml": "workflow_dispatch"}
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45
@@ -68,6 +71,9 @@ def latest_runs(repo, workflow, limit=20):
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     runs = json.loads(result.stdout)
+    required_event = EVENT_FILTERS.get(workflow)
+    if required_event:
+        runs = [run for run in runs if run.get("event") == required_event]
     return sorted(
         runs,
         key=lambda run: parse_timestamp(run.get("createdAt")),

@@ -1,8 +1,10 @@
 """Contract tests for the schedule-independent nightly gates fallback."""
 
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 import unittest
+from unittest import mock
 
 from scripts import ci_nightly_fallback as fallback
 
@@ -99,6 +101,19 @@ class NightlyFallbackTests(unittest.TestCase):
         self.assertIn("MIN_INTERVAL_SECONDS: 86400", content)
         self.assertIn("VERIFY_TIMEOUT_SECONDS: 45", content)
         self.assertNotIn("  schedule:", content)
+
+    def test_ledger_daily_check_ignores_legacy_push_runs(self):
+        self.assertEqual("workflow_dispatch", fallback.EVENT_FILTERS.get("ledger-sync.yml"))
+        with mock.patch.object(
+            fallback.subprocess,
+            "run",
+            return_value=mock.Mock(stdout=json.dumps([
+                {"databaseId": 1, "createdAt": "2026-12-28T07:05:00Z", "status": "completed", "conclusion": "success", "event": "push"},
+                {"databaseId": 2, "createdAt": "2026-12-27T07:00:00Z", "status": "completed", "conclusion": "success", "event": "workflow_dispatch"},
+            ])),
+        ):
+            runs = fallback.latest_runs("o/r", "ledger-sync.yml")
+            self.assertEqual([2], [run["databaseId"] for run in runs])
 
     def test_dispatcher_targets_both_heavy_gates(self):
         self.assertEqual(
