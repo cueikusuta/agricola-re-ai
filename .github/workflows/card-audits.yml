@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  checks: read
 
 concurrency:
   group: player-field-audit-${{ github.event.pull_request.number || github.ref }}
@@ -32,18 +33,32 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      - name: Check whether Script test suites succeeded for this commit
+        id: script_suite
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/${{ github.repository }}/commits/${{ github.event.pull_request.head.sha }}/check-runs?check_name=Python%20unittest%20discovery&per_page=100" \
+            --jq '[.check_runs[] | select(.status == "completed" and .conclusion == "success")] | length')
+          if [ "$count" -gt 0 ]; then
+            echo "triggered=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "triggered=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Player fields must match the allowlist
         run: python3 scripts/check_player_model_growth.py --strict
-      - name: Player model unit tests (nightly; PR covered by Script test suites)
-        if: ${{ github.event_name != 'pull_request' }}
+      - name: Player model unit tests (run unless Script test suites succeeded)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
         run: python3 -m unittest discover -s tests -p test_player_model_growth.py -v
       - name: Card reachability has no new duplicate definitions
         run: python3 scripts/audit_card_reachability.py --check
-      - name: Card reachability unit tests (nightly; PR covered by Script test suites)
-        if: ${{ github.event_name != 'pull_request' }}
+      - name: Card reachability unit tests (run unless Script test suites succeeded)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
         run: python3 -m unittest discover -s tests -p test_card_reachability.py -v
-      - name: Card status drift unit tests (nightly; PR covered by Script test suites)
-        if: ${{ github.event_name != 'pull_request' }}
+      - name: Card status drift unit tests (run unless Script test suites succeeded)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
         run: python3 -m unittest discover -s tests -p test_card_status_drift.py -v
       # 台帳がコード証拠より遅れている枚数は報告のみ（既存PRを落とさない）。
       - name: Report ledger vs code-evidence drift (non-blocking)
