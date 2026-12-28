@@ -300,6 +300,31 @@ fn d020_real_late_farm_keeps_the_tile_without_a_legal_site() {
     // round; obtain D020's prerequisites and wood through normal work.
     for round in 1..=11 {
         assert_eq!(game.public.round, round);
+        if round == 11 {
+            // In the third branch, three empty sites remain: the ordinary
+            // field and both of D020's extra tiles must all be constructed.
+            let mut two = game.clone();
+            work(
+                &mut two,
+                0,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D020".into(),
+                },
+            );
+            assert_eq!(two.public.card_accumulations[&0]["D020"][&Good::Food], 2);
+            work(&mut two, 1, Space::ClayPit, Detail::None);
+            let cell = two.detail_hints(Space::Farmland).plow_cells[0];
+            work(&mut two, 0, Space::Farmland, Detail::Plow { cell });
+            assert_eq!(two.public.players[0].farm_fields(), 13);
+            assert!(two
+                .public
+                .card_accumulations
+                .get(&0)
+                .is_none_or(|cards| !cards.contains_key("D020")));
+            let saved = two.save_json().unwrap();
+            assert_eq!(Game::load_json(&saved).unwrap().public, two.public);
+        }
         match round {
             1 | 2 => work(
                 &mut game,

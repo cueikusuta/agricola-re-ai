@@ -150,3 +150,110 @@ fn rod_collection_saved_wood_must_match_actual_fishing_receipts() {
         game.public
     );
 }
+
+#[test]
+fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
+    use agricola_re_ai::score::{
+        score_with_cards, scoring_input_for_game_player, scoring_input_for_observer,
+        scoring_inputs_for_observation, standings_for_game, standings_with_cards,
+    };
+
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["E038".to_string()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "E038");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let n = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(n).map(|c| c.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 38,
+            additional_action_space_enabled: true,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "E038".into(),
+        },
+    })
+    .unwrap();
+    let check = |game: &Game, expected| {
+        let before = game.save_json().unwrap();
+        let standings = standings_for_game(game).unwrap();
+        assert_eq!(standings.scores[0].categories["card_bonus"], expected);
+        assert_eq!(standings.scores[1].categories["card_bonus"], 0);
+        let input = scoring_input_for_game_player(game, 0).unwrap();
+        assert_eq!(score_with_cards(input, &game.card_set), standings.scores[0]);
+        for seat in 0..2 {
+            let obs = game.observation(seat).unwrap();
+            let inputs = scoring_inputs_for_observation(&obs).unwrap();
+            assert_eq!(
+                standings_with_cards(&inputs, &game.card_set).unwrap(),
+                standings
+            );
+            assert_eq!(
+                score_with_cards(scoring_input_for_observer(&obs).unwrap(), &game.card_set),
+                standings.scores[seat]
+            );
+        }
+        assert_eq!(game.public.players[0].bonus_points, 0);
+        let restored = Game::load_json(&before).unwrap();
+        assert_eq!(standings_for_game(&restored).unwrap(), standings);
+        assert_eq!(game.save_json().unwrap(), before);
+    };
+    check(&game, 0);
+    game.apply(take(Space::Forest)).unwrap();
+    game.apply(take(Space::Fishing)).unwrap();
+    assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], 2);
+    check(&game, 1);
+    game.apply(take(Space::ClayPit)).unwrap();
+    // The advisory evaluator must preserve existing card points on unrelated
+    // work, and project a genuine E038 receipt on Fishing exactly once.
+    let obs = game.observation(0).unwrap();
+    let before_value = agricola_re_ai::evaluation::evaluate_player(
+        &game.public.players[0],
+        game.public.round,
+    )
+    .total();
+    for space in [Space::Forest, Space::Fishing] {
+        let mut actual = game.clone();
+        actual.apply(take(space)).unwrap();
+        let after_value = agricola_re_ai::evaluation::evaluate_player(
+            &actual.public.players[0],
+            game.public.round,
+        )
+        .total();
+        let points = standings_for_game(&actual).unwrap().scores[0].categories["card_bonus"];
+        let projected = agricola_re_ai::evaluation::action_value(&obs, space).unwrap();
+        let expected = after_value - before_value + 3.0 * f64::from(points - 1);
+        assert!((projected - expected).abs() < 1e-9, "{space:?}");
+    }
+    game.apply(take(Space::Fishing)).unwrap();
+    assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], 4);
+    check(&game, 2);
+    // Continue ordinary rounds through the third, fourth and fifth receipts
+    // so every printed excluded ordinal (1, 4, 7, 10) is observed.
+    for (wood, points) in [(6, 4), (8, 5), (10, 6)] {
+        game.apply(take(Space::Forest)).unwrap();
+        game.apply(take(Space::ClayPit)).unwrap();
+        game.apply(take(Space::DayLaborer)).unwrap();
+        game.apply(take(Space::Fishing)).unwrap();
+        assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], wood);
+        check(&game, points);
+    }
+}
