@@ -320,6 +320,16 @@ pub(super) fn handle_after_worker_gain_from_card(
             .checked_add(removed)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+        if *good == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                removed,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }

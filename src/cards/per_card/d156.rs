@@ -110,6 +110,108 @@ mod tests {
         "/data/bga-card-tests/D156.json"
     ));
 
+    #[test]
+    fn d156_real_market_grain_receipts_notify_c120_and_b021_until_depleted() {
+        use crate::engine::{Action, Detail};
+
+        let set = card_set_for_game(4, true);
+        let featured = ["C120", CARD, "B021"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation {
+                        2
+                    } else {
+                        1
+                    }
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 156,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+        for round in 1..=6 {
+            assert_eq!(game.public.round, round);
+            let before = game.public.players[0].supply.clone();
+            match round {
+                1 => work(&mut game, 0, Space::Lessons, occupation("C120")),
+                2 => work(&mut game, 0, Space::Lessons, occupation(CARD)),
+                _ => {
+                    work(&mut game, 0, Space::ResourceMarket, Detail::None);
+                    let received = u32::from(round <= 5);
+                    let used = u32::from((round - 2).min(3));
+                    let supply = &game.public.players[0].supply;
+                    assert_eq!(supply.grain, before.grain + received);
+                    assert_eq!(supply.clay, before.clay + received);
+                    assert_eq!(supply.food, before.food + 1 + 2 * received);
+                    assert_eq!(supply.reed, before.reed + 1);
+                    assert_eq!(supply.stone, before.stone + 1);
+                    let reserve = |card: &str, good| {
+                        game.public.card_accumulations[&0]
+                            .get(card)
+                            .and_then(|goods| goods.get(&good))
+                            .copied()
+                            .unwrap_or(0)
+                    };
+                    assert_eq!(reserve(CARD, Good::Grain), 3 - used);
+                    assert_eq!(reserve(CARD, Good::Food), 3 - used);
+                    assert_eq!(reserve("C120", Good::Clay), 8 - used);
+                    assert_eq!(reserve("B021", Good::Food), 4 - used);
+                    assert_eq!(
+                        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+                        game.public
+                    );
+                }
+            }
+            for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Fishing]
+                .into_iter()
+                .enumerate()
+            {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+            if round == 2 {
+                work(
+                    &mut game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B021".into(),
+                    },
+                );
+            } else {
+                work(&mut game, 0, Space::Forest, Detail::None);
+            }
+            for (seat, space) in [Space::DayLaborer, Space::GrainSeeds, Space::Grove]
+                .into_iter()
+                .enumerate()
+            {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+        }
+    }
+
     // ---------------- definition / spec / contract ----------------
 
     #[test]
