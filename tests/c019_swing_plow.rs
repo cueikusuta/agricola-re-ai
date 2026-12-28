@@ -86,17 +86,12 @@ fn organic_c019_deal() -> (Game, Config, CardSet, Vec<Vec<String>>) {
     (game, config, set, hands)
 }
 
-fn other_turn(game: &mut Game) {
-    let space = [
-        Space::DayLaborer,
-        Space::ClayPit,
-        Space::ReedBank,
-        Space::GrainSeeds,
-        Space::Fishing,
-    ]
-    .into_iter()
-    .find(|space| game.legal_spaces().contains(space))
-    .expect("a safe backup-player space");
+fn other_turn(game: &mut Game, safe: &[Space]) {
+    let space = safe
+        .iter()
+        .copied()
+        .find(|space| game.legal_spaces().contains(space))
+        .expect("a safe backup-player space");
     game.apply(Action {
         space,
         detail: Detail::None,
@@ -104,12 +99,12 @@ fn other_turn(game: &mut Game) {
     .expect("backup player action");
 }
 
-fn let_others_act(game: &mut Game) {
+fn let_others_act(game: &mut Game, safe: &[Space]) {
     for _ in 0..2 {
         if game.public.active_player == 0 {
             break;
         }
-        other_turn(game);
+        other_turn(game, safe);
     }
     assert_eq!(game.public.active_player, 0);
 }
@@ -137,21 +132,47 @@ fn play_to_c019(game: &mut Game) {
         .collect();
     assert_eq!(occs.len(), 3);
 
+    let round1 = [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::DayLaborer,
+    ];
+    let round2 = [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::Forest,
+    ];
     play_occupation(game, Space::Lessons, &occs[0]);
-    let_others_act(game);
-    play_occupation(game, Space::ExtraLessons, &occs[1]);
-    let_others_act(game);
-    assert_eq!(game.public.round, 2);
-
-    play_occupation(game, Space::Lessons, &occs[2]);
-    let_others_act(game);
+    let_others_act(game, &round1);
     game.apply(Action {
         space: Space::Forest,
         detail: Detail::None,
     })
     .expect("wood for C019");
-    let_others_act(game);
+    let_others_act(game, &round1);
+    assert_eq!(game.public.round, 2);
+
+    play_occupation(game, Space::Lessons, &occs[1]);
+    let_others_act(game, &round2);
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("occupation fee food");
+    let_others_act(game, &round2);
     assert_eq!(game.public.round, 3);
+
+    play_occupation(game, Space::Lessons, &occs[2]);
+    let_others_act(game, &round2);
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("occupation fee food");
+    let_others_act(game, &round2);
+    assert_eq!(game.public.round, 4);
 
     game.apply(Action {
         space: Space::Lessons,
@@ -160,7 +181,7 @@ fn play_to_c019(game: &mut Game) {
         },
     })
     .expect("play C019");
-    let_others_act(game);
+    let_others_act(game, &round2);
     assert!(game.public.players[0]
         .played_cards
         .iter()
@@ -346,8 +367,14 @@ fn c019_organic_boundary_spends_last_tile_then_stops_offering() {
     })
     .unwrap();
     assert_eq!(feats(&game, 0, "C019"), 2);
-    let_others_act(&mut game);
-    assert_eq!(game.public.round, 4);
+    let round2 = [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::Forest,
+    ];
+    let_others_act(&mut game, &round2);
+    assert_eq!(game.public.round, 5);
 
     let kind = farmland_offer(&mut game);
     assert_c019_offer(&kind, 2);
@@ -356,14 +383,14 @@ fn c019_organic_boundary_spends_last_tile_then_stops_offering() {
     })
     .unwrap();
     assert_eq!(feats(&game, 0, "C019"), 1);
-    let_others_act(&mut game);
+    let_others_act(&mut game, &round2);
     game.apply(Action {
         space: Space::Forest,
         detail: Detail::None,
     })
     .unwrap();
-    let_others_act(&mut game);
-    assert_eq!(game.public.round, 5);
+    let_others_act(&mut game, &round2);
+    assert_eq!(game.public.round, 6);
 
     let kind = farmland_offer(&mut game);
     assert_c019_offer(&kind, 1);
