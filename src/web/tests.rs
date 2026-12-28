@@ -5722,17 +5722,28 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
         session.game = game;
         assert!(session.game.will_harvest_after_work());
         assert!(session.try_cpu_candidate(&last));
+        eprintln!("::error title=C099CHK::try_cpu_candidate ok accept={accept}");
         session
             .harvest(&json!({"feeding": FeedingPlan::default()}))
             .unwrap();
+        eprintln!("::error title=C099CHK::feeding ok accept={accept}");
         let Some(PendingHarvest::Breeding(action, feeding)) = &session.pending else {
             panic!("normal manual breeding must follow feeding");
         };
         let preview = action.preview(&session.game, Some(feeding)).unwrap();
         let breeding = BreedingPlan::simple(&preview.players[0]);
         session.harvest(&json!({"breeding": breeding})).unwrap();
+        eprintln!(
+            "::error title=C099CHK::breeding ok accept={accept} finished={} pending={}",
+            session.game.public.finished,
+            session.game.has_pending()
+        );
 
         let decision = session.view()["decision"].clone();
+        eprintln!(
+            "::error title=C099CHK::decision type={} accept={accept}",
+            decision["type"]
+        );
         assert_eq!(decision["type"], "c099_garden_designer");
         let id = decision["decision_id"].as_u64().unwrap();
         let fields: Vec<u64> = decision["fields"]
@@ -5787,6 +5798,7 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
             assert!(owner.garden_designer_food_on_fields.is_empty());
         }
         assert!(session.game.public.finished);
+        eprintln!("::error title=C099CHK::resolved ok accept={accept}");
 
         // The committed record survives a save/import round-trip, and a
         // tampered record is refused on import (logged-action replay).

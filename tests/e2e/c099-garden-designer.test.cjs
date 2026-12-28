@@ -181,5 +181,5 @@ test("C099: place food through the normal final-harvest UI, then reload", { time
     const restored = await load(await save());
     assert.deepEqual(restored.public, after.public);
   }
-} catch (e) { console.log("::error title=C099E2EDBG::"+String((e&&e.stack)||e).replace(/\n/g,"%0A").slice(0,1800)); throw e; }
+} catch (e) { console.error("::error title=C099E2EDBG::"+String((e&&e.stack)||e).replace(/\n/g,"%0A").slice(0,1800)); throw e; }
 });
