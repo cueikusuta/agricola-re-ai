@@ -14,6 +14,21 @@ BODY_CARD_RE = re.compile(r"(?<![A-Z0-9_])[A-Z][0-9]{3}(?![A-Z0-9_])")
 PATH_CARD_RE = re.compile(r"(?i)(?<![A-Z0-9])([A-E][0-9]{3})(?![A-Z0-9])")
 SHARED_PREFIXES = ("src/", "tests/", "scripts/", "web/")
 LEDGER_PATH = "data/bga-card-base-ledger.csv"
+LEDGER_CARD_COLUMN_RE = re.compile(r"^([A-E][0-9]{3}),")
+SPEC_PATH_RE = re.compile(r"(?i)^data/bga-card-specs/([a-e][0-9]{3})\.json$")
+
+
+def ledger_ids_from_patch(patch: str) -> list[str]:
+    """Return card IDs touched by a ledger CSV unified diff patch."""
+    ids: set[str] = set()
+    for line in patch.splitlines():
+        if not line or line[0] not in "+-":
+            continue
+        body = line[1:].strip()
+        match = LEDGER_CARD_COLUMN_RE.match(body)
+        if match:
+            ids.add(match.group(1))
+    return sorted(ids)
 
 
 def cards_from_body(body: str) -> set[str]:
@@ -47,16 +62,51 @@ def _is_shared_path(path: str) -> bool:
     return False
 
 
-def classify_scope(body: str, changed_files: list[str]) -> dict:
+def classify_scope(
+    body: str,
+    changed_files: list[str],
+    ledger_ids: list[str] | None = None,
+) -> dict:
     cards = sorted(cards_from_body(body) | cards_from_changed_files(changed_files))
-    shared = sorted({path.strip().replace("\\", "/") for path in changed_files if _is_shared_path(path)})
-    if shared:
+    shared: list[str] = []
+    for raw_path in changed_files:
+        path = raw_path.strip().replace("\\", "/")
+        if not path:
+            continue
+        if path == LEDGER_PATH:
+            continue
+        if SPEC_PATH_RE.match(path):
+            continue
+        if _is_shared_path(path):
+            shared.append(path)
+    shared = sorted(set(shared))
+    ledger_list = sorted(set(ledger_ids or []))
+    error = None
+    if ledger_ids is not None:
+        out_of_scope = sorted(set(ledger_list) - set(cards))
+        if out_of_scope:
+            error = f"ledger rows for out-of-scope card id(s): {', '.join(out_of_scope)}"
+        elif not ledger_list and LEDGER_PATH in {
+            p.strip().replace("\\", "/") for p in changed_files
+        }:
+            error = "ledger CSV modified without changed card rows"
+    if error:
+        kind = "error"
+    elif shared:
         kind = "shared"
     elif cards:
         kind = "cards"
     else:
         kind = "none"
-    return {"kind": kind, "cards": cards, "shared_paths": shared}
+    scope = {
+        "kind": kind,
+        "cards": cards,
+        "shared_paths": shared,
+        "ledger_ids": ledger_list,
+    }
+    if error:
+        scope["error"] = error
+    return scope
 
 
 def extract_cards(body: str, changed_files: list[str]) -> list[str]:
@@ -68,7 +118,7 @@ def _gh_json(*args: str):
     return json.loads(output or "null")
 
 
-def _gh_files(repo: str, pr: int) -> list[str]:
+def _gh_files(repo: str, pr: int) -> list[dict]:
     pages = _gh_json(
         "api", "--paginate", "--slurp",
         f"repos/{repo}/pulls/{pr}/files?per_page=100",
@@ -77,14 +127,14 @@ def _gh_files(repo: str, pr: int) -> list[str]:
         pages = [pages]
     if not isinstance(pages, list):
         raise ValueError("unexpected files API response")
-    files: list[str] = []
+    files: list[dict] = []
     for page in pages:
         if not isinstance(page, list):
             raise ValueError("unexpected files API page")
         for item in page:
             if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
                 raise ValueError("unexpected files API item")
-            files.append(item["filename"])
+            files.append(item)
     return files
 
 
@@ -117,6 +167,7 @@ def resolve_github_pr_scope(
     body_file: Path | None,
     github_output: Path | None,
     summary: Path | None,
+    scope_json: Path | None = None,
 ) -> int:
     def error(reason: str) -> int:
         print(f"::warning title=Ledger scope extraction error::{reason} (report-only, non-blocking)")
@@ -128,6 +179,22 @@ def resolve_github_pr_scope(
         ])
         if github_output is not None:
             _write_output(github_output, "error", [])
+        if scope_json is not None:
+            scope_json.write_text(
+                json.dumps(
+                    {
+                        "kind": "error",
+                        "cards": [],
+                        "shared_paths": [],
+                        "ledger_ids": [],
+                        "error": reason,
+                        "head_sha": expected_head,
+                        "base_sha": expected_base_sha,
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
         return 0
 
     try:
@@ -151,9 +218,23 @@ def resolve_github_pr_scope(
         changed_files = before.get("changed_files")
         if not isinstance(changed_files, int) or changed_files < 0:
             return error("PR metadata has no changed_files count")
-        files = _gh_files(repo, pr)
-        if len(files) != changed_files:
-            return error(f"files API returned {len(files)} of {changed_files} changed files")
+        file_items = _gh_files(repo, pr)
+        if len(file_items) != changed_files:
+            return error(f"files API returned {len(file_items)} of {changed_files} changed files")
+        files = [item["filename"] for item in file_items]
+        ledger_ids: list[str] | None = None
+        ledger_items = [item for item in file_items if item["filename"] == LEDGER_PATH]
+        if ledger_items:
+            patches = [item.get("patch") for item in ledger_items]
+            if any(not isinstance(patch, str) for patch in patches):
+                return error("ledger CSV changed without a full diff patch")
+            ledger_ids = sorted({
+                card_id
+                for patch in patches
+                for card_id in ledger_ids_from_patch(patch)
+            })
+            if not ledger_ids:
+                return error("ledger CSV patch contains no card rows")
         after = _gh_json("api", f"repos/{repo}/pulls/{pr}")
         if not isinstance(after, dict):
             return error("unexpected PR metadata response after files fetch")
@@ -170,15 +251,22 @@ def resolve_github_pr_scope(
             )
         if (before.get("changed_files") != after.get("changed_files")):
             return error("PR changed_files count changed while fetching files")
-        scope = classify_scope(body, files)
+        scope = classify_scope(body, files, ledger_ids=ledger_ids)
+        scope["head_sha"] = expected_head
+        scope["base_sha"] = expected_base_sha
+        if scope["kind"] == "error":
+            return error(scope.get("error", "scope classification error"))
     except Exception as exc:
         return error(f"{type(exc).__name__}: {exc}")
 
     if github_output is not None:
         _write_output(github_output, scope["kind"], scope["cards"])
+    if scope_json is not None:
+        scope_json.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
     summary_lines = [
         f"ledger scope kind: {scope['kind']}",
         f"ledger scope cards: {','.join(scope['cards']) or '(none)'}",
+        f"ledger scope ledger ids: {','.join(scope.get('ledger_ids', [])) or '(none)'}",
     ]
     if scope["shared_paths"]:
         summary_lines.append(f"ledger shared paths: {len(scope['shared_paths'])}")
@@ -201,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--expected-base-sha", help="expected PR base SHA")
     parser.add_argument("--expected-base-ref", help="expected PR base ref")
     parser.add_argument("--github-output", type=Path, help="append step outputs here")
+    parser.add_argument("--scope-json", type=Path, help="write the full scope JSON to this file")
+    parser.add_argument("--ledger-ids-file", type=Path, help="file with one changed ledger card id per line")
     parser.add_argument("--summary", type=Path, help="append a report-only summary here")
     parser.add_argument("--json", action="store_true", help="print structured scope JSON")
     args = parser.parse_args(argv)
@@ -225,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
             args.body_file,
             args.github_output,
             args.summary,
+            args.scope_json,
         )
     try:
         body = args.body_file.read_text(encoding="utf-8") if args.body_file else ""
@@ -233,10 +324,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.changed_files_file
             else []
         )
+        ledger_ids = (
+            [line.strip() for line in args.ledger_ids_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+            if args.ledger_ids_file
+            else None
+        )
     except OSError as exc:
         print(f"failed to read scope input: {exc}", file=sys.stderr)
         return 2
-    scope = classify_scope(body, changed)
+    scope = classify_scope(body, changed, ledger_ids=ledger_ids)
+    if args.scope_json:
+        args.scope_json.write_text(json.dumps(scope, ensure_ascii=False), encoding="utf-8")
     if args.json:
         print(json.dumps(scope, ensure_ascii=False))
     else:

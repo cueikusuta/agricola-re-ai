@@ -35,6 +35,7 @@ CARD_PROFILE = (
     "ci_lightweight_main",
     "evidence_definition_alignment",
     "ledger_data_dispatch_guard",
+    "ledger_premerge_gate",
     "ledger_premerge_report_only",
     "ledger_pr_scope",
     "ledger_sync_ci_gate",
