@@ -731,7 +731,6 @@ mod tests {
     /// saved game replays the same build.
     #[test]
     fn e088_round_opening_after_a_real_stone_renovation_builds_the_owners_layout() {
-        use crate::engine::Action;
         use crate::model::{Config, House, Space};
         let cards = crate::cards::card_set_for_game(2, true);
         // `from_hands` requires exactly seven occupations and seven minor
