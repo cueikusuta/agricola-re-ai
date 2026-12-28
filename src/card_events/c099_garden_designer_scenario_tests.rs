@@ -356,10 +356,3 @@ fn c099_decline_keeps_everything_and_matches_the_headless_default() {
         .garden_designer_food_on_fields
         .is_empty());
 }
-
-pub(crate) fn c099_web_final_worker(owner: usize) -> (Game, crate::engine::Action) {
-    let mut game = c099_dealt_game(owner, false);
-    c099_play_to_round_14(&mut game, false, true);
-    let last = c099_up_to_last_worker(&mut game, false, true);
-    (game, last)
-}
