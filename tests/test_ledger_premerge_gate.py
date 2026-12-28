@@ -321,8 +321,9 @@ class WorkflowContractTests(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
         self.assertIn("  pull_request:", text)
         self.assertNotIn("paths:", text)
-        self.assertIn("ref: ${{ github.event.pull_request.head.sha }}", text)
-        self.assertIn("--verify-checkout", text)
+        self.assertIn("ref: refs/pull/${{ github.event.pull_request.number }}/merge", text)
+        self.assertIn("--verify-merge-checkout", text)
+        self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
 
 

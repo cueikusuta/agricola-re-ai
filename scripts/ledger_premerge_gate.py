@@ -303,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", type=int)
     parser.add_argument("--override-actors", default=os.environ.get("LEDGER_OVERRIDE_ACTORS", ""))
     parser.add_argument("--verify-checkout", action="store_true")
+    parser.add_argument("--verify-merge-checkout", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
 
@@ -325,6 +326,21 @@ def main(argv: list[str] | None = None) -> int:
                 raise GateError(
                     f"checked out tree HEAD {actual_head or 'unknown'} does not match head sha "
                     f"{args.head_sha or 'missing'}"
+                )
+        if args.verify_merge_checkout:
+            parents = subprocess.run(
+                ["git", "rev-parse", "HEAD^1", "HEAD^2"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            values = parents.stdout.split() if parents.returncode == 0 else []
+            if len(values) != 2 or values[0] != args.base_sha or values[1] != args.head_sha:
+                raise GateError(
+                    "checked out merge tree parents do not match base/head sha: "
+                    f"{values!r} != {[args.base_sha, args.head_sha]!r}"
                 )
         scope = load_scope(args)
         rc, verdict = evaluate(scope, args)

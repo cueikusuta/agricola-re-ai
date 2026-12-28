@@ -6,6 +6,7 @@ name: Ledger pre-merge gate
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -23,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
           fetch-depth: 1
       - name: Snapshot pull request body
         run: |
@@ -59,7 +60,7 @@ jobs:
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --base-sha "${{ github.event.pull_request.base.sha }}" \
             --head-sha "${{ github.event.pull_request.head.sha }}" \
-            --verify-checkout \
+            --verify-merge-checkout \
             --repo "$GITHUB_REPOSITORY" \
             --pr "${{ github.event.pull_request.number }}" \
             --summary "$GITHUB_STEP_SUMMARY"
