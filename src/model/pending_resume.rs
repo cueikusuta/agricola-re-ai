@@ -166,6 +166,26 @@ impl Game {
         )
     }
 
+    /// B026's optional Build Fences replacement precedes the Web final-worker
+    /// harvest the same way C016's fencing grant does (Issue #3897).
+    pub(crate) fn preview_resume_b026_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind,
+            PendingKind::AfterWorkerBuildFencesReplacement { source_card, .. }
+                if source_card == "B026")
+        }) {
+            return Err("expected a B026 agrarian fences choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C042's optional extra accumulation placement precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c042(
         &mut self,

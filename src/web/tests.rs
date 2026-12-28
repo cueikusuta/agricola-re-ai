@@ -269,6 +269,54 @@ fn e152_web_c016_quotes_the_owner_even_when_another_player_starts() {
     assert_eq!(session.game.public.active_player, 1);
 }
 
+/// B026 耕地の垣根: the Grain Utilization replacement offer is presented and
+/// answered by the Web layer instead of falling through to `unsupported`
+/// (Issue #3897). The offer reuses the fencing editor, so the Web answer is a
+/// `Detail::Fence` / `FenceDetailed` (optionally cost-substituted) or
+/// `detail: null` to decline the printed "may".
+#[test]
+fn b026_web_offer_accepts_fencing_and_declines() {
+    use crate::cards::per_card_generated::b026::tests::web_pause_fixture;
+
+    let paused = web_pause_fixture();
+    let id = paused.pending().unwrap().id;
+
+    // The post-work sequence presents the offer with the fencing hints.
+    let offer = post_work_sequence_offer(&paused, id).expect("B026 must be presented");
+    assert_eq!(offer["type"], "b026_fences");
+    assert_eq!(offer["source_card"], "B026");
+    assert_eq!(offer["decision_id"], id);
+    assert!(offer["hints"]["remaining_segments"].is_number());
+
+    // Only the current decision and a fencing detail are accepted.
+    assert!(b026_answer(&json!({"decision_id": id + 1, "detail": null}), id).is_err());
+    assert!(b026_answer(&json!({"decision_id": id, "detail": "None"}), id).is_err());
+
+    // Declining keeps the printed "may": no fence, no wood.
+    let declined = b026_answer(&json!({"decision_id": id, "detail": null}), id).unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(declined).unwrap();
+    let owner = &game.public.players[0];
+    assert!(matches!(owner.farm[4].tile, crate::model::Tile::Empty));
+    assert_eq!(owner.supply.wood, 4, "declining pays nothing");
+
+    // Accepting builds the fences at their normal cost, like the native
+    // Build Fences replacement.
+    let accepted = b026_answer(
+        &json!({"decision_id": id, "detail": {"Fence": {"pastures": [[4]]}}}),
+        id,
+    )
+    .unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(accepted).unwrap();
+    let owner = &game.public.players[0];
+    assert!(matches!(
+        owner.farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
+    assert_eq!(owner.supply.wood, 0, "the fences cost their normal 4 wood");
+}
+
 #[test]
 fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {
     use crate::cards::{card_set_for_game, CardKind};
