@@ -93,6 +93,7 @@ python3 scripts/sync_card_ledger.py --check
   2. **必須化**: 対象カードを指定できる fail-closed なAPI、または T3 集約担当による所有者確認が整うまで必須化しない。整った後、report-only 期間で警告がなくなったことを条件に `--check` を必須チェックへ移す。
   3. **自動PR停止**: 必須化後に post-merge の Ledger Sync が no-op であることを確認できたら、`ledger-sync.yml` の自動PR作成を停止する。保険として日次 schedule の check だけ残す。
 - 計測値は [ci-metrics.md](../ci-metrics.md) の「Ledger Sync 変更（#4176）の before/after 観測」に記録する。before は 405 Ledger Sync run/日 + 227 branch CI run/日。
+- 数日観測の記録表、段階2（必須化）の scoped API / T3 集約比較、読み出し時導出の長期案は [ledger-sync-migration-plan.md](../ledger-sync-migration-plan.md) にまとめた。
 
 ## 5. 別のAIへ渡す記録
 
