@@ -3,12 +3,29 @@ name: Pipeline Gates
 # Always run on pull requests: the three Python gates are the pipeline's
 # chapter contract (spec errors: [], catalog audit, blocked-card register).
 # They complete in seconds on stdlib-only Python, so no paths filter and no
-# per-trigger skip logic is warranted. This complements ci.yml (Rust) and the
-# path-filtered bga-card-contract / card-catalog-audit workflows, which only
-# fire when their named files change and therefore never run on src-only PRs.
+# per-trigger skip logic is warranted on pull requests. Pipeline Gates is the
+# single owner of these validators for PRs: bga-card-contract keeps only its
+# builder unit test on pull_request/merge_group and runs the spec validator
+# itself on main pushes; the former card-catalog-audit workflow's unit tests
+# now run here too (2026-12-28 consolidation).
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [main]
+    # Main pushes validate the catalog files that used to belong to the removed
+    # card-catalog-audit workflow; spec files on main are validated by
+    # bga-card-contract's push trigger.
+    paths:
+      - 'docs/card-catalog-ae-*.csv'
+      - 'docs/card-catalog-audit-method.md'
+      - 'docs/card-catalog-official-sources.md'
+      - 'scripts/validate_card_catalog.py'
+      - 'scripts/card_verification_blockers.py'
+      - 'docs/card-verification-blockers.json'
+      - 'tests/test_card_catalog_validator.py'
+      - 'tests/test_card_verification_blockers.py'
+      - '.github/workflows/pipeline-gates.yml'
   workflow_dispatch:
 
 permissions:
@@ -31,3 +48,7 @@ jobs:
         run: python3 scripts/card_verification_blockers.py
       - name: Card catalog audit
         run: python3 scripts/validate_card_catalog.py --report "$RUNNER_TEMP/card-catalog-audit-report.json"
+      - name: Card catalog and blocker unit tests
+        run: |
+          python3 -m unittest discover -s tests -p test_card_catalog_validator.py -v
+          python3 -m unittest discover -s tests -p test_card_verification_blockers.py -v

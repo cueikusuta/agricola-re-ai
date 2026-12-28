@@ -2,6 +2,7 @@ name: BGA Card Spec Contract
 
 on:
   merge_group:
+  workflow_dispatch:
   pull_request:
     paths:
       - "data/bga-card-specs/**"
@@ -41,7 +42,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
+      # Pipeline Gates always runs this same validator on pull_request and
+      # merge_group, so only main pushes need it here (2026-12-28).
       - name: Validate BGA card-spec coverage and references
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
         run: python3 scripts/validate_bga_card_specs.py
       - name: Check builder reproducibility against committed snapshots
         run: python3 -m unittest discover -s tests -p "test_bga_card_specs_builder.py" -v
