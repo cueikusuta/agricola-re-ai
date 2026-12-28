@@ -20,7 +20,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: rust-ci-${{ github.event.pull_request.number || github.ref }}
+  group: rust-ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -480,8 +480,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$MAIN_PUSH" == true && "$RUST" == true ]]; then
+            validation_scope=main-unit-only
+          elif [[ "$RUST" == true ]]; then
+            validation_scope=full
+          elif [[ "$DATA_SPECS" == true ]]; then
+            validation_scope=data-specs-only
+          else
+            validation_scope=docs-only
+          fi
           echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
           echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION benchmark=$PERFORMANCE"
+          echo "validation_scope=$validation_scope"
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            echo "validation_scope=$validation_scope" >> "$GITHUB_STEP_SUMMARY"
+          fi
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             if [[ "$LINT" != success ]]; then
