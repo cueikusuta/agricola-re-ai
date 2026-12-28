@@ -191,3 +191,45 @@ fn last_worker_harvest_previews_the_same_plow_without_committing() {
     assert_eq!(g.public.players[0].fields(), 1);
     Game::load_json(&g.save_json().unwrap()).unwrap();
 }
+
+#[test]
+fn a017_real_saved_game_use_must_match_logged_replay() {
+    // ready() deals the canonical definition in the test set, then plays
+    // eight genuine logged placements to reach the one-sheep market.
+    let mut game = ready();
+    let Transition::Paused(offer) = game.apply_with_decisions(sheep()).unwrap() else {
+        panic!("A017 must offer the extra field");
+    };
+    assert!(matches!(
+        offer.kind,
+        PendingKind::PlowFields {
+            ref source_card,
+            amount: 1,
+            once_per_game: true,
+            ..
+        } if source_card == "A017"
+    ));
+    for (site_indices, fields) in [(vec![0], 1), (vec![], 0)] {
+        let mut resolved = game.clone();
+        assert_eq!(
+            resolved
+                .resolve_pending_and_resume(PendingResolution::PlowFields { site_indices })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(resolved.public.players[0].fields(), fields);
+        assert_eq!(resolved.public.players[0].animal_count(Animal::Sheep), 1);
+        assert_eq!(resolved.public.card_uses_game.get("A017"), Some(&1));
+        assert_eq!(
+            Game::load_json(&resolved.save_json().unwrap()).unwrap().public,
+            resolved.public
+        );
+
+        let mut forged = resolved.clone();
+        assert_eq!(forged.public.card_uses_game.remove("A017"), Some(1));
+        assert_eq!(forged.state_hash(), resolved.state_hash());
+        assert_ne!(forged.integrity_hash(), resolved.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved A017 game use"), "{error}");
+    }
+}
