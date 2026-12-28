@@ -51,6 +51,8 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --pr "${{ github.event.pull_request.number }}" \
             --expected-head "${{ github.event.pull_request.head.sha }}" \
+            --expected-base-sha "${{ github.event.pull_request.base.sha }}" \
+            --expected-base-ref "${{ github.event.pull_request.base.ref }}" \
             --github-output "$GITHUB_OUTPUT"
       - name: Run Python tests and check collection
         run: python3 scripts/run_script_tests.py -v --profile "${{ steps.select.outputs.profile || 'full' }}"

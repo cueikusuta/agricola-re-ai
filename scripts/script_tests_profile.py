@@ -30,6 +30,9 @@ def classify_profile(changed_files: list[str]) -> tuple[str, list[str]]:
     files = [path.strip().replace("\\", "/") for path in changed_files if path.strip()]
     if not files:
         return "full", ["no changed files"]
+    malformed = sorted({path for path in files if any(ch in path for ch in "\r\n\0")})
+    if malformed:
+        return "full", [json.dumps(path) for path in malformed]
     outside = sorted(
         path
         for path in files
@@ -45,24 +48,43 @@ def _gh_json(*args: str):
     return json.loads(output or "null")
 
 
-def _gh_files(repo: str, pr: int) -> list[str]:
+def _gh_entries(repo: str, pr: int) -> list[dict]:
     pages = _gh_json("api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr}/files?per_page=100")
     if isinstance(pages, dict):
         pages = [pages]
     if not isinstance(pages, list):
         raise ValueError("unexpected files API response")
-    files: list[str] = []
+    entries: list[dict] = []
     for page in pages:
         if not isinstance(page, list):
             raise ValueError("unexpected files API page")
         for item in page:
             if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
                 raise ValueError("unexpected files API item")
-            files.append(item["filename"])
-    return files
+            previous = item.get("previous_filename")
+            if previous is not None and not isinstance(previous, str):
+                raise ValueError("unexpected files API previous_filename")
+            entries.append(item)
+    return entries
 
 
-def resolve_profile(repo: str, pr: int, expected_head: str) -> tuple[str, str]:
+def _changed_paths(entries: list[dict]) -> list[str]:
+    paths: list[str] = []
+    for item in entries:
+        previous = item.get("previous_filename")
+        if previous:
+            paths.append(previous)
+        paths.append(item["filename"])
+    return paths
+
+
+def resolve_profile(
+    repo: str,
+    pr: int,
+    expected_head: str,
+    expected_base_sha: str,
+    expected_base_ref: str,
+) -> tuple[str, str]:
     try:
         before = _gh_json("api", f"repos/{repo}/pulls/{pr}")
         if not isinstance(before, dict):
@@ -70,18 +92,29 @@ def resolve_profile(repo: str, pr: int, expected_head: str) -> tuple[str, str]:
         head_before = (before.get("head") or {}).get("sha") or ""
         if head_before != expected_head:
             return "full", f"PR head mismatch before fetching files ({head_before or 'missing'})"
+        base_before = before.get("base") or {}
+        base_sha_before = base_before.get("sha") or ""
+        base_ref_before = base_before.get("ref") or ""
+        if base_sha_before != expected_base_sha or base_ref_before != expected_base_ref:
+            return "full", "PR base mismatch before fetching files"
         changed_files = before.get("changed_files")
         if not isinstance(changed_files, int) or changed_files <= 0:
             return "full", f"PR metadata has no positive changed_files count ({changed_files!r})"
-        files = _gh_files(repo, pr)
-        if len(files) != changed_files:
-            return "full", f"files API returned {len(files)} of {changed_files} changed files"
+        entries = _gh_entries(repo, pr)
+        if len(entries) != changed_files:
+            return "full", f"files API returned {len(entries)} of {changed_files} changed files"
+        files = _changed_paths(entries)
         after = _gh_json("api", f"repos/{repo}/pulls/{pr}")
         if not isinstance(after, dict):
             return "full", "unexpected PR metadata response after files fetch"
         head_after = (after.get("head") or {}).get("sha") or ""
         if head_after != expected_head:
             return "full", f"PR head mismatch after fetching files ({head_after or 'missing'})"
+        base_after = after.get("base") or {}
+        base_sha_after = base_after.get("sha") or ""
+        base_ref_after = base_after.get("ref") or ""
+        if base_sha_after != expected_base_sha or base_ref_after != expected_base_ref:
+            return "full", "PR base mismatch after fetching files"
         if after.get("changed_files") != changed_files:
             return "full", "PR changed_files count changed while fetching files"
     except Exception as exc:
@@ -97,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", help="owner/repo")
     parser.add_argument("--pr", type=int, help="pull request number")
     parser.add_argument("--expected-head", help="expected PR head SHA")
+    parser.add_argument("--expected-base-sha", help="expected PR base SHA")
+    parser.add_argument("--expected-base-ref", help="expected PR base ref")
     parser.add_argument("--github-output", type=Path, help="append step outputs here")
     parser.add_argument("--changed-files-file", type=Path, help="local file listing paths (tests)")
     parser.add_argument("--json", action="store_true")
@@ -105,16 +140,28 @@ def main(argv: list[str] | None = None) -> int:
         files = args.changed_files_file.read_text(encoding="utf-8").splitlines()
         profile, reason = classify_profile(files)
     else:
-        if not (args.repo and args.pr is not None and args.expected_head):
-            parser.error("--repo, --pr, and --expected-head are required")
-        profile, reason = resolve_profile(args.repo, args.pr, args.expected_head)
-    print(f"script-tests profile={profile} reason={reason or 'card allowlist only'}")
+        if not (
+            args.repo
+            and args.pr is not None
+            and args.expected_head
+            and args.expected_base_sha
+            and args.expected_base_ref
+        ):
+            parser.error(
+                "--repo, --pr, --expected-head, --expected-base-sha, and --expected-base-ref are required"
+            )
+        profile, reason = resolve_profile(
+            args.repo, args.pr, args.expected_head, args.expected_base_sha, args.expected_base_ref
+        )
+    log_reason = reason or "card allowlist only"
+    print(json.dumps({"profile": profile, "reason": log_reason}, ensure_ascii=False))
     if args.github_output is not None:
+        # Only the strict enum is written as a step output. Free-form reasons
+        # may contain repository paths or exception text and stay in the log.
         with args.github_output.open("a", encoding="utf-8") as handle:
             handle.write(f"profile={profile}\n")
-            handle.write(f"reason={reason}\n")
     if args.json:
-        print(json.dumps({"profile": profile, "reason": reason}, ensure_ascii=False))
+        print(json.dumps({"profile": profile, "reason": log_reason}, ensure_ascii=False))
     return 0
 
 

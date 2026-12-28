@@ -9,6 +9,7 @@ from unittest import mock
 from scripts.script_tests_profile import CARD_PATH_PATTERNS, classify_profile, main, resolve_profile
 
 HEAD = "a" * 40
+BASE = "c" * 40
 
 
 class ClassifyProfileTests(unittest.TestCase):
@@ -40,9 +41,15 @@ class ClassifyProfileTests(unittest.TestCase):
                 self.assertEqual(profile, "full")
                 self.assertTrue(outside)
 
-    def test_empty_file_list_falls_back_to_full(self):
+    def test_empty_or_malformed_file_list_falls_back_to_full(self):
         self.assertEqual(classify_profile([]), ("full", ["no changed files"]))
         self.assertEqual(classify_profile(["", "  "]), ("full", ["no changed files"]))
+        for bad in ("data/bga-card-specs/E080.json\nprofile=card", "data/bad\rname", "data/nul\x00name"):
+            with self.subTest(path=bad):
+                profile, outside = classify_profile([bad])
+                self.assertEqual(profile, "full")
+                self.assertTrue(outside)
+                self.assertNotIn("\n", json.dumps(outside))
 
     def test_allowlist_does_not_cover_scripts_or_workflows(self):
         for pattern in CARD_PATH_PATTERNS:
@@ -50,58 +57,94 @@ class ClassifyProfileTests(unittest.TestCase):
 
 
 class ResolveProfileTests(unittest.TestCase):
-    def _patch(self, meta_before, files, meta_after=None):
+    def _patch(self, meta_before, entries, meta_after=None):
         meta_after = meta_after or meta_before
+        state = {"calls": 0}
 
         def fake_check_output(command, *args, **kwargs):
             joined = " ".join(command)
             if "/files" in joined:
-                return json.dumps(files)
-            ResolveProfileTests.calls += 1
-            return json.dumps(meta_before if ResolveProfileTests.calls == 1 else meta_after)
+                return json.dumps(entries)
+            state["calls"] += 1
+            return json.dumps(meta_before if state["calls"] == 1 else meta_after)
 
         return mock.patch.object(subprocess, "check_output", side_effect=fake_check_output)
 
-    def setUp(self):
-        ResolveProfileTests.calls = 0
+    @staticmethod
+    def _meta(head=HEAD, base_sha=BASE, base_ref="main", count=1):
+        return {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": base_ref},
+            "changed_files": count,
+        }
 
-    def test_card_profile_requires_complete_matching_file_listing(self):
-        meta = {"head": {"sha": HEAD}, "changed_files": 1}
-        with self._patch(meta, [[{"filename": "data/bga-card-specs/E080.json"}]]):
-            self.assertEqual(resolve_profile("o/r", 7, HEAD), ("card", ""))
+    def test_card_profile_requires_complete_matching_head_and_base(self):
+        with self._patch(self._meta(), [[{"filename": "data/bga-card-specs/E080.json"}]]):
+            self.assertEqual(resolve_profile("o/r", 7, HEAD, BASE, "main"), ("card", ""))
 
-    def test_head_mismatch_and_count_mismatch_fall_back_to_full(self):
-        good = {"head": {"sha": HEAD}, "changed_files": 2}
+    def test_identity_and_count_mismatches_fall_back_to_full(self):
+        card_entry = [[{"filename": "data/x.json"}]]
         cases = [
-            ({"head": {"sha": "b" * 40}, "changed_files": 2}, [[{"filename": "data/x.json"}]]),
-            (good, [[{"filename": "data/x.json"}]]),
-            ({"head": {"sha": HEAD}, "changed_files": 0}, []),
-            (good, [[{"filename": "data/x.json"}]], {"head": {"sha": "b" * 40}, "changed_files": 2}),
-            (good, [[{"filename": "data/x.json"}, {"filename": "y.json"}]], {"head": {"sha": HEAD}, "changed_files": 1}),
+            (self._meta(head="b" * 40), card_entry, self._meta()),
+            (self._meta(base_sha="d" * 40), card_entry, self._meta()),
+            (self._meta(base_ref="release"), card_entry, self._meta()),
+            (self._meta(count=2), card_entry, self._meta(count=2)),
+            (self._meta(count=0), [], self._meta(count=0)),
+            (self._meta(), card_entry, self._meta(head="b" * 40)),
+            (self._meta(), card_entry, self._meta(base_sha="d" * 40)),
+            (self._meta(), card_entry, self._meta(count=3)),
         ]
-        for case in cases:
-            meta_before, files = case[0], case[1]
-            meta_after = case[2] if len(case) > 2 else meta_before
-            ResolveProfileTests.calls = 0
-            with self.subTest(case=case), self._patch(meta_before, files, meta_after):
-                profile, reason = resolve_profile("o/r", 7, HEAD)
-                self.assertEqual(profile, "full")
-                self.assertTrue(reason)
+        for meta_before, entries, meta_after in cases:
+            with self.subTest(meta_before=meta_before, meta_after=meta_after):
+                with self._patch(meta_before, entries, meta_after):
+                    profile, reason = resolve_profile("o/r", 7, HEAD, BASE, "main")
+                    self.assertEqual(profile, "full")
+                    self.assertTrue(reason)
+
+    def test_rename_from_outside_the_allowlist_falls_back_to_full(self):
+        entries = [[{
+            "filename": "data/bga-card-specs/E080.json",
+            "previous_filename": "docs/notes.md",
+            "status": "renamed",
+        }]]
+        with self._patch(self._meta(), entries):
+            profile, reason = resolve_profile("o/r", 7, HEAD, BASE, "main")
+        self.assertEqual(profile, "full")
+        self.assertIn("docs/notes.md", reason)
+
+    def test_rename_inside_the_allowlist_stays_card(self):
+        entries = [[{
+            "filename": "data/bga-card-specs/E080.json",
+            "previous_filename": "data/bga-card-specs/E080-old.json",
+            "status": "renamed",
+        }]]
+        with self._patch(self._meta(), entries):
+            self.assertEqual(resolve_profile("o/r", 7, HEAD, BASE, "main"), ("card", ""))
 
     def test_api_error_falls_back_to_full(self):
         with mock.patch.object(subprocess, "check_output", side_effect=RuntimeError("api down")):
-            profile, reason = resolve_profile("o/r", 7, HEAD)
+            profile, reason = resolve_profile("o/r", 7, HEAD, BASE, "main")
         self.assertEqual(profile, "full")
         self.assertIn("RuntimeError", reason)
 
-    def test_cli_writes_profile_output(self):
+    def test_cli_writes_only_the_profile_enum_to_step_output(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base = Path(temp_dir)
             changed = base / "files.txt"
             changed.write_text("src/cards/per_card/e080.rs\n", encoding="utf-8")
             output = base / "out.txt"
             self.assertEqual(main(["--changed-files-file", str(changed), "--github-output", str(output)]), 0)
-            self.assertIn("profile=card", output.read_text(encoding="utf-8"))
+            lines = output.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(lines, ["profile=card"])
+
+    def test_cli_does_not_forward_newline_paths_to_step_output(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            changed = base / "files.txt"
+            changed.write_text("data/bad\nprofile=card\n", encoding="utf-8")
+            output = base / "out.txt"
+            self.assertEqual(main(["--changed-files-file", str(changed), "--github-output", str(output)]), 0)
+            self.assertEqual(output.read_text(encoding="utf-8").splitlines(), ["profile=full"])
 
 
 if __name__ == "__main__":
