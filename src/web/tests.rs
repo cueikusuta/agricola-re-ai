@@ -12915,6 +12915,18 @@ fn c060_web_real_before_bake_save_and_replay() {
         ),
         (Space::ClayPit, Detail::None),
         (Space::GrainSeeds, Detail::None),
+        // Playing C060 returned the Clay Oven. Buy a Fireplace in round 7
+        // so declining the Stone Oven still leaves a legal bake.
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
     ] {
         game.apply(Action { space, detail }).unwrap();
         let space = if game.public.used.contains(&Space::Forest) {
@@ -12928,6 +12940,10 @@ fn c060_web_real_before_bake_save_and_replay() {
         })
         .unwrap();
     }
+    let owner = &game.public.players[0];
+    assert!(owner.improvements.contains(&Improvement::Fireplace2));
+    assert!(!owner.improvements.contains(&Improvement::ClayOven));
+    let grain = owner.supply.grain;
     game.apply_with_decisions(Action {
         space: Space::GrainUtilization,
         detail: Detail::Sow {
@@ -12958,6 +12974,7 @@ fn c060_web_real_before_bake_save_and_replay() {
         replay
             .import_save(&restored.export_save().unwrap())
             .unwrap();
+        assert_eq!(replay.game.public.players[0].supply.grain, grain - 1);
         assert_eq!(replay.game.public, restored.game.public);
         assert_eq!(
             replay.game.public.players[0]
