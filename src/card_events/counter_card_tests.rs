@@ -2449,7 +2449,10 @@ fn b055_organic_food_reserve_matches_logged_replay_before_and_after_draw() {
     // Harvest feeding is ordinary; it may change food but not the card reserve.
     play(&mut game, Space::Fishing, Detail::None);
     assert_eq!(count(&game), 2, "rival Fishing leaves reserve unchanged");
-    assert_eq!(game.public.active_player, 0, "ClayPit belongs to B055 owner");
+    assert_eq!(
+        game.public.active_player, 0,
+        "ClayPit belongs to B055 owner"
+    );
     play(&mut game, Space::ClayPit, Detail::None);
     assert_eq!(count(&game), 2, "non-renovation ClayPit cannot restock");
     play(&mut game, Space::DayLaborer, Detail::None);
