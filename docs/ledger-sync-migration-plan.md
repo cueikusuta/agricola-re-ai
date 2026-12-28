@@ -109,4 +109,4 @@ gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
 
 ### 結論
 
-長期案は有力だが、`implementation_status` の書き戻しはカード受入・検証・レポートの広い範囲に組み込まれており、直ちに置き換えるものではない。まず段階1の観測と段階2のスコープ付き必須化で自動PRのコストを抑え、並行して導出APIのプロトタイプを別PRで検証するのが現実的。
+長期案は有力だが、`implementation_status` の書き戻しはカード受入・検証・レポートの広い範囲に組み込まれており、直ちに置き換えるものではない。まず段階1の観測と段階2のスコープ付き必須化で自動PRのコストを抑え、並行して導出APIのプロトタイプを別PRで検証するのが現実的。標本検証の結果は [ledger-sync-derivation-prototype.md](ledger-sync-derivation-prototype.md) を参照。
