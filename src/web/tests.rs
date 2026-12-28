@@ -13935,7 +13935,9 @@ fn b137_web_owner_answers_the_animal_placement() {
             additional_action_space_enabled: false,
         })
         .unwrap();
-        session.game.public.players[0].played_cards.push("B137".into());
+        session.game.public.players[0]
+            .played_cards
+            .push("B137".into());
         session.game.pending = Some(PendingDecision {
             id: 7001,
             player: 0,
@@ -13990,5 +13992,8 @@ fn b137_web_owner_answers_the_animal_placement() {
         .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_index}))
         .unwrap();
     assert!(returned.game.pending().is_none());
-    assert_eq!(returned.game.public.players[0].animal_count(Animal::Boar), 0);
+    assert_eq!(
+        returned.game.public.players[0].animal_count(Animal::Boar),
+        0
+    );
 }
