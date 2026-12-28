@@ -617,14 +617,13 @@ mod tests {
         work(&mut game, 0, Space::Grove, Detail::None);
         work(&mut game, 1, Space::Hollow, Detail::None);
         work(&mut game, 2, Space::Fishing, Detail::None);
-        if game.public.round == 6 { return; } // probe
-
         // The whole game validates and round-trips through a save. (No
         // event replay here: the fixture seeds supplies directly, which a
         // from-log replay -- starting at the construction state -- cannot
         // reproduce; the settle gains themselves run inside the ordinary
         // apply funnel that replay also drives.)
         game.validate().expect("integrated A144 game stays valid");
+        if game.public.round == 6 { return; } // probe
         let saved = game.save_json().expect("save");
         assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
     }
