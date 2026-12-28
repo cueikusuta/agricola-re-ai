@@ -4774,10 +4774,7 @@ impl Game {
             }
             (
                 PendingKind::DiscountedImprovementAction {
-                    options,
-                    discount,
-                    trigger_space,
-                    ..
+                    options, discount, ..
                 },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {
@@ -4988,9 +4985,7 @@ impl Game {
                             card_id,
                             num_players,
                         )
-                        .map_err(|e| e.to_string())?;
-                        self.open_granted_on_play_bake(pending, owner, card_id, *trigger_space)?;
-                        Ok(())
+                        .map_err(|e| e.to_string())
                     }
                 }
             }
