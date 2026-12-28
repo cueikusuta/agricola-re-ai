@@ -2170,9 +2170,7 @@ fn spend_resource_answer(
         None => return Err("purchase or decline".into()),
     };
     match option_index {
-        Some(index) if index >= option_count => {
-            Err("spend_resource option is not offered".into())
-        }
+        Some(index) if index >= option_count => Err("spend_resource option is not offered".into()),
         None if !optional => Err("cannot decline mandatory spend_resource decision".into()),
         _ => Ok(PendingResolution::SpendResource { option_index }),
     }
@@ -2656,7 +2654,9 @@ impl Session {
                 PendingResolution::ChooseTriggerOrder { chosen_order }
             }
             Some("spend_resource") => {
-                let pending = game.pending().ok_or("spend_resource の選択がありません。")?;
+                let pending = game
+                    .pending()
+                    .ok_or("spend_resource の選択がありません。")?;
                 let PendingKind::SpendResource {
                     options, optional, ..
                 } = &pending.kind

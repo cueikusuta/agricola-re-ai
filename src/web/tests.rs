@@ -13257,7 +13257,10 @@ fn spend_resource_web_offer_accepts_and_declines() {
             }))
             .unwrap();
         let owner = &branch.game.public.players[0];
-        assert_eq!(owner.supply.food, food, "3 stock + 1 fishing gain - payment");
+        assert_eq!(
+            owner.supply.food, food,
+            "3 stock + 1 fishing gain - payment"
+        );
         assert_eq!(owner.supply.grain, grain);
         assert_eq!(owner.supply.vegetable, vegetable);
         assert!(!branch.game.has_pending());
@@ -13317,7 +13320,10 @@ fn spend_resource_web_direct_pending_answer() {
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "spend_resource");
     assert_eq!(offer["source_card"], "D073");
-    assert_eq!(offer["decision_id"].as_u64(), Some(session.game.pending().unwrap().id));
+    assert_eq!(
+        offer["decision_id"].as_u64(),
+        Some(session.game.pending().unwrap().id)
+    );
     let id = offer["decision_id"].as_u64().unwrap();
     let before = session.game.public.clone();
     for invalid in [
@@ -13338,7 +13344,10 @@ fn spend_resource_web_direct_pending_answer() {
             }))
             .unwrap();
         let owner = &branch.game.public.players[0];
-        assert_eq!(owner.supply.food, food, "3 stock + 1 fishing gain - payment");
+        assert_eq!(
+            owner.supply.food, food,
+            "3 stock + 1 fishing gain - payment"
+        );
         assert_eq!(owner.supply.grain, grain);
         assert!(!branch.game.has_pending());
     }
