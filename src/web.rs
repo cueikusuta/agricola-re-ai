@@ -6145,7 +6145,10 @@ impl Session {
             });
             return Ok(());
         }
-        if projection.pending().is_some_and(generic_spend_resource_pending) {
+        if projection
+            .pending()
+            .is_some_and(generic_spend_resource_pending)
+        {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("spend-resource choice could not be reproduced".into());
