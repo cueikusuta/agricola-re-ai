@@ -13313,6 +13313,9 @@ fn e106_web_decline_keeps_stock_and_closes_the_offer() {
         .resolve_decision(&json!({"decision_id": id, "sell": {}}))
         .unwrap();
     assert_eq!(session.game.public.players[0].supply.get(Good::Wood), 2);
-    assert_eq!(session.game.public.players[0].supply.get(Good::Food), food_before);
+    assert_eq!(
+        session.game.public.players[0].supply.get(Good::Food),
+        food_before
+    );
     assert!(!session.game.has_pending());
 }
