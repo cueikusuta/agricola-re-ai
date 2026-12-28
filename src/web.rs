@@ -2958,6 +2958,8 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_ale_benches_offer(pending)
             || crate::returning_home::is_d102_return_stable_offer(pending)
             || crate::returning_home::is_d102_minor_child(pending)
+            || (pending.player == 0
+                && crate::returning_home::is_returning_home_choice_offer(pending))
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
         {

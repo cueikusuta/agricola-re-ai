@@ -4043,8 +4043,6 @@ impl Game {
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
                     || (pending.player == 0
-                        && crate::returning_home::is_returning_home_choice_offer(pending))
-                    || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
