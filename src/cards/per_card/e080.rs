@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(json["crop"], "stone");
         assert_eq!(json["cell"], cell);
         assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), stone);
-        sow(&mut p, &[stone.clone()]).expect("E080 stone sow resolves");
+        sow(&mut p, std::slice::from_ref(&stone)).expect("E080 stone sow resolves");
         assert_eq!(p.supply.stone, 0);
         assert_eq!(p.supply.grain, 1, "sowing stone never touches grain");
         assert_eq!(p.supply.vegetable, 1, "sowing stone never touches vegetables");
