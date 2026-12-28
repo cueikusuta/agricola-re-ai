@@ -11661,10 +11661,39 @@ fn c138_real_web_nonfinal_choice_and_native_pending_save() {
     let mut replay = Session::new(session.game.config.clone()).unwrap();
     replay.import_save(&saved).unwrap();
     assert_eq!(replay.view()["decision"], offer);
-    replay
-        .resolve_decision(&json!({"decision_id":offer["decision_id"],"choice":"grain"}))
-        .unwrap();
-    assert_eq!(replay.game.public.players[0].supply.grain, before + 1);
+    let id = offer["decision_id"].as_u64().unwrap();
+    for invalid in [
+        json!({"decision_id":id+1,"choice":"none"}),
+        json!({"decision_id":id,"choice":"buy_sheep"}),
+        json!({"decision_id":id}),
+        json!({"decision_id":id,"c060_build":null}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.export_save().unwrap(), saved);
+        assert_eq!(session.view()["decision"], offer);
+    }
+    let options = offer["options"].as_array().unwrap();
+    assert_eq!(options.len(), 4);
+    for choice in options
+        .iter()
+        .map(|option| option["choice"].as_str().unwrap())
+        .chain(["none"])
+    {
+        let input = json!({"decision_id":id,"choice":choice});
+        let mut branch = session.clone();
+        branch.resolve_decision(&input).unwrap();
+        assert_eq!(
+            branch.game.public.players[0].supply.grain,
+            before + u32::from(choice == "grain")
+        );
+        let mut restored = replay.clone();
+        restored.resolve_decision(&input).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
 }
 
 #[test]
@@ -11726,12 +11755,14 @@ fn c138_real_web_final_worker_all_choices_precede_manual_harvest() {
     assert_eq!(offer["type"], "c138_day_laborer_choice");
     assert_eq!(offer["options"].as_array().unwrap().len(), 4);
     let id = offer["decision_id"].as_u64().unwrap();
+    let before_answer = session.game.save_json().unwrap();
     for invalid in [
         json!({"decision_id":id+1,"choice":"none"}),
         json!({"decision_id":id,"choice":"buy_sheep"}),
         json!({"decision_id":id}),
     ] {
         assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before_answer);
         assert_eq!(session.view()["decision"], offer);
     }
     for (choice, animal, cost) in [
@@ -12805,13 +12836,27 @@ fn c060_web_before_bake_offer_builds_and_declines() {
     assert_eq!(view["options"], json!(["clay_oven", "stone_oven"]));
     let id = view["decision_id"].as_u64().unwrap();
 
-    let mut accept = session.clone();
-    accept
-        .resolve_decision(&json!({"decision_id": id, "c060_build": "clay_oven"}))
-        .unwrap();
-    assert!(accept.game.public.players[0]
-        .improvements
-        .contains(&Improvement::ClayOven));
+    let before = session.game.save_json().unwrap();
+    for invalid in [
+        json!({"decision_id":id+1,"c060_build":null}),
+        json!({"decision_id":id}),
+        json!({"decision_id":id,"c060_build":false}),
+        json!({"decision_id":id,"c060_build":"fireplace"}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before);
+        assert_eq!(session.view()["decision"], view);
+    }
+    for (key, oven) in [
+        ("clay_oven", Improvement::ClayOven),
+        ("stone_oven", Improvement::StoneOven),
+    ] {
+        let mut accept = session.clone();
+        accept
+            .resolve_decision(&json!({"decision_id": id, "c060_build": key}))
+            .unwrap();
+        assert!(accept.game.public.players[0].improvements.contains(&oven));
+    }
 
     let mut decline = session.clone();
     decline
@@ -12821,6 +12866,123 @@ fn c060_web_before_bake_offer_builds_and_declines() {
         .improvements
         .contains(&Improvement::ClayOven));
     assert!(decline.game.public.players[0].supply.food > 0);
+}
+
+#[test]
+fn c060_web_real_before_bake_save_and_replay() {
+    use crate::cards::{card_set_for_game, per_card_generated::c060::card_definition, CardKind};
+
+    let mut set = card_set_for_game(2, true);
+    if set.definition("C060").is_none() {
+        set.definitions.push(card_definition());
+    }
+    set.definitions.sort_by_key(|card| card.id != "C060");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 3600,
+        additional_action_space_enabled: true,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0).unwrap();
+    for (space, detail) in [
+        (Space::ResourceMarket, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::ResourceMarket, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::ClayOven,
+                instant_bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "C060".into(),
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        // Playing C060 returned the Clay Oven. Buy a Fireplace in round 7
+        // so declining the Stone Oven still leaves a legal bake.
+        (Space::ClayPit, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+        (Space::ClayPit, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+        let space = if game.public.used.contains(&Space::Forest) {
+            Space::Fishing
+        } else {
+            Space::Forest
+        };
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    let owner = &game.public.players[0];
+    assert!(owner.improvements.contains(&Improvement::Fireplace2));
+    assert!(!owner.improvements.contains(&Improvement::ClayOven));
+    let grain = owner.supply.grain;
+    game.apply_with_decisions(Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        },
+    })
+    .unwrap();
+    let mut session = Session::new(config.clone()).unwrap();
+    session.game = game;
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c060_before_bake_build");
+    assert_eq!(offer["options"], json!(["stone_oven"]));
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.export_save().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"c060_build":"clay_oven"}))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+    for build in [json!("stone_oven"), Value::Null] {
+        let mut restored = Session::new(config.clone()).unwrap();
+        restored.import_save(&saved).unwrap();
+        assert_eq!(restored.view()["decision"], offer);
+        restored
+            .resolve_decision(&json!({"decision_id":id,"c060_build":build}))
+            .unwrap();
+        let mut replay = Session::new(config.clone()).unwrap();
+        replay
+            .import_save(&restored.export_save().unwrap())
+            .unwrap();
+        assert_eq!(replay.game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(replay.game.public, restored.game.public);
+        assert_eq!(
+            replay.game.public.players[0]
+                .improvements
+                .contains(&Improvement::StoneOven),
+            !build.is_null()
+        );
+    }
 }
 
 #[test]

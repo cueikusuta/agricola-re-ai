@@ -32,9 +32,11 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
+mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
+use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
@@ -1888,95 +1890,6 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
         "wood_cost": wood_cost,
         "trigger_space": trigger_space,
     }))
-}
-
-fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
-    if pending.player != 0 {
-        return None;
-    }
-    let PendingKind::Custom {
-        source_card,
-        payload,
-    } = &pending.kind
-    else {
-        return None;
-    };
-    if source_card != "C060"
-        || payload.get("type").and_then(Value::as_str) != Some("c060_before_bake_build")
-    {
-        return None;
-    }
-    let options: Vec<Improvement> = serde_json::from_value(payload.get("options")?.clone()).ok()?;
-    let options: Vec<&str> = options
-        .iter()
-        .filter_map(|improvement| match improvement {
-            Improvement::ClayOven => Some("clay_oven"),
-            Improvement::StoneOven => Some("stone_oven"),
-            _ => None,
-        })
-        .collect();
-    Some(json!({
-        "type": "c060_before_bake_build",
-        "decision_id": id,
-        "source_card": "C060",
-        "options": options,
-    }))
-}
-
-fn c138_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
-    if pending.player != 0 || !pending.is_c138_day_laborer_offer() {
-        return None;
-    }
-    let PendingKind::Custom { payload, .. } = &pending.kind else {
-        return None;
-    };
-    let mut options = Vec::new();
-    for (choice, flag, amount, cost) in [
-        ("sheep", "can_sheep", "sheep_amount", None),
-        ("grain", "can_grain", "grain_amount", None),
-        ("buy_boar", "can_boar", "", Some("boar_food")),
-        ("buy_cattle", "can_cattle", "", Some("cattle_food")),
-    ] {
-        if payload[flag] == true {
-            let amount = if amount.is_empty() {
-                1
-            } else {
-                payload[amount].as_u64()?
-            };
-            let food = match cost {
-                Some(key) => payload[key].as_u64()?,
-                None => 0,
-            };
-            options.push(json!({"choice":choice,"amount":amount,"food":food}));
-        }
-    }
-    Some(json!({
-        "type":"c138_day_laborer_choice",
-        "decision_id":id,
-        "options":options,
-    }))
-}
-
-fn c138_answer(
-    input: &Value,
-    pending: &PendingDecision,
-    id: u64,
-) -> Result<PendingResolution, String> {
-    check_construction_id(input, id)?;
-    let offer = c138_offer(pending, id).ok_or("現在の日雇いの選択ではありません。")?;
-    let choice = input["choice"]
-        .as_str()
-        .ok_or("品物を選ぶか、辞退してください。")?;
-    if choice != "none"
-        && !offer["options"]
-            .as_array()
-            .is_some_and(|options| options.iter().any(|option| option["choice"] == choice))
-    {
-        return Err("提示された選択ではありません。".into());
-    }
-    Ok(PendingResolution::Custom {
-        payload: json!({"choice":choice}),
-    })
 }
 
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -4283,11 +4196,11 @@ impl Session {
                 {
                     build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
-                PendingKind::Custom { .. } if c060_before_bake_offer(pending, pending.id).is_some() => {
-                    c060_before_bake_offer(pending, pending.id).unwrap_or(Value::Null)
+                PendingKind::Custom { .. } if decisions::c060_payload(pending).is_some() => {
+                    c060_before_bake_offer(pending).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
-                PendingKind::Custom { .. } if c138_offer(pending, pending.id).is_some() => {
-                    c138_offer(pending, pending.id).unwrap_or(Value::Null)
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_c138_day_laborer_offer() => {
+                    c138_offer(pending, pending.id).unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -7028,23 +6941,9 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if input.get("c060_build").is_some() {
-            let pending = self
-                .game
-                .pending()
-                .ok_or("現在の陶工の小窯の選択ではありません。")?;
-            if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
-                return Err("現在の陶工の小窯の選択ではありません。".into());
-            }
-            let build = input.get("c060_build").cloned().unwrap_or(Value::Null);
-            if !build.is_null() && !build.is_string() {
-                return Err("陶工の小窯で建てる窯を指定してください。".into());
-            }
+        if let Some(answer) = c060_answer(input, self.game.pending())? {
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: json!({ "build": build }),
-                })?;
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
