@@ -284,6 +284,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterLastAccumulationSpaceBakeBread
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }

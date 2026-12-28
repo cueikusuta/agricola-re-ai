@@ -571,6 +571,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterLastAccumulationSpaceBakeBread
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
@@ -1197,6 +1198,17 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // C025 Steam Machine: the printed gate is exactly "the last action
+        // space used is an accumulation space"; both halves ride engine
+        // predicates (work-quota ordinal and the player-count-aware
+        // accumulation predicate), never a static space list.
+        CardEffect::AfterLastAccumulationSpaceBakeBread => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.worker_is_last
+                && trigger
+                    .space
+                    .is_some_and(|s| s.is_accumulation_space(player_count, true))
         }
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)

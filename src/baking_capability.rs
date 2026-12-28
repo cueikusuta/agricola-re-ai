@@ -416,8 +416,12 @@ pub(crate) fn registered_b130_sibling_pending(
 }
 
 /// Existing A024/B025 boolean bake offers can use held registered ovens.
-/// Bind this Web route to the same actual owner, source and work placement;
-/// it does not enable unrelated legacy grants or nested workerless parents.
+/// C025's boolean offer binds the same route through its own source proof
+/// (played card/effect, actual accumulation trigger space, and the
+/// engine-stamped last-worker context), because it has no Farmland-triggered
+/// generic offer to fall back on. Bind this Web route to the same actual
+/// owner, source and work placement; it does not enable unrelated legacy
+/// grants or nested workerless parents.
 pub(crate) fn registered_legacy_bake_pending(
     game: &crate::model::Game,
     pending: &crate::pending::PendingDecision,
@@ -444,7 +448,13 @@ pub(crate) fn registered_legacy_bake_pending(
     if *player != pending.player
         || completion.action.space != *trigger_space
         || !owner.played_cards.contains(source_card)
-        || !has_owned_minor_baking_slot(game.card_set.card_set(), owner)
+        // C025 does not wait for a registered minor slot the way A024/B025
+        // can: it has no generic Farmland offer, so the C025 arm below
+        // binds owner/effect/space/last-worker proof and only needs the
+        // typed route open (its kernel resolution still picks the correct
+        // registered-vs-physical max bake from the owner's actual ovens).
+        || (source_card != "C025"
+            && !has_owned_minor_baking_slot(game.card_set.card_set(), owner))
         || !can_open_typed_bake_grant(game.card_set.card_set(), owner)
     {
         return false;
@@ -459,6 +469,23 @@ pub(crate) fn registered_legacy_bake_pending(
                     matches!(effect,
                         crate::cards::CardEffect::AfterWorkerSpaceBakeBread { spaces, .. }
                         if spaces.contains(trigger_space))
+                })
+        }
+        "C025" => {
+            // C025-specific source proof (Issue #3454): the pending must be
+            // the owner's genuine Steam Machine grant — played card carrying
+            // the last-accumulation-space effect, an actual accumulation
+            // trigger space for this player count, and the engine-stamped
+            // last-worker proof the executor wrote into the context. This
+            // connects C025 to the shared legacy quote/answer route
+            // (farmland_bake offer, typed pre-harvest preview, CPU default).
+            trigger_space.is_accumulation_space(game.public.players.len(), true)
+                && pending.context["worker_is_last"] == true
+                && card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::AfterLastAccumulationSpaceBakeBread
+                    )
                 })
         }
         "B025" => {
@@ -1548,6 +1575,171 @@ pub(crate) mod tests {
         assert!(game.will_harvest_after_work());
         assert!(game.public.players[owner].improvements.is_empty());
         assert_eq!(game.public.players[owner].supply.grain, 1);
+        game
+    }
+
+    /// Real-play fixture for the C025 canonical route (Issue #3454): the
+    /// owner has played Steam Machine, holds exactly 2 grain entering
+    /// round 7, and is the player to move with the round's last worker
+    /// unplaced. Playing Forest (an accumulation space) as that last
+    /// worker must pause with the C025 Bake Bread decision before the
+    /// round-7 harvest. `registered` picks the owned oven: E064's minor
+    /// slot (1 grain -> 3 food) or a bought Fireplace2 (2 grain -> 4 food).
+    /// Rounds 5-7 are driven by per-seat move queues so the fixture does
+    /// not depend on which seat starts those rounds.
+    pub(crate) fn final_c025_game(owner: usize, registered: bool) -> crate::model::Game {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement, Space};
+        use std::collections::VecDeque;
+
+        let opponent = 1 - owner;
+        let mut set = crate::cards::card_set_for_game(2, true);
+        if registered {
+            set.definitions
+                .push(crate::cards::card_definition("E064").unwrap());
+        }
+        let featured: Vec<&str> = if registered {
+            vec!["C025", "E064"]
+        } else {
+            vec!["C025"]
+        };
+        set.definitions
+            .sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [
+            crate::cards::CardKind::Occupation,
+            crate::cards::CardKind::MinorImprovement,
+        ] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for seat in [owner, opponent] {
+                hands[seat].extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3600,
+                additional_action_space_enabled: true,
+            },
+            set,
+            hands,
+            owner,
+        )
+        .unwrap();
+        for (first, second, detail, opponent_last) in [
+            (
+                Space::Forest,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "C025".into(),
+                },
+                Space::ReedBank,
+            ),
+            (Space::ClayPit, Space::DayLaborer, Detail::None, Space::Forest),
+            (
+                Space::GrainSeeds,
+                Space::DayLaborer,
+                Detail::None,
+                Space::MeetingPlace,
+            ),
+        ] {
+            for (seat, space, detail) in [
+                (owner, first, Detail::None),
+                (opponent, Space::Fishing, Detail::None),
+                (owner, second, detail),
+                (opponent, opponent_last, Detail::None),
+            ] {
+                assert_eq!(game.public.active_player, seat);
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        for (seat, space, detail) in [
+            (opponent, Space::Fishing, Detail::None),
+            (
+                owner,
+                Space::MajorImprovement,
+                if registered {
+                    Detail::PlayMinor {
+                        card_id: "E064".into(),
+                    }
+                } else {
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    }
+                },
+            ),
+            (opponent, Space::Forest, Detail::None),
+        ] {
+            assert_eq!(game.public.active_player, seat);
+            if !registered && seat == owner {
+                // Fixture top-up so the Fireplace2 purchase is affordable
+                // regardless of accumulation draws; the Web tests only
+                // require save/load round-trips from this state.
+                let supply = &mut game.public.players[owner].supply;
+                supply.wood = supply.wood.max(3);
+                supply.clay = supply.clay.max(2);
+                supply.stone = supply.stone.max(1);
+            }
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.active_player, owner);
+        // The owner's round-4 last worker lands on a non-accumulation
+        // space, so C025 must stay silent here.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "C025"));
+
+        let mut owner_q: VecDeque<(Space, Detail)> = VecDeque::new();
+        let mut opponent_q: VecDeque<(Space, Detail)> = VecDeque::new();
+        let mut drive = |game: &mut Game,
+                         owner_q: &mut VecDeque<(Space, Detail)>,
+                         opponent_q: &mut VecDeque<(Space, Detail)>| {
+            loop {
+                let seat = game.public.active_player;
+                let queue = if seat == owner { owner_q } else { opponent_q };
+                let Some((space, detail)) = queue.pop_front() else {
+                    break;
+                };
+                game.apply(Action { space, detail }).unwrap();
+            }
+        };
+        for _ in 0..2 {
+            owner_q.extend([
+                (Space::DayLaborer, Detail::None),
+                (Space::MeetingPlace, Detail::None),
+            ]);
+            opponent_q.extend([
+                (Space::Fishing, Detail::None),
+                (Space::ReedBank, Detail::None),
+            ]);
+            drive(&mut game, &mut owner_q, &mut opponent_q);
+        }
+        assert_eq!(game.public.round, 7);
+        // Round 7: the owner's first worker takes the second grain; the
+        // Forest placement that must trigger C025 is left to the caller.
+        owner_q.push_back((Space::GrainSeeds, Detail::None));
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 7);
+        assert_eq!(game.public.active_player, owner);
+        assert_eq!(game.public.workers_placed[owner], 1);
+        assert_eq!(game.public.players[owner].supply.grain, 2);
+        assert!(game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "C025"));
         game
     }
 
