@@ -21,7 +21,9 @@ on:
       - '.github/workflows/ledger-sync.yml'
   workflow_dispatch:
   workflow_run:
-    workflows: ["BGA Card Spec Contract", "Card and player audits", "Rust CI", "Pipeline Gates", "Script test suites"]
+    # Rust CI is the longest required PR check. Wait for it instead of waking
+    # this workflow once per completed check and multiplying bot runs.
+    workflows: ["Rust CI"]
     branches: [ledger-sync/auto]
     types: [completed]
 

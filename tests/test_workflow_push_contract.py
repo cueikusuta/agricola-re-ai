@@ -46,6 +46,15 @@ class WorkflowPushContract(unittest.TestCase):
             text,
             r"git commit -m ['\"]chore\(fmt\): apply rustfmt \[skip ci\]['\"]",
         )
+        self.assertNotIn("RUSTFMT_AUTOFIX_TOKEN", text)
+
+    def test_every_workflow_declares_concurrency(self):
+        missing = [
+            path.name
+            for path in sorted(WORKFLOW_DIR.glob("*.yml"))
+            if "concurrency:" not in path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual([], missing)
 
     def test_ledger_sync_uses_github_app_token(self):
         text = (WORKFLOW_DIR / "ledger-sync.yml").read_text(encoding="utf-8")
