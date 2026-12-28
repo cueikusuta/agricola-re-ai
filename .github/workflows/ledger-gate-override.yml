@@ -1,19 +1,24 @@
 name: Ledger gate override
 
-# Isolates override-triggered re-evaluation from the required gate workflow so
-# ordinary label changes do not start the required check. This workflow runs
-# the same scope and gate scripts as `ledger-premerge-gate.yml` on override
-# label/comment events and publishes the actual gate result as the required
-# `Ledger pre-merge gate` check run on the PR head through the Checks API.
-# A success is written only when the real gate exits 0 (clean) or 3 (valid
-# override for rc=1 drift); checker errors, stale bases, and failed gates are
-# written as failure.
+# Re-evaluates a ledger override for one PR on explicit workflow_dispatch.
+# Manual dispatch avoids creating a skipped run for every label, edit, or
+# comment event. Run after applying/removing `ledger-sync:override` or editing
+# its override comment:
+#   gh workflow run ledger-gate-override.yml --ref main -f pr_number=<PR>
+# This workflow runs the same scope and gate scripts as
+# `ledger-premerge-gate.yml` and publishes the actual gate result as the
+# required `Ledger pre-merge gate` check run on the PR head through the Checks
+# API. A success is written only when the real gate exits 0 (clean) or 3
+# (valid override for rc=1 drift); checker errors, stale bases, and failed
+# gates are written as failure.
 
 on:
-  pull_request:
-    types: [labeled, unlabeled, edited]
-  issue_comment:
-    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'Pull request number to evaluate'
+        required: true
+        type: number
 
 permissions:
   contents: read
@@ -24,14 +29,9 @@ jobs:
   ledger-gate-override:
     name: Ledger override check
     concurrency:
-      group: ledger-premerge-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: ledger-premerge-gate-${{ github.event.inputs.pr_number }}
       cancel-in-progress: true
-    if: >-
-      vars.LEDGER_PRE_MERGE_REQUIRED == 'true'
-      && ((github.event_name == 'pull_request' && (github.event.label.name == 'ledger-sync:override' || (github.event.action == 'edited' && github.event.changes.base != null)))
-          || (github.event_name == 'issue_comment'
-              && github.event.issue.pull_request != null
-              && contains(github.event.issue.labels.*.name, 'ledger-sync:override')))
+    if: vars.LEDGER_PRE_MERGE_REQUIRED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,17 +39,11 @@ jobs:
         id: identity
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_NUMBER: ${{ github.event.inputs.pr_number }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, .base.sha, .base.ref] | @tsv')"
-            IFS=$'\t' read -r HEAD_SHA BASE_SHA BASE_REF <<< "$data"
-          fi
+          data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, .base.sha, .base.ref] | @tsv')"
+          IFS=$'\t' read -r HEAD_SHA BASE_SHA BASE_REF <<< "$data"
           for value in "$PR_NUMBER" "$HEAD_SHA" "$BASE_SHA" "$BASE_REF"; do
             if [ -z "$value" ]; then
               echo "::error::missing PR identity field"

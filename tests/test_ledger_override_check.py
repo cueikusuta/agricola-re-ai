@@ -177,8 +177,12 @@ class WorkflowContractTests(unittest.TestCase):
             (root / "scripts" / "ledger_override_check.py").read_text(encoding="utf-8"),
         )
         self.assertIn("checks: write", text)
-        self.assertIn("types: [labeled, unlabeled, edited]", text)
-        self.assertIn("github.event.changes.base != null", text)
+        self.assertIn("  workflow_dispatch:", text)
+        self.assertIn("pr_number:", text)
+        self.assertIn("PR_NUMBER: ${{ github.event.inputs.pr_number }}", text)
+        self.assertNotIn("types: [labeled, unlabeled, edited]", text)
+        self.assertNotIn("issue_comment:", text)
+        self.assertNotIn("github.event.changes.base != null", text)
         self.assertIn("    concurrency:", text)
         self.assertNotIn("\nconcurrency:", text)
 
