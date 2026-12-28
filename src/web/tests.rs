@@ -267,6 +267,15 @@ fn c140_web_session(with_c140: bool) -> Session {
         for hand in &mut session.game.cards.hands {
             hand.retain(|id| id != "C140");
         }
+        for zone in session.game.cards.discarded.values_mut() {
+            zone.retain(|id| id != "C140");
+        }
+        for other in &mut session.game.public.players {
+            other.played_cards.retain(|id| id != "C140");
+            other
+                .improvements
+                .retain(|improvement| *improvement != crate::model::Improvement::Fireplace2);
+        }
     }
     let player = &mut session.game.public.players[0];
     player
