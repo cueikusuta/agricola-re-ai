@@ -7284,9 +7284,10 @@ impl Session {
                 return Err("食料の置き先を指定してください。".into());
             }
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::Custom {
-                payload: json!({"placements": placements}),
-            })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"placements": placements}),
+                })?;
             finish_cpu_final_bonus(&mut next.game)?;
             next.advance_cpu()?;
             *self = next;

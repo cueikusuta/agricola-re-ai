@@ -5111,11 +5111,12 @@ impl Game {
                 // The per-field amounts travel in the explicit placements
                 // payload; the harvest-window resolution can only decline
                 // (the headless default), never accept with bare sites.
-                if *choice
-                    == crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
+                if *choice == crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
                     || !sites.is_empty()
                 {
-                    return Err("garden designer placement requires an explicit placements answer".into());
+                    return Err(
+                        "garden designer placement requires an explicit placements answer".into(),
+                    );
                 }
                 self.apply_c099_garden_designer(pending, payload, None)
             }

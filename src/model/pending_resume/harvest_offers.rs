@@ -234,11 +234,9 @@ impl Game {
             || payload.offer.card_id != "C099"
             || payload.offer.stage != HarvestSubStage::EndOfHarvest
             || payload.offer.follow_up.as_ref()
-                != Some(
-                    &HarvestFollowUpAction::Custom(
-                        "c099_garden_designer_food_placement".to_string(),
-                    ),
-                )
+                != Some(&HarvestFollowUpAction::Custom(
+                    "c099_garden_designer_food_placement".to_string(),
+                ))
         {
             return Err("garden designer placement requires its real final harvest offer".into());
         }
@@ -265,8 +263,7 @@ impl Game {
         if placements.is_empty() {
             return Ok(());
         }
-        let placement =
-            crate::bonus_scoring_ops::EmptyFieldFoodPlacement { placements };
+        let placement = crate::bonus_scoring_ops::EmptyFieldFoodPlacement { placements };
         let table = crate::bonus_scoring_ops::PerFieldThresholdTable::c099_garden_designer();
         crate::bonus_scoring_ops::apply_empty_field_food_placement(player, &placement, &table)
             .map(|_| ())

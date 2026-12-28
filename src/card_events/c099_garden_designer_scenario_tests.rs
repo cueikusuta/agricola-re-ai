@@ -93,7 +93,12 @@ fn c099_up_to_last_worker(game: &mut Game, with_c033: bool, plows: bool) -> crat
     use crate::engine::Detail;
     let round = game.public.round;
     let owner_first = if round == 1 {
-        (Space::Lessons, Detail::PlayOccupation { card_id: "C099".into() })
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C099".into(),
+            },
+        )
     } else {
         (Space::DayLaborer, Detail::None)
     };
@@ -102,7 +107,12 @@ fn c099_up_to_last_worker(game: &mut Game, with_c033: bool, plows: bool) -> crat
         (1, _, true) => plow(2),
         (2, _, true) => plow(3),
         (3, true, true) => plow(7),
-        (4, true, _) => (Space::Lessons, Detail::PlayMinor { card_id: "C033".into() }),
+        (4, true, _) => (
+            Space::Lessons,
+            Detail::PlayMinor {
+                card_id: "C033".into(),
+            },
+        ),
         (5, true, true) => plow(12),
         _ => (Space::Fishing, Detail::None),
     };
@@ -163,14 +173,14 @@ fn c099_offer(game: &Game) -> (Vec<usize>, u32, i32) {
     let pending = game.pending().expect("the final harvest must offer C099");
     assert!(
         matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
-            if payload.offer.player == 0
-                && payload.offer.card_id == "C099"
-                && payload.offer.stage == HarvestSubStage::EndOfHarvest
-                && payload.offer.optional
-                && payload.offer.follow_up.as_ref() == Some(
-                    &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
-                        "c099_garden_designer_food_placement".to_string(),
-                    ))),
+        if payload.offer.player == 0
+            && payload.offer.card_id == "C099"
+            && payload.offer.stage == HarvestSubStage::EndOfHarvest
+            && payload.offer.optional
+            && payload.offer.follow_up.as_ref() == Some(
+                &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                    "c099_garden_designer_food_placement".to_string(),
+                ))),
         "the paused decision must be C099's own placement offer"
     );
     let owner = &game.public.players[0];
@@ -234,10 +244,14 @@ fn c099_mixed_and_non_threshold_amounts_follow_the_contract() {
     let mut game = c099_dealt_game(0, false);
     c099_play_to_round_14(&mut game, false, true);
     let last = c099_up_to_last_worker(&mut game, false, true);
-    assert!(matches!(game.apply_with_decisions(last).unwrap(), Transition::Paused(_)));
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
     let (fields, food_before, bonus_before) = c099_offer(&game);
     let placements = BTreeMap::from([(fields[0], 4), (fields[1], 1)]);
-    game.resolve_pending_and_resume(c099_resolution(&placements)).unwrap();
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
     let owner = &game.public.players[0];
     assert_eq!(owner.supply.get(Good::Food), food_before - 5);
     assert_eq!(owner.bonus_points, bonus_before + 3);
@@ -248,10 +262,14 @@ fn c099_mixed_and_non_threshold_amounts_follow_the_contract() {
     let mut game = c099_dealt_game(0, false);
     c099_play_to_round_14(&mut game, false, true);
     let last = c099_up_to_last_worker(&mut game, false, true);
-    assert!(matches!(game.apply_with_decisions(last).unwrap(), Transition::Paused(_)));
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
     let (fields, food_before, bonus_before) = c099_offer(&game);
     let placements = BTreeMap::from([(fields[0], 2)]);
-    game.resolve_pending_and_resume(c099_resolution(&placements)).unwrap();
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
     let owner = &game.public.players[0];
     assert_eq!(owner.supply.get(Good::Food), food_before - 2);
     assert_eq!(owner.bonus_points, bonus_before);
@@ -273,10 +291,16 @@ fn c099_decline_keeps_everything_and_matches_the_headless_default() {
     ));
     let (_fields, food_before, bonus_before) = c099_offer(&interactive);
 
-    interactive.resolve_pending_and_resume(c099_decline()).unwrap();
+    interactive
+        .resolve_pending_and_resume(c099_decline())
+        .unwrap();
     assert!(interactive.public.finished && !interactive.has_pending());
     let owner = &interactive.public.players[0];
-    assert_eq!(owner.supply.get(Good::Food), food_before, "a decline spends nothing");
+    assert_eq!(
+        owner.supply.get(Good::Food),
+        food_before,
+        "a decline spends nothing"
+    );
     assert_eq!(owner.bonus_points, bonus_before);
     assert!(owner.garden_designer_food_on_fields.is_empty());
     let declined_score = crate::score::standings_for_game(&interactive)
@@ -314,7 +338,9 @@ fn c099_decline_keeps_everything_and_matches_the_headless_default() {
         crate::score::standings_for_game(&headless).unwrap().scores[0],
         declined_score
     );
-    assert!(headless.public.players[0].garden_designer_food_on_fields.is_empty());
+    assert!(headless.public.players[0]
+        .garden_designer_food_on_fields
+        .is_empty());
 }
 
 #[test]
@@ -350,8 +376,14 @@ fn c099_placed_food_counts_as_planted_for_c033() {
     let (declined, declined_food) = run(false);
     let (placed, placed_food) = run(true);
     assert!(declined.public.finished && placed.public.finished);
-    assert_eq!(placed.public.players[0].supply.get(Good::Food), placed_food - 4);
-    assert_eq!(declined.public.players[0].supply.get(Good::Food), declined_food);
+    assert_eq!(
+        placed.public.players[0].supply.get(Good::Food),
+        placed_food - 4
+    );
+    assert_eq!(
+        declined.public.players[0].supply.get(Good::Food),
+        declined_food
+    );
     assert!(placed.public.players[0]
         .garden_designer_food_on_fields
         .values()
@@ -373,16 +405,23 @@ fn c099_tampered_placements_are_refused_without_spending() {
     let mut game = c099_dealt_game(0, false);
     c099_play_to_round_14(&mut game, false, true);
     let last = c099_up_to_last_worker(&mut game, false, true);
-    assert!(matches!(game.apply_with_decisions(last).unwrap(), Transition::Paused(_)));
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
     let (fields, food_before, bonus_before) = c099_offer(&game);
 
     // A room cell is not an empty field.
     let on_room = BTreeMap::from([(0usize, 7u32)]);
-    assert!(game.resolve_pending_and_resume(c099_resolution(&on_room)).is_err());
+    assert!(game
+        .resolve_pending_and_resume(c099_resolution(&on_room))
+        .is_err());
     assert!(game.has_pending(), "refusals leave the decision open");
     // Spending food the owner does not hold.
     let overspend = BTreeMap::from([(fields[0], 255u32)]);
-    assert!(game.resolve_pending_and_resume(c099_resolution(&overspend)).is_err());
+    assert!(game
+        .resolve_pending_and_resume(c099_resolution(&overspend))
+        .is_err());
     // A bare harvest-window Accept carries no per-field amounts.
     let bare_accept = PendingResolution::HarvestDecisionWindow {
         choice: HarvestDecisionChoice::Accept,
@@ -419,7 +458,9 @@ fn c099_no_offer_without_empty_fields() {
         "no empty field means no placement offer"
     );
     assert!(game.public.finished && !game.has_pending());
-    assert!(game.public.players[0].garden_designer_food_on_fields.is_empty());
+    assert!(game.public.players[0]
+        .garden_designer_food_on_fields
+        .is_empty());
 }
 
 pub(crate) fn c099_web_final_worker(owner: usize) -> (Game, crate::engine::Action) {
