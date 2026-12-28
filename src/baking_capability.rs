@@ -1680,7 +1680,7 @@ pub(crate) mod tests {
             ),
             (
                 vec![
-                    (Space::GrainSeeds, Detail::None),
+                    (Space::ClayPit, Detail::None),
                     (Space::MeetingPlace, Detail::None),
                 ],
                 vec![
@@ -1695,15 +1695,6 @@ pub(crate) mod tests {
         }
         assert_eq!(game.public.round, 4);
 
-        if !registered {
-            // Fixture top-up so the Fireplace2 purchase is affordable
-            // regardless of accumulation draws; the Web tests only
-            // require save/load round-trips from this state.
-            let supply = &mut game.public.players[owner].supply;
-            supply.wood = supply.wood.max(3);
-            supply.clay = supply.clay.max(2);
-            supply.stone = supply.stone.max(1);
-        }
         // Round 4: the owner buys the oven; the round's last worker lands
         // on a non-accumulation space, so C025 must stay silent here.
         owner_q.extend([
@@ -1733,10 +1724,11 @@ pub(crate) mod tests {
             .iter()
             .any(|id| id == "C025"));
 
-        // Round 5: the owner takes MeetingPlace, so round 6 starts with
-        // the owner.
+        // Round 5: the owner takes the first grain here (kept at zero
+        // through round 4 so E064's on-play bake has nothing to consume)
+        // and MeetingPlace, so round 6 starts with the owner.
         owner_q.extend([
-            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
             (Space::MeetingPlace, Detail::None),
         ]);
         opponent_q.extend([
@@ -1773,10 +1765,6 @@ pub(crate) mod tests {
         assert_eq!(game.public.workers_placed[owner], 1);
         assert_eq!(game.public.workers_placed[opponent], 2);
         assert!(game.will_harvest_after_work());
-        // Normalize grain to the canonical entering state: E064's on-play
-        // bake in round 4 consumes the round-3 GrainSeeds take, leaving
-        // only the round-7 take (the Fireplace2 branch has no such bake).
-        game.public.players[owner].supply.grain = 2;
         assert_eq!(game.public.players[owner].supply.grain, 2);
         assert!(game.public.players[owner]
             .played_cards
