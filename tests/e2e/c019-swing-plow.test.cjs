@@ -36,7 +36,7 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
     stdio: "inherit",
     timeout: 240_000,
   });
-  const fixture = path.join(dir, "pending.json");
+  const fixture = path.join(dir, "before-plow.json");
   // Preserve 64-bit seeds by embedding the engine save without parsing it in JS.
   const game = fs.readFileSync(fixture, "utf8");
   fs.writeFileSync(fixture, `{"format":"agricola-web-save","schema_version":1,"game":${game}}`);
@@ -52,8 +52,16 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
       try {
         await page.goto(base);
         await page.waitForFunction(() => state !== null && !busy);
-        const initial = await postFrom(page, "/api/load", () =>
+        await postFrom(page, "/api/load", () =>
           page.locator("#loadGame").setInputFiles(fixture));
+        // The Web session stages the plow choice when the player submits Farmland.
+        const farmland = page.locator('#actions button[data-space="farmland"]');
+        for (let i = 0; i < 8 && !await farmland.isVisible(); i++) {
+          await page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true}).click();
+        }
+        await farmland.click();
+        await page.locator("#cell").fill("7");
+        const initial = await postFrom(page, "/api/play", () => page.locator("#confirm").click());
         assert.equal(initial.decision?.type, "farmland_plow");
         assert.equal(initial.decision?.source_card, "C019");
         assert.equal(initial.decision?.amount, 2);
@@ -72,6 +80,7 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
             await boxes.nth(2).check();
             assert.equal(await accept.isDisabled(), true, "a third field is not allowed");
             await boxes.nth(2).uncheck();
+            await boxes.nth(1).uncheck();
           }
           if (mode === "one") {
             await boxes.nth(0).check();

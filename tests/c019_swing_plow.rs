@@ -410,10 +410,8 @@ fn c019_fixture_for_browser() {
     };
     let (mut game, _, _, _) = organic_c019_deal();
     play_to_c019(&mut game);
-    let kind = farmland_offer(&mut game);
-    assert_c019_offer(&kind, 2);
     std::fs::write(
-        std::path::Path::new(&dir).join("pending.json"),
+        std::path::Path::new(&dir).join("before-plow.json"),
         game.save_json().expect("fixture save"),
     )
     .expect("fixture written");
