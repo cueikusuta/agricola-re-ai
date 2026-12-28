@@ -2964,3 +2964,107 @@ fn c120_and_b021_share_the_real_rival_triggered_grain_receipt() {
         game.public
     );
 }
+
+#[test]
+fn c102_real_wood_return_receipt_notifies_c120_and_b021() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["C120", "C102", "B021"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 102,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+    work(&mut game, 0, Space::Lessons, occupation("C120"));
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("C102"));
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.round, 3);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("C102 must offer the real wood return");
+    };
+    assert!(matches!(&offer.kind, PendingKind::Custom { source_card, payload }
+        if source_card == "C102" && payload["action"] == "space_return_or_place_exchange"));
+    let before = game.public.players[0].supply.clone();
+    let answer = |confirmed| PendingResolution::Custom {
+        payload: serde_json::json!({"confirmed": confirmed}),
+    };
+    let mut decline = game.clone();
+    decline.resolve_pending_and_resume(answer(false)).unwrap();
+    assert_eq!(decline.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+    assert_eq!(decline.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+    assert_eq!(decline.public.players[0].supply, before);
+    assert_eq!(
+        Game::load_json(&decline.save_json().unwrap()).unwrap().public,
+        decline.public
+    );
+    game.resolve_pending_and_resume(answer(true)).unwrap();
+    let supply = &game.public.players[0].supply;
+    assert_eq!(supply.wood, before.wood - 4);
+    assert_eq!(supply.stone, before.stone + 2);
+    assert_eq!(supply.reed, before.reed + 1);
+    assert_eq!(supply.clay, before.clay + 2);
+    assert_eq!(supply.grain, before.grain + 1);
+    assert_eq!(supply.food, before.food + 1);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+    assert_eq!(game.public.accumulations[&Space::Forest], 4);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}
