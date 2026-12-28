@@ -164,14 +164,16 @@ def _skip_block_comment(code: str, pos: int) -> int:
     depth = 1
     pos += 2
     while pos < n and depth > 0:
-        if code.startswith("/*", pos):
+        ch = code[pos]
+        if ch == "/" and pos + 1 < n and code[pos + 1] == "*":
             depth += 1
             pos += 2
-        elif code.startswith("*/", pos):
+            continue
+        if ch == "*" and pos + 1 < n and code[pos + 1] == "/":
             depth -= 1
             pos += 2
-        else:
-            pos += 1
+            continue
+        pos += 1
     return pos
 
 
@@ -214,20 +216,27 @@ def _skip_attribute(code: str, pos: int) -> int:
     depth = 1
     pos += 2
     while pos < n and depth > 0:
-        if code.startswith("//", pos):
-            pos = _skip_line_comment(code, pos)
-        elif code.startswith("/*", pos):
-            pos = _skip_block_comment(code, pos)
-        elif code[pos] == '"':
+        ch = code[pos]
+        if ch == "/" and pos + 1 < n:
+            nxt = code[pos + 1]
+            if nxt == "/":
+                pos = _skip_line_comment(code, pos)
+                continue
+            if nxt == "*":
+                pos = _skip_block_comment(code, pos)
+                continue
+        elif ch == '"':
             pos = _skip_string(code, pos)
-        elif code[pos] == "[":
+            continue
+        elif ch == "[":
             depth += 1
             pos += 1
-        elif code[pos] == "]":
+            continue
+        elif ch == "]":
             depth -= 1
             pos += 1
-        else:
-            pos += 1
+            continue
+        pos += 1
     return pos
 
 
@@ -235,13 +244,14 @@ def _skip_attributed_item(code: str, pos: int) -> int:
     """Skip any stacked attributes and the Rust item/variant/arm following ``#[cfg(test)]``."""
     n = len(code)
     while pos < n:
-        if code[pos].isspace():
+        ch = code[pos]
+        if ch.isspace():
             pos += 1
-        elif code.startswith("//", pos):
+        elif ch == "/" and pos + 1 < n and code[pos + 1] == "/":
             pos = _skip_line_comment(code, pos)
-        elif code.startswith("/*", pos):
+        elif ch == "/" and pos + 1 < n and code[pos + 1] == "*":
             pos = _skip_block_comment(code, pos)
-        elif code.startswith("#[", pos):
+        elif ch == "#" and code.startswith("#[", pos):
             pos = _skip_attribute(code, pos)
         else:
             break
@@ -249,22 +259,31 @@ def _skip_attributed_item(code: str, pos: int) -> int:
     brace_depth = 0
     seen_brace = False
     while pos < n:
-        if code.startswith("//", pos):
-            pos = _skip_line_comment(code, pos)
-        elif code.startswith("/*", pos):
-            pos = _skip_block_comment(code, pos)
-        elif code[pos] == '"':
+        ch = code[pos]
+        if ch == "/" and pos + 1 < n:
+            nxt = code[pos + 1]
+            if nxt == "/":
+                pos = _skip_line_comment(code, pos)
+                continue
+            if nxt == "*":
+                pos = _skip_block_comment(code, pos)
+                continue
+        elif ch == '"':
             pos = _skip_string(code, pos)
-        elif code[pos] == "r" and pos + 1 < n and code[pos + 1] in '#"':
+            continue
+        elif ch == "r" and pos + 1 < n and code[pos + 1] in '#"':
             raw_end = _skip_raw_string(code, pos)
             pos = raw_end if raw_end is not None else pos + 1
-        elif code[pos] == "'":
+            continue
+        elif ch == "'":
             pos = _skip_char_or_lifetime(code, pos)
-        elif code[pos] == "{":
+            continue
+        elif ch == "{":
             brace_depth += 1
             seen_brace = True
             pos += 1
-        elif code[pos] == "}":
+            continue
+        elif ch == "}":
             brace_depth -= 1
             pos += 1
             if seen_brace and brace_depth == 0:
@@ -274,10 +293,10 @@ def _skip_attributed_item(code: str, pos: int) -> int:
                 if j < n and code[j] == ",":
                     pos = j + 1
                 return pos
-        elif brace_depth == 0 and code[pos] in ";,":
+            continue
+        elif brace_depth == 0 and ch in ";,":
             return pos + 1
-        else:
-            pos += 1
+        pos += 1
     return pos
 
 
@@ -287,32 +306,33 @@ def strip_cfg_test_and_comments(code: str) -> str:
     out: list[str] = []
     i = 0
     while i < n:
-        if code.startswith("//", i):
+        ch = code[i]
+        if ch == "/" and i + 1 < n and code[i + 1] == "/":
             i = _skip_line_comment(code, i)
             out.append("\n")
-        elif code.startswith("/*", i):
+        elif ch == "/" and i + 1 < n and code[i + 1] == "*":
             i = _skip_block_comment(code, i)
             out.append(" ")
-        elif code[i] == '"':
+        elif ch == '"':
             end = _skip_string(code, i)
             out.append(code[i:end])
             i = end
-        elif code[i] == "r" and i + 1 < n and code[i + 1] in '#"':
+        elif ch == "r" and i + 1 < n and code[i + 1] in '#"':
             raw_end = _skip_raw_string(code, i)
             if raw_end is not None:
                 out.append(code[i:raw_end])
                 i = raw_end
             else:
-                out.append(code[i])
+                out.append(ch)
                 i += 1
-        elif code[i] == "'":
+        elif ch == "'":
             end = _skip_char_or_lifetime(code, i)
             out.append(code[i:end])
             i = end
-        elif code.startswith("#[cfg(test)]", i):
+        elif ch == "#" and code.startswith("#[cfg(test)]", i):
             i = _skip_attributed_item(code, i + len("#[cfg(test)]"))
         else:
-            out.append(code[i])
+            out.append(ch)
             i += 1
     return "".join(out)
 
@@ -479,31 +499,33 @@ def _parse_rust_module_file(code: str) -> tuple[bool, list[tuple[list[tuple[str,
         return all(entry is not None for entry in brace_stack)
 
     while i < n:
-        if code[i].isspace():
+        ch = code[i]
+        if ch.isspace():
             i += 1
             continue
-        if code.startswith("//", i):
+        if ch == "/" and i + 1 < n and code[i + 1] == "/":
             i = _skip_line_comment(code, i)
             continue
-        if code.startswith("/*", i):
+        if ch == "/" and i + 1 < n and code[i + 1] == "*":
             i = _skip_block_comment(code, i)
             continue
-        if code[i] == '"':
+        if ch == '"':
             i = _skip_string(code, i)
             pending_attrs.clear()
             continue
-        raw_end = _try_skip_raw_string_any(code, i)
-        if raw_end is not None:
-            i = raw_end
-            pending_attrs.clear()
-            continue
-        if code[i] == "'":
+        if ch in ("r", "b", "c"):
+            raw_end = _try_skip_raw_string_any(code, i)
+            if raw_end is not None:
+                i = raw_end
+                pending_attrs.clear()
+                continue
+        if ch == "'":
             i = _skip_char_or_lifetime(code, i)
             pending_attrs.clear()
             continue
 
         # Inner attribute `#![...]`
-        if code.startswith("#![", i):
+        if ch == "#" and code.startswith("#![", i):
             end = _read_balanced(code, i + 2, "[", "]")
             is_ct, _ = _parse_attr_inner(code[i + 3 : end - 1])
             if is_ct and not brace_stack:
@@ -512,19 +534,19 @@ def _parse_rust_module_file(code: str) -> tuple[bool, list[tuple[list[tuple[str,
             continue
 
         # Outer attribute `#[...]`
-        if code.startswith("#[", i):
+        if ch == "#" and code.startswith("#[", i):
             end = _read_balanced(code, i + 1, "[", "]")
             pending_attrs.append(_parse_attr_inner(code[i + 2 : end - 1]))
             i = end
             continue
 
-        if code[i] == "{":
+        if ch == "{":
             brace_stack.append(None)
             pending_attrs.clear()
             i += 1
             continue
 
-        if code[i] == "}":
+        if ch == "}":
             if brace_stack:
                 brace_stack.pop()
             pending_attrs.clear()
@@ -532,7 +554,7 @@ def _parse_rust_module_file(code: str) -> tuple[bool, list[tuple[list[tuple[str,
             continue
 
         # Identifier / keyword
-        if code[i].isalpha() or code[i] == "_":
+        if ch.isalpha() or ch == "_":
             j = i + 1
             while j < n and (code[j].isalnum() or code[j] == "_"):
                 j += 1
