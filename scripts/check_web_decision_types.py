@@ -31,7 +31,6 @@ UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
     "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "return_stable_for_minor": "D102: existing unhandled view",
     "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
