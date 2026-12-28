@@ -8,16 +8,14 @@ CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run�
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
 
-## main の Rust CI は 30 分バッチ（2026-12-28）
+## main の Rust CI は軽量ジョブに限定（2026-12-28）
 
-- main へのマージごとに起動していた Rust CI を、`schedule`（毎時 7 分・37 分の 30 分間隔）に移した。`ci.yml` の `push` は `develop` のみに限定し、main push では起動しない。
-- 起動した schedule run でも、`changes` ジョブの `main_batch` ステップが、このワークフローの直近の**完了した** schedule run（`event=schedule&branch=main&status=completed`）の `head_sha` と `conclusion` を確認し、同じ HEAD で `success` のときだけ `rust` / `runtime` を `false` にして重いジョブを省略する（HEAD 変化時のみ実行）。直前 run が failure / cancelled、HEAD が異なる、履歴がない、Actions API の呼び出しが失敗した場合は `needed=true` として通常の検証を実行する（fail open）。
-- no-op で重いジョブを省略した schedule run も workflow としては success で記録される。ただし省略は「直前の同一 HEAD の完了 run が success」かつ「その前に同一 HEAD の実検証が成功している」経路でしか起きない。手動実行や失敗 run しかない HEAD では省略しない（`tests/test_ci_main_batch.py` の対照テスト）。
-- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が `ci.yml` の concurrency（`cancel-in-progress: true`、group `rust-ci-${{ github.event.pull_request.number || github.ref }}`）によるキャンセルだった。連続する main push の間隔は中央値 2.5 分で、5 分以内が 151/239 組。30 分バケットでまとめると 45 run / 約 300 分（約 720 分/24 時間の削減）を見込む。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
-- PR、`merge_group`、`workflow_dispatch`、`develop` への push の挙動と、`CI required` の判定条件は変更しない。`main: CI required` ルールセットの required status check は PR 向けで、main push の CI はもともとマージを止めるチェックではない。
-- **保証の範囲**: 30 分間隔は `schedule` トリガーの起動間隔であり、GitHub Actions の scheduled workflow は混雑時に遅延・欠落することがある。加えて run のキュー待ちと実行時間（main の完了 run は平均 6.6 分）も加わるため、「統合不具合を最大 30 分以内に検出する」ことの保証ではない。検出までの目安は schedule 遅延 + キュー待ち + 実行時間で、遅延・欠落した場合は次の起動または手動 `workflow_dispatch` まで延びる。
-- **手動実行との競合**: `concurrency` は `rust-ci-${{ github.event.pull_request.number || github.ref }}` のままで、main の schedule run と main への手動 `workflow_dispatch` は同じ `rust-ci-refs/heads/main` group を共有する（`cancel-in-progress: true`）。重なった場合は後から入った run がもう一方をキャンセルし、キャンセルされた run は `conclusion=cancelled` の完了 run として残るため、次の schedule は `needed=true` で再実行する。`main_batch` が参照するのは `event=schedule` の完了 run だけなので、手動実行が先に成功していてもその HEAD の schedule は 1 回実行する。
-- 日次の 1 本化（nightly 案 A）との違い: nightly は 1〜2 run / 7〜13 分で約 1,010 分/24 時間の削減と削減量は最大だが、マージ後の統合不具合の検出が最大 24 時間遅れる。30 分バッチは削減量が約 720 分とやや小さい代わりに、通常の検出遅れを 30 分間隔＋実行時間に抑える（schedule の遅延・欠落は保証外）。統合回帰を翌日まで許容できるなら nightly を選べばよい。
+- 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
+- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint` success、`test-unit` success、残り skipped を正常とする。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
+- **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、`workflow_dispatch` で手動実行する。
+- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が `ci.yml` の concurrency（`cancel-in-progress: true`、group `rust-ci-${{ github.event.pull_request.number || github.ref }}`）によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
+- `main: CI required` ルールセットの required status check は PR 向けで、main push の CI はもともとマージを止めるチェックではない。
 
 ## 開発支援スクリプトの検証
 

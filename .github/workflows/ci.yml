@@ -144,7 +144,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' }}
+        if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
@@ -211,7 +211,7 @@ jobs:
   test:
     name: cargo test
     needs: [changes, lint]
-    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
+    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')) || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -275,7 +275,7 @@ jobs:
   test-unit:
     name: cargo test (unit)
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -321,7 +321,7 @@ jobs:
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -386,7 +386,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' && !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -465,6 +465,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
+      MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       RUST: ${{ needs.changes.outputs.rust }}
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
@@ -479,7 +480,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
+          echo "changed-files=$CHANGES main_push=$MAIN_PUSH rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
           echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
@@ -487,7 +488,9 @@ jobs:
               echo "rustfmt & clippy did not pass ($LINT); test and benchmark jobs were skipped"
               exit 1
             fi
-            if [[ "$BUILD_MODE" == split || "$BUILD_MODE" == split3 ]]; then
+            if [[ "$MAIN_PUSH" == true ]]; then
+              [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == skipped && "$PERFORMANCE" == skipped ]] || exit 1
+            elif [[ "$BUILD_MODE" == split || "$BUILD_MODE" == split3 ]]; then
               [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success ]] || exit 1
             elif [[ "$BUILD_MODE" == single ]]; then
               [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
@@ -498,6 +501,6 @@ jobs:
           elif [[ "$DATA_SPECS" == true ]]; then
             [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
           fi
-          if [[ "$RUNTIME" == true ]]; then
+          if [[ "$RUNTIME" == true && "$MAIN_PUSH" != true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
           fi
