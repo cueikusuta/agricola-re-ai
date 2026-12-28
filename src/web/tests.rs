@@ -13737,7 +13737,10 @@ fn a013_web_card_renovation_offer_confirms_and_declines() {
     assert_eq!(decision["type"], "renovate_offer");
     assert_eq!(decision["source_card"], "A013");
     assert_eq!(decision["player"], 0);
-    assert_eq!(decision["cost"], serde_json::json!("free_building_resources"));
+    assert_eq!(
+        decision["cost"],
+        serde_json::json!("free_building_resources")
+    );
     let id = decision["decision_id"].as_u64().expect("decision id");
     let before = session.game.public.players[0].supply.clone();
 
