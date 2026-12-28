@@ -54,7 +54,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
-          ref: ${{ steps.identity.outputs.base_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
       - name: Snapshot pull request body
         env:

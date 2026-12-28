@@ -323,7 +323,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("paths:", text)
         self.assertIn("issue_comment:", text)
         self.assertIn("types: [created, edited, deleted]", text)
-        self.assertIn("ref: ${{ steps.identity.outputs.base_sha }}", text)
+        self.assertIn("ref: ${{ github.sha }}", text)
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
