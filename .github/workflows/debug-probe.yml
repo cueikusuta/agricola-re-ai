@@ -1,8 +1,6 @@
 name: debug-probe
 
 # TEMPORARY diagnostic workflow (removed before the PR is finished).
-# GitHub Actions job logs are currently unreadable from the sandbox, so each
-# probe re-publishes its output tail as a check-run annotation.
 on:
   push:
     paths:
@@ -17,79 +15,41 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-deps-v1
-          add-job-id-key: 'false'
-          cache-workspace-crates: 'false'
-          cache-on-failure: 'true'
-      - name: Install nextest (prebuilt v0.9.151)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: nextest@0.9.151
-      - name: Probe E069 integration tests (bundle 0)
-        shell: bash
-        env:
-          RUST_BACKTRACE: '1'
-        run: |
-          set +e
-          cargo nextest run --cargo-profile ci-test --locked --test tests_bundle_0 \
-            -E 'test(e069)' --status-level fail --final-status-level fail \
-            > /tmp/probe.txt 2>&1
-          echo "probe-exit=$?" | tee -a /tmp/probe.txt
-          python3 - /tmp/probe.txt e069-probe <<'PY'
-          import sys
-          text = open(sys.argv[1], errors="replace").read()[-40000:]
-          text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print(f"::error title={sys.argv[2]}::" + text)
-          PY
-      - uses: Swatinem/rust-cache@v2
-        with:
           shared-key: release-benchmark-mold-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
       - name: Build release binaries
-        run: cargo build --release --locked --bin agricola-re-ai --bin card_pool_report
-      - name: Probe the exact CI benchmark commands in release
+        run: cargo build --release --locked --bin agricola-re-ai
+      - name: Probe M7 with the additional action space
         shell: bash
         env:
           RUST_BACKTRACE: '1'
         run: |
           set +e
-          : > /tmp/bench.txt
-          : > /tmp/summary.txt
-          run() {
-            local label="$1"; shift
-            echo "=== $label : $*" >> /tmp/bench.txt
-            timeout 900 "$@" >> /tmp/bench.txt 2>&1
-            local code=$?
-            echo "$label exit=$code" | tee -a /tmp/summary.txt
-            echo "exit=$code" >> /tmp/bench.txt
-          }
-          run m1-off ./target/release/agricola-re-ai --batch 100 --seed 4200
-          run m1-on ./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space
-          run m2-7100-off ./target/release/agricola-re-ai --benchmark 50 --seed 7100
-          run m2-7100-on ./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space
-          run m2-26000-off ./target/release/agricola-re-ai --benchmark 20 --seed 26000
-          run m2-26000-on ./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space
-          run m7-off ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901
-          run m7-on ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space
-          ./target/release/card_pool_report > /tmp/report.json 2>>/tmp/bench.txt
-          echo "report exit=$?" | tee -a /tmp/summary.txt
-          python3 scripts/card_impl_diff.py --check-runtime-report /tmp/report.json >> /tmp/bench.txt 2>&1
-          echo "parity exit=$?" | tee -a /tmp/summary.txt
-      - name: Publish benchmark probe
-        if: always()
-        shell: bash
-        run: |
-          python3 - /tmp/summary.txt bench-summary <<'PY'
+          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space \
+            > /tmp/m7on.txt 2>&1
+          echo "m7-on exit=$?" >> /tmp/m7on.txt
+          tail -c 8000 /tmp/m7on.txt > /tmp/m7on.tail
+          python3 - /tmp/m7on.tail m7-on-tail <<'PY'
           import sys
-          text = open(sys.argv[1], errors="replace").read()[-2000:]
+          text = open(sys.argv[1], errors="replace").read()
           text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
           print(f"::error title={sys.argv[2]}::" + text)
           PY
-          python3 - /tmp/bench.txt bench-tail <<'PY'
+      - name: Probe M7 without the additional action space and one smaller seed
+        shell: bash
+        run: |
+          set +e
+          : > /tmp/other.txt
+          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 >> /tmp/other.txt 2>&1
+          echo "m7-off exit=$?" >> /tmp/other.txt
+          ./target/release/agricola-re-ai --benchmark-cards 1 --seed 901 --additional-action-space >> /tmp/other.txt 2>&1
+          echo "m7-on-1 exit=$?" >> /tmp/other.txt
+          tail -c 6000 /tmp/other.txt > /tmp/other.tail
+          python3 - /tmp/other.tail m7-other-tail <<'PY'
           import sys
-          text = open(sys.argv[1], errors="replace").read()[-30000:]
+          text = open(sys.argv[1], errors="replace").read()
           text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
           print(f"::error title={sys.argv[2]}::" + text)
           PY
