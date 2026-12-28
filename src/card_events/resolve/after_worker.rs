@@ -497,8 +497,7 @@ pub(super) fn resolve_after_worker(
                 .into_iter()
                 .filter(|space| space.is_accumulation_space(player_count, true))
                 .collect();
-            let result =
-                handle_after_worker_space_bake_bread(ctx, card_id, &spaces, trigger_data)?;
+            let result = handle_after_worker_space_bake_bread(ctx, card_id, &spaces, trigger_data)?;
             match result {
                 EffectResult::Pending(mut decision) => {
                     decision.context["worker_is_last"] =
