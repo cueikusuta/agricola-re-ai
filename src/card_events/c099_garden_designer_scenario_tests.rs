@@ -245,4 +245,3 @@ fn c099_final_harvest_placement_scores_each_field_once() {
     let again = crate::score::standings_for_game(&game).unwrap();
     assert_eq!(again.scores[0], standings.scores[0]);
 }
-
