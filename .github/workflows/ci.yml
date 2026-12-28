@@ -40,8 +40,9 @@ jobs:
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
-      # main の 30 分バッチ: main は schedule だけで起動し、HEAD が前回成功した
-      # schedule run の head_sha と同じなら重いジョブを走らせない。
+      # main の 30 分バッチ: main は schedule だけで起動する。直近の「完了した」
+      # schedule run が同じ HEAD で success のときだけ重いジョブを省略する。
+      # 直前の run が失敗・キャンセル・未登録・API 異常なら省略せず実行する。
       - name: Decide whether this scheduled main batch needs to run
         id: main_batch
         if: ${{ github.event_name == 'schedule' }}
@@ -50,11 +51,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
-          if [[ -n "$last" && "$last" == "$GITHUB_SHA" ]]; then
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=completed&per_page=1"
+          if ! last="$(gh api "$query" 2>/dev/null)"; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Actions API lookup failed; running the full verification"
+            exit 0
+          fi
+          read -r last_sha last_conclusion <<<"$(python3 -c 'import json, sys; d = json.load(sys.stdin); r = (d.get("workflow_runs") or [{}])[0] or {}; print(r.get("head_sha") or "", r.get("conclusion") or "")' <<<"$last")"
+          if [[ "$last_sha" == "$GITHUB_SHA" && "$last_conclusion" == "success" ]]; then
             echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "HEAD $GITHUB_SHA already passed the last completed scheduled main batch"
           else
             echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Running verification: last completed schedule run was ${last_sha:-none} (${last_conclusion:-none})"
           fi
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
