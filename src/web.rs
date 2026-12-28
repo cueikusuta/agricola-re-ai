@@ -3465,7 +3465,10 @@ impl Session {
                 return Ok(false);
             };
             if pending.player == 0
-                && matches!(&pending.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+                && matches!(
+                    &pending.kind,
+                    PendingKind::PlaceTriggeredReservedStable { .. }
+                )
             {
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
