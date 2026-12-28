@@ -1366,6 +1366,14 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_c080_sequence(choice, space);
     }
+    if game.pending().is_some_and(|pending| {
+        let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
+            return false;
+        };
+        *source_card != "C080"
+    }) {
+        return game.preview_resume_spend_resource(choice, space);
+    }
     if game.pending().is_some_and(is_renovation_work_choice) {
         return game.preview_resume_renovation_exchange(choice, space);
     }
@@ -2120,6 +2128,56 @@ fn before_worker_gain_or_exchange_answer(
     })
 }
 
+/// Shared `spend_resource` view for the direct and staged
+/// (`PostWorkSequence`) paths. The answer is exactly
+/// `{decision_id, option_index}`; `option_index` is a presented option
+/// index or `null` to decline an optional purchase.
+fn spend_resource_view(pending: &crate::pending::PendingDecision, id: u64) -> Value {
+    let PendingKind::SpendResource {
+        source_card,
+        options,
+        optional,
+    } = &pending.kind
+    else {
+        return json!({"type": "unsupported"});
+    };
+    json!({
+        "type": "spend_resource",
+        "player": pending.player,
+        "decision_id": id,
+        "source_card": source_card,
+        "options": options,
+        "optional": optional,
+    })
+}
+
+fn spend_resource_answer(
+    input: &Value,
+    id: u64,
+    option_count: usize,
+    optional: bool,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|object| object.len() == 2) {
+        return Err("spend_resource answer must carry only decision_id and option_index".into());
+    }
+    let option_index: Option<usize> = match input.get("option_index") {
+        Some(Value::Null) => None,
+        Some(value) => Some(
+            serde_json::from_value(value.clone())
+                .map_err(|_| "invalid spend_resource option_index".to_string())?,
+        ),
+        None => return Err("purchase or decline".into()),
+    };
+    match option_index {
+        Some(index) if index >= option_count => {
+            Err("spend_resource option is not offered".into())
+        }
+        None if !optional => Err("cannot decline mandatory spend_resource decision".into()),
+        _ => Ok(PendingResolution::SpendResource { option_index }),
+    }
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     if let Some(offer) = before_worker_gain_or_exchange_offer(decision, id) {
@@ -2153,6 +2211,11 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
             })),
             _ => None,
         };
+    }
+    if let PendingKind::SpendResource { source_card, .. } = &decision.kind {
+        if *source_card != "C080" {
+            return Some(spend_resource_view(decision, id));
+        }
     }
     if let Some(offer) = c152_offer(game, decision, id) {
         return Some(offer);
@@ -2591,6 +2654,16 @@ impl Session {
                     }
                 };
                 PendingResolution::ChooseTriggerOrder { chosen_order }
+            }
+            Some("spend_resource") => {
+                let pending = game.pending().ok_or("spend_resource の選択がありません。")?;
+                let PendingKind::SpendResource {
+                    options, optional, ..
+                } = &pending.kind
+                else {
+                    return Err("spend_resource の選択がありません。".into());
+                };
+                spend_resource_answer(input, *id, options.len(), *optional)?
             }
             Some("c080_purchase") => {
                 if !input.as_object().is_some_and(|object| object.len() == 2) {
@@ -4421,17 +4494,7 @@ impl Session {
                     json!({"type":"final_harvest_bonus","player":0,"source_card":card_id,
                         "decision_id":pending.id,"maximum":maximum})
                 }
-                PendingKind::SpendResource {
-                    source_card,
-                    options,
-                    optional,
-                } => json!({
-                    "type": "spend_resource",
-                    "player": pending.player,
-                    "source_card": source_card,
-                    "options": options,
-                    "optional": optional,
-                }),
+                PendingKind::SpendResource { .. } => spend_resource_view(pending, pending.id),
                 PendingKind::ChooseAnimalPlacement {animal,amount,source_card} if
                     c147_animal_options(&self.game,pending).is_some() =>
                 {
@@ -6064,6 +6127,27 @@ impl Session {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("C080 choice could not be reproduced".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|pending| {
+            if pending.player != 0 {
+                return false;
+            }
+            let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
+                return false;
+            };
+            *source_card != "C080"
+        }) {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("spend-resource choice could not be reproduced".into());
             };
             self.pending = Some(PendingHarvest::PostWorkSequence {
                 game: Box::new(staged),
@@ -7862,16 +7946,9 @@ impl Session {
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
             }
-            PendingKind::SpendResource { .. } => {
-                let option_index: Option<usize> = match input.get("option_index") {
-                    None | Some(Value::Null) => None,
-                    Some(v) => Some(
-                        serde_json::from_value(v.clone())
-                            .map_err(|e| format!("invalid spend_resource option_index: {e}"))?,
-                    ),
-                };
-                PendingResolution::SpendResource { option_index }
-            }
+            PendingKind::SpendResource {
+                options, optional, ..
+            } => spend_resource_answer(input, pending.id, options.len(), *optional)?,
             _ => {
                 return Err("the pending card decision is not supported by this web action".into())
             }

@@ -1471,6 +1471,27 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
    $("actions").append(b);
   }
+ }else if(decision.type==="spend_resource"){
+  const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材",food:"食料",grain:"小麦",vegetable:"野菜",sheep:"羊",boar:"猪",cattle:"牛"};
+  const fmt=list=>(list||[]).map(([good,amount])=>`${names[good]||good}${amount}`).join("・");
+  $("notice").textContent=cardLabel(decision.source_card)+"：支払う選択肢を選ぶか"+(decision.optional?"、辞退してください。":"選んでください。");
+  (decision.options||[]).forEach((option,index)=>{
+   const gains=[fmt(option.gain_goods)];
+   if(option.gain_animal)gains.push(fmt([option.gain_animal]));
+   if(option.gain_animals&&option.gain_animals.length)gains.push(fmt(option.gain_animals));
+   if(option.gain_points)gains.push(`ボーナス${option.gain_points}点`);
+   if(option.fence_cost)gains.push(`柵資材${option.fence_cost}`);
+   const label=gains.filter(Boolean).join("・");
+   const b=document.createElement("button");b.type="button";
+   b.textContent=option.costs&&option.costs.length?`${fmt(option.costs)}を払って${label}を得る`:`${label}を得る`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:index});
+   $("actions").append(b);
+  });
+  if(decision.optional){
+   const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:null});
+   $("actions").append(decline);
+  }
  }else if(decision.type==="d132_exemption"){
   $("notice").textContent="隠れ農夫：食料1につき、未使用スペース1マスの減点を免除できます。";
   const selected=new Set(),choices=[];

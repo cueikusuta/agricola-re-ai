@@ -462,6 +462,32 @@ impl Game {
         )
     }
 
+    /// Leave staged generic `SpendResource` work at the real pre-harvest
+    /// boundary. C080 keeps its dedicated `preview_resume_c080_sequence`
+    /// checks above; every other source resolves through the shared
+    /// spend-option application.
+    pub(crate) fn preview_resume_spend_resource(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            if pending.player != 0 {
+                return false;
+            }
+            let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
+                return false;
+            };
+            *source_card != "C080"
+        }) {
+            return Err("expected a generic spend_resource purchase".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
         resolution: PendingResolution,
