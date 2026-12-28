@@ -1890,6 +1890,24 @@ impl Game {
         )
     }
 
+    /// Notify in purchase order only after the work action has paid for the major.
+    fn after_major_purchase(&mut self, id: usize, item: Improvement) -> Result<()> {
+        crate::card_events::trigger_wares_salesman_for_building_resources(
+            &mut self.public.players,
+            &self.card_set,
+            crate::card_events::building_resources_converted_to_food_by_improvement(item),
+            None,
+        );
+        // E156 uses the printed cost and excludes the builder.
+        crate::card_events::trigger_claypit_owner_improvement(
+            id,
+            &mut self.public.players,
+            &item.cost(),
+        )?;
+        // C137 includes the builder.
+        crate::card_events::trigger_charcoal_burner_for_major(&mut self.public.players, item)
+    }
+
     fn execute_work_with_substitution_impl(
         &mut self,
         id: usize,
@@ -2594,27 +2612,7 @@ impl Game {
                             None,
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *improvement,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &improvement.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *improvement,
-                        )?;
+                        self.after_major_purchase(id, *improvement)?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -2647,27 +2645,7 @@ impl Game {
                             None,
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *improvement,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &improvement.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *improvement,
-                        )?;
+                        self.after_major_purchase(id, *improvement)?;
                     }
                     Detail::BuyWithMode {
                         improvement,
@@ -2701,27 +2679,7 @@ impl Game {
                             None,
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *improvement,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &improvement.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *improvement,
-                        )?;
+                        self.after_major_purchase(id, *improvement)?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2851,27 +2809,7 @@ impl Game {
                             None,
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *imp,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &imp.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *imp,
-                        )?;
+                        self.after_major_purchase(id, *imp)?;
                     }
                 }
                 _ => return Err("Hardworking Man (D127) rejects this detail".into()),
@@ -3543,27 +3481,7 @@ impl Game {
                         None,
                         &mut self.public.card_stacks,
                     )?;
-                    crate::card_events::trigger_wares_salesman_for_building_resources(
-                        &mut self.public.players,
-                        &self.card_set,
-                        crate::card_events::building_resources_converted_to_food_by_improvement(
-                            *improvement,
-                        ),
-                        None,
-                    );
-                    // E156 粘土坑所有者: the built improvement is a 「建設」
-                    // event for other players' Claypit Owner (printed cost).
-                    crate::card_events::trigger_claypit_owner_improvement(
-                        id,
-                        &mut self.public.players,
-                        &improvement.cost(),
-                    )?;
-                    // C137 炭焼き: a baking major build is a 「建設」 event for every
-                    // seat holding the card; the builder's own seat fires too.
-                    crate::card_events::trigger_charcoal_burner_for_major(
-                        &mut self.public.players,
-                        *improvement,
-                    )?;
+                    self.after_major_purchase(id, *improvement)?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -3591,27 +3509,7 @@ impl Game {
                         None,
                         &mut self.public.card_stacks,
                     )?;
-                    crate::card_events::trigger_wares_salesman_for_building_resources(
-                        &mut self.public.players,
-                        &self.card_set,
-                        crate::card_events::building_resources_converted_to_food_by_improvement(
-                            *improvement,
-                        ),
-                        None,
-                    );
-                    // E156 粘土坑所有者: the built improvement is a 「建設」
-                    // event for other players' Claypit Owner (printed cost).
-                    crate::card_events::trigger_claypit_owner_improvement(
-                        id,
-                        &mut self.public.players,
-                        &improvement.cost(),
-                    )?;
-                    // C137 炭焼き: a baking major build is a 「建設」 event for every
-                    // seat holding the card; the builder's own seat fires too.
-                    crate::card_events::trigger_charcoal_burner_for_major(
-                        &mut self.public.players,
-                        *improvement,
-                    )?;
+                    self.after_major_purchase(id, *improvement)?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -3640,27 +3538,7 @@ impl Game {
                         None,
                         &mut self.public.card_stacks,
                     )?;
-                    crate::card_events::trigger_wares_salesman_for_building_resources(
-                        &mut self.public.players,
-                        &self.card_set,
-                        crate::card_events::building_resources_converted_to_food_by_improvement(
-                            *improvement,
-                        ),
-                        None,
-                    );
-                    // E156 粘土坑所有者: the built improvement is a 「建設」
-                    // event for other players' Claypit Owner (printed cost).
-                    crate::card_events::trigger_claypit_owner_improvement(
-                        id,
-                        &mut self.public.players,
-                        &improvement.cost(),
-                    )?;
-                    // C137 炭焼き: a baking major build is a 「建設」 event for every
-                    // seat holding the card; the builder's own seat fires too.
-                    crate::card_events::trigger_charcoal_burner_for_major(
-                        &mut self.public.players,
-                        *improvement,
-                    )?;
+                    self.after_major_purchase(id, *improvement)?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {
@@ -3720,27 +3598,7 @@ impl Game {
                             Some(Space::HouseRedevelopment),
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *i,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &i.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *i,
-                        )?;
+                        self.after_major_purchase(id, *i)?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -3805,27 +3663,7 @@ impl Game {
                             Some(Space::HouseRedevelopment),
                             &mut self.public.card_stacks,
                         )?;
-                        crate::card_events::trigger_wares_salesman_for_building_resources(
-                            &mut self.public.players,
-                            &self.card_set,
-                            crate::card_events::building_resources_converted_to_food_by_improvement(
-                                *improvement,
-                            ),
-                            None,
-                        );
-                        // E156 粘土坑所有者: the built improvement is a 「建設」
-                        // event for other players' Claypit Owner (printed cost).
-                        crate::card_events::trigger_claypit_owner_improvement(
-                            id,
-                            &mut self.public.players,
-                            &improvement.cost(),
-                        )?;
-                        // C137 炭焼き: a baking major build is a 「建設」 event for every
-                        // seat holding the card; the builder's own seat fires too.
-                        crate::card_events::trigger_charcoal_burner_for_major(
-                            &mut self.public.players,
-                            *improvement,
-                        )?;
+                        self.after_major_purchase(id, *improvement)?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()

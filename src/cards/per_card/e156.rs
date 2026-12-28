@@ -362,26 +362,39 @@ mod tests {
 
     #[test]
     fn e156_major_improvement_with_clay_in_the_printed_cost_fires() {
-        let mut game = new_game(0);
-        seat_played_card(&mut game, 1, CARD);
-        reveal_round_card(&mut game, RoundCard::MajorImprovement);
-        game.public.players[0].supply.set(Good::Clay, 4);
-        game.public.players[0].supply.set(Good::Food, 5);
-        game.public.players[1].supply.set(Good::Food, 3);
-        game.public.players[1].supply.set(Good::Clay, 0);
-        game.apply(Action {
-            space: Space::MajorImprovement,
-            detail: Detail::Buy {
+        for detail in [
+            Detail::Buy {
                 improvement: Improvement::Fireplace2,
                 instant_bake: 0,
             },
-        })
-        .expect("buying Fireplace2 must succeed");
-        assert_eq!(game.public.players[1].supply.food, 4, "owner gains 1 food");
-        assert_eq!(game.public.players[1].supply.clay, 1, "owner gains 1 clay");
-        assert!(game.public.players[0]
-            .improvements
-            .contains(&Improvement::Fireplace2));
+            Detail::BuyDetailed {
+                improvement: Improvement::Fireplace2,
+                instant_baking: vec![],
+            },
+            Detail::BuyWithMode {
+                improvement: Improvement::Fireplace2,
+                instant_baking: vec![],
+                mode: crate::engine::PurchaseMode::Pay,
+            },
+        ] {
+            let mut game = new_game(0);
+            seat_played_card(&mut game, 1, CARD);
+            reveal_round_card(&mut game, RoundCard::MajorImprovement);
+            game.public.players[0].supply.set(Good::Clay, 4);
+            game.public.players[0].supply.set(Good::Food, 5);
+            game.public.players[1].supply.set(Good::Food, 3);
+            game.public.players[1].supply.set(Good::Clay, 0);
+            game.apply(Action {
+                space: Space::MajorImprovement,
+                detail,
+            })
+            .expect("buying Fireplace2 must succeed");
+            assert_eq!(game.public.players[1].supply.food, 4, "owner gains 1 food");
+            assert_eq!(game.public.players[1].supply.clay, 1, "owner gains 1 clay");
+            assert!(game.public.players[0]
+                .improvements
+                .contains(&Improvement::Fireplace2));
+        }
     }
 
     #[test]
