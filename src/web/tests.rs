@@ -13668,35 +13668,28 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 }
 
 fn e148_web_game() -> Game {
-    use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::cards::{card_set_for_game, CardKind};
 
-    let cards = card_set_for_game(4, true);
-    let actual = cards.definition("E148").unwrap().clone();
-    let c138 = cards.definition("C138").unwrap().clone();
-    let mut definitions = vec![actual, c138];
-    let mut hands = vec![Vec::new(); 4];
-    hands[0].push("E148".into());
-    hands[3].push("C138".into());
+    let set = card_set_for_game(4, true);
+    assert!(set.definition("E148").is_some());
+    assert!(set.definition("C138").is_some());
+    let mut hands = vec![
+        vec!["E148".to_owned()],
+        Vec::new(),
+        Vec::new(),
+        vec!["C138".to_owned()],
+    ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| {
+            !["E148", "C138"].contains(&card.id.as_str())
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if kind == CardKind::Occupation && (seat == 0 || seat == 3) {
                 6
             } else {
                 7
             };
-            for index in 0..count {
-                let id = format!("E148_WEB_{kind:?}_{seat}_{index}");
-                definitions.push(CardDefinition {
-                    id: id.clone(),
-                    kind,
-                    cost: vec![],
-                    points: 0,
-                    effects: vec![],
-                    use_limit: None,
-                    post_play: PostPlayDestination::PlayedArea,
-                });
-                hand.push(id);
-            }
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
     Game::with_cards_and_hands_with_start_player(
@@ -13705,7 +13698,7 @@ fn e148_web_game() -> Game {
             seed: 3922,
             additional_action_space_enabled: false,
         },
-        CardSet { definitions },
+        set,
         hands,
         0,
     )
