@@ -293,7 +293,13 @@ fn c140_web_session(with_c140: bool) -> Session {
         for id in session.game.cards.hands.iter().flatten() {
             *counts.entry(id.clone()).or_insert(0) += 1;
         }
-        for id in session.game.public.players.iter().flat_map(|player| player.played_cards.iter()) {
+        for id in session
+            .game
+            .public
+            .players
+            .iter()
+            .flat_map(|player| player.played_cards.iter())
+        {
             *counts.entry(id.clone()).or_insert(0) += 1;
         }
         for id in session.game.cards.discarded.values().flatten() {
