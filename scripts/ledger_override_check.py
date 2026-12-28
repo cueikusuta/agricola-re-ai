@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
+from pathlib import Path
 
 CHECK_NAME = "Ledger pre-merge gate"
 
@@ -42,6 +44,43 @@ def title_for_rc(rc: int) -> str:
 def _gh_json(*args: str) -> object:
     output = subprocess.check_output(["gh", *args], text=True)
     return json.loads(output)
+
+
+MARKER_RE = re.compile(
+    r"^LEDGER_PR_GATE_RESULT mode=(?P<mode>\S+) kind=(?P<kind>\S+) cards=(?P<cards>\S+) "
+    r"rc=(?P<rc>-?\d+) base_sha=(?P<base>[0-9a-f]{40}) head_sha=(?P<head>[0-9a-f]{40}) "
+    r"override=(?P<override>\S+)$"
+)
+
+
+def resolve_gate_result(
+    scope_rc: int,
+    gate_exit_rc: int,
+    gate_output: str,
+    expected_head: str,
+    expected_base: str,
+) -> tuple[int, str]:
+    if scope_rc != 0:
+        return scope_rc, f"scope failed with rc={scope_rc}"
+    if gate_exit_rc != 0:
+        return gate_exit_rc, f"gate process failed with rc={gate_exit_rc}"
+    lines = [line.strip() for line in gate_output.splitlines() if line.strip().startswith("LEDGER_PR_GATE_RESULT ")]
+    if len(lines) != 1:
+        return 2, f"expected exactly one gate result marker, found {len(lines)}"
+    match = MARKER_RE.match(lines[0])
+    if not match:
+        return 2, "malformed gate result marker"
+    if match.group("mode") != "required":
+        return 2, "gate result was not from required mode"
+    if match.group("head") != expected_head or match.group("base") != expected_base:
+        return 2, "gate result identity does not match evaluated PR identity"
+    marker_rc = int(match.group("rc"))
+    override = match.group("override")
+    if (marker_rc == 3 and override != "valid") or (marker_rc == 0 and override != "none"):
+        return 2, "gate result override state is inconsistent with rc"
+    if marker_rc not in (0, 3):
+        return marker_rc, f"gate reported rc={marker_rc}"
+    return marker_rc, ""
 
 
 def create_check_run(repo: str, head_sha: str, rc: int, summary: str) -> None:
@@ -92,12 +131,19 @@ def verify_identity(
 def publish(
     repo: str,
     pr: int,
-    rc: int,
+    scope_rc: int,
+    gate_exit_rc: int,
+    gate_output: str,
     summary: str,
     head_sha: str,
     base_sha: str,
     base_ref: str,
 ) -> dict:
+    rc, reason = resolve_gate_result(
+        scope_rc, gate_exit_rc, gate_output, head_sha, base_sha
+    )
+    if reason:
+        summary = f"{summary}\n\nEvaluation error: {reason}"
     try:
         verify_identity(repo, pr, head_sha, base_sha, base_ref)
     except Exception as exc:
@@ -125,7 +171,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", type=int, required=True)
-    parser.add_argument("--rc", type=int, required=True)
+    parser.add_argument("--scope-rc", type=int, required=True)
+    parser.add_argument("--gate-exit-rc", type=int, required=True)
+    parser.add_argument("--gate-output", required=True)
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--base-sha", required=True)
     parser.add_argument("--base-ref", required=True)
@@ -136,18 +184,24 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.summary, "r", encoding="utf-8", errors="replace") as handle:
             summary = handle.read()[-4000:]
     except OSError:
-        summary = f"Ledger gate rc={args.rc}"
+        summary = "Ledger gate summary unavailable"
+    try:
+        gate_output = Path(args.gate_output).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        gate_output = ""
     result = publish(
         args.repo,
         args.pr,
-        args.rc,
+        args.scope_rc,
+        args.gate_exit_rc,
+        gate_output,
         summary,
         args.head_sha,
         args.base_sha,
         args.base_ref,
     )
     print(
-        f"LEDGER_OVERRIDE_CHECK action={result['action']} rc={args.rc} "
+        f"LEDGER_OVERRIDE_CHECK action={result['action']} rc={result['rc']} "
         f"head_sha={result['head_sha']} base_sha={result['base_sha']}"
     )
     return 0

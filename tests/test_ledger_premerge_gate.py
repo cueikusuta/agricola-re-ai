@@ -331,7 +331,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
         self.assertIn(': > "$RUNNER_TEMP/ledger-pr-body.md"', text)
         override = (ROOT / ".github" / "workflows" / "ledger-gate-override.yml").read_text(encoding="utf-8")
-        self.assertIn("types: [labeled, unlabeled]", override)
+        self.assertIn("types: [labeled, unlabeled, edited]", override)
         self.assertIn("checks: write", override)
         self.assertIn("scripts/ledger_override_check.py", override)
 
