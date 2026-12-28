@@ -5267,9 +5267,7 @@ impl Session {
                     | PendingHarvest::Breeding(HarvestWork::WaresSalesman { .. }, _)
             )
         ) {
-            return Some(
-                "カードの選択と収穫を確定するか、手を取り消してから保存してください。",
-            );
+            return Some("カードの選択と収穫を確定するか、手を取り消してから保存してください。");
         }
 
         match self.pending.as_ref().and_then(PendingHarvest::plow_source) {

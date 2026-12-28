@@ -13317,7 +13317,9 @@ fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
             .unwrap();
         assert_eq!(branch.game.public.round, 5);
         let mut restored = session.clone();
-        restored.import_save(&branch.export_save().unwrap()).unwrap();
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
