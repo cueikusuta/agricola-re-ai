@@ -73,6 +73,7 @@ class WorkflowPushContract(unittest.TestCase):
             if line.strip().startswith("group: rustfmt-autofix-")
         )
         self.assertIn("github.repository", group)
+        self.assertIn("github.event.workflow_run.head_sha", group)
 
     def test_every_workflow_declares_concurrency(self):
         missing = [

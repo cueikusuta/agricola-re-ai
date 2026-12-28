@@ -72,7 +72,7 @@ jobs:
     # separate from ci.yml's rust-ci-<PR> group so an autofix run never
     # cancels the lint/test run. One autofix per branch at a time.
     concurrency:
-      group: rustfmt-autofix-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}
+      group: rustfmt-autofix-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.head_sha }}
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -82,7 +82,21 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
+      - name: Stop when the branch has moved on
+        id: stale
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote origin "refs/heads/${HEAD_REF}" | cut -f1)"
+          if [ "$remote" != "$EXPECTED_SHA" ]; then
+            echo "The branch moved past the failed run; a later run will handle it."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Format Rust sources
+        if: steps.stale.outputs.stale != 'true'
         id: fmt
         shell: bash
         run: |
@@ -95,7 +109,7 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
           git diff --stat
       - name: Commit and push formatting changes
-        if: steps.fmt.outputs.changed == 'true'
+        if: steps.stale.outputs.stale != 'true' && steps.fmt.outputs.changed == 'true'
         shell: bash
         env:
           HEAD_REF: ${{ github.event.workflow_run.head_branch }}
