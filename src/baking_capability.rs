@@ -1580,13 +1580,16 @@ pub(crate) mod tests {
 
     /// Real-play fixture for the C025 canonical route (Issue #3454): the
     /// owner has played Steam Machine, holds exactly 2 grain entering
-    /// round 7, and is the player to move with the round's last worker
-    /// unplaced. Playing Forest (an accumulation space) as that last
-    /// worker must pause with the C025 Bake Bread decision before the
-    /// round-7 harvest. `registered` picks the owned oven: E064's minor
-    /// slot (1 grain -> 3 food) or a bought Fireplace2 (2 grain -> 4 food).
-    /// Rounds 5-7 are driven by per-seat move queues so the fixture does
-    /// not depend on which seat starts those rounds.
+    /// round 7, and is to move with the round's last worker unplaced
+    /// while the opponent has already placed both workers, so
+    /// `will_harvest_after_work()` holds for the owner's final placement.
+    /// Playing Forest (an accumulation space) as that last worker must
+    /// pause with the C025 Bake Bread decision before the round-7
+    /// harvest. `registered` picks the owned oven: E064's minor slot
+    /// (1 grain -> 3 food) or a bought Fireplace2 (2 grain -> 4 food).
+    /// Every round is driven by per-seat move queues with the opponent
+    /// as start player, so the fixture does not depend on engine turn
+    /// rotation beyond the fixed start seat.
     pub(crate) fn final_c025_game(owner: usize, registered: bool) -> crate::model::Game {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Improvement, Space};
@@ -1623,85 +1626,9 @@ pub(crate) mod tests {
             },
             set,
             hands,
-            owner,
+            opponent,
         )
         .unwrap();
-        for (first, second, detail, opponent_last) in [
-            (
-                Space::Forest,
-                Space::MeetingPlace,
-                Detail::PlayMinor {
-                    card_id: "C025".into(),
-                },
-                Space::ReedBank,
-            ),
-            (
-                Space::ClayPit,
-                Space::DayLaborer,
-                Detail::None,
-                Space::Forest,
-            ),
-            (
-                Space::GrainSeeds,
-                Space::DayLaborer,
-                Detail::None,
-                Space::MeetingPlace,
-            ),
-        ] {
-            for (seat, space, detail) in [
-                (owner, first, Detail::None),
-                (opponent, Space::Fishing, Detail::None),
-                (owner, second, detail),
-                (opponent, opponent_last, Detail::None),
-            ] {
-                assert_eq!(game.public.active_player, seat);
-                game.apply(Action { space, detail }).unwrap();
-            }
-        }
-        assert_eq!(game.public.round, 4);
-        for (seat, space, detail) in [
-            (opponent, Space::Fishing, Detail::None),
-            (
-                owner,
-                Space::MajorImprovement,
-                if registered {
-                    Detail::PlayMinor {
-                        card_id: "E064".into(),
-                    }
-                } else {
-                    Detail::Buy {
-                        improvement: Improvement::Fireplace2,
-                        instant_bake: 0,
-                    }
-                },
-            ),
-            (opponent, Space::Forest, Detail::None),
-        ] {
-            assert_eq!(game.public.active_player, seat);
-            if !registered && seat == owner {
-                // Fixture top-up so the Fireplace2 purchase is affordable
-                // regardless of accumulation draws; the Web tests only
-                // require save/load round-trips from this state.
-                let supply = &mut game.public.players[owner].supply;
-                supply.wood = supply.wood.max(3);
-                supply.clay = supply.clay.max(2);
-                supply.stone = supply.stone.max(1);
-            }
-            game.apply(Action { space, detail }).unwrap();
-        }
-        assert_eq!(game.public.active_player, owner);
-        // The owner's round-4 last worker lands on a non-accumulation
-        // space, so C025 must stay silent here.
-        game.apply(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        })
-        .unwrap();
-        assert_eq!(game.public.round, 5);
-        assert!(game.public.players[owner]
-            .played_cards
-            .iter()
-            .any(|id| id == "C025"));
 
         let mut owner_q: VecDeque<(Space, Detail)> = VecDeque::new();
         let mut opponent_q: VecDeque<(Space, Detail)> = VecDeque::new();
@@ -1721,6 +1648,84 @@ pub(crate) mod tests {
                 game.apply(Action { space, detail }).unwrap();
             }
         };
+
+        // Rounds 1-3: the owner plays C025 in round 1 and otherwise takes
+        // accumulation spaces on a fixed per-seat script.
+        for (owner_moves, opponent_moves) in [
+            (
+                vec![
+                    (Space::Forest, Detail::None),
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "C025".into(),
+                        },
+                    ),
+                ],
+                vec![(Space::Fishing, Detail::None), (Space::ReedBank, Detail::None)],
+            ),
+            (
+                vec![
+                    (Space::ClayPit, Detail::None),
+                    (Space::DayLaborer, Detail::None),
+                ],
+                vec![(Space::Fishing, Detail::None), (Space::Forest, Detail::None)],
+            ),
+            (
+                vec![
+                    (Space::GrainSeeds, Detail::None),
+                    (Space::MeetingPlace, Detail::None),
+                ],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::MeetingPlace, Detail::None),
+                ],
+            ),
+        ] {
+            owner_q.extend(owner_moves);
+            opponent_q.extend(opponent_moves);
+            drive(&mut game, &mut owner_q, &mut opponent_q);
+        }
+        assert_eq!(game.public.round, 4);
+
+        if !registered {
+            // Fixture top-up so the Fireplace2 purchase is affordable
+            // regardless of accumulation draws; the Web tests only
+            // require save/load round-trips from this state.
+            let supply = &mut game.public.players[owner].supply;
+            supply.wood = supply.wood.max(3);
+            supply.clay = supply.clay.max(2);
+            supply.stone = supply.stone.max(1);
+        }
+        // Round 4: the owner buys the oven; the round's last worker lands
+        // on a non-accumulation space, so C025 must stay silent here.
+        owner_q.extend([
+            (
+                Space::MajorImprovement,
+                if registered {
+                    Detail::PlayMinor {
+                        card_id: "E064".into(),
+                    }
+                } else {
+                    Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    }
+                },
+            ),
+            (Space::DayLaborer, Detail::None),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "C025"));
+
         for _ in 0..2 {
             owner_q.extend([
                 (Space::DayLaborer, Detail::None),
@@ -1733,8 +1738,10 @@ pub(crate) mod tests {
             drive(&mut game, &mut owner_q, &mut opponent_q);
         }
         assert_eq!(game.public.round, 7);
-        // Round 7: the owner's first worker takes the second grain; the
-        // Forest placement that must trigger C025 is left to the caller.
+        // Round 7: with the opponent starting, the scripted order is
+        // opponent, owner, opponent — the owner's first worker takes the
+        // second grain and the Forest placement that must trigger C025
+        // is left to the caller as the round's final placement.
         owner_q.push_back((Space::GrainSeeds, Detail::None));
         opponent_q.extend([
             (Space::Fishing, Detail::None),
@@ -1744,6 +1751,8 @@ pub(crate) mod tests {
         assert_eq!(game.public.round, 7);
         assert_eq!(game.public.active_player, owner);
         assert_eq!(game.public.workers_placed[owner], 1);
+        assert_eq!(game.public.workers_placed[opponent], 2);
+        assert!(game.will_harvest_after_work());
         assert_eq!(game.public.players[owner].supply.grain, 2);
         assert!(game.public.players[owner]
             .played_cards
