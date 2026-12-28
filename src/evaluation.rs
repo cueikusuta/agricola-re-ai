@@ -927,35 +927,34 @@ fn score_projected_action(
     // Preserve the already-earned reserve on every projection. E038's
     // currently authoritative Fishing receipt is the sole scored counter
     // effect; project it on a private copy only for that actual space use.
-    let fishing_counters = if space == Space::Fishing
-        && after.player.played_cards.iter().any(|id| id == "E038")
-    {
-        obs.card_definitions
-            .iter()
-            .find(|card| card.id == "E038")
-            .and_then(|card| {
-                card.effects.iter().find_map(|effect| match effect {
-                    crate::cards::CardEffect::AfterWorkerPlaceOnCard {
-                        space: Space::Fishing,
-                        good,
-                        amount,
-                    } => Some((*good, *amount)),
-                    _ => None,
+    let fishing_counters =
+        if space == Space::Fishing && after.player.played_cards.iter().any(|id| id == "E038") {
+            obs.card_definitions
+                .iter()
+                .find(|card| card.id == "E038")
+                .and_then(|card| {
+                    card.effects.iter().find_map(|effect| match effect {
+                        crate::cards::CardEffect::AfterWorkerPlaceOnCard {
+                            space: Space::Fishing,
+                            good,
+                            amount,
+                        } => Some((*good, *amount)),
+                        _ => None,
+                    })
                 })
-            })
-            .map(|(good, amount)| {
-                let mut next = counters.cloned().unwrap_or_default();
-                let quantity = next
-                    .entry("E038".into())
-                    .or_default()
-                    .entry(good)
-                    .or_default();
-                *quantity = quantity.saturating_add(amount);
-                next
-            })
-    } else {
-        None
-    };
+                .map(|(good, amount)| {
+                    let mut next = counters.cloned().unwrap_or_default();
+                    let quantity = next
+                        .entry("E038".into())
+                        .or_default()
+                        .entry(good)
+                        .or_default();
+                    *quantity = quantity.saturating_add(amount);
+                    next
+                })
+        } else {
+            None
+        };
     let after_input = crate::score::ScoringInput::new(&after.player, after.hand_len)
         .with_card_counters(fishing_counters.as_ref().or(counters));
     let card_bonus_delta =
