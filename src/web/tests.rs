@@ -13290,7 +13290,10 @@ fn e015_web_offer_presents_fencing_and_accepts_or_declines() {
     let owner = &session.game.public.players[0];
     assert_eq!(owner.supply.stone, 1, "exactly 1 stone is paid");
     assert_eq!(owner.supply.wood, wood_after_collect - 4);
-    assert!(matches!(owner.farm[4].tile, crate::model::Tile::Pasture { .. }));
+    assert!(matches!(
+        owner.farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
     assert_eq!(
         session.game.public.space_extra_goods[&Space::Forest],
         std::collections::BTreeMap::from([(crate::model::Good::Stone, 1)]),
