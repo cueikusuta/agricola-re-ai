@@ -1042,6 +1042,7 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+        crate::a144_milestone::settle(&mut next, &crate::a144_milestone::snapshot(self));
         crate::card_events::settle_family_growth(
             &mut next,
             player,
@@ -1049,6 +1050,28 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            // The initial dispatcher only reaches E148 after the actor's own
+            // chain completes. A paused actor must still consume the same
+            // reserved stable once before the next placement. A prior E148
+            // offer has already removed its reservation, so this re-entry
+            // cannot build another stable from the same space.
+            if let Some(offer) = crate::card_events::dispatch_e148_reserved_stable_trigger(
+                &next.card_set,
+                player,
+                space,
+                &mut next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+            )? {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             if let Some(offer) = crate::card_events::cord_maker_offer(
                 &next.card_set,
                 &next.public.players,
@@ -1172,6 +1195,9 @@ impl Game {
             next.public.active_player = player;
             next.free_actions_this_turn = 0;
             next.card_uses_turn.clear();
+            next.public.players[player]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             if next.legal_spaces().is_empty() {
                 return Err("there is no legal placement for your remaining person".into());
             }
@@ -1298,6 +1324,7 @@ impl Game {
             player,
             self.public.players[player].family,
         )?;
+        crate::a144_milestone::settle(&mut next, &crate::a144_milestone::snapshot(self));
         let logged_before = next.state_hash();
         // Match commit_pause_decision: the resume contract re-derives trigger
         // order, so the bypass marker does not survive this boundary.
@@ -1329,6 +1356,10 @@ impl Game {
             // stays in Continuation::PostWork and still finishes this action.
             player: if p.wares_salesman_options().is_some()
                 || p.is_cord_maker_offer()
+                || matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
+                )
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player

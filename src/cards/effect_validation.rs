@@ -595,6 +595,7 @@ pub(crate) fn has_invalid_card_structure(
                         // harvest — the returning-home resolver validates the
                         // hand choice, so the per-effect ceiling is the unit.
                         | CardEffect::HarvestStartFreeOccupation
+                        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                         // C097 種子研究者: the seed-pair offer is one
                         // occupation play per round; the returning-home
                         // resolver validates the hand choice.
@@ -913,6 +914,12 @@ pub(crate) fn has_invalid_card_structure(
                             other_amount,
                             ..
                         } => (*on_space_amount).max(*other_amount),
+                        CardEffect::StartRoundMoveAllFromCardInRounds { rounds, goods } => {
+                            if rounds.validate().is_err() || goods.is_empty() {
+                                return true;
+                            }
+                            1
+                        }
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }

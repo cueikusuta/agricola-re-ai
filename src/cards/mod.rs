@@ -3724,6 +3724,13 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of each harvest
+    /// (AfterReturningHome window), the owner may pay `food_cost` food
+    /// (printed: 3) to take a Family Growth action if the house has an empty room.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
     /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
     /// at the start of each round the owner chooses exactly one of
     /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
@@ -3813,8 +3820,8 @@ pub enum CardEffect {
     /// placement that round and may place that person on a later turn - has no
     /// engine wiring yet (the `DeferredSkip` turn-order exception in
     /// `worker_placement_ops` is never consulted by the live work phase), so
-    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
-    /// instead of being faked here. Resolved by the dedicated all-players
+    /// it is tracked as an implementation gap in
+    /// `data/bga-card-specs/D134.json` instead of being faked here. Resolved by the dedicated all-players
     /// after-worker scan `dispatch_after_worker_any_player`, after the
     /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
     /// phase scan no-ops it. Appended at the enum tail so existing serde
@@ -4301,6 +4308,12 @@ pub enum CardEffect {
     /// granted by the newly built oven does not re-trigger this effect.
     BeforeBakeBuildMajorImprovement {
         options: Vec<Improvement>,
+    },
+    /// A081 Interim Storage releases all stored units of each listed good
+    /// together at the start of the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
     },
 }
 
@@ -4920,6 +4933,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // C150 Parrot Breeder: shared-space gate read live by engine.
                 PassiveRule::ReuseRightNeighborLastSpace => {}
+                // A130 ママっ子: shared-space gate read live by engine
+                // (`engine::a130_shared_space`); nothing to set on play.
+                PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -5342,6 +5358,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // E126 収税官: the stone-house round-start choice belongs to
             // the round-start dispatch
             // (`handle_start_round_choose_gain_if_stone_house`), never to

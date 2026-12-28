@@ -128,7 +128,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Clay/reed/stone accumulation spaces stack wood/clay/reed respectively on the card; the card is emptied at the start of rounds 7/11/14. The accumulation-space set is category-based (clay = Clay Pit + Hollow, reed = Reed Bank, stone = both quarries), per the third-party BGA wiki page named in bga.references (checked 2026-11-09). Hollow was added 2026-12-02 as the 3/4-player clay accumulation space; the earlier 'additional spaces when enabled' wording described the setup toggle rather than the printed category."
   }
 }

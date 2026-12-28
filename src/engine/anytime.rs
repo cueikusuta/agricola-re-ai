@@ -58,6 +58,26 @@ impl Game {
         }
     }
 
+    /// V10 timing window for one card's anytime effect. C094's confirmed
+    /// ruling allows its owner to act while another player is taking their
+    /// turn (outside an action-resolution pending decision); every other
+    /// special declaration stays on the ordinary owner-turn windows.
+    pub(crate) fn anytime_window_for(&self, player: usize, card_id: &str) -> ActionWindow {
+        let window = self.current_action_window(player);
+        if window != ActionWindow::Closed {
+            return window;
+        }
+        if card_id == "C094"
+            && !self.public.finished
+            && self.pending.is_none()
+            && player < self.public.players.len()
+            && self.public.active_player != player
+        {
+            return ActionWindow::OtherPlayerTurn { player };
+        }
+        ActionWindow::Closed
+    }
+
     /// Check if the game is in the feeding phase.
     ///
     /// The feeding phase occurs after a harvest, before the round starts, when
@@ -126,10 +146,7 @@ impl Game {
         if self.pending.is_some() {
             return Vec::new();
         }
-        let window = self.current_action_window(player);
-        if window == ActionWindow::Closed
-            || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
-        {
+        if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Vec::new();
         }
         let Some(p) = self.public.players.get(player) else {
@@ -175,6 +192,10 @@ impl Game {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
             };
+            let card_window = self.anytime_window_for(player, card_id);
+            if card_window == ActionWindow::Closed {
+                continue;
+            }
             for (idx, effect) in def.effects.iter().enumerate() {
                 let Ok(effect_index) = u8::try_from(idx) else {
                     continue;
@@ -185,7 +206,7 @@ impl Game {
                 if !spec
                     .allowed_windows
                     .iter()
-                    .any(|allowed| window.matches_spec(*allowed))
+                    .any(|allowed| card_window.matches_spec(*allowed))
                 {
                     continue;
                 }
@@ -961,7 +982,10 @@ impl Game {
                 }),
             _ => false,
         };
+        let a144_before = crate::a144_milestone::snapshot(self);
         next.execute_free(player, &free)?;
+        // Free actions can cross the physical-field threshold (C018).
+        crate::a144_milestone::settle(&mut next, &a144_before);
         if is_card_anytime {
             crate::card_events::settle_family_growth(
                 &mut next,
@@ -1385,7 +1409,7 @@ impl Game {
         if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_e062(id);
         }
-        let window = self.current_action_window(id);
+        let window = self.anytime_window_for(id, card_id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
         }

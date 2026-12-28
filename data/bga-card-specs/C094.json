@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-23",
         "note": "English list row used to cross-check the card id, name and effect summary"
+      },
+      {
+        "url": "https://www.rulespal.com/agricola-revised-edition/faq/at-any-time-meaning",
+        "language": "en",
+        "checked_on": "2026-12-28",
+        "note": "Rules reference summary (secondary): at-any-time effects can occur at any moment including during harvest, but cannot interrupt an action already being resolved"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-28",
+        "note": "Official Lookout 2016 Revised Edition Appendix: actions taken without placing a person are not a person's action or turn"
       }
     ]
   },
@@ -81,9 +93,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "timing: whether the any-time stable building may interrupt another player's turn, the harvest, or a pending decision is undecided; no owner-turn-only restriction is established (PR #681 review P1-3, Issue #714)",
-      "engine: execute_card_free_action is not atomic when the effect is called directly (PR #681 review P2-6)",
-      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
+      "engine: C094 other-player-turn use is implemented via ActionWindow::OtherPlayerTurn (owner can act while another player is active and no pending decision exists). Harvest-phase and interim-between-rounds windows remain unwired because the engine represents those phases as pending decisions and apply_free currently refuses all free actions while a pending decision exists."
     ],
     "test_case_ids": [
       "C094-anytime-build-one-stable",
@@ -91,9 +101,9 @@
       "C094-no-person-placed",
       "C094-insufficient-resources"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
+    "checked_by": "AI source comparison + anytime ruling review",
+    "checked_on": "2026-12-28",
     "implementation_status": "in_progress",
-    "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-5/P2-6, Issue #714)."
+    "notes": "Cost: none. Printed points: 0. Any-time free action: Build Stables without a person for 1 wood + 1 food per stable, up to 4 stables, on an empty or pasture cell. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2995). Anytime ruling confirmed 2026-12-28: use is allowed outside the owner's own turn, during harvest, and in the interim between rounds, but a pending decision that is resolving an action cannot be interrupted. Implementation now covers OwnTurnBeforeWork, OwnTurnAfterWork, and OtherPlayerTurn (new window for the owner acting while another player is active with no pending decision). Harvest and inter-round windows remain in unresolved_fields because those phases are pending-decision states and the generic apply_free pending guard still blocks them."
   }
 }

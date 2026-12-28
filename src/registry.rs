@@ -146,7 +146,10 @@ impl RegisteredCard {
             // The typed oven capability and allocation kernel exist, but the
             // ordinary work/granted on-play routes are not yet complete.
             // Keep these definitions catalog-visible and out of normal deals.
+            // D059 掘り土窯 keeps its minor-card-back deal from Issue #3983 and
+            // its own Earth Oven slot, so it stays out of this hold.
             if self.external_id != "A060"
+                && self.external_id != "D059"
                 && matches!(
                     effect,
                     Passive {
@@ -181,6 +184,14 @@ impl RegisteredCard {
                 {
                     return false;
                 }
+                // D016 木製ホエイ桶: the optional stable build before Sheep
+                // Market / Cattle Market is handled by the before-worker
+                // dispatch (`before_space_optional_stable`).
+                if self.external_id == "D016"
+                    && matches!(&rule.effect, ActionTimingEffect::OptionalBuildStable { .. })
+                {
+                    return false;
+                }
                 // Only Sweep has a live placement-income path for this timing rule.
                 return self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
@@ -198,6 +209,7 @@ impl RegisteredCard {
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A156Buyer
                         | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
@@ -208,7 +220,6 @@ impl RegisteredCard {
                 effect,
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
-                    | OnPlayCarriageTrip
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }

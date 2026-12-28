@@ -11,7 +11,7 @@ serde_json = "1.0"
 rand = "0.8"
 rand_chacha = { version = "0.3", features = ["serde1"] }
 sha2 = "0.10"
-thiserror = "1.0"
+thiserror = "2.0"
 
 [features]
 # Build the perf_baseline harness with the counting global allocator ON, so
@@ -67,6 +67,10 @@ path = "tests_harness/bundle_3.rs"
 [[test]]
 name = "a006_storage_barn"
 path = "tests/a006_storage_barn.rs"
+
+[[test]]
+name = "b048_forest_stone"
+path = "tests/b048_forest_stone.rs"
 
 [[test]]
 name = "card_scenarios"

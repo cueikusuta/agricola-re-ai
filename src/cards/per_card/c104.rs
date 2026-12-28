@@ -1,6 +1,8 @@
 // Issue #3459. Ledger C104 and BGA wiki /cardlist_440/ (secondary).
 // Lookout Revised Appendix, Goods. See docs/rule-decisions.md C104:
-// no fifth reward is specified, so only the four documented uses are enabled.
+// the 1st-4th uses grant 6/7/8/9 distinct goods and 1 begging marker.
+// The 2026-12-27 user-approved provisional ruling allows a 5th+ use with
+// 1 begging marker and 0 goods; selection() returns the empty mask for it.
 use crate::card_action_space_ops::{
     CardSpaceEffect, SpaceAccess, SpaceAvailability, SpaceUseBlockReason,
 };
@@ -28,9 +30,13 @@ pub fn card_definition() -> CardDefinition {
 // CardActionSpaceChoice indexes masks in ascending order. Bits 0..6 are
 // stock goods, 7..9 are livestock. Option zero is the plain-action default.
 pub(crate) fn selection(uses: u8, index: usize) -> Result<u16, SpaceUseBlockReason> {
-    let count = *[210, 120, 45, 10]
-        .get(usize::from(uses))
-        .ok_or(SpaceUseBlockReason::UsesExhausted)?;
+    let Some(&count) = [210, 120, 45, 10].get(usize::from(uses)) else {
+        return if index == 0 {
+            Ok(0)
+        } else {
+            Err(SpaceUseBlockReason::InvalidExchangeOption { index, count: 1 })
+        };
+    };
     (0u16..1024)
         .filter(|mask| mask.count_ones() == 6 + u32::from(uses))
         .nth(index)
@@ -118,7 +124,9 @@ mod tests {
             }
             assert!(selection(uses as u8, count).is_err());
         }
-        assert!(selection(4, 0).is_err());
+        assert_eq!(selection(4, 0), Ok(0));
+        assert!(selection(4, 1).is_err());
+        assert_eq!(selection(9, 0), Ok(0));
     }
 
     #[test]
@@ -204,14 +212,31 @@ mod tests {
             registry.get(CARD).unwrap().effect,
             CardSpaceEffect::Collector { uses: 4 }
         ));
-        assert!(matches!(
-            registry.can_use_space(
-                CARD,
-                0,
-                &game.public.players[0].supply,
-                &game.card_action_board()
-            ),
-            Err(SpaceUseBlockReason::UsesExhausted)
-        ));
+        let board = game.card_action_board();
+        assert!(registry
+            .can_use_space(CARD, 0, &game.public.players[0].supply, &board)
+            .is_ok());
+        let mut owner = game.public.players[0].clone();
+        let begging_before = owner.begging;
+        let wood_before = owner.supply.wood;
+        let mut supplies: Vec<_> = game.public.players.iter().map(|p| p.supply.clone()).collect();
+        let mut bonus_points = vec![0; 4];
+        for _ in 0..2 {
+            let outcome = registry
+                .resolve_space_with_choice(
+                    CARD,
+                    0,
+                    &mut supplies,
+                    &mut bonus_points,
+                    &board,
+                    Some(0),
+                )
+                .expect("the 5th and later uses remain legal");
+            assert_eq!(outcome.collector_mask, Some(0));
+            let mut gained = collect(&mut owner, outcome.collector_mask.unwrap());
+            assert!(gained.next().is_none(), "5th+ uses grant no goods");
+        }
+        assert_eq!(owner.begging, begging_before + 2);
+        assert_eq!(owner.supply.wood, wood_before);
     }
 }
