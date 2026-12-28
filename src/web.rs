@@ -6189,7 +6189,7 @@ impl Session {
                             | "a168_d092_growth"
                             | "farmland_trigger_order"
                     )
-                )
+                ) || (value["type"] == "farmland_plow" && value["source_card"] == "C019")
             })
         {
             // The probe omits events for previews; rebuild the staged

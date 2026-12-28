@@ -2364,6 +2364,7 @@ impl PendingDecision {
             }
             (
                 PendingKind::PlowFields {
+                    source_card,
                     valid_sites,
                     amount,
                     ..
@@ -2371,12 +2372,16 @@ impl PendingDecision {
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // `optional: true`). Otherwise the required number is exact,
+                // except C019's printed "up to 2" which accepts 1..=amount.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
+                if source_card == "C019" {
+                    if site_indices.len() > *amount as usize {
+                        return Err("cannot choose more fields than offered".into());
+                    }
+                } else if site_indices.len() != *amount as usize {
                     return Err("must choose exactly the required number of fields to plow".into());
                 }
                 // Check all chosen sites are in valid_sites

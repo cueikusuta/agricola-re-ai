@@ -3541,6 +3541,23 @@ impl Game {
         if has_cubbyhole && counters_differ("E052") {
             return Err("saved E052 counters differ from logged action replay".into());
         }
+        if result.card_set.definition("C019").is_some() {
+            if counters_differ("C019") {
+                return Err("saved C019 field tiles differ from logged action replay".into());
+            }
+            let is_c019_offer = |pending: &Option<crate::pending::PendingDecision>| {
+                matches!(
+                    pending.as_ref().map(|pending| &pending.kind),
+                    Some(crate::pending::PendingKind::PlowFields { source_card, .. })
+                        if source_card == "C019"
+                )
+            };
+            if (is_c019_offer(&result.pending) || is_c019_offer(&replayed.pending))
+                && result.pending != replayed.pending
+            {
+                return Err("saved C019 field offer differs from logged action replay".into());
+            }
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
