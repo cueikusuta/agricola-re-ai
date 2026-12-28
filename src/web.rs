@@ -1205,7 +1205,8 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
         ReturningHomeOp::NightSchoolOccupation { choices, .. } => {
             serde_json::to_value(choices).ok()?
         }
-        ReturningHomeOp::RelocateArchwayWorker { candidate_spaces } => {
+        ReturningHomeOp::RelocateArchwayWorker { candidate_spaces }
+        | ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } => {
             serde_json::to_value(candidate_spaces).ok()?
         }
         ReturningHomeOp::ApiarySowOneField { options } => serde_json::to_value(options).ok()?,
@@ -4266,6 +4267,13 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
+                if pending.player != 0 && crate::returning_home::is_straw_hat_offer(pending) {
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E010 default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
                 if pending.player != 0
                     && (crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending))
@@ -7010,6 +7018,7 @@ impl Session {
                         if next.game.pending().is_some_and(|p| {
                             crate::round_boundary::keep_live_web_round_boundary(p)
                                 || crate::returning_home::is_ale_benches_offer(p)
+                                || crate::returning_home::is_straw_hat_offer(p)
                         }) =>
                     {
                         next.advance_cpu()?
@@ -8028,6 +8037,27 @@ impl Session {
                     } else {
                         let target: Space = serde_json::from_value(response.clone())
                             .map_err(|_| "移動先を選んでください。".to_string())?;
+                        if !candidate_spaces.contains(&target) {
+                            return Err("そのマスへは移動できません。".into());
+                        }
+                        let mut p = serde_json::to_value(ReturningHomeResolution::Accept)
+                            .map_err(|e| e.to_string())?;
+                        p["space"] = serde_json::to_value(target).map_err(|e| e.to_string())?;
+                        p
+                    }
+                }
+                ReturningHomeOp::RelocateFarmlandWorkerOrFood { candidate_spaces } => {
+                    if response.is_null() {
+                        serde_json::to_value(ReturningHomeResolution::Decline)
+                            .map_err(|e| e.to_string())?
+                    } else if response.as_str() == Some("food") {
+                        serde_json::to_value(ReturningHomeResolution::ChooseOption { index: 0 })
+                            .map_err(|e| e.to_string())?
+                    } else {
+                        let target: Space =
+                            serde_json::from_value(response.clone()).map_err(|_| {
+                                "移動先を選ぶか、食料1を得るか、辞退してください。".to_string()
+                            })?;
                         if !candidate_spaces.contains(&target) {
                             return Err("そのマスへは移動できません。".into());
                         }

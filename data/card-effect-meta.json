@@ -1887,6 +1887,11 @@
       "tag": "returning_home_return_stable_for_minor_action"
     },
     {
+      "variant": "ReturningHomeStrawHatRelocateOrFood",
+      "phase": "after",
+      "tag": "returning_home_straw_hat_relocate_or_food"
+    },
+    {
       "variant": "RoundEndGainFromVegetables",
       "phase": "after",
       "tag": "round_end_gain_from_vegetables"

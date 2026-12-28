@@ -658,8 +658,10 @@ impl Game {
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
                     let archway = crate::returning_home::is_archway_offer(&pending);
+                    let straw_hat = crate::returning_home::is_straw_hat_offer(&pending);
                     if (copy
                         || archway
+                        || straw_hat
                         || night_school
                         || farmland
                         || apiary
@@ -688,7 +690,8 @@ impl Game {
                                 || free_occ
                                 || copy
                                 || c092_growth
-                                || archway)
+                                || archway
+                                || straw_hat)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

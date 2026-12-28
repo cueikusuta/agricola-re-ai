@@ -525,6 +525,154 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
 }
 
 #[test]
+fn e010_straw_hat_web_round_trip_and_cpu_default() {
+    fn round3_e010_session(owner: usize) -> Session {
+        let config = Config {
+            players: 2,
+            seed: 3605,
+            additional_action_space_enabled: false,
+        };
+        let mut game =
+            Game::with_cards(config.clone(), crate::cards::card_set_for_game(2, true)).unwrap();
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "E010");
+        }
+        game.cards.undealt.retain(|id| id != "E010");
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        while (game.public.revealed.len() as u8) < 3 {
+            let card = game.hidden_round_deck.pop().unwrap();
+            game.public.revealed.push(card);
+        }
+        game.public.round = 3;
+        game.public.players[owner].played_cards.push("E010".into());
+        game.public.accumulations.insert(Space::Fishing, 2);
+
+        if owner == 0 {
+            game.apply(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 2 },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        } else {
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 2 },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        let transition = game
+            .apply_web_round_boundary(
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                },
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+
+        let mut session = Session::new(config).unwrap();
+        session.game = game;
+        session
+    }
+
+    // Human owner: view exposes relocate_farmland_worker_or_food and rejects
+    // bad answers atomically.
+    let mut food_session = round3_e010_session(0);
+    let view = food_session.view()["decision"].clone();
+    assert_eq!(view["type"], "returning_home_decision");
+    assert_eq!(view["source_card"], "E010");
+    assert_eq!(view["op"]["op"], "relocate_farmland_worker_or_food");
+    let id = view["decision_id"].as_u64().unwrap();
+    let options = view["options"].as_array().unwrap();
+    assert!(options.iter().any(|v| v == "fishing"));
+    assert!(!options.iter().any(|v| v == "farmland" || v == "forest"));
+    let hash_before = food_session.game.state_hash();
+    assert!(food_session
+        .resolve_decision(&json!({"decision_id": id + 1, "returning_home_response": "food"}))
+        .is_err());
+    assert!(food_session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": "forest"}))
+        .is_err());
+    assert!(food_session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": "invalid_choice"}))
+        .is_err());
+    assert_eq!(food_session.game.state_hash(), hash_before);
+
+    // Food branch: +1 food, clears pending, advances to round 4.
+    let food_before = food_session.game.public.players[0].supply.food;
+    food_session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": "food"}))
+        .unwrap();
+    assert!(!food_session.game.has_pending());
+    assert_eq!(food_session.game.public.round, 4);
+    assert_eq!(
+        food_session.game.public.players[0].supply.food,
+        food_before + 1
+    );
+
+    // Relocation branch: moves from Farmland to Fishing and collects Fishing pile.
+    let mut move_session = round3_e010_session(0);
+    let move_id = move_session.view()["decision"]["decision_id"]
+        .as_u64()
+        .unwrap();
+    let move_food_before = move_session.game.public.players[0].supply.food;
+    move_session
+        .resolve_decision(&json!({"decision_id": move_id, "returning_home_response": "fishing"}))
+        .unwrap();
+    assert!(!move_session.game.has_pending());
+    assert_eq!(move_session.game.public.round, 4);
+    assert_eq!(
+        move_session.game.public.players[0].supply.food,
+        move_food_before + 2
+    );
+
+    // Decline branch: 0 food delta, clears pending, advances to round 4.
+    let mut decline_session = round3_e010_session(0);
+    let decline_id = decline_session.view()["decision"]["decision_id"]
+        .as_u64()
+        .unwrap();
+    let decline_food_before = decline_session.game.public.players[0].supply.food;
+    decline_session
+        .resolve_decision(&json!({"decision_id": decline_id, "returning_home_response": null}))
+        .unwrap();
+    assert!(!decline_session.game.has_pending());
+    assert_eq!(decline_session.game.public.round, 4);
+    assert_eq!(
+        decline_session.game.public.players[0].supply.food,
+        decline_food_before
+    );
+
+    // CPU owner: advance_cpu automatically resolves the CPU's E010 offer so Web play does not stall.
+    let mut cpu_session = round3_e010_session(1);
+    assert_eq!(cpu_session.game.pending().unwrap().player, 1);
+    cpu_session.advance_cpu().unwrap();
+    assert!(!cpu_session.game.has_pending());
+    assert_eq!(cpu_session.game.public.round, 4);
+}
+
+#[test]
 fn a029_web_owner_choice_survives_round_end_and_save() {
     use crate::cards::{card_set_for_game, CardKind};
 

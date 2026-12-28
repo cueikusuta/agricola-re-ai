@@ -96,8 +96,8 @@
       "E010-round4"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "At the end of the work phases of rounds 3 and 6, move your person from Farmland to an unoccupied action space and take that action, or gain 1 food."
+    "checked_on": "2026-12-27",
+    "implementation_status": "tested",
+    "notes": "Implemented (Issue #3605): at the end of the work phases of rounds 3 and 6, if the owner person stands on Farmland, offer moving that person to an unoccupied action space and taking that action, or gain 1 food instead, or decline. Tail variant CardEffect::ReturningHomeStrawHatRelocateOrFood offered at ReturningHomeStart through ReturningHomeOp::RelocateFarmlandWorkerOrFood (D051 shape); relocate_worker MoveAndVacate with ignore_occupancy=false; option 0 grants the food; headless path declines. Sources (accessed 2026-12-27): ledger card_text (primary); non-official BGA wiki card list agricola.cloudfree.jp recording the identical English text; non-official warehouse compendium Large Sunhat entry (agricola.no) corroborating the round 3/6 Farmland relocation-or-food shape. No official Lookout ruling specific to this card was found."
   }
 }

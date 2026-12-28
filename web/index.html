@@ -569,6 +569,7 @@ function cardEffectLabel(effect){
  const [t,v]=enumValue(effect),good=g=>goods[g]||animals[g]||g,space=s=>names[s]||s;
  if(t==="StockProtectorFencing")return "「柵の建設」の直前に木材"+v.wood+"、直後にもう1人を任意で配置";
  if(t==="ReturningHomePaidFarmlandUse")return "各帰宅フェイズの直後："+Object.entries(v.cost).map(([g,n])=>good(g)+n).join("・")+"を払って、人物を置かずに「農地」を使える";
+ if(t==="ReturningHomeStrawHatRelocateOrFood")return "ラウンド3・6の労働フェイズの終わり：「畑」に置いた人物を空いているアクションスペースへ移動して行うか、食料1を得られる";
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
@@ -1440,6 +1441,15 @@ if(decision.type==="b097_play"){
     const b=document.createElement("button");b.type="button";b.textContent="移動して使う："+space;
     b.onclick=()=>send(space); $("actions").append(b);
    }
+   const b=document.createElement("button");b.type="button";b.textContent="辞退する";b.onclick=()=>send(null);$("actions").append(b);
+  }else if(op==="relocate_farmland_worker_or_food"){
+   $("notice").textContent="麦わら帽子：畑の人物を空いているアクションスペースへ移動して使うか、食料1を得るか、辞退してください。";
+   for(const target of (decision.options||[])){
+    const b=document.createElement("button");b.type="button";b.textContent="移動して使う："+(names[target]||target);
+    b.onclick=()=>send(target); $("actions").append(b);
+   }
+   const food=document.createElement("button");food.type="button";food.textContent="食料1を得る";
+   food.onclick=()=>send("food"); $("actions").append(food);
    const b=document.createElement("button");b.type="button";b.textContent="辞退する";b.onclick=()=>send(null);$("actions").append(b);
   }else if(op==="optional_payment"){
    for(const returning_home_response of [true,false]){
