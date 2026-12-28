@@ -2931,6 +2931,23 @@ fn c120_and_b021_share_the_real_rival_triggered_grain_receipt() {
             card_id: "B021".into(),
         },
     );
+    // A142's existing headless policy takes the free grain only when
+    // food is below two. Reach that state through the real R4 feeding,
+    // not by editing the supply or changing the card policy.
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 4);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::DayLaborer, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 5);
+    work(&mut game, 0, Space::Forest, Detail::None);
     assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
     assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 4);
     assert!(game.public.accumulations[&Space::ReedBank] >= 2);
