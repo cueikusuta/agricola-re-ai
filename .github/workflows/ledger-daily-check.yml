@@ -1,0 +1,46 @@
+name: Ledger Daily Check
+
+# 台帳は PR の Ledger pre-merge gate で同期される。
+# ここでは日次で read-only の drift チェックだけを行い、自動 PR は作らない。
+
+on:
+  schedule:
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ledger-sync-daily
+  cancel-in-progress: true
+
+jobs:
+  ledger-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - name: Self checks
+        run: |
+          python3 scripts/sync_card_ledger.py --self-test
+          python3 scripts/ledger_sync_ci_gate.py --self-test
+      - name: Report ledger drift (read-only)
+        run: |
+          set +e
+          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-check.txt" 2>&1
+          status=$?
+          set -e
+          echo "LEDGER_SYNC_DAILY_CHECK rc=$status"
+          if [ "$status" -eq 1 ]; then
+            echo "### Ledger sync drift detected (read-only; no auto PR)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "### Ledger sync check error (read-only)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          fi
+          echo "ledger sync check clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"

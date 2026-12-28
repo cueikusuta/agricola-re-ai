@@ -126,52 +126,49 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("  push:", content)
         self.assertIn("  cancel-in-progress: false", content)
 
-    def test_g0_schedule_defaults_preserve_manual_invalid_values(self):
+    def test_g0_inputs_are_used_without_schedule_branch(self):
         content = self.workflow("g0-gate.yml")
-        defaults = {
-            "EPISODES": ("episodes", "1000"),
-            "DATASET_SHARDS": ("dataset_shards", "4"),
-            "DATASET_POLICY": ("dataset_policy", "eval"),
-            "DATASET_SEED_START": ("dataset_seed_start", "920000"),
-            "TRAIN_RANGE": ("train_range", "920000:920249"),
-            "VALIDATION_RANGE": ("validation_range", "920250:920399"),
-            "TEST_RANGE": ("test_range", "920400:920999"),
-            "PLAYERS": ("players", "2"),
-            "BLOCKS": ("blocks", "500"),
-            "EVAL_SEED_START": ("eval_seed_start", "920500"),
-            "CANDIDATE": ("candidate", "eval"),
-            "BASELINE": ("baseline", "random"),
-            "OPPONENT": ("opponent", "greedy"),
-            "CARDS": ("cards", "none"),
-            "EXTRA": ("extra", "false"),
-            "SEARCH_MODE": ("search_mode", "simulation-capped"),
-            "DECISION_BUDGET_MS": ("decision_budget_ms", "0"),
-        }
-        for env_name, (input_name, default_value) in defaults.items():
+        for env_name, input_name in (
+            ("EPISODES", "episodes"),
+            ("DATASET_SHARDS", "dataset_shards"),
+            ("DATASET_POLICY", "dataset_policy"),
+            ("DATASET_SEED_START", "dataset_seed_start"),
+            ("TRAIN_RANGE", "train_range"),
+            ("VALIDATION_RANGE", "validation_range"),
+            ("TEST_RANGE", "test_range"),
+            ("PLAYERS", "players"),
+            ("BLOCKS", "blocks"),
+            ("EVAL_SEED_START", "eval_seed_start"),
+            ("CANDIDATE", "candidate"),
+            ("BASELINE", "baseline"),
+            ("OPPONENT", "opponent"),
+            ("CARDS", "cards"),
+            ("EXTRA", "extra"),
+            ("SEARCH_MODE", "search_mode"),
+            ("DECISION_BUDGET_MS", "decision_budget_ms"),
+        ):
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'schedule' "
-                            f"&& '{default_value}' || inputs.{input_name} }}}}")
-                self.assertIn(expected, content)
-                self.assertNotIn(f"inputs.{input_name} ||", content)
+                self.assertIn(f"{env_name}: ${{{{ inputs.{input_name} }}}}", content)
+        self.assertNotIn("schedule", content)
         self.assertIn("--trusted-current-run", content)
         self.assertIn('test "$SEARCH_MODE" == "simulation-capped"', content)
         self.assertIn('test "$DECISION_BUDGET_MS" -eq 0', content)
 
-    def test_six_mode_nightly_schedule_keeps_manual_override_and_fail_closed(self):
+    def test_six_mode_inputs_are_used_without_schedule_branch(self):
         content = self.workflow("mode-verification.yml")
         self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
         self.assertNotIn("  push:", content)
-        for env_name, input_name, default_value in (
-            ("SEEDS", "seeds", "1000"),
-            ("SEED_START", "seed_start", "700000"),
-            ("POLICY", "policy", "eval"),
+        for env_name, input_name in (
+            ("SEEDS", "seeds"),
+            ("SEED_START", "seed_start"),
+            ("POLICY", "policy"),
         ):
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'schedule' "
-                            f"&& '{default_value}' || inputs.{input_name} }}}}")
+                expected = f"{env_name}: ${{{{ inputs.{input_name} }}}}"
                 self.assertEqual(content.count(expected), 2)
+        self.assertNotIn("schedule", content)
         self.assertIn("needs.verify.result", content)
         self.assertIn("if: always()", content)
 
@@ -183,9 +180,20 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("  schedule:", content)
                 self.assertIn("  workflow_dispatch:", content)
 
-    def test_browser_workflow_has_no_pull_request_trigger(self):
+    def test_browser_workflow_runs_automatically_for_web_paths_only(self):
         content = self.workflow("web-e2e.yml")
-        self.assertNotIn("  pull_request:", content)
+        lines = content.splitlines()
+        start = lines.index("  pull_request:")
+        block = []
+        for line in lines[start + 1:]:
+            if line and not line.startswith("    "):
+                break
+            block.append(line)
+        trigger = "\n".join(block)
+        self.assertIn("    paths:", trigger)
+        for path in ("web/**", "src/web.rs", "src/web/**", "tests/e2e/**", "package.json"):
+            self.assertIn(f"      - '{path}'", trigger)
+        self.assertNotIn("types: [labeled]", trigger)
         self.assertNotIn("labels.*.name", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertIn("gh workflow run web-e2e.yml --ref <branch>", content)

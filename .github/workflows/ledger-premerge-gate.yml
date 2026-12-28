@@ -3,43 +3,41 @@ name: Ledger pre-merge gate
 # All pull requests run this gate so it can become a required check even for
 # PRs that touch no audited paths. Report mode is the default; required mode
 # is enabled only after an explicit vars.LEDGER_PRE_MERGE_REQUIRED change.
+#
+# Runs are created only when the head commit or the PR itself changes.
+# PR body edits do not rerun the gate because the gate scope ignores the PR
+# body (it uses changed files and the ledger diff only), so an `edited` event
+# cannot change the verdict. Override state is handled by the separate
+# ledger-gate-override workflow, which writes the required check run through
+# the Checks API only while a valid override is present.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
-  issue_comment:
-    types: [created, edited, deleted]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: ledger-premerge-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: ledger-premerge-gate-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   ledger-premerge-gate:
     name: Ledger pre-merge gate
-    if: github.event_name == 'pull_request' || (github.event.issue.pull_request != null && contains(github.event.issue.labels.*.name, 'ledger-sync:override'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Resolve PR identity and checkout merge ref
         id: identity
         env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, .base.sha, .base.ref] | @tsv')"
-            IFS=$'\t' read -r HEAD_SHA BASE_SHA BASE_REF <<< "$data"
-          fi
           for value in "$PR_NUMBER" "$HEAD_SHA" "$BASE_SHA" "$BASE_REF"; do
             if [ -z "$value" ]; then
               echo "::error::missing PR identity field"
@@ -56,23 +54,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
-      - name: Snapshot pull request body
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
+      - name: Prepare body-independent scope input
         run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-          body = (event.get("pull_request") or {}).get("body")
-          if not isinstance(body, str):
-              body = subprocess.check_output(
-                  ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/pulls/{os.environ['PR_NUMBER']}", "--jq", ".body"],
-                  text=True,
-              )
-          Path(os.environ["RUNNER_TEMP"], "ledger-pr-body.md").write_text(body or "", encoding="utf-8")
-          PY
+          : > "$RUNNER_TEMP/ledger-pr-body.md"
       - name: Resolve PR card scope
         env:
           GH_TOKEN: ${{ github.token }}

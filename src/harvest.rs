@@ -3778,7 +3778,7 @@ pub(crate) fn a061_winnowing_fan_terms(player: &Player, card_set: &CardSet) -> O
             _ => None,
         })
     })?;
-    (crate::engine::can_bake_bread(player) && player.supply.grain >= pay_grain)
+    (crate::engine::can_bake_registered(card_set, player) && player.supply.grain >= pay_grain)
         .then_some((pay_grain, gain_food))
 }
 
@@ -3821,10 +3821,10 @@ fn apply_c107_baker(
                     .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
             })
         });
-        if !owns || !crate::engine::can_bake_bread(player) {
+        if !owns || !crate::engine::can_bake_registered(card_set, player) {
             continue;
         }
-        let _ = crate::engine::bake_bread_max(player);
+        let _ = crate::engine::bake_registered_max(card_set, player);
     }
     Ok(())
 }
