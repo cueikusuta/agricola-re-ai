@@ -308,6 +308,35 @@ mod tests {
         assert!(game.public.used.contains(&Space::Forest));
     }
 
+    #[test]
+    fn c042_saved_pause_replays_the_same_placement_and_turn() {
+        let mut game = c042_game(4202);
+        assert!(matches!(use_vegetable_seeds(&mut game), Transition::Paused(_)));
+        let saved = game.save_json().unwrap();
+        // This fixture installs C042 and swaps round cards outside the log.
+        // Round-trip the snapshot and replay just the pending event.
+        let mut replay: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(replay.pending(), game.pending());
+        let resolution = PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "space": Space::Forest}),
+        };
+        let mut preview = game.clone();
+        let projected = preview.preview_pending_room_event(resolution.clone()).unwrap();
+        let actual = game.resolve_pending_and_resume(resolution.clone()).unwrap();
+        let replayed = replay
+            .replay_pending_room_event(resolution, None, &game.state_hash())
+            .unwrap();
+        assert!(matches!(projected, Transition::Completed));
+        assert!(matches!(actual, Transition::Completed));
+        assert!(matches!(replayed, Transition::Completed));
+        for other in [&preview, &replay] {
+            assert_eq!(other.public, game.public);
+            assert_eq!(other.pending(), game.pending());
+            assert_eq!(other.event_budget, game.event_budget);
+            assert_eq!(other.next_decision_id, game.next_decision_id);
+        }
+    }
+
     /// Without a named target the resolution falls back to the first
     /// still-available candidate (Forest, the canonical first offer).
     #[test]
@@ -365,10 +394,12 @@ mod tests {
     fn c042_confirming_a_non_accumulation_space_is_rejected() {
         let mut game = c042_game(4205);
         assert!(matches!(use_vegetable_seeds(&mut game), Transition::Paused(_)));
+        let before = game.save_json().unwrap();
         let result = game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": true, "space": Space::VegetableSeeds}),
         });
         assert!(result.is_err(), "Vegetable Seeds is not an accumulation space");
+        assert_eq!(game.save_json().unwrap(), before);
         assert!(game.has_pending(), "the offer survives a rejected answer");
         // At this first-segment pause the triggering Vegetable Seeds
         // placement is not yet committed (space_applied == false), so the
