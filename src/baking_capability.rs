@@ -310,15 +310,24 @@ pub(crate) fn can_open_typed_bake_grant(
 /// The printed on-play free bake, after actual payment and zone movement.
 /// This is the existing AfterCardPlay cursor, so earlier E122 choices and
 /// later card/worker effects run exactly once around this optional child.
+///
+/// The source card is identified by the replay cursor's played card rather
+/// than the action's Detail: the offer must also fire when the oven enters
+/// the played area through a granted improvement action (A095) or a
+/// discounted improvement action (E130), whose recorded action is the
+/// triggering work action, not a minor purchase. The trigger space arrives
+/// as a label from the caller, which is the action space actually committed.
 pub(crate) fn on_play_bake_offer(
     set: &crate::cards::CardSet,
     owner: &crate::model::Player,
-    action: &crate::engine::Action,
+    trigger_space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
-    let source = oven_purchase_card(action)?;
-    if owner.played_cards.get(card_index)?.as_str() != source
+    let source = owner.played_cards.get(card_index)?;
+    if !MinorBakingSlot::ON_PLAY_GRANT
+        .iter()
+        .any(|slot| slot.external_id() == source.as_str())
         || !can_open_typed_bake_grant(set, owner)
     {
         return None;
@@ -339,7 +348,7 @@ pub(crate) fn on_play_bake_offer(
         crate::pending::PendingKind::GrantedAction {
             source_card: source.to_owned(),
             action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
-            trigger_space: action.space,
+            trigger_space,
             optional: true,
         },
         String::new(),
@@ -651,11 +660,14 @@ pub(crate) fn typed_bake_grant_is_genuine(
                 .previous_player
                 .played_cards
                 .contains(source_card)
-            && oven_purchase_card(&completion.action) == Some(source_card.as_str())
+            && owner
+                .played_cards
+                .get(resume.after.card_index)
+                .is_some_and(|id| id == source_card)
             && on_play_bake_offer(
                 game.card_set.card_set(),
                 owner,
-                &completion.action,
+                completion.action.space,
                 resume.after.card_index,
                 resume.after.effect_index,
             )

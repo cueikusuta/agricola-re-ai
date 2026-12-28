@@ -30,12 +30,13 @@
 
 use agricola_re_ai::card_events::{dispatch_after_worker_with_previous, dispatch_play};
 use agricola_re_ai::cards::{
-    card_set_for_game, verified_band_a_cards, CardDefinition, CardEffect, CardKind, CardSet,
-    CardState, PostPlayDestination,
+    card_definition, card_set_for_game, verified_band_a_cards, CardDefinition, CardEffect,
+    CardKind, CardSet, CardState, PostPlayDestination,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Improvement, Player, Space};
 use agricola_re_ai::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
+use agricola_re_ai::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The card that marks a payable hand minor in the dispatch-level tests.
@@ -1095,6 +1096,141 @@ fn a095_paused_decision_survives_save_load_and_resolves_once() {
         });
     assert!(second.is_err(), "a resolved decision cannot be replayed");
     assert!(restored.pending.is_none());
+}
+
+/// Issue #4152: E064 played through A095's granted "Major or Minor
+/// Improvement" action must still open its printed on-play bake. The action
+/// recorded for the grant is the Fishing placement itself, not a minor
+/// purchase, so the offer has to be identified by the replay cursor's played
+/// card with the trigger space carried as a label. The opened offer survives
+/// a save/reload and resolves exactly once.
+#[test]
+fn a095_granted_e064_opens_the_on_play_bake_and_survives_save_load() {
+    const OVEN: &str = "E064";
+
+    let mut definitions = vec![a095(), card_definition(OVEN).expect("E064 definition")];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for index in 0..13 {
+            definitions.push(filler_card(kind, index));
+        }
+    }
+    let set = CardSet { definitions };
+    set.validate(2)
+        .expect("the E064 grant game set must be valid");
+
+    let occupations = |range: std::ops::Range<usize>| -> Vec<String> {
+        range
+            .map(|index| filler_card(CardKind::Occupation, index).id)
+            .collect()
+    };
+    let minors = |range: std::ops::Range<usize>| -> Vec<String> {
+        range
+            .map(|index| filler_card(CardKind::MinorImprovement, index).id)
+            .collect()
+    };
+    let mut seat0 = vec!["A095".to_string()];
+    seat0.extend(occupations(0..6));
+    seat0.push(OVEN.to_string());
+    seat0.extend(minors(0..6));
+    assert_eq!(seat0.len(), 14, "seat 0 deals seven occupations and seven minors");
+    let mut seat1 = occupations(6..13);
+    seat1.extend(minors(6..13));
+    assert_eq!(seat1.len(), 14, "seat 1 deals seven occupations and seven minors");
+
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        set,
+        vec![seat0, seat1],
+        0,
+    )
+    .expect("the E064 grant game must set up");
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A095".to_string(),
+        },
+    })
+    .expect("A095 must be playable at Lessons");
+    // Hand-rigged resources for the granted action (outside the event log, so
+    // the canonical save path below is a serde round-trip, the E130 pattern):
+    // 2 clay to pay E064 and 1 grain so the on-play bake can open.
+    game.public.players[0].supply.clay = 2;
+    game.public.players[0].supply.grain = 1;
+    opponent_places(&mut game);
+
+    let Transition::Paused(_) = seat0_takes_fishing(&mut game, true) else {
+        panic!("A095 must pause on its granted improvement action");
+    };
+    let position = pending_options(&game)
+        .iter()
+        .position(|option| is_hand_minor(option, OVEN))
+        .expect("the granted action must offer the E064 hand minor");
+
+    let saved = game.save_json().expect("the paused grant must save");
+    let mut restored = serde_json::from_str::<Game>(&saved).expect("the paused grant must reload");
+    assert_eq!(restored.state_hash(), game.state_hash());
+    assert_eq!(restored.integrity_hash(), game.integrity_hash());
+
+    restored
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(position),
+        })
+        .expect("resolving the granted action must succeed");
+
+    // The grant played E064 through the canonical minor-play path, and the
+    // AfterCardPlay scan opened the printed on-play bake of the new oven.
+    let bake = restored
+        .pending()
+        .expect("E064's on-play bake must open after the grant resolves");
+    assert!(matches!(
+        &bake.kind,
+        PendingKind::GrantedAction {
+            source_card,
+            action,
+            trigger_space,
+            optional,
+        } if source_card == OVEN
+            && *action == agricola_re_ai::turn_flow_ops::GrantedActionKind::BakeBread
+            && *trigger_space == Space::Fishing
+            && *optional
+    ), "expected E064's optional Fishing-triggered bake grant, got {:?}", bake.kind);
+    assert_eq!(bake.context["minor_oven_on_play"], serde_json::json!(true));
+    assert!(restored
+        .public
+        .players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == OVEN));
+    assert_eq!(restored.public.players[0].supply.clay, 0, "the grant paid E064's 2 clay");
+
+    // The paused bake survives another save/reload and resolves once on the
+    // restored game: 1 grain through the SimpleOven slot yields 3 food.
+    let saved = restored.save_json().expect("the paused bake must save");
+    let mut restored = serde_json::from_str::<Game>(&saved).expect("the paused bake must reload");
+    let food_before = restored.public.players[0].supply.food;
+    let grain_before = restored.public.players[0].supply.grain;
+    restored
+        .resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                    grain: 1,
+                }],
+            }),
+        })
+        .expect("the on-play bake must resolve on the restored game");
+    assert!(restored.pending.is_none(), "the bake decision is consumed");
+    assert_eq!(restored.public.players[0].supply.grain, grain_before - 1);
+    assert_eq!(
+        restored.public.players[0].supply.food,
+        food_before + 3,
+        "the SimpleOven slot bakes 1 grain into 3 food"
+    );
+    restored.validate().expect("the resolved game must stay valid");
 }
 
 // ------------------------------------------------------- wiring / dispatch_play
