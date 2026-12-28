@@ -13278,7 +13278,13 @@ fn e015_web_native_fences_return_stone_decline_and_replay() {
             assert_eq!(session.view()["decision"], decision);
         }
         if !last {
-            assert_session_replay(&mut session);
+            // The live (non-final) game is paused at the unresolved E015
+            // decision, so a full event replay is not available yet.
+            // Verify the save/import path instead; the resolved branches
+            // below are replayed with assert_session_replay.
+            let saved = session.export_save().unwrap();
+            session.import_save(&saved).unwrap();
+            assert_eq!(session.view()["decision"], decision);
         }
         let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
         for accept in [false, true] {
