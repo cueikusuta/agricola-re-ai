@@ -390,6 +390,15 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // C003 馬車旅行: a confirmed follow-up grants the immediate
+                    // extra placement through the normal turn rotation, inside
+                    // the same snapshot transaction.
+                    if pending.is_c003_offer() {
+                        if let Err(error) = self.apply_c003_carriage_trip(player, &resolution) {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,

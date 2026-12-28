@@ -244,6 +244,196 @@ mod tests {
             .expect("a filler space must be legal")
     }
 
+    #[test]
+    fn e040_real_stack_grain_receipts_notify_c120_and_b021() {
+        let set = card_set_for_game(2, true);
+        let featured = ["C120", "B021", CARD];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation {
+                        1
+                    } else {
+                        2
+                    }
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 40,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let minor = |id: &str| Detail::PlayMinor { card_id: id.into() };
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C120".into(),
+            },
+        );
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 0, Space::MeetingPlace, minor("B021"));
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 4);
+        work(&mut game, 0, Space::MeetingPlace, minor(CARD));
+        work(&mut game, 1, Space::Forest, Detail::None);
+        assert_eq!(remaining_e040_tokens(&game, 0), 5);
+        let mut before = game.public.players[0].supply.clone();
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+        assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+        assert_eq!(game.public.players[0].supply.food, before.food + 3);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+        assert_eq!(remaining_e040_tokens(&game, 0), 4);
+        assert_eq!(top_good(&game), Some(Good::Stone));
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 5);
+        before = game.public.players[0].supply.clone();
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.players[0].supply.stone, before.stone + 1);
+        assert_eq!(game.public.players[0].supply.food, before.food + 2);
+        assert_eq!(game.public.players[0].supply.grain, before.grain);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+        assert_eq!(remaining_e040_tokens(&game, 0), 3);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 6);
+        before = game.public.players[0].supply.clone();
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+        assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+        assert_eq!(game.public.players[0].supply.food, before.food + 3);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 6);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 2);
+        assert_eq!(remaining_e040_tokens(&game, 0), 2);
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
+
+    #[test]
+    fn e040_real_saved_stack_must_match_logged_replay() {
+        let set = card_set_for_game(2, true);
+        let featured = ["C120", "B021", CARD];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation {
+                        1
+                    } else {
+                        2
+                    }
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 40,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let minor = |id: &str| Detail::PlayMinor { card_id: id.into() };
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C120".into(),
+            },
+        );
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        work(&mut game, 0, Space::MeetingPlace, minor("B021"));
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 4);
+        work(&mut game, 0, Space::MeetingPlace, minor(CARD));
+        work(&mut game, 1, Space::Forest, Detail::None);
+        assert_eq!(remaining_e040_tokens(&game, 0), 5);
+        let before = game.public.players[0].supply.clone();
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+        assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+        assert_eq!(game.public.players[0].supply.food, before.food + 3);
+        assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+        assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+        assert_eq!(remaining_e040_tokens(&game, 0), 4);
+        assert_eq!(top_good(&game), Some(Good::Stone));
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+        let mut forged = game.clone();
+        let stack = crate::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, CARD)
+            .unwrap();
+        assert_eq!(stack.pop().unwrap(), CardStackToken::Good(Good::Stone));
+        stack.push(CardStackToken::Good(Good::Grain)).unwrap();
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E040 stack"), "{error}");
+    }
+
     /// Ledger, spec record, executable contract and the Rust definition must
     /// describe the same card.
     #[test]

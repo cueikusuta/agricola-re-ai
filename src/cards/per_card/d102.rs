@@ -43,6 +43,134 @@ mod tests {
         CardDefinition { use_limit: None, id: FIXTURE_MINOR.to_owned(), kind: CardKind::MinorImprovement, cost: vec![], points: 0, effects: vec![], post_play: PostPlayDestination::PlayedArea }
     }
     #[test]
+    fn d102_real_stable_return_notifies_grain_receipt_before_minor_child() {
+        let set = card_set_for_game(4, true);
+        let featured = ["C120", CARD, "B021", "B008"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 { 2 } else { 0 };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 156,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let occupation = |id: &str| Detail::PlayOccupation {
+            card_id: id.into(),
+        };
+        for round in 1..=3 {
+            assert_eq!(game.public.round, round);
+            match round {
+                1 => work(&mut game, 0, Space::Lessons, occupation("C120")),
+                2 => work(&mut game, 0, Space::Lessons, occupation(CARD)),
+                _ => work(&mut game, 0, Space::Forest, Detail::None),
+            }
+            for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Fishing]
+                .into_iter()
+                .enumerate()
+            {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+            match round {
+                1 => work(&mut game, 0, Space::Forest, Detail::None),
+                2 => work(
+                    &mut game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B021".into(),
+                    },
+                ),
+                _ => work(
+                    &mut game,
+                    0,
+                    Space::FarmExpansion,
+                    Detail::Build {
+                        rooms: vec![],
+                        stables: vec![1],
+                    },
+                ),
+            }
+            work(&mut game, 1, Space::DayLaborer, Detail::None);
+            work(&mut game, 2, Space::GrainSeeds, Detail::None);
+            if round < 3 {
+                work(&mut game, 3, Space::Grove, Detail::None);
+            }
+        }
+        let step = game
+            .apply_with_decisions(Action {
+                space: Space::Grove,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(step, Transition::Paused(_)));
+        assert!(is_d102_return_stable_offer(game.pending().unwrap()));
+        let reserve = |g: &Game, card: &str, good| {
+            g.public.card_accumulations[&0]
+                .get(card)
+                .and_then(|goods| goods.get(&good))
+                .copied()
+                .unwrap_or(0)
+        };
+        assert_eq!(reserve(&game, "C120", Good::Clay), 8);
+        assert_eq!(reserve(&game, "B021", Good::Food), 4);
+        let before = game.public.players[0].supply.clone();
+        let mut declined = game.clone();
+        declined
+            .resolve_pending_and_resume(resolution(ReturningHomeResolution::Decline))
+            .unwrap();
+        assert_eq!(reserve(&declined, "C120", Good::Clay), 8);
+        assert_eq!(reserve(&declined, "B021", Good::Food), 4);
+        let step = game
+            .resolve_pending_and_resume(resolution(ReturningHomeResolution::ChooseOption {
+                index: 0,
+            }))
+            .unwrap();
+        assert!(matches!(step, Transition::Paused(_)));
+        assert!(crate::returning_home::is_d102_minor_child(game.pending().unwrap()));
+        assert!(!game.public.players[0].farm[1].stable);
+        let supply = &game.public.players[0].supply;
+        assert_eq!(supply.wood, before.wood + 1);
+        assert_eq!(supply.grain, before.grain + 1);
+        assert_eq!(supply.clay, before.clay + 1);
+        assert_eq!(supply.food, before.food + 2);
+        assert_eq!(reserve(&game, "C120", Good::Clay), 7);
+        assert_eq!(reserve(&game, "B021", Good::Food), 3);
+        game.resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 4);
+        assert_eq!(reserve(&game, "C120", Good::Clay), 7);
+        assert_eq!(reserve(&game, "B021", Good::Food), 3);
+        assert_eq!(declined.public.round, 4);
+        for branch in [&game, &declined] {
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
+    #[test]
     fn d102_definition_matches_the_printed_card() {
         let d = card_definition();
         assert_eq!(d.id, "D102"); assert_eq!(d.kind, CardKind::Occupation);

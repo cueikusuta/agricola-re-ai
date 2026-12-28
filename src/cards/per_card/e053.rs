@@ -51,9 +51,19 @@ pub(crate) fn convert_boars_to_food(player: &mut Player, count: u32) -> Result<(
     if count == 0 {
         return Ok(());
     }
+    // The offer is normally resolved on a cloned game, but keep the helper's
+    // own atomic-error contract even when called outside that path.
+    let food = count
+        .checked_mul(4)
+        .and_then(|gain| player.supply.food.checked_add(gain))
+        .ok_or("food count overflow")?;
+    if player.animal_count(Animal::Boar) < count {
+        return Err("E053 has no boar left to convert".into());
+    }
+    let mut next = player.clone();
     let mut remaining = count;
     // Pastures first: the ordinary acquisition plan houses gained boars there.
-    for pasture in &mut player.pastures {
+    for pasture in &mut next.pastures {
         if remaining == 0 {
             break;
         }
@@ -68,30 +78,29 @@ pub(crate) fn convert_boars_to_food(player: &mut Player, count: u32) -> Result<(
         }
     }
     // Unfenced stables: one animal per stable cell, plus any extras.
-    for cell in player.farm.iter_mut() {
+    for cell in next.farm.iter_mut() {
         if remaining == 0 {
             break;
         }
         if cell.stable_animal != Some(Animal::Boar) {
             continue;
         }
-        if cell.stable_extra > 0 {
-            let take = remaining.min(cell.stable_extra);
-            cell.stable_extra -= take;
-            remaining -= take;
-        } else {
+        let take = remaining.min(cell.stable_extra);
+        cell.stable_extra -= take;
+        remaining -= take;
+        if remaining > 0 {
             cell.stable_animal = None;
             remaining -= 1;
         }
     }
     // The pet slot keeps at most one animal.
-    if remaining > 0 && player.pet == Some(Animal::Boar) {
-        player.pet = None;
+    if remaining > 0 && next.pet == Some(Animal::Boar) {
+        next.pet = None;
         remaining -= 1;
     }
     // Card-held boars last.
     while remaining > 0 {
-        let Some(card_id) = player
+        let Some(card_id) = next
             .card_animal_holdings
             .iter()
             .find(|holding| holding.animals.contains(&Animal::Boar))
@@ -99,17 +108,14 @@ pub(crate) fn convert_boars_to_food(player: &mut Player, count: u32) -> Result<(
         else {
             break;
         };
-        crate::card_animal_hold::remove_one(player, &card_id, Animal::Boar)?;
+        crate::card_animal_hold::remove_one(&mut next, &card_id, Animal::Boar)?;
         remaining -= 1;
     }
     if remaining > 0 {
         return Err("E053 has no boar left to convert".into());
     }
-    player.supply.food = player
-        .supply
-        .food
-        .checked_add(count.saturating_mul(4))
-        .ok_or("food count overflow")?;
+    next.supply.food = food;
+    *player = next;
     Ok(())
 }
 
@@ -278,6 +284,136 @@ mod tests {
         assert!(owner.pastures[0].animal.is_none());
         assert!(!game.has_pending());
         game.validate().unwrap();
+    }
+
+    #[test]
+    fn e053_c089_stable_conversion_can_remove_all_new_boars() {
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec!["C089".to_owned(), ID.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != ID && card.id != "C089");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 0xE0533,
+                additional_action_space_enabled: true,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, space, detail| {
+            game.apply(Action { space, detail }).unwrap();
+        };
+        // R1: get the wood for C089's real on-play stable construction.
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C089".into(),
+            },
+        );
+        work(&mut game, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 2);
+        let cell = game.public.players[0]
+            .c089_chosen_stable_cell()
+            .expect("the actual Lessons play built a stable");
+        assert_eq!(game.public.players[0].unfenced_stable_cell_capacity(cell), 3);
+
+        // R2: ResourceMarket provides the stone, and remaining Forest wood
+        // pays for E053. MeetingPlace keeps seat 0 as the next start player.
+        work(&mut game, Space::ResourceMarket, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(
+            &mut game,
+            Space::MeetingPlace,
+            Detail::PlayMinor { card_id: ID.into() },
+        );
+        work(&mut game, Space::Fishing, Detail::None);
+        assert!(game.public.players[0].played_cards.iter().any(|id| id == ID));
+
+        // Wait for three naturally accumulated boars, without taking animals
+        // or editing the round deck, supply, or worker ledger.
+        while game
+            .public
+            .animal_accumulations
+            .get(&Space::PigMarket)
+            .copied()
+            .unwrap_or(0)
+            < 3
+        {
+            assert!(game.public.round < 14);
+            assert_eq!(game.public.active_player, 0);
+            work(&mut game, Space::DayLaborer, Detail::None);
+            work(&mut game, Space::Forest, Detail::None);
+            work(&mut game, Space::Fishing, Detail::None);
+            work(&mut game, Space::ClayPit, Detail::None);
+        }
+        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.animal_accumulations[&Space::PigMarket], 3);
+        let food_before = game.public.players[0].supply.food;
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::PigMarket,
+                detail: Detail::Animals(AnimalPlan {
+                    animal: Animal::Boar,
+                    to_pastures: vec![],
+                    to_stables: vec![cell, cell, cell],
+                    pet: false,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .expect("the C089 stable can house three boars");
+        assert_eq!(assert_e053_offer(&transition), json!(3));
+        assert_eq!(game.public.players[0].farm[cell].stable_extra, 2);
+        for count in 0..=3u32 {
+            let mut branch = game.clone();
+            let result = branch.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"count": count}),
+            });
+            assert!(matches!(result, Ok(Transition::Completed)));
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.animal_count(Animal::Boar), 3 - count);
+            assert_eq!(owner.supply.food, food_before + count * 4);
+            assert_eq!(owner.farm[cell].stable_extra, (3 - count).saturating_sub(1));
+            assert_eq!(
+                owner.farm[cell].stable_animal,
+                (count < 3).then_some(Animal::Boar)
+            );
+            branch.validate().unwrap();
+            let loaded = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(loaded.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn e053_conversion_helper_rejects_shortage_and_food_overflow_atomically() {
+        let mut owner = Player::new(0, 0);
+        owner.farm[1].stable = true;
+        owner.farm[1].stable_animal = Some(Animal::Boar);
+        let before = owner.clone();
+        assert!(convert_boars_to_food(&mut owner, 2).is_err());
+        assert_eq!(owner, before);
+        owner.supply.food = u32::MAX;
+        let before = owner.clone();
+        assert!(convert_boars_to_food(&mut owner, 1).is_err());
+        assert_eq!(owner, before);
     }
 
     /// E053-multi-boar-partial: gain 2 boars, convert 1, keep 1.

@@ -3753,7 +3753,7 @@ CARDS = {
                         "note": "PlayAgricola card DB noting Revised Edition work-phase restriction",
                     },
                 ],
-                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person (wiki: 未配置の人物1). Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. No established predicate for unplaced-person prerequisite; enforced in effect step. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
+                "notes": "Cost: free. Prerequisite: must have at least 1 unplaced person after the current work placement consumes its person (wiki: 未配置の人物1), enforced by CardRequirement::HasUnplacedPerson before payment. Played in work phase: optionally place another unplaced person (2026-12-28 ruling: the English Revised 'can' is read as optional); card goes to left neighbour's hand. The immediate extra placement is wired through the post-play C003 offer and immediate_extra_worker_player. Verified via BGA Wiki (wiki_literature - complex card with unplaced-person prerequisite). Source: https://agricola.cloudfree.jp/?p=3086 (ja, 2026-11-16). 条件：未配置の人物1。コスト：なし。効果：労働フェイズ中に出したら、すぐに他の人物1人を配置する。左隣の手札へ移動。",
                 "tests": [
                     case("C003-normal",
                          {"phase": "work", "unplaced_persons": 1, "persons": 3},
@@ -3780,14 +3780,11 @@ CARDS = {
                          {"play": "C003"},
                          {"post_play": "left_neighbor_hand"}),
                 ],
-                "status": "needs_resolution",
-                "unresolved": [
-                    "play.prerequisites[0]: has_unplaced_person (owner still has an unplaced person) is not registered as a CardRequirement nor enforced by the engine; the play dispatcher also has no gate for it.",
-                    "effects[0]: the immediate extra placement is not wired into the game engine. CardEffect::OnPlayCarriageTrip is a no-op in dispatch and the registry keeps C003 out of dealt games while dormant; only the helper anytime_free_action_ops::apply_carriage_trip_on_play and its band_c_tests unit test exist. The consecutive-placement hook (immediate_extra_worker_player or the A094-style follow-up stage) is still missing, and the prerequisite must be evaluated after the current placement consumes its person.",
-                ],
+                "status": "bga_checked",
+                "unresolved": [],
                 "checked_on": "2026-12-13",
                 "checked_by": "secondary source cross-reference (Compendium v4.1, PlayAgricola id=1182, BGA wiki)",
-                "implementation_status": "not_started",
+                "implementation_status": "implemented",
             },
             "C009": {
                 "post": "left_neighbor_hand",
@@ -5255,15 +5252,11 @@ CARDS = {
     },
     "A130": {
         "post": "played_area",
-        "status": "blocked",
-        "unresolved": [
-            "effects[0].steps[0] (reuse_second_person_space): no existing CardEffect/PassiveRule vocabulary expresses once-per-round reuse of the owner 2nd-person space; the engine shared-space gates require another player as occupant, so it cannot be wired by a per-card definition alone; needs a new vocabulary variant plus engine wiring and a per-round used marker. Impact: A130 stays unimplemented (no fake effect) until that vocabulary task lands.",
-        ],
         "effects": [
             effect("passive", [special("reuse_second_person_space", once_per_round=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it. BLOCKED (Issue #3532): reuse_second_person_space has no existing CardEffect/PassiveRule vocabulary; the shared-space gates require another player as occupant. Recorded in unresolved_fields; needs a new variant plus engine wiring as a separate vocabulary task.",
+        "notes": "Once per round, when placing the 3rd-or-later person, the owner may reuse the action space where their own 2nd person of the round stands. Implemented in src/cards/per_card/a130.rs as CardEffect::Passive with PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound, read live by engine::a130_shared_space (2nd-person space from RoundPlacementHistory; a later own record on that space means the once-per-round reuse is spent; Meeting Place and virtual spaces excluded) and admitted by the shared-space gates. A130-normal / A130-twice are pinned by src/cards/per_card/a130.rs unit tests.",
         "tests": [
             case("A130-normal", {"people_placed": 3}, {"reuse": True},
                  {"reuse_allowed": True}),

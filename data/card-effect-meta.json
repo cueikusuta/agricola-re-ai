@@ -2052,6 +2052,11 @@
       "tag": "start_round_gain_in_rounds"
     },
     {
+      "variant": "StartRoundMoveAllFromCardInRounds",
+      "phase": "after",
+      "tag": "start_round_move_all_from_card_in_rounds"
+    },
+    {
       "variant": "StartRoundPlaceFoodAndPlayMinor",
       "phase": "after",
       "tag": "start_round_place_food_and_play_minor"

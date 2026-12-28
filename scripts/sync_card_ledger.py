@@ -499,7 +499,43 @@ def load_ledger(path: Path = LEDGER) -> tuple[list[str], list[dict[str, str]], s
     return fieldnames, rows, newline
 
 
-def sync(*, check: bool, report_only: bool) -> int:
+def parse_card_scope(values: list[str] | None) -> tuple[str, ...] | None:
+    if values is None:
+        return None
+    tokens: list[str] = []
+    for value in values:
+        for part in value.split(","):
+            token = part.strip()
+            if not token:
+                raise ValueError("empty card id")
+            tokens.append(token)
+    if not tokens:
+        raise ValueError("at least one card id is required")
+    duplicates = sorted(card for card, count in Counter(tokens).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"duplicate card id(s): {', '.join(duplicates)}")
+    return tuple(tokens)
+
+
+def sync(
+    *,
+    check: bool,
+    report_only: bool,
+    cards: tuple[str, ...] | None = None,
+    json_output: bool = False,
+) -> int:
+    if json_output and not report_only:
+        print("--json requires --report", file=sys.stderr)
+        return 2
+    emit = (lambda *args, **kwargs: None) if json_output else print
+    if cards is not None:
+        if not cards:
+            print("--cards: at least one card id is required", file=sys.stderr)
+            return 2
+        duplicates = sorted(card for card, count in Counter(cards).items() if count > 1)
+        if duplicates:
+            print(f"--cards: duplicate card id(s): {', '.join(duplicates)}", file=sys.stderr)
+            return 2
     sources = collect_sources()
     definitions, _registry = index_cards(sources)
     by_card: dict[str, list[dict]] = {}
@@ -527,6 +563,13 @@ def sync(*, check: bool, report_only: bool) -> int:
     if len(set(ids)) != len(ids) or set(ids) != set(specs):
         print("ledger/spec card IDs disagree or repeat; no changes written", file=sys.stderr)
         return 2
+    scope = set(cards) if cards is not None else None
+    if scope is not None:
+        unknown = sorted(scope - set(ids))
+        if unknown:
+            print(f"--cards: unknown card id(s): {', '.join(unknown)}", file=sys.stderr)
+            return 2
+        emit(f"スコープ: {', '.join(cards)}（スコープ外カードは判定しない）")
 
     transitions: Counter = Counter()
     changed: list[tuple[str, str, str]] = []
@@ -535,6 +578,8 @@ def sync(*, check: bool, report_only: bool) -> int:
     review_queue: list[tuple[str, str, str]] = []
     for row in rows:
         card_id = row["card_id"]
+        if scope is not None and card_id not in scope:
+            continue
         current = row["implementation_status"]
         spec = specs[card_id]
         try:
@@ -579,24 +624,38 @@ def sync(*, check: bool, report_only: bool) -> int:
         if any(d.get("in_default_registry") for d in defs)
         and not is_unwired(card_id, defs, rule)
     )
-    print(f"静的診断: 定義あり {defined} / 登録候補 {registered} / 配布候補 {dispatchable}（runtime未確認）")
-    print(f"受入要確認: {len(review_queue)}件（静的診断はtested昇格の証拠にしない）")
+    emit(f"静的診断: 定義あり {defined} / 登録候補 {registered} / 配布候補 {dispatchable}（runtime未確認）")
+    emit(f"受入要確認: {len(review_queue)}件（静的診断はtested昇格の証拠にしない）")
     for card_id, diagnostic, reason in review_queue:
-        print(f"  要確認 {card_id}: static={diagnostic} reason={reason}")
-    print("同期後の状態: " + ", ".join(f"{k} {derived_counts[k]}" for k in sorted(derived_counts)))
+        emit(f"  要確認 {card_id}: static={diagnostic} reason={reason}")
+    emit("同期後の状態: " + ", ".join(f"{k} {derived_counts[k]}" for k in sorted(derived_counts)))
     if transitions:
-        print("台帳の遷移:")
+        emit("台帳の遷移:")
         for (before, after), count in sorted(transitions.items()):
-            print(f"  {before} -> {after}: {count}")
+            emit(f"  {before} -> {after}: {count}")
     else:
-        print("台帳の遷移なし（台帳は実態と一致）")
-    print(f"仕様JSONの更新: {len(spec_changed)}件")
+        emit("台帳の遷移なし（台帳は実態と一致）")
+    emit(f"仕様JSONの更新: {len(spec_changed)}件")
 
     if report_only:
+        if json_output:
+            payload = {
+                "ledger": [
+                    {"card_id": card_id, "before": before, "after": after}
+                    for card_id, before, after in changed
+                ],
+                "spec": [
+                    {"card_id": card_id, "before": before, "after": after}
+                    for card_id, before, after in spec_changed
+                ],
+                "review_queue": len(review_queue),
+            }
+            print(json.dumps(payload, ensure_ascii=False))
+            return 0
         for card_id, before, after in changed:
-            print(f"  台帳 {card_id}: {before} -> {after}")
+            emit(f"  台帳 {card_id}: {before} -> {after}")
         for card_id, before, after in spec_changed:
-            print(f"  仕様 {card_id}: {before} -> {after}")
+            emit(f"  仕様 {card_id}: {before} -> {after}")
         return 0
     if check:
         return 1 if (changed or spec_changed) else 0
@@ -606,14 +665,14 @@ def sync(*, check: bool, report_only: bool) -> int:
         writer.writeheader()
         writer.writerows(rows)
         LEDGER.write_bytes(buffer.getvalue().encode("utf-8"))
-        print(f"{LEDGER} を更新した（{len(changed)}行）")
+        emit(f"{LEDGER} を更新した（{len(changed)}行）")
     for card_id, _before, after in spec_changed:
         path, raw, _current = specs[card_id]
         text = raw.decode("utf-8")
         updated = SPEC_STATUS_RE.sub(lambda m: f"{m.group(1)}{after}{m.group(3)}", text, count=1)
         path.write_bytes(updated.encode("utf-8"))
     if spec_changed:
-        print(f"仕様JSONを更新した（{len(spec_changed)}件）")
+        emit(f"仕様JSONを更新した（{len(spec_changed)}件）")
     return 0
 
 
@@ -621,12 +680,30 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="差分があれば exit 1")
     parser.add_argument("--report", action="store_true", help="内訳と変更カードを表示するだけ")
+    parser.add_argument("--json", action="store_true", help="with --report, emit normalized diff JSON")
+    parser.add_argument(
+        "--cards",
+        action="append",
+        metavar="IDS",
+        help="comma-separated card IDs to scope evaluation (fail closed on empty, duplicate, or unknown IDs)",
+    )
     parser.add_argument("--self-test", action="store_true", help="保守的受入ポリシーの対照")
     parser.add_argument("--verify-generated-commit", metavar="SHA", help="既存同期commitがstatus-onlyであることを確認")
     parser.add_argument("--verify-generated-pr-body", type=Path, metavar="FILE", help="既存PR本文が生成済みで人手追記なしと確認")
     parser.add_argument("--sign-generated-pr-body", type=Path, metavar="FILE", help="新しい生成本文に内容digestを付す")
     parser.add_argument("--generated-pr-body-head", nargs=2, metavar=("FILE", "SHA"), help="生成本文が既に期待headを示すか確認")
     args = parser.parse_args(argv)
+    non_sync_modes = (
+        args.self_test
+        or args.verify_generated_commit
+        or args.verify_generated_pr_body is not None
+        or args.sign_generated_pr_body is not None
+        or args.generated_pr_body_head is not None
+    )
+    if args.cards is not None and non_sync_modes:
+        parser.error("--cards can only be combined with --check, --report, or the default sync mode")
+    if args.json and not args.report:
+        parser.error("--json can only be combined with --report")
     if args.verify_generated_pr_body is not None:
         if not generated_pr_body_is_safe(args.verify_generated_pr_body.read_text(encoding="utf-8")):
             print("existing PR body is not a known generated body; preserve it", file=sys.stderr)
@@ -654,7 +731,21 @@ def main(argv: list[str] | None = None) -> int:
         generated_pr_body_self_test()
         print("acceptance policy self-test: OK")
         return 0
-    return sync(check=args.check, report_only=args.report)
+    try:
+        cards = parse_card_scope(args.cards)
+    except ValueError as exc:
+        print(f"--cards: {exc}", file=sys.stderr)
+        return 2
+    try:
+        return sync(
+            check=args.check,
+            report_only=args.report,
+            cards=cards,
+            json_output=args.json,
+        )
+    except Exception as exc:
+        print(f"ledger sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

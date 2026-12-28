@@ -6,6 +6,7 @@ use super::*;
 mod harvest_offers;
 mod post_work;
 mod room_event;
+mod worker_placement;
 
 impl Game {
     /// Returns true if there is a pending decision awaiting resolution.
@@ -186,6 +187,26 @@ impl Game {
             PendingResolution::AfterBakeBreadOptionalExchange { .. }
         ) {
             return Err("expected the recorded after-bake exchange choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// B026's optional Build Fences replacement precedes the Web final-worker
+    /// harvest the same way C016's fencing grant does (Issue #3897).
+    pub(crate) fn preview_resume_b026_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind,
+            PendingKind::AfterWorkerBuildFencesReplacement { source_card, .. }
+                if source_card == "B026")
+        }) {
+            return Err("expected a B026 agrarian fences choice".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -1199,331 +1220,6 @@ impl Game {
         Ok(())
     }
 
-    /// D103 運河の船頭 (Canal Boatman), confirmed follow-up: pay the printed
-    /// food, place another unplaced person from the owner's home on this
-    /// card through `worker_relocation::place_worker_on_card` (it counts
-    /// against the work quota and returns home at the Returning Home phase),
-    /// and grant the reward the owner chose (`"stone_3"` or
-    /// `"grain_1_vegetable_1"`). A decline changes nothing. Runs inside the
-    /// caller's snapshot transaction, so a failure restores the paused
-    /// state. Where the person comes from and the card's person limit are
-    /// unresolved (U8); see `data/bga-card-specs/D103.json`.
-    fn apply_d103_place_person_on_card(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &serde_json::Value,
-    ) -> Result<(), String> {
-        use crate::model::Good;
-        let confirmed = payload
-            .get("confirmed")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        if !confirmed {
-            return Ok(());
-        }
-        let owner = pending.player;
-        if owner >= self.public.players.len()
-            || !self.public.players[owner]
-                .played_cards
-                .iter()
-                .any(|id| id == "D103")
-        {
-            return Err("stale D103 decision".into());
-        }
-        let crate::pending::PendingKind::Custom {
-            payload: kind_payload,
-            ..
-        } = &pending.kind
-        else {
-            return Err("D103 decision is not a custom placement offer".into());
-        };
-        let food_cost = kind_payload
-            .get("cost_food")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok())
-            .ok_or("D103 decision lacks its food cost")?;
-        let gains: Vec<(Good, u32)> =
-            match payload.get("reward").and_then(serde_json::Value::as_str) {
-                Some("stone_3") => vec![(Good::Stone, 3)],
-                Some("grain_1_vegetable_1") => vec![(Good::Grain, 1), (Good::Vegetable, 1)],
-                Some(other) => return Err(format!("invalid D103 reward: {other}")),
-                None => return Err("D103 requires a reward choice".into()),
-            };
-        // The triggering placement may still be uncommitted at this pause
-        // and then consumes one quota slot before this person is placed
-        // (the C042 reservation rule).
-        let triggering_uncommitted = match &pending.continuation {
-            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
-            _ => false,
-        };
-        let reserved = if triggering_uncommitted { 1 } else { 0 };
-        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
-            return Err("D103 requires an unplaced person".into());
-        }
-        if self.public.players[owner].supply.get(Good::Food) < food_cost {
-            return Err("D103 requires food for the placement".into());
-        }
-        crate::worker_relocation::place_worker_on_card(&mut self.public, owner, "D103")?;
-        let supply = &mut self.public.players[owner].supply;
-        supply.pay(Good::Food, food_cost)?;
-        for (good, amount) in gains {
-            let next = supply
-                .get(good)
-                .checked_add(amount)
-                .ok_or("resource overflow")?;
-            supply.set(good, next);
-        }
-        Ok(())
-    }
-
-    /// C042 激しい空腹 (Ravenous Hunger), confirmed follow-up: place another
-    /// unplaced person on the chosen unoccupied accumulation space, take
-    /// that space's whole accumulation, and additionally gain 1 good (or
-    /// animal, on an animal market) of the accumulating kind from the
-    /// general supply. The resolution payload may name the target as
-    /// `"space"` (and, for animal markets, an explicit `"animal_plan"`);
-    /// without a named target the first still-available candidate recorded
-    /// in the decision payload is used (the A082 fallback precedent). The
-    /// placement counts against the normal worker quota. Runs inside the
-    /// caller's snapshot transaction, so any failure restores the paused
-    /// state unchanged; a decline changes nothing. Level-1 scope (C125
-    /// precedent): the extra placement is a rules placement, so other
-    /// cards' after-worker triggers do not fire on it.
-    fn apply_c042_extra_accumulation_placement(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &serde_json::Value,
-    ) -> Result<(), String> {
-        let confirmed = payload
-            .get("confirmed")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        if !confirmed {
-            return Ok(());
-        }
-        let owner = pending.player;
-        if owner >= self.public.players.len()
-            || !self.public.players[owner]
-                .played_cards
-                .iter()
-                .any(|id| id == "C042")
-        {
-            return Err("stale C042 decision".into());
-        }
-        // The triggering Vegetable Seeds placement is still uncommitted at
-        // this pause (space_applied == false on a first segment), so it
-        // consumes one quota slot before this extra person can be placed.
-        // A second-segment resume (space_applied == true) already counts it.
-        let triggering_uncommitted = match &pending.continuation {
-            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
-            _ => false,
-        };
-        let reserved = if triggering_uncommitted { 1 } else { 0 };
-        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
-            return Err("C042 requires an unplaced person".into());
-        }
-        let crate::pending::PendingKind::Custom {
-            payload: kind_payload,
-            ..
-        } = &pending.kind
-        else {
-            return Err("C042 decision is not a custom placement offer".into());
-        };
-        let players = self.config.players;
-        let available = self.available_spaces_for_resume();
-        let valid_target = |space: Space| {
-            space.is_accumulation_space(players, true)
-                && !self.public.used.contains(&space)
-                && available.contains(&space)
-        };
-        let chosen = match payload.get("space") {
-            Some(value) => {
-                let space: Space = serde_json::from_value(value.clone())
-                    .map_err(|e| format!("invalid C042 target space: {e}"))?;
-                if !valid_target(space) {
-                    return Err("C042 target is not an available accumulation space".into());
-                }
-                space
-            }
-            None => {
-                let candidates: Vec<Space> = kind_payload
-                    .get("candidate_spaces")
-                    .and_then(|value| serde_json::from_value(value.clone()).ok())
-                    .unwrap_or_default();
-                candidates
-                    .into_iter()
-                    .find(|space| valid_target(*space))
-                    .ok_or("C042 has no available accumulation space")?
-            }
-        };
-        // placement.newborn@1 funnel: this extra placement goes through
-        // record_work_phase_commit like every commit site, so the returning-
-        // home ledger sees its origin and any newborn delta. Snapshot the
-        // pre-effect player for the supply/newborn delta.
-        let before_player = self.public.players[owner].clone();
-        let animal = match chosen {
-            Space::SheepMarket => Some(Animal::Sheep),
-            Space::PigMarket => Some(Animal::Boar),
-            Space::CattleMarket => Some(Animal::Cattle),
-            _ => None,
-        };
-        if let Some(animal) = animal {
-            let market_amount = self
-                .public
-                .animal_accumulations
-                .get(&chosen)
-                .copied()
-                .unwrap_or(0);
-            let total = market_amount + 1;
-            let mut settled = self.public.players[owner].clone();
-            let plan = match payload.get("animal_plan") {
-                Some(value) => serde_json::from_value(value.clone())
-                    .map_err(|e| format!("invalid C042 animal plan: {e}"))?,
-                None => crate::card_events::auto_animal_plan(&settled, animal, total),
-            };
-            crate::engine::place_animals(&mut settled, &plan, total, &self.card_set.definitions)
-                .map_err(|e| format!("C042 animal placement failed: {e}"))?;
-            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, &mut settled)?;
-            self.public.players[owner] = settled;
-            self.public.animal_accumulations.remove(&chosen);
-            self.commit_worker_placement(owner, chosen);
-            self.record_work_phase_commit(owner, chosen, &before_player);
-            return Ok(());
-        }
-        let (good, _) = chosen
-            .accumulation_for(players)
-            .ok_or("C042 target is not an accumulation space")?;
-        let native = self.public.accumulations.get(&chosen).copied().unwrap_or(0);
-        let extras = self
-            .public
-            .space_extra_goods
-            .get(&chosen)
-            .cloned()
-            .unwrap_or_default();
-        let mut totals: BTreeMap<Good, u32> = extras;
-        let bonus_total = native.checked_add(1).ok_or("C042 accumulation overflow")?;
-        let existing = totals.get(&good).copied().unwrap_or(0);
-        totals.insert(
-            good,
-            existing
-                .checked_add(bonus_total)
-                .ok_or("C042 accumulation overflow")?,
-        );
-        for (gain_good, amount) in &totals {
-            self.public.players[owner]
-                .supply
-                .get(*gain_good)
-                .checked_add(*amount)
-                .ok_or("resource overflow")?;
-        }
-        self.public.accumulations.remove(&chosen);
-        self.public.space_extra_goods.remove(&chosen);
-        self.commit_worker_placement(owner, chosen);
-        for (gain_good, amount) in &totals {
-            self.public.players[owner].supply.gain(*gain_good, *amount);
-        }
-        // Record after the gains so the returning-home supply delta sees them.
-        self.record_work_phase_commit(owner, chosen, &before_player);
-        Ok(())
-    }
-
-    /// D151 executes the second action inside the pending transaction. A
-    /// rejected target, invalid detail or nested choice restores the offer.
-    fn apply_d151_spin_doctor_placement(
-        &mut self,
-        pending: &PendingDecision,
-        payload: &serde_json::Value,
-    ) -> Result<(), String> {
-        let confirmed = payload
-            .get("confirmed")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        if !confirmed {
-            return Ok(());
-        }
-        let owner = pending.player;
-        if owner >= self.public.players.len()
-            || !self.public.players[owner]
-                .played_cards
-                .iter()
-                .any(|id| id == "D151")
-        {
-            return Err("stale D151 decision".into());
-        }
-        let triggering_uncommitted = match &pending.continuation {
-            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
-            _ => false,
-        };
-        let reserved = if triggering_uncommitted { 1 } else { 0 };
-        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
-            return Err("D151 requires an unplaced person".into());
-        }
-        let target_space: Space = match payload.get("space") {
-            Some(value) => serde_json::from_value(value.clone())
-                .map_err(|e| format!("invalid D151 target space: {e}"))?,
-            None => {
-                let PendingKind::Custom {
-                    payload: kind_payload,
-                    ..
-                } = &pending.kind
-                else {
-                    return Err("D151 decision is not a custom placement offer".into());
-                };
-                let candidates: Vec<Space> = kind_payload
-                    .get("candidate_spaces")
-                    .and_then(|value| serde_json::from_value(value.clone()).ok())
-                    .unwrap_or_default();
-                candidates
-                    .into_iter()
-                    .next()
-                    .ok_or("D151 has no candidate action space")?
-            }
-        };
-        if !crate::cards::per_card_generated::d151::targets(self).contains(&target_space) {
-            return Err("D151 target is not available on this board".into());
-        }
-        let detail: crate::engine::Detail = match payload.get("detail") {
-            Some(value) => serde_json::from_value(value.clone())
-                .map_err(|e| format!("D151 target detail is invalid: {e}"))?,
-            None => crate::engine::Detail::None,
-        };
-        let before = self.public.players[owner].clone();
-        let second = crate::engine::Action {
-            space: target_space,
-            detail,
-        };
-        // A legacy card action can redirect a board space to a different
-        // destination. Require typed card targets to keep the selection exact.
-        if matches!(
-            second.detail,
-            crate::engine::Detail::UseCardActionSpace { .. }
-        ) {
-            return Err("D151 requires the card space as its target".into());
-        }
-        let goods = self.public.accumulations.clone();
-        let animals = self.public.animal_accumulations.clone();
-        self.execute_growth_checked_worker(&before, &second)?;
-        if self.pending.is_some() {
-            return Err("unresolved D151 action detail".into());
-        }
-        let (transition, _) = self.apply_post_work_card_effects(
-            owner,
-            &second,
-            &before,
-            crate::engine::PostWorkMode::Commit(false),
-            &goods,
-            &animals,
-        )?;
-        if !matches!(transition, crate::pending::Transition::Completed) {
-            return Err("unresolved D151 follow-up choice".into());
-        }
-        if !self.commit_typed_card_action(owner, &second, &before)? {
-            self.commit_work_action(owner, &second)?;
-            self.record_work_phase_commit(owner, target_space, &before);
-        }
-        Ok(())
-    }
-
     #[cfg(test)]
     pub(crate) fn e097_fixture_before_third(harvesting: bool) -> Game {
         e097_live_followup_tests::before_third_occupation(harvesting)
@@ -1845,6 +1541,14 @@ impl Game {
                 // canonical Paper Knife parent/child protocol. It is the
                 // last of E097's two plays, so no deferred minor remains.
                 let paper_knife = card_id == "A003" && Self::e097_work_offer(pending);
+                let unplaced_people = self
+                    .public
+                    .work_quota
+                    .get(owner)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_sub(self.public.workers_placed.get(owner).copied().unwrap_or(0))
+                    .saturating_sub(1);
                 let context = crate::cards::CardPlayContext::with_worker_spaces(
                     self.public.round,
                     Some(crate::model::owned_used_spaces(
@@ -1852,7 +1556,8 @@ impl Game {
                         owner,
                     )),
                 )
-                .with_card_counters(self.public.card_accumulations.get(&owner));
+                .with_card_counters(self.public.card_accumulations.get(&owner))
+                .with_unplaced_people(Some(unplaced_people));
                 crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
                     set: &self.card_set,
                     hand: &mut self.cards.hands[owner],
@@ -2028,6 +1733,44 @@ impl Game {
                 Ok(())
             }
         }
+    }
+
+    /// C003 馬車旅行 (Carriage Trip), confirmed follow-up: grant the owner
+    /// the immediate extra placement through `immediate_extra_worker_player`.
+    /// The offer is created only when a person remains after the current
+    /// placement; the check is repeated here inside the caller's snapshot
+    /// transaction. A decline changes nothing.
+    fn apply_c003_carriage_trip(
+        &mut self,
+        player: usize,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("C003 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("C003 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let left_neighbor = (player + 1) % self.public.players.len();
+        if !self
+            .cards
+            .hands
+            .get(left_neighbor)
+            .is_some_and(|hand| hand.iter().any(|id| id == "C003"))
+        {
+            return Err("C003 was not passed to the left neighbor".into());
+        }
+        let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
+        let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
+        if placed.saturating_add(1) >= quota {
+            return Err("C003 requires another unplaced person".into());
+        }
+        self.immediate_extra_worker_player = Some(player);
+        Ok(())
     }
 
     /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
@@ -2996,32 +2739,8 @@ impl Game {
                 if pending.is_e053_boar_spear_offer() {
                     return self.apply_e053_boar_spear_convert(pending, payload);
                 }
-                if matches!(
-                    &pending.kind,
-                    crate::pending::PendingKind::Custom { source_card, payload: p }
-                        if source_card == "C042"
-                            && p.get("action").and_then(|v| v.as_str())
-                                == Some("c042_extra_accumulation_placement")
-                ) {
-                    return self.apply_c042_extra_accumulation_placement(pending, payload);
-                }
-                if matches!(
-                    &pending.kind,
-                    crate::pending::PendingKind::Custom { source_card, payload: p }
-                        if source_card == "D103"
-                            && p.get("action").and_then(|v| v.as_str())
-                                == Some("place_person_on_card_for_resources")
-                ) {
-                    return self.apply_d103_place_person_on_card(pending, payload);
-                }
-                if matches!(
-                    &pending.kind,
-                    crate::pending::PendingKind::Custom { source_card, payload: p }
-                        if source_card == "D151"
-                            && p.get("action").and_then(|v| v.as_str())
-                                == Some("d151_extra_placement_any_space")
-                ) {
-                    return self.apply_d151_spin_doctor_placement(pending, payload);
+                if let Some(result) = self.try_apply_worker_placement(pending, payload) {
+                    return result;
                 }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
@@ -3064,6 +2783,25 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid basket chair follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_c003_offer() {
+                    // C003 馬車旅行: shape-check only here; the confirmed
+                    // extra placement grant runs in `apply_c003_carriage_trip`
+                    // just before `resume_post_work` commits the placement.
+                    let crate::pending::Continuation::PostWork { player, .. } =
+                        &pending.continuation
+                    else {
+                        return Err("C003 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid carriage trip follow-up".into());
                     }
                     return Ok(());
                 }
@@ -3541,6 +3279,18 @@ impl Game {
                                 Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
                             )
                     );
+                    let optional_grain_receipt = confirmed
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::Custom { source_card, payload }
+                                if (source_card == "D138"
+                                    && payload.get("action").and_then(|v| v.as_str())
+                                        == Some("animal_space_leave_one"))
+                                    || (source_card == "C102"
+                                        && payload.get("action").and_then(|v| v.as_str())
+                                            == Some("space_return_or_place_exchange"))
+                        );
+                    let grain_before = self.public.players[beneficiary].supply.grain;
                     let player_count = self.public.players.len();
                     crate::card_events::apply_after_worker_optional_decision_with_board(
                         pending,
@@ -3558,6 +3308,18 @@ impl Game {
                         confirmed,
                         payload,
                     )?;
+                    if optional_grain_receipt {
+                        let grain = self.public.players[beneficiary]
+                            .supply
+                            .grain
+                            .saturating_sub(grain_before);
+                        crate::card_events::settle_game_grain_receipt(
+                            self,
+                            beneficiary,
+                            grain,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
+                    }
                     if pay_gain_animal && confirmed {
                         crate::card_events::award_animal_acquisition_bonuses(
                             &self.card_set,
@@ -4253,20 +4015,27 @@ impl Game {
                 if player.supply.food < food_cost_total {
                     return Err("field tile requires food payment (C037)".into());
                 }
-                if source_card == "B019" {
+                if source_card == "B019" || source_card == "C019" {
                     let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
+                    let max_fields = if source_card == "B019" { 1 } else { 2 };
                     if *trigger_space != Space::Farmland
-                        || site_indices.len() != 1
+                        || site_indices.is_empty()
+                        || site_indices.len() > max_fields
                         || cost.is_some()
-                        || !player.played_cards.iter().any(|id| id == "B019")
-                        || !legal.contains(&valid_sites[site_indices[0]])
+                        || !player.played_cards.iter().any(|id| id == source_card)
+                        || !site_indices
+                            .iter()
+                            .all(|&index| legal.contains(&valid_sites[index]))
                     {
-                        return Err("invalid B019 extra field".into());
+                        return Err(format!("invalid {source_card} extra field"));
                     }
-                    crate::card_events::consume_b019_field_tile(
-                        &mut self.public.card_accumulations,
-                        pending.player,
-                    )?;
+                    for _ in 0..site_indices.len() {
+                        crate::card_events::consume_card_field_tile(
+                            &mut self.public.card_accumulations,
+                            pending.player,
+                            source_card,
+                        )?;
+                    }
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
@@ -5421,7 +5190,9 @@ impl Game {
             }
             (
                 PendingKind::SpendResource {
-                    options, optional, ..
+                    source_card,
+                    options,
+                    optional,
                 },
                 PendingResolution::SpendResource { option_index },
             ) => {
@@ -5434,8 +5205,31 @@ impl Game {
                 let option = options
                     .get(*idx)
                     .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                // The frozen D137 option credits grain only after its full
+                // payment and placement succeed. This is gross receipt, not
+                // a net supply delta.
+                let grain = if source_card == "D137" {
+                    option
+                        .gain_goods
+                        .iter()
+                        .filter(|(good, _)| *good == Good::Grain)
+                        .try_fold(0u32, |total, (_, amount)| {
+                            total.checked_add(*amount).ok_or("grain receipt overflow")
+                        })?
+                } else {
+                    0
+                };
                 let player = &mut self.public.players[pending.player];
-                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)?;
+                if grain > 0 {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterWorkerPlaceStoneBuildFences {
