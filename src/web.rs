@@ -112,7 +112,9 @@ fn web_card_field_harvest_hints(
     if owner.played_cards.iter().any(|id| id == "E070") {
         if let Some(planting) = emptied("E070") {
             if let Some(opposite) = planting.crop.opposite_standard_crop() {
-                hints["e070_resow"] = json!(opposite);
+                if owner.supply.get(opposite.to_good()) >= 1 {
+                    hints["e070_resow"] = json!(opposite);
+                }
             }
         }
     }
@@ -1391,6 +1393,12 @@ fn preview_resume_post_work_sequence(
     }
     if game
         .pending()
+        .is_some_and(|p| p.is_e069_immediate_plow_offer() || p.is_e070_immediate_resow_offer())
+    {
+        return game.preview_resume_immediate_card_field(choice, space);
+    }
+    if game
+        .pending()
         .is_some_and(|p| c015_fences(p, 0) || p.player == 0 && p.is_c015_market_placement())
     {
         return game.preview_resume_c015_fences(choice, space);
@@ -2197,6 +2205,78 @@ fn d093_answer(
     })
 }
 
+fn e069_immediate_plow_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e069_immediate_plow_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "e069_immediate_plow",
+        "decision_id": id,
+        "valid_cells": payload["valid_cells"],
+    }))
+}
+
+fn e069_immediate_plow_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer =
+        e069_immediate_plow_offer(pending, id).ok_or("現在のスイカ畑の耕作選択ではありません。")?;
+    let cell = input
+        .get("cell")
+        .ok_or("耕す畑マスを選ぶか、辞退してください。")?;
+    if !cell.is_null() {
+        let chosen = cell
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or("耕す畑マスの指定が不正です。")?;
+        let valid: Vec<usize> = serde_json::from_value(offer["valid_cells"].clone())
+            .map_err(|_| "耕せる畑候補を確認できません。")?;
+        if !valid.contains(&chosen) {
+            return Err("そのマスは耕せません。".into());
+        }
+    }
+    Ok(PendingResolution::Custom {
+        payload: json!({ "cell": cell }),
+    })
+}
+
+fn e070_immediate_resow_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !pending.is_e070_immediate_resow_offer() {
+        return None;
+    }
+    let PendingKind::Custom { payload, .. } = &pending.kind else {
+        return None;
+    };
+    Some(json!({
+        "type": "e070_immediate_resow",
+        "decision_id": id,
+        "opposite": payload["opposite"],
+    }))
+}
+
+fn e070_immediate_resow_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let _ = e070_immediate_resow_offer(pending, id)
+        .ok_or("現在の輪作畑の種まき選択ではありません。")?;
+    let resow = input
+        .get("resow")
+        .and_then(Value::as_bool)
+        .ok_or("反対の作物をまくか、辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({ "resow": resow }),
+    })
+}
+
 fn c042_extra_accumulation_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -2387,6 +2467,12 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = d093_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = e069_immediate_plow_offer(decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = e070_immediate_resow_offer(decision, id) {
         return Some(offer);
     }
     if let Some(value) = b027_workshop_view(decision, id) {
@@ -2696,6 +2782,16 @@ impl Session {
             Some("d093_return_placed_person_home") => d093_answer(
                 input,
                 game.pending().ok_or("人物帰宅の選択がありません。")?,
+                *id,
+            )?,
+            Some("e069_immediate_plow") => e069_immediate_plow_answer(
+                input,
+                game.pending().ok_or("スイカ畑の耕作選択がありません。")?,
+                *id,
+            )?,
+            Some("e070_immediate_resow") => e070_immediate_resow_answer(
+                input,
+                game.pending().ok_or("輪作畑の種まき選択がありません。")?,
                 *id,
             )?,
             Some("a003_granted_purchase" | "a003_grant_order") => {
@@ -4602,6 +4698,12 @@ impl Session {
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if e069_immediate_plow_offer(pending, pending.id).is_some() => {
+                    e069_immediate_plow_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if e070_immediate_resow_offer(pending, pending.id).is_some() => {
+                    e070_immediate_resow_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -6273,6 +6375,27 @@ impl Session {
                 if !self.stage_e167_final_worker(&action)? {
                     return Err("酪農家の選択を再現できません。".into());
                 }
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|p| {
+            e069_immediate_plow_offer(p, p.id).is_some()
+                || e070_immediate_resow_offer(p, p.id).is_some()
+        }) {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("カード畑の即時選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
             } else {
                 self.game.apply_with_decisions(action)?;
             }
@@ -8228,6 +8351,12 @@ impl Session {
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
+            }
+            _ if pending.is_e069_immediate_plow_offer() => {
+                e069_immediate_plow_answer(input, pending, pending.id)?
+            }
+            _ if pending.is_e070_immediate_resow_offer() => {
+                e070_immediate_resow_answer(input, pending, pending.id)?
             }
             _ if a073_sow(pending, 0) => a073_answer(input, pending.id)?,
             PendingKind::ChooseGain { options, .. }

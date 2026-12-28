@@ -14291,7 +14291,17 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
         }
         for _ in 0..2 {
             assert_eq!(game.public.active_player, 0);
-            let action = card_field_human_action(&game, &script, &mut occupations, &mut sown);
+            let action = if sown
+                && game.public.players[0].supply.vegetable == 0
+                && game.legal_spaces().contains(&Space::VegetableSeeds)
+            {
+                Action {
+                    space: Space::VegetableSeeds,
+                    detail: Detail::None,
+                }
+            } else {
+                card_field_human_action(&game, &script, &mut occupations, &mut sown)
+            };
             game.apply(action).unwrap();
             assert_eq!(game.public.active_player, 1);
             let action = web_filler(&game);
@@ -14300,18 +14310,23 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     }
     let session = session.expect("the last-crop harvest is reached");
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    let veg_before = session.game.public.players[0].supply.vegetable;
+    assert!(
+        veg_before >= 1,
+        "seat 0 took a vegetable at Vegetable Seeds"
+    );
     let hints = session.view()["feeding_hints"].clone();
     assert_eq!(
         hints["e070_resow"], "vegetable",
-        "the opposite crop is offered: {hints}"
+        "the opposite crop is offered when seat 0 holds it in supply: {hints}"
     );
 
-    // Declining leaves the card field empty.
+    // Declining leaves the card field empty and preserves supply.
     let mut declined = session.clone();
     card_field_answer_harvest(&mut declined, FeedingPlan::default());
     assert!(planted_on_card(&declined.game, "E070").is_none());
 
-    // Accepting re-sows the opposite crop for free.
+    // Accepting spends 1 vegetable from personal supply and places 2 on E070.
     let mut accepted = session.clone();
     card_field_answer_harvest(
         &mut accepted,
@@ -14323,6 +14338,10 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     let planting = planted_on_card(&accepted.game, "E070").expect("the card re-sowed vegetables");
     assert_eq!(planting.crop, crate::card_field::CardFieldCrop::Vegetable);
     assert_eq!(planting.remaining, 2);
+    assert_eq!(
+        accepted.game.public.players[0].supply.vegetable,
+        veg_before - 1
+    );
 
     let saved = accepted.export_save().unwrap();
     let mut restored = Session::new(accepted.game.config.clone()).unwrap();

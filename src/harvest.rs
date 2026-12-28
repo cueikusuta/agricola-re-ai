@@ -327,13 +327,15 @@ pub struct FeedingPlan {
     /// E070 輪作畑 (Crop Rotation Field): the played card itself is a standard
     /// field, and each time the last grain or the last vegetable is removed
     /// from it the owner may immediately sow the OPPOSITE crop on this card
-    /// (free, from the general supply; ledger `card_text`「このカードから最後の
-    /// 小麦か最後の野菜を取り除くたび、すぐにそれぞれ野菜か小麦をこのカードに
-    /// まくことができる」, `data/bga-card-specs/E070.json`). `true` accepts for
-    /// this field phase, `false` declines; a partial removal (goods still on
-    /// the card) never re-sows and leaves the plan unused. Skipped while
-    /// `false` so saves and pending decisions keep byte-identical JSON (the
-    /// A061 pattern).
+    /// as a normal sow using 1 of that opposite crop from the owner's personal
+    /// supply (ledger `card_text`「このカードから最後の小麦か最後の野菜を取り
+    /// 除くたび、すぐにそれぞれ野菜か小麦をこのカードにまくことができる」,
+    /// 2016 Revised Edition rulebook p.9, `docs/rule-decisions.md` #728).
+    /// `true` accepts for this field phase, `false` declines; a partial
+    /// removal (goods still on the card) never re-sows and leaves the plan
+    /// unused, and accepting without the opposite crop in supply fails closed.
+    /// Skipped while `false` so saves and pending decisions keep byte-identical
+    /// JSON (the A061 pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e070_resow: bool,
 }
@@ -663,20 +665,22 @@ fn collect_final_harvest_building_resources(
 
 /// E070 輪作畑 (Crop Rotation Field): when the last grain or the last
 /// vegetable leaves the played card, sow the OPPOSITE standard crop back onto
-/// the emptied slot, free of charge (ledger `card_text`「このカードから最後の
-/// 小麦か最後の野菜を取り除くたび、すぐにそれぞれ野菜か小麦をこのカードにまく
-/// ことができる」, `data/bga-card-specs/E070.json`). Returns `true` when the
-/// card field was re-sown.
+/// the emptied slot as a normal sow paying 1 of that opposite crop from
+/// `player.supply` (ledger `card_text`「このカードから最後の小麦か最後の野菜を
+/// 取り除くたび、すぐにそれぞれ野菜か小麦をこのカードにまくことができる」,
+/// 2016 Revised Edition rulebook p.9, `docs/rule-decisions.md` #728,
+/// `data/bga-card-specs/E070.json`). Returns `true` when the card field was
+/// re-sown.
 ///
 /// The caller owns the optionality: this helper only materialises the printed
 /// re-sow once the owner accepted it, so a declined offer leaves the card
-/// empty. The harvest field phase is currently the only production path that
-/// can empty a card field (the one card-effect removal, C057 クリュディテ,
-/// discards a single vegetable from a stack of at least 2 and therefore always
-/// leaves goods behind), which is why the plan-driven harvest hook below is
-/// the only wired caller; the shared shape keeps any future removal path
-/// honest. Non-standard crops (wood/stone) are left untouched, and a removal
-/// that leaves goods on the card is not a trigger.
+/// empty. Both the regular harvest field phase (`FeedingPlan::e070_resow`) and
+/// the immediate field phase (`E025`/`C072` via `PendingKind::Custom`) wire
+/// this shared rule, and any non-harvest removal caller can invoke it directly
+/// without duplicating the seed-payment or stack-size rules. Non-standard crops
+/// (wood/stone) are left untouched, a removal that leaves goods on the card is
+/// not a trigger, and lacking the opposite crop in `player.supply` fails
+/// closed.
 pub(crate) fn resow_opposite_crop_after_last_removal(
     player: &mut Player,
     event: &crate::card_field::CardFieldRemovalEvent,
@@ -687,8 +691,18 @@ pub(crate) fn resow_opposite_crop_after_last_removal(
     let Some(opposite) = event.crop.opposite_standard_crop() else {
         return Ok(false);
     };
-    crate::card_field::resow_card_field_free(player, &event.card_id, event.slot_index, opposite)?;
+    crate::card_field::sow_card_field(player, &event.card_id, event.slot_index, opposite, false)?;
     Ok(true)
+}
+
+/// Output of [`yield_field_phase_for_player_with_events`]: grain receipts for
+/// trigger accounting plus the card-field harvest events so production callers
+/// (`E025`/`C072`) can offer optional follow-up choices (`E069`/`E070`).
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ImmediateFieldPhaseYield {
+    pub grain: u32,
+    pub stack_grain: u32,
+    pub card_field_events: Vec<crate::card_field::CardFieldHarvestEvent>,
 }
 
 /// Yield one player's crops for an immediate (non-harvest) field phase:
@@ -715,8 +729,22 @@ pub(crate) fn yield_field_phase_for_player(
     player: &mut Player,
     seat: usize,
     card_set: &CardSet,
-    mut card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Result<(u32, u32)> {
+    let yielded = yield_field_phase_for_player_with_events(player, seat, card_set, card_stacks)?;
+    Ok((yielded.grain, yielded.stack_grain))
+}
+
+/// Same as [`yield_field_phase_for_player`], also returning the
+/// [`crate::card_field::CardFieldHarvestEvent`] records so immediate
+/// field-phase callers (`E025`/`C072`) can inspect last-crop removals on
+/// `E069`/`E070` and offer the owner's optional follow-up decisions.
+pub(crate) fn yield_field_phase_for_player_with_events(
+    player: &mut Player,
+    seat: usize,
+    card_set: &CardSet,
+    mut card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Result<ImmediateFieldPhaseYield> {
     let mut grain = 0;
     let mut stack_grain = 0;
     for (index, cell) in player.farm.iter_mut().enumerate() {
@@ -790,7 +818,11 @@ pub(crate) fn yield_field_phase_for_player(
         .filter(|event| event.good == Good::Grain)
         .map(|event| event.amount)
         .sum::<u32>();
-    Ok((grain, stack_grain))
+    Ok(ImmediateFieldPhaseYield {
+        grain,
+        stack_grain,
+        card_field_events,
+    })
 }
 
 impl Game {
@@ -1429,10 +1461,11 @@ impl Game {
             }
             // E070 輪作畑 (Crop Rotation Field): removing the LAST grain or the
             // last vegetable from the played card immediately re-sows the
-            // opposite crop on it, at the owner's choice and free from the
-            // general supply (spec `data/bga-card-specs/E070.json`). Harvesting
-            // one good while others remain on the card never re-sows, and the
-            // plan entry stays unused there.
+            // opposite crop on it as a normal sow paying 1 of that crop from
+            // the owner's supply (`docs/rule-decisions.md` #728,
+            // `data/bga-card-specs/E070.json`). Harvesting one good while
+            // others remain on the card never re-sows, and the plan entry
+            // stays unused there.
             if self.card_set.enabled() && plans.get(seat).is_some_and(|plan| plan.e070_resow) {
                 if !(p.played_cards.iter().any(|id| id == "E070")
                     && self.card_set.definition("E070").is_some())

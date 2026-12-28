@@ -63,7 +63,7 @@ mod tests {
         all_per_card_definitions, card_set_for_game, CardKind, CardRequirement, CardSet,
         PostPlayDestination,
     };
-    use crate::harvest::{FeedingPlan, FeedSource};
+    use crate::harvest::{FeedSource, FeedingPlan};
     use crate::model::{Config, Game};
 
     const CARD: &str = "E069";
@@ -323,8 +323,15 @@ mod tests {
 
         let p = &game.public.players[0];
         assert_eq!(p.supply.vegetable, 1, "the harvested vegetable arrives");
-        assert_eq!(p.card_fields[0].slots[0].expect("vegetable left").remaining, 1);
-        assert_eq!(p.farm_fields(), 0, "no field is plowed for a non-last harvest");
+        assert_eq!(
+            p.card_fields[0].slots[0].expect("vegetable left").remaining,
+            1
+        );
+        assert_eq!(
+            p.farm_fields(),
+            0,
+            "no field is plowed for a non-last harvest"
+        );
     }
 
     /// Contract case `E069-last-vegetable-plow-optional`: harvesting the last
@@ -347,7 +354,10 @@ mod tests {
         assert_eq!(p.card_fields[0].slots, vec![None]);
         assert_eq!(p.farm_fields(), 1, "exactly one field is plowed");
         assert!(
-            matches!(p.farm[11].tile, crate::model::Tile::Field { crop: None, .. }),
+            matches!(
+                p.farm[11].tile,
+                crate::model::Tile::Field { crop: None, .. }
+            ),
             "the plow lands on the cell the owner named"
         );
     }
@@ -460,7 +470,10 @@ mod tests {
         let error = game
             .harvest_fields_with_plan(&plans_for_two(plan))
             .expect_err("no played E069, no plow");
-        assert!(error.contains("e069 plow requires a played E069"), "{error}");
+        assert!(
+            error.contains("e069 plow requires a played E069"),
+            "{error}"
+        );
     }
 
     /// The plan field is omitted from the serialized plan while declined so

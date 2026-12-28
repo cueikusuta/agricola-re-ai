@@ -25,17 +25,16 @@
 //   `card_zones::play_from_hand_in_round` - the same funnel as E072
 //   アーティチョーク畑, so it is addressable by the ordinary
 //   GrainUtilization/Cultivation Sow before the first harvest;
-// - removing the LAST grain or the last vegetable from the card immediately
-//   re-sows the opposite crop there, free of charge and at the owner's choice
-//   (`FeedingPlan::e070_resow`, frozen with the other field-phase choices and
-//   answered through the harvest feeding plan). The shared helper
-//   `harvest::resow_opposite_crop_after_last_removal` materialises the printed
-//   re-sow; a partial removal never triggers, and non-standard card fields are
-//   untouched. Removal, not harvest, is the printed trigger (JA commentary
-//   notes the rotary-plow case), so the helper accepts any removal cause; the
-//   harvest field phase is the only production path that can currently empty a
-//   card field (C057 クリュディテ's card-effect discard takes 1 vegetable from a
-//   stack of at least 2 and therefore always leaves goods behind).
+// - removing the LAST grain or the last vegetable from the card lets the owner
+//   immediately sow the opposite crop there as a normal sow paying 1 of that
+//   opposite crop from the owner's personal supply (2016 Revised Edition
+//   rulebook p.9, `docs/rule-decisions.md` #728). Wired both in the regular
+//   harvest field phase (`FeedingPlan::e070_resow`, frozen with the other
+//   field-phase choices) and in immediate field phases (`E025` / `C072` via
+//   `PendingKind::Custom` `e070_immediate_resow` with save/replay and Web UI).
+//   The shared helper `harvest::resow_opposite_crop_after_last_removal`
+//   materialises the printed re-sow; a partial removal never triggers, lacking
+//   the opposite seed fails closed, and non-standard card fields are untouched.
 //
 // Spec: data/bga-card-specs/E070.json.
 
@@ -289,11 +288,8 @@ mod tests {
     fn e070_resow_on_empty() {
         let mut game = e070_game();
         play_e070(&mut game);
-        sow_card_crop(
-            &mut game,
-            crate::card_field::CardFieldCrop::Vegetable,
-            1,
-        );
+        sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Vegetable, 1);
+        game.public.players[0].supply.grain = 1;
         let plan = FeedingPlan {
             e070_resow: true,
             ..FeedingPlan::default()
@@ -303,6 +299,10 @@ mod tests {
             .expect("harvest field phase");
 
         assert_eq!(game.public.players[0].supply.vegetable, 1);
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "normal sow spends 1 grain from the owner's supply"
+        );
         let slot = card_slot(&game).expect("the card re-sowed grain");
         assert_eq!(slot.crop, crate::card_field::CardFieldCrop::Grain);
         assert_eq!(slot.remaining, 3, "the opposite crop sows like grain");
@@ -329,12 +329,13 @@ mod tests {
     }
 
     /// Contract case `E070-resow-vegetable-side`: the last grain re-sows 1
-    /// vegetable stack (2 vegetables).
+    /// vegetable stack (2 vegetables) paying 1 vegetable from personal supply.
     #[test]
     fn e070_resow_vegetable_side() {
         let mut game = e070_game();
         play_e070(&mut game);
         sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Grain, 1);
+        game.public.players[0].supply.vegetable = 1;
         let plan = FeedingPlan {
             e070_resow: true,
             ..FeedingPlan::default()
@@ -344,9 +345,35 @@ mod tests {
             .expect("harvest field phase");
 
         assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(
+            game.public.players[0].supply.vegetable, 0,
+            "normal sow spends 1 vegetable from the owner's supply"
+        );
         let slot = card_slot(&game).expect("the card re-sowed vegetables");
         assert_eq!(slot.crop, crate::card_field::CardFieldCrop::Vegetable);
         assert_eq!(slot.remaining, 2);
+    }
+
+    /// Accepting the re-sow without the opposite seed in supply fails closed
+    /// instead of conjuring a free crop (docs/rule-decisions.md #728).
+    #[test]
+    fn e070_resow_fails_closed_without_opposite_seed() {
+        let mut game = e070_game();
+        play_e070(&mut game);
+        sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Grain, 1);
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+        let plan = FeedingPlan {
+            e070_resow: true,
+            ..FeedingPlan::default()
+        };
+
+        let err = game
+            .harvest_fields_with_plan(&plans_for_two(plan))
+            .expect_err("re-sow without opposite seed must fail closed");
+        assert!(
+            err.to_lowercase().contains("insufficient") || err.to_lowercase().contains("vegetable"),
+            "unexpected error: {err}"
+        );
     }
 
     /// Contract case `E070-decline-resow`: the re-sow is a may; declining
@@ -355,11 +382,7 @@ mod tests {
     fn e070_decline_resow() {
         let mut game = e070_game();
         play_e070(&mut game);
-        sow_card_crop(
-            &mut game,
-            crate::card_field::CardFieldCrop::Vegetable,
-            1,
-        );
+        sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Vegetable, 1);
 
         game.harvest_fields_with_plan(&plans_for_two(FeedingPlan::default()))
             .expect("harvest field phase");
@@ -375,11 +398,8 @@ mod tests {
     fn e070_resow_outside_harvest() {
         let mut game = e070_game();
         play_e070(&mut game);
-        sow_card_crop(
-            &mut game,
-            crate::card_field::CardFieldCrop::Vegetable,
-            1,
-        );
+        sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Vegetable, 1);
+        game.public.players[0].supply.grain = 1;
         let event = crate::card_field::remove_from_card_field(
             &mut game.public.players[0],
             CARD,
@@ -390,16 +410,18 @@ mod tests {
         .expect("card-effect removal");
 
         assert!(event.removed_last_good);
-        assert!(
-            crate::harvest::resow_opposite_crop_after_last_removal(
-                &mut game.public.players[0],
-                &event
-            )
-            .expect("re-sow helper")
-        );
+        assert!(crate::harvest::resow_opposite_crop_after_last_removal(
+            &mut game.public.players[0],
+            &event
+        )
+        .expect("re-sow helper"));
         let slot = card_slot(&game).expect("grain re-sown outside the harvest");
         assert_eq!(slot.crop, crate::card_field::CardFieldCrop::Grain);
         assert_eq!(slot.remaining, 3);
+        assert_eq!(
+            game.public.players[0].supply.grain, 0,
+            "outside-harvest re-sow also spends 1 grain from personal supply"
+        );
     }
 
     /// Removing a grain while others remain never re-sows, even through the
@@ -486,7 +508,10 @@ mod tests {
         let error = game
             .harvest_fields_with_plan(&plans_for_two(plan))
             .expect_err("no played E070, no re-sow");
-        assert!(error.contains("e070 resow requires a played E070"), "{error}");
+        assert!(
+            error.contains("e070 resow requires a played E070"),
+            "{error}"
+        );
     }
 
     /// The plan flag is omitted while declined (byte-identical pending

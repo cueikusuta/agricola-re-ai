@@ -2541,7 +2541,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
 /// Shared by the A095 after-worker grant and C072's play-time grant
 /// (Issue #2199) so both offers narrow candidates identically; the caller
 /// computes the list at grant time (for C072: after its field phase).
-pub(super) fn major_or_minor_improvement_options(
+pub(crate) fn major_or_minor_improvement_options(
     card_set: &CardSet,
     player: &Player,
     hand: &[String],
