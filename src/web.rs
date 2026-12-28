@@ -777,6 +777,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || build_stable_offer(p, p.id).is_some()
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
@@ -1343,6 +1344,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_shelter(choice);
     }
+    if game
+        .pending()
+        .is_some_and(|p| build_stable_offer(p, p.id).is_some())
+    {
+        return game.preview_resume_build_stable(choice, space);
+    }
     if game.pending().is_some_and(Game::e097_work_offer) {
         return game.preview_resume_e097_work(choice, space);
     }
@@ -1879,6 +1886,9 @@ fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     else {
         return None;
     };
+    if source_card == "A001" {
+        return None;
+    }
     let kind = if source_card == "D016" {
         "build_stable_before_space"
     } else {
@@ -1901,7 +1911,7 @@ fn build_stable_answer(
     let PendingKind::BuildStable { valid_sites, .. } = &pending.kind else {
         return Err("現在の厩建設の選択ではありません。".into());
     };
-    if pending.player != 0 {
+    if build_stable_offer(pending, pending.id).is_none() {
         return Err("現在の厩建設の選択ではありません。".into());
     }
     let site_index: Option<usize> = match input.get("build_stable_site") {
@@ -5258,7 +5268,7 @@ impl Session {
             )
         ) {
             return Some(
-                "牛飼いの女とてき屋の選択を確定するか、手を取り消してから保存してください。",
+                "カードの選択と収穫を確定するか、手を取り消してから保存してください。",
             );
         }
 

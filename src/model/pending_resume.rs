@@ -315,6 +315,25 @@ impl Game {
         )
     }
 
+    /// Stop at manual feeding after a stable choice on the last placement.
+    pub(crate) fn preview_resume_build_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("stable decision is not pending")?;
+        let PendingKind::BuildStable { trigger_space, .. } = &pending.kind else {
+            return Err("expected a stable choice".into());
+        };
+        if *trigger_space != space {
+            return Err("expected a stable choice for this placement".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Finish the offered Shelter choice on a disposable final-worker projection.
     pub(crate) fn preview_resume_shelter(
         &mut self,
