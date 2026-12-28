@@ -169,3 +169,11 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 - Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
 - scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
 - Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
+
+
+## fmt チェックの範囲（2026-12-28）
+
+同一リポジトリの PR では `Rustfmt autofix` が push ごとに `cargo fmt --all` を実行し、整形済みの head を push する（既存の `rustfmt & clippy` の整形チェックと同じ `cargo fmt` を二重に走らせていた）。計測では整形チェックが中央値 6 秒（対象 117 lint run）、autofix が 73 run（約 14 秒/件）、fmt 失敗による赤が 12 件あった。そこで `ci.yml` の `Check Rust formatting` ステップは fork PR・main/develop push・merge_group・workflow_dispatch のみに限定し、同一リポジトリ PR の整形は `rustfmt autofix` チェックに一本化した。
+
+- 提案2（autofix を Rust CI の lint 失敗時のみ `workflow_run` で起動する案）は本案と両立しない。同一リポジトリ PR の fmt チェックを外すと autofix の起動条件「lint 失敗」が発生しなくなるため、提案2を採る場合は fmt チェックを残す必要がある。現状は提案1を採用し、autofix の常時実行（整形ゲート）を維持する。
+- 提案3（設計メモ・未実装）: fmt bot コミット `chore(fmt): apply rustfmt [skip ci]` の再実行を軽量化する案。計測では 15 件の ci.yml 再実行（スパン中央値 401 秒、約 100 分/日）を消費している。`changes` ジョブで「親コミットの CI が lint 以外すべて成功している」ことを確認できた場合に限り test/benchmark をスキップするガード付きで検討できる。親の CI が緑でない（テスト未実行の）ケースでは従来どおり全ジョブを実行すること。実装は未着手。

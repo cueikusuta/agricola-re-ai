@@ -165,7 +165,15 @@ jobs:
           python3 -m unittest discover -s tests -p test_web_decision_types.py -v
       # Official Ubuntu images already include rustfmt. Run it inside the clippy
       # job to avoid paying an extra runner queue wait for a ~8s check.
+      # Same-repository PRs are formatted by the `Rustfmt autofix` workflow,
+      # which runs `cargo fmt --all` on every push and pushes the formatted
+      # head, so the check here is limited to what that workflow cannot cover:
+      # fork PRs (no push access), main/develop pushes, merge_group and manual
+      # dispatch. 2026-12-28: removes the second `cargo fmt` over the same tree
+      # (about 6s per lint run) and the fmt-failure red runs that the autofix
+      # push was already repairing.
       - name: Check Rust formatting
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository }}
         shell: bash
         run: |
           set +e
