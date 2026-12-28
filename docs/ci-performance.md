@@ -18,17 +18,16 @@
 | --- | --- | --- | --- | --- |
 | Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
 | `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
-| `tests/**`、`src/cards/band_*.rs`、`src/**/tests.rs`、`src/**/*_tests.rs`、`web/**`、`src/web.rs`、`src/web/**`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
+| `tests/**`、`src/**/tests.rs`、`src/**/*_tests.rs`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
 | その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
-| `.github/workflows/**`、その他の `.github/**` | 実行 | 実行 | 通常 | スキップ |
-| ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
+| `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
 | その他の未登録パス | 実行 | 実行 | 通常 | 実行 |
 | `workflow_dispatch`（既定）、`merge_group` | 実行 | 実行 | 通常 | 実行 |
 | `workflow_dispatch` で `data_specs_only=true`（台帳同期PR用） | スキップ | スキップ | 仕様を直接読む統合テストとユニットテスト | スキップ |
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
-ベンチマーク（M1/M2/M7 と `card_pool_report`）は、テスト専用ソース・Web UI・GitHub ワークフローだけの変更では実行しない。これらはリリースバイナリの実行速度やカードプールを変えない。
+ベンチマーク（M1/M2/M7 と `card_pool_report`）はテスト専用 Rust モジュール（`src/**/tests.rs`、`src/**/*_tests.rs`。いずれも `#[cfg(test)]` 配下のモジュール）だけの変更では実行しない。製品コードやワークフローを含む変更では従来どおり実行する。
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
