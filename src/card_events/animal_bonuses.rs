@@ -33,12 +33,30 @@ pub(crate) fn auto_animal_plan(
             remaining -= take;
         }
     }
-    // 2. Empty unfenced stables (one animal each), by cell index.
+    // 2. Unfenced stables, by cell index. A stable already holding this
+    // species may take more up to its cell capacity (E012); the C089-chosen
+    // stable holds up to 3 of one type. Empty stables take the first animal.
     for (i, cell) in p.farm.iter().enumerate() {
         if remaining == 0 {
             break;
         }
-        if cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none() {
+        if !cell.stable || !matches!(cell.tile, Tile::Empty) {
+            continue;
+        }
+        if p.c089_stable_master && cell.stable_animal == Some(animal) {
+            let free = p
+                .unfenced_stable_cell_capacity(i)
+                .saturating_sub(1 + cell.stable_extra);
+            let take = free.min(remaining);
+            if take > 0 {
+                // Repeat entries for the same cell are merged by
+                // `place_animals` (each entry is one extra animal).
+                for _ in 0..take {
+                    plan.to_stables.push(i);
+                }
+                remaining -= take;
+            }
+        } else if cell.stable_animal.is_none() {
             plan.to_stables.push(i);
             remaining -= 1;
         }

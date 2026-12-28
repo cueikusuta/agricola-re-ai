@@ -58,6 +58,14 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
             return false;
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
+            (
+                "D069",
+                RoundSpacePayload::Good {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+                RoundSpaceAction::BuyPayload { food_cost: 1 },
+            ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {

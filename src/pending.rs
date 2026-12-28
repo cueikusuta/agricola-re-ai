@@ -1138,6 +1138,16 @@ pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> St
 }
 
 impl PendingDecision {
+    /// Exact native two-card market ordering, for either owner or CPU.
+    pub(crate) fn is_c147_d164_cattle_order(&self) -> bool {
+        matches!(&self.continuation, Continuation::PostWork { completion, .. }
+                if completion.action.space == Space::CattleMarket)
+            && matches!(&self.kind, PendingKind::ChooseTriggerOrder { triggers, .. }
+                if triggers.len() == 2
+                    && triggers.iter().any(|(card, _, _)| card == "C147")
+                    && triggers.iter().any(|(card, _, _)| card == "D164"))
+    }
+
     /// A B109 occupation hook produces its offer while executing the action,
     /// before the engine has a completed action and state hash to stamp it.
     pub(crate) fn is_b109_occupation_offer(&self) -> bool {
@@ -1198,6 +1208,13 @@ impl PendingDecision {
         )
     }
 
+    pub(crate) fn is_c015_market_placement(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C015" && payload["type"] == "c015_market_placement")
+            && matches!(&self.continuation, Continuation::BeforeWork { player, completion, .. }
+                if *player == self.player && completion.action.space == crate::model::Space::PigMarket)
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1222,6 +1239,20 @@ impl PendingDecision {
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
+    }
+
+    /// C022 籠椅子 (Basket Chair): the optional on-play move of the first
+    /// person placed this work phase onto the played card.
+    pub(crate) fn is_c022_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C022" && payload["type"] == "c022_move_first_person")
+    }
+
+    /// C003 馬車旅行 (Carriage Trip): the optional on-play immediate extra
+    /// placement offered while playing during the work phase.
+    pub(crate) fn is_c003_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C003" && payload["type"] == "c003_extra_placement")
     }
 
     /// E053 ボアスピア (Boar Spear): true for the engine's optional
@@ -1303,8 +1334,40 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_c015_market_placement() {
+            let PendingKind::Custom { payload, .. } = &self.kind else {
+                unreachable!()
+            };
+            let amount = payload["amount"].as_u64()?.try_into().ok()?;
+            let plan = crate::engine::AnimalPlan::discard_all(crate::model::Animal::Boar, amount);
+            return Some(PendingResolution::Custom {
+                payload: serde_json::to_value(plan).ok()?,
+            });
+        }
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
+        }
+        // E022 ゲストルーム (Guest Room): the on-play "place any amount of food
+        // on this card" offer is a real strategic choice, but it must not
+        // strand a simulation. The one-shot headless path answers "place 0" —
+        // the option list always contains `(food, 0)` — following the E115 /
+        // B016 "never spend without a decision" precedent, so a card whose
+        // owner keeps the food stays exactly as before and only the
+        // interactive (or policy-driven) caller stores any. The full offer is
+        // untouched for `apply_with_decisions` and the web UI.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E022" {
+                return options
+                    .iter()
+                    .find(|option| option.amount == 0)
+                    .or_else(|| options.first())
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
         }
         if self.context["paper_knife_gain"] == true {
             if let PendingKind::ChooseGain {
@@ -1356,6 +1419,22 @@ impl PendingDecision {
                 .first()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
+        }
+        // E163 女パトロン (Patroness): the building-resource choice after a
+        // later occupation play is mandatory, so the one-shot headless path
+        // takes the first offered option (wood, the printed order) — the same
+        // E144 precedent. Interactive callers still receive the choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E163" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
         }
         // E167: each affected player's sheep/food choice is mandatory, so
         // the one-shot headless path takes the first offered option for
@@ -1421,6 +1500,22 @@ impl PendingDecision {
         // callers still receive the offer and may confirm with a detail for
         // the sibling space.
         if self.is_full_peasant_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // C022 籠椅子: the printed 「移動することができる」 is DECLINED on
+        // the one-shot headless path (the B130 precedent), so simulations
+        // never vacate the first person's space without a decision.
+        if self.is_c022_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // C003 馬車旅行: the printed 「配置することができる」 is DECLINED on
+        // the one-shot headless path (the C022 precedent), so simulations
+        // never take the extra placement without a decision.
+        if self.is_c003_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1537,6 +1632,50 @@ impl PendingDecision {
         }
     }
 
+    pub(crate) fn c071_sow_options(&self) -> Option<&[crate::engine::Plant]> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        if !matches!(&self.continuation, Continuation::HarvestWindow(window)
+            if window.paused_stage == HarvestSubStage::BreedingPhase)
+        {
+            return None;
+        }
+        match &self.kind {
+            PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "C071"
+                    && payload.offer.player == self.player
+                    && payload.offer.stage == HarvestSubStage::BreedingPhase
+                    && payload.offer.optional
+                    && payload.offer.follow_up == Some(HarvestFollowUpAction::Sow) =>
+            {
+                Some(&payload.valid_sow_plantings)
+            }
+            _ => None,
+        }
+    }
+
+    /// Decode the exact C071 owner answer against its frozen quote.
+    pub(crate) fn c071_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let options = self.c071_sow_options().ok_or("C071 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("C071 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if plantings
+            .as_ref()
+            .is_some_and(|selected| selected.iter().any(|planting| !options.contains(planting)))
+        {
+            return Err("chosen sow planting was not offered by the harvest decision".into());
+        }
+        Ok(plantings)
+    }
+
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         matches!(&self.continuation, Continuation::HarvestWindow(window)
@@ -1562,6 +1701,14 @@ impl PendingDecision {
             }
         }
         None
+    }
+
+    pub(crate) fn is_d096_improvement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::MajorOrMinorImprovementAction { source_card, .. }
+                if source_card == "D096"
+        )
     }
 
     pub(crate) fn is_b060_fishing_offer(&self) -> bool {
@@ -1630,6 +1777,17 @@ impl PendingKind {
                 .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // D119 森の労役者: the printed either/or offer defaults to the
+            // flat 2-wood gain on the one-shot headless path, which is always
+            // legal and never spends resources.
+            Self::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "before_worker_gain_or_exchange",
+                        "choice": "gain",
+                    }),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
@@ -1644,6 +1802,29 @@ impl PendingKind {
             // callers still receive the owner's accept/decline choice, and the
             // decline travels as a real `pending_resolution` event so replay
             // stays exact.
+            // A156 買い付け人: the printed optional food gift is DECLINED on
+            // the one-shot headless path so simulations never spend food without
+            // a decision. Interactive callers still receive the offer.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A156" && payload["type"] == "a156_buyer" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
+                })
+            }
+            // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
+            // is optional, so the one-shot headless path DECLINES it and the
+            // bake proceeds with whatever the player already owns. Interactive
+            // callers still receive the oven offer and may build one.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C060" && payload["type"] == "c060_before_bake_build" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"build": null}),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,
@@ -1651,6 +1832,11 @@ impl PendingKind {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"accept": false}),
                 })
+            }
+            // D016 木製ホエイ桶: the printed 「〜できる」 is optional, so the
+            // one-shot headless path declines and carries on to the market.
+            Self::BuildStable { source_card, .. } if source_card == "D016" => {
+                Some(PendingResolution::BuildStable { site_index: None })
             }
             // A015: the handler only lists legal stable sites; take the first.
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
@@ -1794,6 +1980,23 @@ impl PendingKind {
             Self::BeforeWorkerExchange { auto_take, .. } => {
                 Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
             }
+            // E106 急ぎの売り手 (Emergency Seller): the printed optional sale
+            // is DECLINED on the one-shot headless path (an empty sale sells
+            // nothing), so simulations never trade building resources without
+            // a decision. Interactive callers still receive the owner's
+            // choice, and the decline travels as a real `pending_resolution`
+            // event so replay stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E106" && payload["type"] == "e106_emergency_seller" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({
+                        "type": "e106_emergency_seller",
+                        "sell": {},
+                    }),
+                })
+            }
             // replay.rs compares PostWorkStamp::Default resolutions exactly.
             // Both purchase protocols must retain the historical confirmed=false decline.
             // Decline by protocol. C126 requires an explicit policy or player choice.
@@ -1880,6 +2083,32 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // C022 籠椅子: the printed optional move is DECLINED on the
+            // one-shot headless path (the B130 precedent).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C022"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c022_move_first_person") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
+            // C003 馬車旅行: the printed optional extra placement is DECLINED
+            // on the one-shot headless path (the C022 precedent).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C003"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c003_extra_placement") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
                 })
             }
             // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
@@ -2148,9 +2377,13 @@ impl PendingDecision {
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { .. }) => Ok(()),
             (
+                PendingKind::ChooseAnimalPlacement { animal, .. },
+                PendingResolution::ChooseAnimalPlacement { plan },
+            ) if plan.animal == *animal => Ok(()),
+            (
                 PendingKind::ChooseAnimalPlacement { .. },
                 PendingResolution::ChooseAnimalPlacement { .. },
-            ) => Ok(()),
+            ) => Err("animal placement species differs from offer".into()),
             (
                 PendingKind::BuildStable { valid_sites, .. },
                 PendingResolution::BuildStable { site_index },
@@ -2165,6 +2398,7 @@ impl PendingDecision {
             }
             (
                 PendingKind::PlowFields {
+                    source_card,
                     valid_sites,
                     amount,
                     ..
@@ -2172,12 +2406,16 @@ impl PendingDecision {
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // `optional: true`). Otherwise the required number is exact,
+                // except C019's printed "up to 2" which accepts 1..=amount.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
+                if source_card == "C019" {
+                    if site_indices.len() > *amount as usize {
+                        return Err("cannot choose more fields than offered".into());
+                    }
+                } else if site_indices.len() != *amount as usize {
                     return Err("must choose exactly the required number of fields to plow".into());
                 }
                 // Check all chosen sites are in valid_sites
@@ -2385,6 +2623,11 @@ impl PendingDecision {
                 PendingKind::FinalHarvestBonus { maximum, .. },
                 PendingResolution::FinalHarvestBonus { count },
             ) if count <= maximum => Ok(()),
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.c071_sow_options().is_some() =>
+            {
+                self.c071_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },

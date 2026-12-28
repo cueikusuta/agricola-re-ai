@@ -9,6 +9,10 @@ impl Game {
         resolution: PendingResolution,
         room_source: RoomEventSource<'_>,
     ) -> Result<Transition, String> {
+        // A144 係争物取り扱い人: snapshot farm counts before the resume runs
+        // so milestone claims settle on the final state below (see
+        // `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
             return Err("no pending decision".into());
@@ -152,6 +156,8 @@ impl Game {
         let apply_result = self
             .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
+                // A confirmed farm change earns the milestone before any remaining effects.
+                crate::a144_milestone::settle(self, &a144_before);
                 let room_event =
                     self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
@@ -180,6 +186,7 @@ impl Game {
                         self.run_ordered_effects(&pending, order)?;
                     }
                 }
+                crate::a144_milestone::settle(self, &a144_before);
                 Ok(room_event)
             });
         let room_event = match apply_result {
@@ -298,19 +305,81 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            } => {
+                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "C015")
+                    && matches!(
+                        &resolution,
+                        PendingResolution::GrantedAction { detail: Some(_) }
+                    )
+                {
+                    let amount = self
+                        .public
+                        .animal_accumulations
+                        .get(&Space::PigMarket)
+                        .copied()
+                        .unwrap_or(0);
+                    let id = self.next_decision_id;
+                    let Some(next_id) = id.checked_add(1) else {
+                        *self = state_snapshot;
+                        return Err("decision ID overflow".into());
+                    };
+                    self.next_decision_id = next_id;
+                    let child = PendingDecision {
+                        id,
+                        player,
+                        kind: PendingKind::Custom {
+                            source_card: "C015".into(),
+                            payload: serde_json::json!({"type":"c015_market_placement","amount":amount}),
+                        },
+                        context: serde_json::json!({}),
+                        state_hash_before: self.state_hash(),
+                        continuation: crate::pending::Continuation::BeforeWork {
+                            player,
+                            stage,
+                            next_owner,
+                            next_card_index,
+                            completion,
+                        },
+                    };
+                    self.pending = Some(child.clone());
+                    Transition::Paused(Box::new(child))
+                } else {
+                    let mut completion = *completion;
+                    if pending.is_c015_market_placement() {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("missing C015 market allocation".into());
+                        };
+                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(
+                            payload.clone(),
+                        ) {
+                            Ok(plan) => plan,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error.to_string());
+                            }
+                        };
+                        completion.action.detail = crate::engine::Detail::Animals(plan);
+                    }
+                    match self.resume_before_work(
+                        player, stage, next_owner, next_card_index, completion,
+                        match room_source {
+                            RoomEventSource::PostWorkBeforeHarvest(space)
+                                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                            { Some(space) }
+                            _ => None,
+                        },
+                    ) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
                 }
-                Ok(t) => t,
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -327,9 +396,13 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // D096: the next improvement offer from a multi-room build.
+                        || decision.is_d096_improvement_offer()
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -360,6 +433,37 @@ impl Game {
                         if let Err(error) =
                             self.apply_b152_junior_artist(player, &mut completion, &resolution)
                         {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                    // C022 籠椅子: a confirmed follow-up moves the first
+                    // person placed this work phase onto the card (or arms
+                    // the after-commit marker when the playing person is
+                    // that first person), inside the same snapshot
+                    // transaction, before the resume commits the placement.
+                    if pending.is_c022_offer() {
+                        let offered_from_space: Option<Space> = match &pending.kind {
+                            crate::pending::PendingKind::Custom { payload, .. } => payload
+                                .get("from_space")
+                                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                            _ => None,
+                        };
+                        if let Err(error) = self.apply_c022_basket_chair(
+                            player,
+                            &completion,
+                            &resolution,
+                            offered_from_space,
+                        ) {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                    // C003 馬車旅行: a confirmed follow-up grants the immediate
+                    // extra placement through the normal turn rotation, inside
+                    // the same snapshot transaction.
+                    if pending.is_c003_offer() {
+                        if let Err(error) = self.apply_c003_carriage_trip(player, &resolution) {
                             *self = state_snapshot;
                             return Err(error);
                         }
@@ -397,8 +501,12 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                // C092 秋の母: the harvest-start paid family growth needs the
+                // same post-answer harvest tail as the other pre-harvest offers.
+                let c092_growth = crate::returning_home::is_c092_family_growth_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
+                let curator = crate::returning_home::is_curator_offer(&pending);
                 // D097 無心する学生 and C097 種子研究者 answer the same fee-0
                 // free-occupation op, so one predicate covers both.
                 let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
@@ -555,8 +663,10 @@ impl Game {
                         || night_school
                         || farmland
                         || apiary
+                        || curator
                         || free_occ
                         || paper_maker
+                        || c092_growth
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
@@ -571,7 +681,14 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || apiary || free_occ || copy || archway)
+                            if !(night_school
+                                || farmland
+                                || apiary
+                                || curator
+                                || free_occ
+                                || copy
+                                || c092_growth
+                                || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -618,6 +735,7 @@ impl Game {
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
+        crate::a144_milestone::settle(self, &a144_before);
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;

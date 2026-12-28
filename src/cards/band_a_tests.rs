@@ -7044,3 +7044,19 @@ mod a031_debt_security_tests {
         assert_eq!(scored.total, crate::score::score(owner).total + 2);
     }
 }
+
+#[cfg(test)]
+mod a130_distribution {
+    use crate::cards::{all_per_card_definitions, card_set_for_game, verified_band_a_cards};
+
+    #[test]
+    fn a130_joins_the_default_pool_for_three_or_more_players() {
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == "A130"));
+        assert!(verified_band_a_cards().iter().any(|card| card.id == "A130"));
+        assert!(card_set_for_game(3, true).definition("A130").is_some());
+        assert!(card_set_for_game(4, true).definition("A130").is_some());
+        assert!(card_set_for_game(2, true).definition("A130").is_none());
+    }
+}

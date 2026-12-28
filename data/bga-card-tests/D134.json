@@ -37,6 +37,26 @@
         "play_allowed": true
       },
       "notes": "Test case for D134: Each time Fishing accumulation space is used: gain 1 bonus point, but must skip next person placement that round (that person can be placed later)."
+    },
+    {
+      "id": "D134-no-person-left-gain-point",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "D134"
+        ],
+        "space": "fishing",
+        "owner_remaining_placements": 0
+      },
+      "action": {
+        "use_space": "fishing",
+        "acting_player": "other"
+      },
+      "expected": {
+        "bonus_points_delta": 1,
+        "owner_remaining_placements": 0
+      },
+      "notes": "2026-12-27 user-approved ruling: the owner still gains the bonus point when they have no person left to place that round."
     }
   ]
 }

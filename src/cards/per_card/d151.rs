@@ -40,12 +40,13 @@
 //   Compendium v4.1 (en, unofficial) and the third-party BGA wiki card
 //   page (ja, unofficial). BGA bug #119051 (auto-closed without developer
 //   reply) is weak circumstantial evidence only and is not relied on.
-// The two spec-unresolved points (occupied Meeting Place, recursion onto
-// the trigger space) are the level-1 fidelity gaps below.
+// Occupied Meeting Place is excluded and the trigger space itself is
+// excluded (no recursion) as the resolved fail-closed rule.
 //
 // The second action dispatches post-work effects using the original
-// accumulations. The direct-placement path cannot open nested choices,
-// and the web client still lacks a target picker.
+// accumulations. The direct-placement path cannot open nested choices
+// yet; that engine-fidelity limitation remains the spec unresolved field.
+// The Web client offers the target-space picker.
 //
 // Registration: build.rs auto-collects this file into
 // all_per_card_definitions(); verified_band_a_cards chains every per-card

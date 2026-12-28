@@ -286,7 +286,6 @@ pub fn e090_breeding_plow(
 
 /// Experimental definitions for explicit card sets, not the verified pool.
 pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
-    use crate::cards::{CardDefinition, CardEffect, CardKind};
     vec![
         // Keep the experimental set on the same single definition as the
         // representative per-card implementation. The old HardCluster2Card
@@ -302,28 +301,27 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             .into_iter()
             .find(|card| card.id == "A089")
             .expect("A089 per-card definition"),
-        CardDefinition {
-            use_limit: None,
-            id: "A100".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A100Curator,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B085".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B085FarmHand,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A100 後見人 (Curator) moved to src/cards/per_card/a100.rs (Issue
+        // #3934): a literal here would be a duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // file rejoins the band-A chain, so this experimental set re-exports
+        // the same single definition. The legacy `A100Curator` arm and
+        // helpers stay only for saved-game/replay compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A100")
+            .expect("A100 per-card definition"),
+        // B085 作手 (Farm Hand) moved to src/cards/per_card/b085.rs
+        // (Issue #3608): a literal here would be a duplicate definition
+        // site that scripts/audit_card_reachability.py --check rejects.
+        // The per-card file rejoins the band-A output through the build.rs
+        // chain, so the default registry keeps registering the card
+        // exactly once. The legacy `B085FarmHand` arm and helpers stay for
+        // serde/replay compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "B085")
+            .expect("B085 per-card definition"),
         // B093 腹心の友 (Confidant) moved to src/cards/per_card/b093.rs
         // (Issue #3609); this experimental set re-exports the same single
         // definition as A039/A089, and the legacy `B093Confidant` arm and

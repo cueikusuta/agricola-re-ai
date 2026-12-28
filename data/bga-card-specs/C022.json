@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Recall the first person placed this work phase onto the card; place another person immediately afterwards. 1 point."
+    "implementation_status": "implemented",
+    "notes": "Recall the first person placed this work phase onto the card; place another person immediately afterwards. 1 point. BGA restriction (third-party BGA wiki comments, 2026-12-25; unofficial): a first person placed on MeetingPlace cannot be moved, so the offer is never created for it; the origin space is vacated (the moved person counts as hosted on the card, not as occupying the origin)."
   }
 }

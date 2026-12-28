@@ -126,7 +126,7 @@
     ],
     "checked_by": "AI primary-source verification (C4-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via BGA wiki (?p=2690), Compendium v4.1, and 2016 Appendix p.2: 3 stone cost, 2 VP, no prereq, counts as a baking improvement; optional immediate Bake Bread on play; adds an optional 1 grain -> 6 food baking slot (max 1x per Bake Bread action, combinable with other ovens rather than replacing them). Removed stale V01/V05 tags; stays needs_resolution solely for V04 baking-capability vocabulary/BakeAllocation engine support."
   }
 }

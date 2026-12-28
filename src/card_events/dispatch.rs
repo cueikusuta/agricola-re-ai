@@ -6,7 +6,7 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::cord_maker_offer;
+pub(crate) use after_worker::{cord_maker_offer, dispatch_e148_reserved_stable_trigger};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,
@@ -1035,13 +1035,7 @@ fn before_space_exchange(
             crate::cards::PassiveRule::ActionTiming(ActionTimingRule {
                 phase: ActionTimingPhase::BeforeWorkerSpace,
                 condition: ActionSpaceCondition::SpaceIn(spaces),
-                effect:
-                    ActionTimingEffect::OptionalExchangeGood {
-                        give_good,
-                        give_amount,
-                        receive_good,
-                        receive_amount,
-                    },
+                effect,
                 optional: true,
                 ..
             }),
@@ -1049,19 +1043,113 @@ fn before_space_exchange(
     else {
         return None;
     };
-    if !spaces.contains(&space) || player.supply.get(*give_good) < *give_amount {
+    if !spaces.contains(&space) {
+        return None;
+    }
+    match effect {
+        ActionTimingEffect::OptionalExchangeGood {
+            give_good,
+            give_amount,
+            receive_good,
+            receive_amount,
+        } => {
+            if player.supply.get(*give_good) < *give_amount {
+                return None;
+            }
+            Some(PendingDecision::new(
+                0,
+                actor,
+                crate::pending::PendingKind::BeforeWorkerExchange {
+                    source_card: card_id.to_owned(),
+                    pay_good: *give_good,
+                    pay_amount: *give_amount,
+                    gain_good: *receive_good,
+                    gain_amount: *receive_amount,
+                    auto_take: player.supply.get(*receive_good) == 0,
+                },
+                String::new(),
+                serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
+            ))
+        }
+        ActionTimingEffect::OptionalGainOrOneForOneExchange {
+            gain_good,
+            gain_amount,
+            give_good,
+            receive_good,
+            max_exchanges,
+        } => Some(PendingDecision::new(
+            0,
+            actor,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id.to_owned(),
+                payload: serde_json::json!({
+                    "type": "before_worker_gain_or_exchange",
+                    "card": card_id,
+                    "gain_good": gain_good,
+                    "gain_amount": gain_amount,
+                    "give_good": give_good,
+                    "receive_good": receive_good,
+                    "max_exchanges": max_exchanges,
+                }),
+            },
+            String::new(),
+            serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
+        )),
+        _ => None,
+    }
+}
+
+/// D016 木製ホエイ桶: the optional 1-wood (Sheep Market) or free (Cattle
+/// Market) stable build immediately before using the space. Opens only when
+/// the owner has an unbuilt stable, an empty farm site and the required wood.
+fn before_space_optional_stable(
+    effect: &CardEffect,
+    card_id: &str,
+    actor: usize,
+    player: &crate::model::Player,
+    space: Space,
+) -> Option<PendingDecision> {
+    use crate::action_timing_ops::{
+        ActionSpaceCondition, ActionTimingEffect, ActionTimingPhase, ActionTimingRule,
+    };
+    let CardEffect::Passive {
+        rule:
+            crate::cards::PassiveRule::ActionTiming(ActionTimingRule {
+                phase: ActionTimingPhase::BeforeWorkerSpace,
+                condition,
+                effect: ActionTimingEffect::OptionalBuildStable { wood_cost },
+                optional: true,
+                ..
+            }),
+    } = effect
+    else {
+        return None;
+    };
+    let matches_space = match condition {
+        ActionSpaceCondition::SpaceIs(required) => *required == space,
+        ActionSpaceCondition::SpaceIn(spaces) => spaces.contains(&space),
+        _ => false,
+    };
+    if !matches_space
+        || player.supply.get(Good::Wood) < *wood_cost
+        || player.available_stables() == 0
+    {
+        return None;
+    }
+    let valid_sites: Vec<usize> = (0..crate::model::FARM_CELLS)
+        .filter(|&cell| crate::engine::stable_site_available(player, cell))
+        .collect();
+    if valid_sites.is_empty() {
         return None;
     }
     Some(PendingDecision::new(
         0,
         actor,
-        crate::pending::PendingKind::BeforeWorkerExchange {
+        crate::pending::PendingKind::BuildStable {
             source_card: card_id.to_owned(),
-            pay_good: *give_good,
-            pay_amount: *give_amount,
-            gain_good: *receive_good,
-            gain_amount: *receive_amount,
-            auto_take: player.supply.get(*receive_good) == 0,
+            valid_sites,
+            wood_cost: *wood_cost,
+            trigger_space: space,
         },
         String::new(),
         serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
@@ -1196,9 +1284,47 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
+                    if action.space == *space && crate::engine::can_fence(&players[actor]) {
+                        consume_budget(event_budget)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::GrantedAction {
+                                source_card: card_id.clone(),
+                                action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                                trigger_space: action.space,
+                                optional: true,
+                            },
+                            String::new(),
+                            serde_json::json!({"card": card_id, "stage": "before_worker_space"}),
+                        );
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                            start_owner,
+                        )));
+                    }
+                }
                 if let Some(decision) =
                     before_space_exchange(effect, card_id, actor, &players[actor], action.space)
                 {
+                    consume_budget(event_budget)?;
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::Actor,
+                        card_idx + 1,
+                        start_owner,
+                    )));
+                }
+                if let Some(decision) = before_space_optional_stable(
+                    effect,
+                    card_id,
+                    actor,
+                    &players[actor],
+                    action.space,
+                ) {
                     consume_budget(event_budget)?;
                     return Ok(Some((
                         decision,
@@ -1285,6 +1411,43 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::BeforeBakeBuildMajorImprovement { options } = effect {
+                    let player = &players[actor];
+                    let buildable: Vec<crate::model::Improvement> = options
+                        .iter()
+                        .copied()
+                        .filter(|improvement| {
+                            improvement_market.contains(improvement)
+                                && crate::engine::payable_major_cost(player, *improvement).is_some()
+                        })
+                        .collect();
+                    if buildable.is_empty() {
+                        continue;
+                    }
+                    consume_budget(event_budget)?;
+                    let decision = PendingDecision::new(
+                        0,
+                        actor,
+                        crate::pending::PendingKind::Custom {
+                            source_card: card_id.clone(),
+                            payload: serde_json::json!({
+                                "type": "c060_before_bake_build",
+                                "options": buildable,
+                            }),
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "stage": "before_bake_build",
+                        }),
+                    );
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::OtherPlayers,
+                        start_card_index,
+                        0,
+                    )));
+                }
                 let (pay_good, pay_amount, gain_good, gain_amount) = match effect {
                     CardEffect::BeforeBakeOptionalExchange {
                         pay_good,

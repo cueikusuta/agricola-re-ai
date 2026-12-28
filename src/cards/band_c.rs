@@ -16,6 +16,88 @@ use std::collections::BTreeMap;
 /// the built-in A/B two-player pack (E/D/C-prefixed cards are filtered or never
 /// added), so adding band cards here must not change its pool size, its
 /// distribution digest, or any recorded replay hash.
+/// The 4+ player C-deck occupation C154 双子の研究者 (Twin Researcher).
+/// Kept out of [`verified_band_c_cards`] — the same player-count-gated
+/// builder pattern as the band-D high-count set — because a card whose
+/// only effects are guarded by `MinimumPlayers(4)` projects to an empty
+/// effect list at 2-3 players, which `CardSet::projected_for_players`
+/// rejects as a dead card. The card joins the catalog only when the
+/// table is large enough to use it.
+pub fn verified_band_c_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    if players < 4 {
+        return vec![];
+    }
+    fn card(
+        id: &str,
+        kind: CardKind,
+        cost: Vec<(Good, u32)>,
+        effects: Vec<CardEffect>,
+    ) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points: 0,
+            effects,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        }
+    }
+    let occupation = CardKind::Occupation;
+    vec![
+        // C154 双子の研究者 (Twin Researcher): printed text — each time the
+        // owner uses one of the two accumulation spaces for the same type of
+        // good that contain exactly the same number of goods, the owner may
+        // pay 1 food to buy 1 bonus point (optional, every use, permanent).
+        // Eligible at 4+ players only (MinimumPlayers(4)), deliberately NOT
+        // in verified_basic_card_set.
+        card(
+            "C154",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                    cost: (Good::Food, 1),
+                    points: 1,
+                },
+            ],
+        ),
+        // C158: 4+ players, gain 1 food when wood accumulation >= 8.
+        card(
+            "C158",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeWorkerGainIfAccumulatedWood {
+                    minimum: 8,
+                    food: 1,
+                },
+            ],
+        ),
+        // C160 Outrider: 4+ players, gain 1 grain when using most recent round card.
+        card(
+            "C160",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+        ),
+    ]
+}
+
 pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     fn card(
         id: &str,
@@ -117,15 +199,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        card(
-            "C158",
-            occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfAccumulatedWood { minimum: 8, food: 1 },
-            ],
-        ),
         CardDefinition {
             use_limit: None,
             id: "C044".to_owned(),
@@ -149,16 +222,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // C160 Outrider: grain is usable in the action that grants it.
-        card(
-            "C160",
-            occupation,
-            vec![],
-            vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::BeforeWorkerGainIfMostRecentRoundCard { good: Good::Grain, amount: 1 },
-            ],
-        ),
         // C144 葦屋根の改装業者 (Reed Roof Renovator), 3+.
         card(
             "C144",
@@ -495,10 +558,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C094 厩掃除人 (Stable Cleaner): occupation, no cost, no prerequisite,
         // 0 printed points. Anytime free action (V10): Build Stables without
         // placing a person, 1 wood + 1 food per stable, up to 4 stables per
-        // use, on any legal stable site. The printed anytime timing across
-        // other players' turns and harvest phases remains unresolved
-        // (Issue #2677); only the owner's turn without a pending decision is
-        // open, before or after work. Spec: data/bga-card-specs/C094.json.
+        // use, on any legal stable site. The confirmed anytime ruling allows
+        // use outside the owner's turn, during harvest, and between rounds,
+        // but not while an action is being resolved. Own-turn windows and
+        // OtherPlayerTurn are wired; harvest/inter-round pending states remain
+        // open. Spec: data/bga-card-specs/C094.json.
         card(
             "C094",
             occupation,
@@ -507,6 +571,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 allowed_windows: vec![
                     crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                     crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    crate::cards::AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: crate::cards::AnytimeFrequency::Unlimited,
                 commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
@@ -1113,6 +1178,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
                     fence_spaces: 0,
+                    build_fences_action: false,
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::NoNegativePoints,
@@ -1149,6 +1215,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     thresholds: vec![(3, 2), (6, 3), (9, 4)],
                     fence_spaces: 0,
+                    build_fences_action: false,
                 },
                 CardEffect::AllPlayerEndGameBonus {
                     rule: super::AllPlayerScoreBonusRule::MostPastureCapacity(3),
@@ -1257,7 +1324,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayCarriageTrip],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
@@ -1732,7 +1804,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                 card_id: "C093".to_owned(),
                 pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
-                give_good: Good::Food,
+                give_good: Good::Stone,
                 give_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1811,7 +1883,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                     card_id: "C130".to_owned(),
-                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    pair: crate::accum_hetero_ops::SpacePair::GroveHollow,
                     give_good: Good::Reed,
                     give_amount: 2,
                 },
@@ -1824,7 +1896,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.
-        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`; the
+        // card is unplayable when that payment or growth is impossible.
         CardDefinition {
             use_limit: None,
             id: "C127".to_owned(),
@@ -1908,3 +1981,99 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 #[path = "band_c_tests.rs"]
 mod band_c_tests;
+
+#[cfg(test)]
+#[path = "band_c_c127_tests.rs"]
+mod band_c_c127_tests;
+
+#[cfg(test)]
+mod c154_high_count_tests {
+    use super::*;
+
+    #[test]
+    fn c154_twin_researcher_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c154 = cards
+            .iter()
+            .find(|c| c.id == "C154")
+            .expect("C154 must exist");
+        assert_eq!(c154.kind, CardKind::Occupation);
+        assert!(c154.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        assert!(c154.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                cost: (Good::Food, 1),
+                points: 1
+            }
+        )));
+    }
+
+    #[test]
+    fn c158_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c158 = cards
+            .iter()
+            .find(|c| c.id == "C158")
+            .expect("C158 must exist");
+        assert_eq!(c158.kind, CardKind::Occupation);
+        assert!(c158.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        assert!(c158.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::BeforeWorkerGainIfAccumulatedWood {
+                minimum: 8,
+                food: 1
+            }
+        )));
+    }
+
+    #[test]
+    fn c160_in_high_count_set() {
+        let cards = verified_band_c_high_count_cards(4);
+        let c160 = cards
+            .iter()
+            .find(|c| c.id == "C160")
+            .expect("C160 must exist");
+        assert_eq!(c160.kind, CardKind::Occupation);
+        assert!(c160.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )));
+        assert!(c160.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::BeforeWorkerGainIfMostRecentRoundCard {
+                good: Good::Grain,
+                amount: 1
+            }
+        )));
+    }
+
+    #[test]
+    fn high_count_empty_at_2p() {
+        let cards = verified_band_c_high_count_cards(2);
+        assert!(
+            cards.is_empty(),
+            "high-count cards must be empty at 2 players"
+        );
+    }
+
+    #[test]
+    fn high_count_empty_at_3p() {
+        let cards = verified_band_c_high_count_cards(3);
+        assert!(
+            cards.is_empty(),
+            "high-count cards must be empty at 3 players"
+        );
+    }
+}

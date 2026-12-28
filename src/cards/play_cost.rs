@@ -640,6 +640,14 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    if !crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        supply.food,
+        context.round(),
+    ) {
+        return Err(crate::on_play_immediate_batch_ops::C127_NOT_EXECUTABLE.into());
+    }
     // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
     // harvest comes on top of the normal occupation cost (Compendium v4.1,
     // BGA bug #200695). Gate play legality and payment here so the card cannot
@@ -1194,6 +1202,11 @@ pub(crate) struct CardPlayContext<'a> {
     /// contexts, which carry no other seats' played areas, so
     /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
     max_cards_in_front: Option<u32>,
+    /// C003 馬車旅行's prerequisite: the owner's remaining unplaced people
+    /// after the current work placement (`work_quota - workers_placed - 1`).
+    /// `None` on boardless contexts, so
+    /// [`CardRequirement::HasUnplacedPerson`] fails closed there.
+    unplaced_people: Option<u8>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -1211,6 +1224,7 @@ impl<'a> CardPlayContext<'a> {
             player_count: None,
             card_counters: None,
             max_cards_in_front: None,
+            unplaced_people: None,
         }
     }
 
@@ -1220,10 +1234,18 @@ impl<'a> CardPlayContext<'a> {
         seat: usize,
     ) -> Self {
         let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
+        let unplaced_people = public
+            .work_quota
+            .get(seat)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0))
+            .saturating_sub(1);
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),
             max_cards_in_front: Some(max_cards_in_front),
+            unplaced_people: Some(unplaced_people),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
     }
@@ -1242,6 +1264,11 @@ impl<'a> CardPlayContext<'a> {
     /// fails closed.
     pub(crate) fn with_max_cards_in_front(mut self, max_cards_in_front: Option<u32>) -> Self {
         self.max_cards_in_front = max_cards_in_front;
+        self
+    }
+
+    pub(crate) fn with_unplaced_people(mut self, unplaced_people: Option<u8>) -> Self {
+        self.unplaced_people = unplaced_people;
         self
     }
 
@@ -1434,7 +1461,47 @@ fn prerequisites_met_in_context(
             return false;
         }
     }
-    let occupations = occupation_count(set, player);
+    if player.played_cards.iter().any(|id| id == "D025") {
+        use crate::multi_role_card_ops::CardRole;
+        return [
+            None,
+            Some(CardRole::Field),
+            Some(CardRole::Occupation),
+            Some(CardRole::MajorImprovement),
+        ]
+        .into_iter()
+        .any(|role| prerequisite_rules_met_in_context(set, card, player, context, role));
+    }
+    prerequisite_rules_met_in_context(set, card, player, context, None)
+}
+
+fn prerequisite_rules_met_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    d025_role: Option<crate::multi_role_card_ops::CardRole>,
+) -> bool {
+    use crate::multi_role_card_ops::CardRole;
+    let d025_played = player.played_cards.iter().any(|id| id == "D025");
+    let base_occupations = occupation_count(set, player);
+    let occupations =
+        base_occupations + usize::from(d025_played && d025_role == Some(CardRole::Occupation));
+    let d025_field_slots: usize = player
+        .card_fields
+        .iter()
+        .filter(|field| field.spec.card_id == "D025")
+        .map(|field| field.counts_as_fields())
+        .sum();
+    let fields = player.fields().saturating_sub(d025_field_slots)
+        + if d025_played && d025_role == Some(CardRole::Field) {
+            d025_field_slots.max(1)
+        } else {
+            0
+        };
+    let major_improvements =
+        crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+            + u32::from(d025_played && d025_role == Some(CardRole::MajorImprovement));
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
             return true;
@@ -1465,9 +1532,7 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
-            CardRequirement::MinimumMajorImprovements(min) => {
-                player.improvements.len() >= usize::from(*min)
-            }
+            CardRequirement::MinimumMajorImprovements(min) => major_improvements >= u32::from(*min),
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context
@@ -1481,7 +1546,7 @@ fn prerequisites_met_in_context(
             }
             CardRequirement::ExactFieldCount(n) => player.farm_fields() == usize::from(*n),
             CardRequirement::MaxGood { good, max } => player.supply.get(*good) <= *max,
-            CardRequirement::MinimumFields(min) => player.fields() >= usize::from(*min),
+            CardRequirement::MinimumFields(min) => fields >= usize::from(*min),
             CardRequirement::HasLShapedFields(_) => {
                 crate::pass_left_special_ops::has_l_shaped_three_fields(player)
             }
@@ -1520,7 +1585,7 @@ fn prerequisites_met_in_context(
                 has_any_improvement(player, improvements)
             }
             CardRequirement::MinimumCardsInFront(min) => {
-                occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
+                base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
             CardRequirement::FarmyardAllUsed => player
                 .farm
@@ -1594,10 +1659,16 @@ fn prerequisites_met_in_context(
             // cards in front. Only a context built from the public state can
             // see the other seats; the boardless context reports `None` and
             // the window stays closed rather than guessing a table.
+            // B022: family-size cap, judged before cost payment.
+            CardRequirement::MaximumFamilyMembers(max) => player.family <= *max,
             CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
                 Some(cards_in_front) => cards_in_front <= u32::from(*max),
                 None => false,
             },
+            // C003 馬車旅行: the owner needs at least one unplaced person.
+            // The play validator receives the public quota/placed counts; a
+            // boardless context carries neither and fails closed.
+            CardRequirement::HasUnplacedPerson => context.unplaced_people.is_some_and(|n| n >= 1),
         }
     })
 }
@@ -1830,4 +1901,97 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
     pay_resolved_cost_option(player, &chosen)
+}
+
+#[cfg(test)]
+mod d025_role_tests {
+    use super::*;
+    use crate::cards::{CardRequirement, CardSet, PostPlayDestination};
+    use crate::model::{Player, Tile};
+
+    fn test_card(effects: Vec<CardEffect>) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: "D025_TEST_PREREQ".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects,
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn test_set() -> CardSet {
+        let mut definitions = vec![
+            crate::multi_role_card_ops::d025_definition(),
+            CardDefinition {
+                use_limit: None,
+                id: "OCC_FILLER".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ];
+        for id in ["MIN_FIELD", "MIN_OCC", "MIN_MAJOR", "MIN_BOTH"] {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        CardSet { definitions }
+    }
+
+    #[test]
+    fn d025_counts_at_most_one_role_in_a_single_prerequisite_check() {
+        let set = test_set();
+        let mut player = Player::new(0, 0);
+        player.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        player.played_cards.push("D025".to_owned());
+        crate::multi_role_card_ops::register_on_play_card_field(&mut player, "D025")
+            .expect("register D025 field");
+
+        let fields_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumFields(2),
+        }]);
+        assert!(prerequisites_met(&set, &fields_only, &player, 1));
+
+        let occupation_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumOccupations(1),
+        }]);
+        assert!(prerequisites_met(&set, &occupation_only, &player, 1));
+
+        let major_only = test_card(vec![CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumMajorImprovements(1),
+        }]);
+        assert!(prerequisites_met(&set, &major_only, &player, 1));
+
+        let combined = test_card(vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumFields(2),
+            },
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1),
+            },
+        ]);
+        assert!(
+            !prerequisites_met(&set, &combined, &player, 1),
+            "D025 cannot be both the 2nd field and the 1st occupation"
+        );
+
+        player.played_cards.push("OCC_FILLER".to_owned());
+        assert!(
+            prerequisites_met(&set, &combined, &player, 1),
+            "a real occupation frees D025 to cover the field role"
+        );
+    }
 }

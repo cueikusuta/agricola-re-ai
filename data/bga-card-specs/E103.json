@@ -110,7 +110,8 @@
     "status": "needs_resolution",
     "unresolved_fields": [
       "effects[1]: harvest field-phase grain gains and round-space deliveries do not open the FinishPlacement offer yet; whether they trigger is unresolved in docs/rule-decisions.md",
-      "effects[1]: one simultaneous multi-good gain is offered at most once per work action; chaining a second trigger after the top is taken in the same event is unresolved in docs/rule-decisions.md"
+      "effects[1]: one simultaneous multi-good gain is offered at most once per work action; chaining a second trigger after the top is taken in the same event is unresolved in docs/rule-decisions.md",
+      "effects[1]: Web human-choice wiring (src/web.rs view + web/index.html rendering + /api/decision answer) is not implemented yet, following the E053 boar_spear_convert precedent; the offer falls back to unsupported in the Web layer and is allowlisted in scripts/check_web_decision_types.py until wired"
     ],
     "test_case_ids": [
       "E103-pile-on-play",

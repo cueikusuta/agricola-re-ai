@@ -11,7 +11,7 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
-fn is_false(v: &bool) -> bool {
+pub(super) fn is_false(v: &bool) -> bool {
     !*v
 }
 
@@ -311,6 +311,7 @@ pub enum AnytimeWindowKind {
     HarvestFeeding,
     HarvestBeforeBreeding,
     RoundStartAfterSetup,
+    OtherPlayerTurn,
 }
 
 /// Frequency limit for a V10 [`AnytimeSpec`] effect.
@@ -544,6 +545,19 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and CardSet::content_hash
     /// stay identical.
     ExchangeStoredDistinctForPoints { tiers: Vec<(u32, i32)> },
+    /// E022 ゲストルーム (Guest Room): spend `cost` units of `good` held on this
+    /// card's own counter (`public.card_accumulations`, placed there at play by
+    /// the card's on-play food placement) to place one person from the owner's
+    /// personal supply in the current round. The grant is the V05 round-only
+    /// person model (`work_quota += 1` plus a `PublicState::temporary_workers`
+    /// entry with `TemporaryWorkerReturnPolicy::ReturnToSupply`, the E093 /
+    /// E125 shape): the family never grows, the guest is not fed at the harvest
+    /// and returns to the supply at the round boundary, and one use needs a
+    /// person token still in the supply (`family < 5`). The payload is
+    /// `AnytimePayload::Simple` (nothing else to choose). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    SpendCardCounterForTemporaryWorker { good: Good, cost: u32 },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -601,6 +615,8 @@ impl AnytimeActionKind {
             Self::ExchangeStoredDistinctForPoints { tiers } => {
                 tiers == &[(2, 3), (3, 5), (4, 7), (5, 9)]
             }
+            // E022 ゲストルーム: the discard of stored food must be a real cost.
+            Self::SpendCardCounterForTemporaryWorker { cost, .. } => *cost > 0,
             _ => true,
         }
     }
@@ -1486,6 +1502,22 @@ pub enum PassiveRule {
     /// Registration copies OccupationCostSubstitution::e060_working_gloves().
     /// Appended at enum tail for serde stability.
     WorkingGloves,
+    /// C089 厩の親方 (Stable Master): exactly one unfenced stable may hold
+    /// up to 3 animals of one type. Latched into
+    /// `Player::c089_stable_master`; the chosen stable is derived live from
+    /// board state (first unfenced stable holding a single type). Appended
+    /// at enum tail for serde stability.
+    OneUnfencedStableCapacity3,
+    /// An immutable minor-card oven capability, read from the actual played
+    /// card definition; never converted into a physical market piece.
+    MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
+    /// A130 ママっ子 (Mummy's Boy): once per round, while placing the owner's
+    /// 3rd-or-later person, the space occupied by the owner's own 2nd person
+    /// of the round may be used again. Read live from the played area by the
+    /// engine shared-space gates (`engine::a130_shared_space`); the per-round
+    /// used marker is derived from `RoundPlacementHistory`, so no Player state
+    /// is stored. Appended at the enum tail for serde stability.
+    ReuseOwnSecondPersonSpaceOncePerRound,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1980,6 +2012,23 @@ pub enum CardRequirement {
     /// the enum tail so existing serde variants and saved-game bytes are
     /// unchanged.
     MaxCardsInPlayAnyPlayer(u8),
+    /// B022 旅行靴 (Walking Boots): prerequisite family at most the bound
+    /// (the printed "4人以下"). This also guarantees a person remains in the
+    /// personal supply for the immediate placement (family < 5). Judged at
+    /// play time, before the printed cost is paid, in both the boardless
+    /// play validator (play_cost.rs) and the dispatcher's Replace-phase
+    /// handle_prerequisite (passive_handlers.rs), mirroring
+    /// MaximumOccupations / HasEmptyRoom. Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes
+    /// are unchanged.
+    MaximumFamilyMembers(u8),
+    /// C003 馬車旅行 (Carriage Trip): the owner must still have at least one
+    /// unplaced person at play time (`has_unplaced_person`). Judged by the
+    /// play validator from the public state (`work_quota - workers_placed`);
+    /// the boardless context reports `None` and fails closed. Appended at the
+    /// enum tail so existing variants' serialized representation and
+    /// saved-game bytes are unchanged.
+    HasUnplacedPerson,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
