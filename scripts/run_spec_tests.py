@@ -37,7 +37,7 @@ if __name__ == "__main__":
     # One cargo invocation builds the spec integration targets and the lib test
     # binary in parallel; two invocations paid two sequential builds (measured
     # 2026-12-28: 173s for the integration targets, then 270s for --lib).
-    command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
+    command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test-unit", "--locked",
                *test_args(Path("tests")), *lib_args()]
     print("Running", command, flush=True)
     subprocess.run(command, check=True)
