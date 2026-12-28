@@ -915,7 +915,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c016_fences","b130_fences","b026_fences"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c015_fences","c016_fences","b130_fences","b026_fences"].includes(decision?.type)&&decision.cancellable;
 const saveBlocked=typeof state.save_blocker==="string";
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
@@ -1586,12 +1586,19 @@ if(decision.type==="b097_play"){
   });
   const d=document.createElement("button");d.textContent="購入を辞退する";
   d.onclick=()=>choose(null);$("actions").append(d);
- }else if(decision.type==="c016_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
+ }else if(decision.type==="c015_market_placement"){
+  $("notice").textContent="猟師の囲い：柵を建てました。市場の猪 "+decision.amount+" 頭の配置を選んでください。";
+  const b=document.createElement("button");b.id="c015MarketPlacement";b.textContent="猪を配置する";
+  b.onclick=()=>{openEditor("猟師の囲い：猪の配置","新しい牧場を含む農場から配置を選べます。","c015_market_placement","pig_market");workFields("pig_market",{});$("discard").value="0";attachFarmPicker("pig_market",false,decision.player_projection);};
+  $("actions").append(b);
+  if(decision.cancellable){const cancel=document.createElement("button");cancel.textContent="この手を取り消す";cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);}
+ }else if(decision.type==="c015_fences"||decision.type==="c016_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
   const sibling=decision.type==="b130_fences";
   const agrarian=decision.type==="b026_fences";
-  $("notice").textContent=agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
-  const b=document.createElement("button");b.id=agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
-  b.onclick=()=>{openEditor(agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",agrarian?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
+  const hunter=decision.type==="c015_fences";
+  $("notice").textContent=hunter?"猟師の囲い：猪市場を利用する前に、通常の費用で柵を建てるか、辞退できます。":agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
+  const b=document.createElement("button");b.id=hunter?"c015FencesDecision":agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
+  b.onclick=()=>{openEditor(hunter?"猟師の囲い：柵を建てる":agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",(hunter||agrarian)?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);
@@ -2410,7 +2417,7 @@ function openWork(space){const hints=(state.detail_hints&&state.detail_hints[spa
   a020Changed();
  }
 }
-function attachFarmPicker(space,a020=false){
+function attachFarmPicker(space,a020=false,playerProjection=null){
  // Purely an input aid: the existing Detail payload and server validation remain authoritative.
  const animalSpaces=["sheep_market","pig_market","cattle_market","animal_market"];
  const modes=a020?[["a020","畝立て鋤で耕す"]]:space==="farmland"?[["plow","耕す"]]:
@@ -2420,7 +2427,7 @@ function attachFarmPicker(space,a020=false){
   space==="cultivation"?[["plow","耕す"],["grain","小麦"],["vegetable","野菜"]]:
   animalSpaces.includes(space)?[["animalPasture","牧場へ"],["animalStable","厩へ"]]:[];
  if(!modes.length)return;
- const pl=state.public.players[0],host=document.createElement("section");host.className="farmPicker";host.id="farmPicker";
+ const pl=playerProjection||state.public.players[0],host=document.createElement("section");host.className="farmPicker";host.id="farmPicker";
  const title=document.createElement("h3");title.textContent="農場15マスから入力する（任意）";host.append(title);
  const explain=document.createElement("p");explain.className="pickerWarning";explain.textContent="配置はまだ確定しません。最後に「確定」で送信し、合法性はゲーム側が判定します。手入力も使用できます。";host.append(explain);
  const tabs=document.createElement("div");tabs.className="pickerModes";host.append(tabs);
@@ -2738,9 +2745,10 @@ function editorPayload(){
     if(!["paid_plow","additional_plow"].includes(decision?.type)||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
     return {paid_plow:true,decision_id:decision.decision_id,cell};
   }
+  if(mode==="c015_market_placement")return {decision_id:state.decision.decision_id,plan:workDetail("pig_market").Animals};
   if(mode==="c016_fences"){
     const decision=state?.decision;
-    if(!["c016_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
+    if(!["c015_fences","c016_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
     return {decision_id:decision.decision_id,detail:decision.type==="b130_fences"?workDetail("fencing"):workDetailWithPayments("fencing")};
   }
   if(mode==="a073_sow"){
@@ -2886,7 +2894,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","registered_bake_grant"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c015_market_placement","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","registered_bake_grant"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

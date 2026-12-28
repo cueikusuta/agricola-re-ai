@@ -4315,6 +4315,12 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// C015 Trellis: before the owner uses Pig Market, optionally take one
+    /// ordinary Build Fences action. The before-work continuation guarantees
+    /// that payment and fence placement resolve before the boars are taken.
+    BeforeWorkerSpaceBuildFences {
+        space: Space,
+    },
     /// E105 開拓者 (Pioneer): on play, gain `bonus_amount` of `bonus_good`
     /// from the general supply, then the owner chooses one of `options`
     /// (a building resource in the printed text). Appended at the enum

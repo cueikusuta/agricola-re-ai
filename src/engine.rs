@@ -4686,6 +4686,7 @@ impl Game {
         next_owner: usize,
         next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
+        stop_before_harvest: Option<Space>,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -4814,6 +4815,13 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if let Some(space) = stop_before_harvest {
+            if !will_harvest || completion.action.space != space {
+                return Err("expected the specified final worker before harvest".into());
+            }
+            *self = next;
+            return Ok(Transition::Completed);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
