@@ -307,12 +307,21 @@ fn d112_gains_grain_and_grants_sow_on_major_improvement() {
 
 #[test]
 fn a018_real_saved_game_use_must_match_logged_replay() {
-    use agricola_re_ai::cards::card_set_for_game;
+    use agricola_re_ai::cards::{card_set_for_game, verified_after_worker_space_cards};
     use agricola_re_ai::engine::{Action, Detail};
     use agricola_re_ai::model::neighbors;
 
-    let set = card_set_for_game(2, true);
-    let featured = ["A018", "A111", "A142"];
+    let mut set = card_set_for_game(2, true);
+    // Match the existing logged A018 scenario: include the unchanged
+    // production definition in the dealt test set if the pool omits it.
+    if set.definition("A018").is_none() {
+        let card = verified_after_worker_space_cards()
+            .into_iter()
+            .find(|card| card.id == "A018")
+            .unwrap();
+        set.definitions.push(card);
+    }
+    let featured = ["A018", "A111", "C120"];
     assert!(featured.iter().all(|id| set.definition(id).is_some()));
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -353,9 +362,14 @@ fn a018_real_saved_game_use_must_match_logged_replay() {
     };
     work(&mut game, 0, Space::Lessons, occupation("A111"));
     work(&mut game, 1, Space::Fishing, Detail::None);
-    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
     work(&mut game, 1, Space::ClayPit, Detail::None);
-    work(&mut game, 0, Space::Lessons, occupation("A142"));
+    work(&mut game, 0, Space::Lessons, occupation("C120"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 3);
+    work(&mut game, 0, Space::Forest, Detail::None);
     work(&mut game, 1, Space::Fishing, Detail::None);
     work(
         &mut game,
@@ -366,7 +380,7 @@ fn a018_real_saved_game_use_must_match_logged_replay() {
         },
     );
     work(&mut game, 1, Space::ClayPit, Detail::None);
-    assert_eq!(game.public.round, 3);
+    assert_eq!(game.public.round, 4);
     assert_eq!(game.public.active_player, 0);
     let Transition::Paused(offer) = game
         .apply_with_decisions(Action {
@@ -406,7 +420,7 @@ fn a018_real_saved_game_use_must_match_logged_replay() {
     work(&mut game, 1, Space::Fishing, Detail::None);
     work(&mut game, 0, Space::Forest, Detail::None);
     work(&mut game, 1, Space::ClayPit, Detail::None);
-    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.round, 5);
     let farm = &game.public.players[0].farm;
     let site = (0..farm.len())
         .find(|&cell| {
