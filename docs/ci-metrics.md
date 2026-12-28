@@ -91,4 +91,4 @@ python scripts/ci_metrics.py --input snapshot.json
 - `main` ブランチ: 169 件 / 538 分。main への push で起動した Rust CI 240 件のうち **70% がキャンセル** されています（`cancel-in-progress: true` が `rust-ci-refs/heads/main` でも効き、連続マージで前の run を捨てる）。
 - 参考: 同時期の失敗 333 件は 2,601 分で、失敗と合わせると Rust CI の実行時間の 51%（4,297 分）が完了以外の結論に終わっています。bot 起点の Rust CI は 123 件 / 1,498 分で、うち 114 件は `workflow_dispatch`（rustfmt-autofix からの再ディスパッチ）です。
 
-最初の改善候補は、PR ごとに変化しない `main` のキャンセル（538 分/日）と、PR ブランチの二重実行の削減です。どちらの変更も、変更前後 24 時間の上記表と PR critical path で効果を測れます。
+最初の改善候補は、PR ごとに変化しない `main` のキャンセル（538 分/日）と、PR ブランチの二重実行の削減です。main のキャンセルは 2026-12-28 に main の Rust CI を 30 分バッチへ移す PR で対応済みです（[ci-performance.md](ci-performance.md) の「main の Rust CI は 30 分バッチ」）。変更前後は上記表と PR critical path で測れます。
