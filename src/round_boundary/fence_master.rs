@@ -383,9 +383,13 @@ fn candidate_layouts(player: &Player, fences: u32) -> Vec<Layout> {
             }
         }
     }
-    combine(&candidates, fences, 0, &mut Vec::new(), &mut |regions: &[Vec<usize>]| {
-        push(regions.to_vec(), &mut out)
-    });
+    combine(
+        &candidates,
+        fences,
+        0,
+        &mut Vec::new(),
+        &mut |regions: &[Vec<usize>]| push(regions.to_vec(), &mut out),
+    );
     out
 }
 
@@ -483,8 +487,14 @@ mod tests {
         let before = player.fences.clone();
         for &(wood, fences) in &TIERS {
             let found = layouts(&player, wood, fences);
-            assert!(!found.is_empty(), "{wood}:{fences} must have a legal layout");
-            assert!(found.len() > 1, "{wood}:{fences} must allow several layouts");
+            assert!(
+                !found.is_empty(),
+                "{wood}:{fences} must have a legal layout"
+            );
+            assert!(
+                found.len() > 1,
+                "{wood}:{fences} must allow several layouts"
+            );
             for layout in &found {
                 let built = apply(&player, wood, fences, layout).expect("legal layout");
                 assert_eq!(
@@ -607,13 +617,7 @@ mod tests {
     fn e088_decline_and_the_headless_default_change_only_what_they_record() {
         let player = owner();
         let mut declined = player.clone();
-        resolve(
-            &mut declined,
-            3,
-            &TIERS,
-            RoundBoundaryResolution::Decline,
-        )
-        .unwrap();
+        resolve(&mut declined, 3, &TIERS, RoundBoundaryResolution::Decline).unwrap();
         assert_eq!(declined.fences, player.fences);
         assert_eq!(declined.supply.wood, player.supply.wood);
 
@@ -656,7 +660,10 @@ mod tests {
         tampered.record_round_start_plan(
             CARD,
             4,
-            RoundStartPlanChoice::Select(format!("{{\"wood\":2,\"fences\":3,\"fence\":{}}}", serde_json::to_string(&Detail::Plow { cell: 0 }).unwrap())),
+            RoundStartPlanChoice::Select(format!(
+                "{{\"wood\":2,\"fences\":3,\"fence\":{}}}",
+                serde_json::to_string(&Detail::Plow { cell: 0 }).unwrap()
+            )),
         );
         assert!(!consume(&mut tampered, 4, &TIERS));
         assert_eq!(tampered.fences, player.fences);
@@ -742,7 +749,11 @@ mod tests {
                 hand.extend(
                     choices
                         .by_ref()
-                        .take(7 - usize::from(seat == 0 && kind == crate::cards::CardKind::Occupation))
+                        .take(
+                            7 - usize::from(
+                                seat == 0 && kind == crate::cards::CardKind::Occupation,
+                            ),
+                        )
                         .map(|card| card.id.clone()),
                 );
             }
@@ -779,7 +790,10 @@ mod tests {
             .played_cards
             .iter()
             .any(|card| card == CARD));
-        assert!(game.public.players[0].fences.is_empty(), "playing fences nothing");
+        assert!(
+            game.public.players[0].fences.is_empty(),
+            "playing fences nothing"
+        );
         // Rounds 2 and 3: wood -> clay -> stone through House Redevelopment.
         for house in [House::Clay, House::Stone] {
             play_round(
@@ -860,15 +874,14 @@ mod tests {
             .expect("the other printed tier is legal too");
         let wrong = layouts(&owner, other_tier.0, other_tier.1);
         let mut illegal = Game::load_json(&saved).unwrap();
-        let refused = illegal.resolve_pending_and_resume(
-            crate::pending::PendingResolution::Custom {
+        let refused =
+            illegal.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
                 payload: serde_json::to_value(RoundBoundaryResolution::BuildFences {
                     wood,
                     detail: Some(wrong[0].detail()),
                 })
                 .unwrap(),
-            },
-        );
+            });
         assert!(refused.is_err());
         assert_eq!(illegal.state_hash(), hash_before);
 

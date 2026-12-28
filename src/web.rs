@@ -3392,9 +3392,9 @@ fn fence_master_view(game: &Game, id: u64, options: &[(u32, u32)]) -> Value {
     let tiers: Vec<Value> = options
         .iter()
         .map(|&(wood, fences)| {
-            let proposals = serde_json::to_value(
-                crate::round_boundary::fence_master::proposals(player, wood, fences),
-            )
+            let proposals = serde_json::to_value(crate::round_boundary::fence_master::proposals(
+                player, wood, fences,
+            ))
             .unwrap_or_else(|_| json!([]));
             json!({
                 "wood": wood,
@@ -4344,9 +4344,7 @@ impl Session {
                     self.game.resolve_pending_and_resume(choice)?;
                     continue;
                 }
-                if pending.player != 0
-                    && crate::round_boundary::opening_offer(pending).is_some()
-                {
+                if pending.player != 0 && crate::round_boundary::opening_offer(pending).is_some() {
                     let choice = pending
                         .headless_default_resolution()
                         .ok_or("missing round opening default")?;

@@ -312,7 +312,9 @@ fn default_true() -> bool {
 pub enum RoundBoundaryResolution {
     Decline,
     AcceptPayForGain,
-    AcceptAnimalChoice { option_index: usize },
+    AcceptAnimalChoice {
+        option_index: usize,
+    },
     AcceptActionGrant,
     AcceptExchange,
     /// E088 柵作りの達人: pay the printed `wood` tier for the printed number of
@@ -326,7 +328,9 @@ pub enum RoundBoundaryResolution {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         detail: Option<crate::engine::Detail>,
     },
-    AcceptAcquirerPurchase { purchase: AcquirerPurchase },
+    AcceptAcquirerPurchase {
+        purchase: AcquirerPurchase,
+    },
 }
 
 /// Outcome record produced when a round-boundary offer is resolved.

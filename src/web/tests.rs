@@ -719,8 +719,15 @@ fn e088_web_owner_chooses_the_exact_fence_layout() {
         json!({"decision_id":id, "wood":3, "detail":{"Fence":{"pastures":[[0, 1, 2, 3]]}}}),
         json!({"decision_id":id, "wood":3, "detail":{"Plow":{"cell":0}}}),
     ] {
-        assert!(session.resolve_decision(&answer).is_err(), "{answer} must fail");
-        assert_eq!(session.game.state_hash(), original, "a refusal changes nothing");
+        assert!(
+            session.resolve_decision(&answer).is_err(),
+            "{answer} must fail"
+        );
+        assert_eq!(
+            session.game.state_hash(),
+            original,
+            "a refusal changes nothing"
+        );
     }
 
     let mut decline = session.clone();
@@ -743,7 +750,10 @@ fn e088_web_owner_chooses_the_exact_fence_layout() {
         }))
         .unwrap();
     let player = &session.game.public.players[0];
-    assert_eq!(player.fences, expected, "the owner's own regions are fenced");
+    assert_eq!(
+        player.fences, expected,
+        "the owner's own regions are fenced"
+    );
     assert_eq!(player.supply.wood, 2);
     assert_eq!(player.pastures.len(), chosen.len());
     assert!(!session.game.has_pending());
@@ -752,12 +762,14 @@ fn e088_web_owner_chooses_the_exact_fence_layout() {
         player: 0,
         decision_id: id,
         resolution: crate::pending::PendingResolution::Custom {
-            payload: json!(crate::round_boundary::RoundBoundaryResolution::BuildFences {
-                wood: 3,
-                detail: Some(Detail::Fence {
-                    pastures: chosen.clone(),
-                }),
-            }),
+            payload: json!(
+                crate::round_boundary::RoundBoundaryResolution::BuildFences {
+                    wood: 3,
+                    detail: Some(Detail::Fence {
+                        pastures: chosen.clone(),
+                    }),
+                }
+            ),
         },
         from_resume: true,
     });

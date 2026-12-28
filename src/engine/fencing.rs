@@ -299,7 +299,15 @@ fn discounted_fence_wood(
     occupancy: Option<&[PastureOccupancy]>,
 ) -> Option<u32> {
     let mut trial = p.clone();
-    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing), None).ok()?;
+    build_pastures_inner(
+        &mut trial,
+        regions,
+        occupancy,
+        None,
+        Some(Space::Fencing),
+        None,
+    )
+    .ok()?;
     Some(p.supply.wood.saturating_sub(trial.supply.wood))
 }
 
@@ -450,14 +458,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
         *p = trial;
         return Ok(());
     }
-    build_pastures_inner(
-        p,
-        regions,
-        occupancy,
-        substitution_plan,
-        active_space,
-        None,
-    )
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space, None)
 }
 
 /// A card grants fencing at a printed flat wood price instead of the ordinary
