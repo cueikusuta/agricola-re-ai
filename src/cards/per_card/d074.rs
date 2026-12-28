@@ -543,6 +543,7 @@ fn minor_wood_for_detail(
 
 /// Records the canonical D074 receipt for the owner's current turn.
 /// Returns (paid, qualifying) for the trigger.
+#[allow(clippy::too_many_arguments)] // mirrors the typed receipt parameters
 pub(crate) fn record_d074_receipt(
     player: &mut Player,
     set: &CardSet,
