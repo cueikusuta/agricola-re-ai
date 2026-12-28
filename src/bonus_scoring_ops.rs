@@ -525,19 +525,31 @@ impl EmptyFieldFoodPlacement {
 
 /// Return the sorted farm cell indices that are currently empty fields
 /// (`Tile::Field { crop: None, remaining: 0 }`).
+///
+/// A field already holding C099 ガーデンデザイナー food is not empty any
+/// more: the Lookout erratum for C099 ("This food is considered planted")
+/// makes the placed fields count as planted, so consumers of this shared
+/// helper (notably C033 緑化計画's tiered empty-field scoring) stop counting
+/// them once the round-14 placement has been committed.
 pub fn empty_field_indices(player: &Player) -> Vec<usize> {
     player
         .farm
         .iter()
         .enumerate()
         .filter_map(|(idx, cell)| {
-            if matches!(
-                cell.tile,
-                Tile::Field {
-                    crop: None,
-                    remaining: 0
-                }
-            ) {
+            let holds_garden_food = player
+                .garden_designer_food_on_fields
+                .get(&idx)
+                .is_some_and(|&amount| amount > 0);
+            if !holds_garden_food
+                && matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            {
                 Some(idx)
             } else {
                 None
@@ -569,6 +581,16 @@ pub fn validate_empty_field_food_placement(
         ) {
             return Err(format!("farm cell {} is not an empty field", cell_idx));
         }
+        // The start-of-scoring placement commits exactly once: a field that
+        // already holds placed food is planted (Lookout erratum), so it can
+        // never receive a second placement through a stale answer.
+        if player
+            .garden_designer_food_on_fields
+            .get(&cell_idx)
+            .is_some_and(|&placed| placed > 0)
+        {
+            return Err(format!("farm cell {} already holds placed food", cell_idx));
+        }
     }
     let total_food = placement.total_food()?;
     if total_food > player.supply.food {
@@ -595,6 +617,11 @@ pub fn score_empty_field_food_placement(
 /// Validate and apply a start-of-scoring empty-field food placement to
 /// `player`, deducting food from `player.supply` and adding earned points to
 /// `player.bonus_points`.
+///
+/// The placed amounts (positive entries only) are recorded on
+/// `Player::garden_designer_food_on_fields`: the food is considered planted
+/// (Lookout erratum for C099), so the targeted fields leave
+/// [`empty_field_indices`] and cannot be placed on again.
 pub fn apply_empty_field_food_placement(
     player: &mut Player,
     placement: &EmptyFieldFoodPlacement,
@@ -610,6 +637,13 @@ pub fn apply_empty_field_food_placement(
         player.supply.pay(Good::Food, total_food)?;
     }
     player.bonus_points = next_bonus;
+    for (&cell_idx, &amount) in &placement.placements {
+        if amount > 0 {
+            player
+                .garden_designer_food_on_fields
+                .insert(cell_idx, amount);
+        }
+    }
     Ok(points)
 }
 

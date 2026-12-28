@@ -1652,6 +1652,60 @@ impl PendingDecision {
                         if action == "d132_unused_space_exemption"))
     }
 
+    /// C099 ガーデンデザイナー (Garden Designer): the owner's round-14
+    /// EndOfHarvest start-of-scoring food-placement offer.
+    pub(crate) fn is_c099_garden_designer_offer(&self) -> bool {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        matches!(&self.continuation, Continuation::HarvestWindow(window)
+            if window.round == 14 && window.paused_stage == HarvestSubStage::EndOfHarvest)
+            && matches!(&self.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "C099" && payload.offer.player == self.player
+                    && matches!(&payload.offer.follow_up, Some(HarvestFollowUpAction::Custom(action))
+                        if action == "c099_garden_designer_food_placement"))
+    }
+
+    /// Decode the exact C099 owner answer against its frozen offer: either
+    /// an explicit decline (`{"placements": null}`) or a per-field food
+    /// allocation (`{"placements": {"<farm cell>": <food>, ...}}`). The
+    /// live empty-field and food-supply checks run at resolution time in
+    /// `apply_c099_garden_designer`; this parser only fixes the shape.
+    pub(crate) fn c099_garden_designer_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<std::collections::BTreeMap<usize, u32>>, String> {
+        if !self.is_c099_garden_designer_offer() {
+            return Err("C099 garden designer offer required".into());
+        }
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("placements"))
+        {
+            return Err("C099 requires an explicit placements map or decline".into());
+        }
+        let placements = &payload["placements"];
+        if placements.is_null() {
+            return Ok(None);
+        }
+        let Some(object) = placements.as_object() else {
+            return Err("C099 placements must be an object or null".into());
+        };
+        let mut decoded = std::collections::BTreeMap::new();
+        for (cell, amount) in object {
+            let cell_idx: usize = cell
+                .parse()
+                .map_err(|_| format!("C099 placement cell {cell:?} is not a farm index"))?;
+            let amount_u64 = amount
+                .as_u64()
+                .ok_or_else(|| "C099 placement amount must be a non-negative integer".to_owned())?;
+            let amount_u32 = u32::try_from(amount_u64)
+                .map_err(|_| "C099 placement amount overflow".to_owned())?;
+            if decoded.insert(cell_idx, amount_u32).is_some() {
+                return Err("C099 placement names a cell twice".into());
+            }
+        }
+        Ok(Some(decoded))
+    }
+
     pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
         if matches!(&self.continuation, Continuation::HarvestWindow(cont)
             if cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase)
@@ -2593,6 +2647,11 @@ impl PendingDecision {
                 if self.c071_sow_options().is_some() =>
             {
                 self.c071_sow_selection(payload).map(|_| ())
+            }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.is_c099_garden_designer_offer() =>
+            {
+                self.c099_garden_designer_selection(payload).map(|_| ())
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

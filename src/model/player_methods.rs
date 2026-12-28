@@ -50,6 +50,7 @@ impl Player {
             palisade_perimeter_fences: false,
             perimeter_fence_wood_substitutions: 0,
             unused_space_food_exemptions: 0,
+            garden_designer_food_on_fields: BTreeMap::new(),
             free_outer_edge_fences: false,
             free_field_fences_once: false,
             timber_shingle_maker: false,
