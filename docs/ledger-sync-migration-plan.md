@@ -32,24 +32,25 @@ python scripts/ci_metrics.py --hours 24 --json > work/ci-metrics.json
 gh run list --repo cueikusuta/agricola-re-ai --workflow card-audits.yml \
   --limit 200 --json databaseId,headSha,createdAt,conclusion > work/card-audits-runs.json
 
-# 各 run のログから、実際に完了したチェックの機械markerだけを数える
+# 各 run のログから機械markerだけを数える（ANSI除去後、値形式を厳密に一致させる）
 gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
-  | grep -E "LEDGER_SYNC_SCOPE_RESULT kind=|Ledger scope extraction error"
+  | sed -E 's/\x1b\[[0-9;]*m//g' \
+  | grep -E 'LEDGER_SYNC_SCOPE kind=(cards|shared|none|error) cards=(-|[A-E][0-9]{3}(,[A-E][0-9]{3})*) head=[0-9a-f]{40} run=[0-9]+ attempt=[0-9]+$|LEDGER_SYNC_SCOPE_RESULT kind=(cards|shared) cards=(-|[A-E][0-9]{3}(,[A-E][0-9]{3})*) rc=[0-9]+ run=[0-9]+ attempt=[0-9]+ head=[0-9a-f]{40}$'
 ```
 
 - `Card and player audits` の step が実行された run を分母にする（パス条件で workflow 自体が起動しない PR は含めない）。
-- 観測区分は `scope_kind`（cards / shared / none / error）と `rc`（clean / drift / checker error）を分けて記録する。`shared` はスコープ外ではなく未特定の全体チェック対象として数える。
-- `LEDGER_SYNC_SCOPE_RESULT kind=<kind> cards=<ids> rc=<rc>` の1行を実測値として使い、エラーは `Ledger scope extraction error` で別集計する。
+- `LEDGER_SYNC_SCOPE` は PR scope 解決の結果（cards / shared / none / error を1 run 1回）、`LEDGER_SYNC_SCOPE_RESULT` は実際に走ったチェックの結果（cards / shared だけ、rc=0/1/2...）を表す。両者を混ぜて数えない。
+- `echo` やコマンド文字列は変数展開前の形でログに残ることがあるため、上の grep は kind/cards/rc/head/run/attempt の**値が確定した末尾形式**だけを拾う。
 - `ci_metrics.py` の `workflows[name="Card and player audits"]` から `runs` / `avg_minutes` / `total_minutes` を、`Ledger Sync` 行と `events` から参考として run 数を記録する。
 - step の実測時間は run の job log の step 表示、または `card-audits` の平均時間の前後差で見る。ローカル実測は約18.1秒/回（2026-12-28）。
 
 ### 観測記録
 
-| 日 (UTC) | card-audits 観測 run | clean | drift | checker error | step 時間中央値 (秒) | card-audits 平均分 | Ledger Sync run/日 | 備考 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 2026-12-28（例） |  |  |  |  |  |  |  | 開始日 |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
+| 日 (UTC) | 観測 run | scope cards | scope shared | scope none | scope error | clean | drift | checker error | step 時間中央値 (秒) | card-audits 平均分 | Ledger Sync run/日 | 備考 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2026-12-28（例） |  |  |  |  |  |  |  |  |  |  |  | 開始日 |
+|  |  |  |  |  |  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |  |  |  |  |  |
 
 ### 段階2へ進む判断材料
 

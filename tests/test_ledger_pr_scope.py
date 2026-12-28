@@ -61,8 +61,15 @@ class LedgerPrScopeTests(unittest.TestCase):
         scope = module.classify_scope("", [".github/workflows/card-audits.yml", "docs/design.md"])
         self.assertEqual(scope, {"kind": "none", "cards": [], "shared_paths": []})
 
-    def test_github_scope_checks_head_and_file_count(self):
-        meta = {"head": {"sha": "a" * 40}, "changed_files": 1, "body": "Card: A001\n"}
+    def test_github_scope_checks_head_base_file_count_and_uses_event_body(self):
+        head = "a" * 40
+        base_sha = "c" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": "main"},
+            "changed_files": 1,
+            "body": "Card: Z999\n",
+        }
 
         def gh_side_effect(command, *args, **kwargs):
             if "pulls/7/files" in " ".join(command):
@@ -73,43 +80,79 @@ class LedgerPrScopeTests(unittest.TestCase):
             subprocess, "check_output", side_effect=gh_side_effect
         ):
             base = Path(temp_dir)
+            body = base / "body.md"
+            body.write_text("Card: A001\n", encoding="utf-8")
             output = base / "output.txt"
             summary = base / "summary.md"
             self.assertEqual(
-                module.resolve_github_pr_scope("o/r", 7, "a" * 40, output, summary),
+                module.resolve_github_pr_scope(
+                    "o/r", 7, head, base_sha, "main", body, output, summary
+                ),
                 0,
             )
             self.assertIn("scope_kind=cards", output.read_text(encoding="utf-8"))
             self.assertIn("cards=A001,B002", output.read_text(encoding="utf-8"))
             self.assertIn("ledger scope kind: cards", summary.read_text(encoding="utf-8"))
 
-    def test_github_scope_rejects_head_mismatch_and_incomplete_files(self):
-        for meta_after, files, expected_reason in [
+    def test_github_scope_rejects_identity_and_incomplete_file_mismatches(self):
+        head = "a" * 40
+        base_sha = "c" * 40
+        good_meta = {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": "main"},
+            "changed_files": 2,
+            "body": "",
+        }
+        files_ok = [[{"filename": "src/x.rs"}, {"filename": "src/y.rs"}]]
+        cases = [
             (
-                {"head": {"sha": "b" * 40}, "changed_files": 2, "body": ""},
-                [[{"filename": "src/x.rs"}, {"filename": "src/y.rs"}]],
+                dict(good_meta, head={"sha": "b" * 40}),
+                files_ok,
                 "head mismatch",
+                False,
             ),
             (
-                {"head": {"sha": "a" * 40}, "changed_files": 2, "body": ""},
+                dict(good_meta, base={"sha": "d" * 40, "ref": "main"}),
+                files_ok,
+                "base mismatch",
+                False,
+            ),
+            (
+                good_meta,
                 [[{"filename": "src/x.rs"}]],
                 "files API returned 1 of 2",
+                True,
             ),
-        ]:
+        ]
+        for meta_after, files, expected_reason, should_use_after in cases:
+            calls = {"count": 0}
+
             def gh_side_effect(command, *args, **kwargs):
                 if "pulls/8/files" in " ".join(command):
                     return json.dumps(files)
-                if not hasattr(gh_side_effect, "called"):
-                    gh_side_effect.called = True
-                    return json.dumps({"head": {"sha": "a" * 40}, "changed_files": 2, "body": ""})
-                return json.dumps(meta_after)
+                calls["count"] += 1
+                return json.dumps(good_meta if calls["count"] == 1 else meta_after)
+
+            if should_use_after is False:
+                # Make the mismatch visible on the before metadata too.
+                def gh_side_effect(command, *args, **kwargs):
+                    if "pulls/8/files" in " ".join(command):
+                        return json.dumps(files)
+                    return json.dumps(meta_after)
 
             with self.subTest(expected_reason=expected_reason), tempfile.TemporaryDirectory() as temp_dir, \
                     mock.patch.object(subprocess, "check_output", side_effect=gh_side_effect):
                 base = Path(temp_dir)
+                body = base / "body.md"
+                body.write_text("", encoding="utf-8")
                 output = base / "output.txt"
                 summary = base / "summary.md"
-                self.assertEqual(module.resolve_github_pr_scope("o/r", 8, "a" * 40, output, summary), 0)
+                self.assertEqual(
+                    module.resolve_github_pr_scope(
+                        "o/r", 8, head, base_sha, "main", body, output, summary
+                    ),
+                    0,
+                )
                 self.assertIn("scope_kind=error", output.read_text(encoding="utf-8"))
                 self.assertIn(expected_reason, summary.read_text(encoding="utf-8"))
 

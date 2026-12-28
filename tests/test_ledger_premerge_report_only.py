@@ -80,6 +80,7 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                         GITHUB_STEP_SUMMARY=summary.as_posix(),
                         LEDGER_SCOPE_KIND="cards",
                         LEDGER_CARDS="A001",
+                        PR_HEAD_SHA="a" * 40,
                     ),
                     check=False,
                 )

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -11,7 +12,7 @@ import sys
 
 BODY_CARD_RE = re.compile(r"(?<![A-Z0-9_])[A-Z][0-9]{3}(?![A-Z0-9_])")
 PATH_CARD_RE = re.compile(r"(?i)(?<![A-Z0-9])([A-E][0-9]{3})(?![A-Z0-9])")
-SHARED_PREFIXES = ("src/", "tests/", "scripts/")
+SHARED_PREFIXES = ("src/", "tests/", "scripts/", "web/")
 LEDGER_PATH = "data/bga-card-base-ledger.csv"
 
 
@@ -100,15 +101,26 @@ def _write_summary(path: Path | None, lines: list[str]) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
+def _scope_marker(kind: str, cards: list[str], expected_head: str) -> str:
+    run_id = os.environ.get("GITHUB_RUN_ID", "0")
+    attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "0")
+    card_text = ",".join(cards) if cards else "-"
+    return f"LEDGER_SYNC_SCOPE kind={kind} cards={card_text} head={expected_head} run={run_id} attempt={attempt}"
+
+
 def resolve_github_pr_scope(
     repo: str,
     pr: int,
     expected_head: str,
+    expected_base_sha: str,
+    expected_base_ref: str,
+    body_file: Path | None,
     github_output: Path | None,
     summary: Path | None,
 ) -> int:
     def error(reason: str) -> int:
         print(f"::warning title=Ledger scope extraction error::{reason} (report-only, non-blocking)")
+        print(_scope_marker("error", [], expected_head))
         _write_summary(summary, [
             "### Ledger scope extraction error (report-only, non-blocking)",
             "",
@@ -119,12 +131,23 @@ def resolve_github_pr_scope(
         return 0
 
     try:
+        if body_file is None:
+            return error("event PR body snapshot file is missing")
+        body = body_file.read_text(encoding="utf-8")
         before = _gh_json("api", f"repos/{repo}/pulls/{pr}")
         if not isinstance(before, dict):
             return error("unexpected PR metadata response")
         head_before = (before.get("head") or {}).get("sha") or ""
+        base_before = before.get("base") or {}
+        base_sha_before = base_before.get("sha") or ""
+        base_ref_before = base_before.get("ref") or ""
         if head_before != expected_head:
             return error(f"PR head mismatch before fetching files ({head_before or 'missing'} != {expected_head})")
+        if base_sha_before != expected_base_sha or base_ref_before != expected_base_ref:
+            return error(
+                f"PR base mismatch before fetching files ({base_ref_before}@{base_sha_before} != "
+                f"{expected_base_ref}@{expected_base_sha})"
+            )
         changed_files = before.get("changed_files")
         if not isinstance(changed_files, int) or changed_files < 0:
             return error("PR metadata has no changed_files count")
@@ -135,11 +158,18 @@ def resolve_github_pr_scope(
         if not isinstance(after, dict):
             return error("unexpected PR metadata response after files fetch")
         head_after = (after.get("head") or {}).get("sha") or ""
+        base_after = after.get("base") or {}
+        base_sha_after = base_after.get("sha") or ""
+        base_ref_after = base_after.get("ref") or ""
         if head_after != expected_head:
             return error(f"PR head mismatch after fetching files ({head_after or 'missing'} != {expected_head})")
-        body = before.get("body") or ""
-        if not isinstance(body, str):
-            return error("unexpected PR body")
+        if base_sha_after != expected_base_sha or base_ref_after != expected_base_ref:
+            return error(
+                f"PR base mismatch after fetching files ({base_ref_after}@{base_sha_after} != "
+                f"{expected_base_ref}@{expected_base_sha})"
+            )
+        if (before.get("changed_files") != after.get("changed_files")):
+            return error("PR changed_files count changed while fetching files")
         scope = classify_scope(body, files)
     except Exception as exc:
         return error(f"{type(exc).__name__}: {exc}")
@@ -156,6 +186,7 @@ def resolve_github_pr_scope(
             "shared/unknown scope: run full report-only check or route to T3 aggregation"
         )
     _write_summary(summary, summary_lines)
+    print(_scope_marker(scope["kind"], scope["cards"], expected_head))
     print(json.dumps(scope, ensure_ascii=False))
     return 0
 
@@ -167,15 +198,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", help="owner/repo for GitHub PR scope resolution")
     parser.add_argument("--pr", type=int, help="PR number for GitHub PR scope resolution")
     parser.add_argument("--expected-head", help="expected PR head SHA")
+    parser.add_argument("--expected-base-sha", help="expected PR base SHA")
+    parser.add_argument("--expected-base-ref", help="expected PR base ref")
     parser.add_argument("--github-output", type=Path, help="append step outputs here")
     parser.add_argument("--summary", type=Path, help="append a report-only summary here")
     parser.add_argument("--json", action="store_true", help="print structured scope JSON")
     args = parser.parse_args(argv)
-    if args.repo or args.pr or args.expected_head:
-        if not (args.repo and args.pr is not None and args.expected_head):
-            parser.error("--repo, --pr, and --expected-head must be used together")
+    if args.repo or args.pr or args.expected_head or args.expected_base_sha or args.expected_base_ref:
+        if not (
+            args.repo
+            and args.pr is not None
+            and args.expected_head
+            and args.expected_base_sha
+            and args.expected_base_ref
+        ):
+            parser.error(
+                "--repo, --pr, --expected-head, --expected-base-sha, and --expected-base-ref "
+                "must be used together"
+            )
         return resolve_github_pr_scope(
-            args.repo, args.pr, args.expected_head, args.github_output, args.summary
+            args.repo,
+            args.pr,
+            args.expected_head,
+            args.expected_base_sha,
+            args.expected_base_ref,
+            args.body_file,
+            args.github_output,
+            args.summary,
         )
     try:
         body = args.body_file.read_text(encoding="utf-8") if args.body_file else ""
