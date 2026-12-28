@@ -1,4 +1,7 @@
-use super::{CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundStartCardCondition};
+use super::{
+    CardDefinition, CardEffect, CardKind, CardRequirement, PlayCostAtom, PlayCostExpr,
+    PostPlayDestination, RoundStartCardCondition,
+};
 use crate::model::{Good, Space};
 
 /// B-deck counter cards (B019, B021, B048, B055)
@@ -38,17 +41,40 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
                 // through card_events::react_to_stock_receipt, not a space-use proxy.
             ],
         },
-        // B048 森の石 (Forest Stone): place 2 food on card; each use of wood
-        // accumulation space moves 1 food from card to supply; each use of
-        // stone accumulation space places 2 food on card.
+        // B048 森の石 (Forest Stone): 1 printed point, prerequisite 1 occupation,
+        // OR play cost 2 wood / 1 stone (spec `play.cost_expr` V08 one_of, so
+        // no separate base cost). On play place 2 food on card; each use of a
+        // wood accumulation space moves 1 food from card to supply; each use
+        // of a stone accumulation space places 2 food on card.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "B048".to_owned(),
             kind: minor,
-            cost: vec![(Good::Stone, 1)],
-            points: 0,
+            cost: vec![],
+            points: 1,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::PlayCost {
+                    expr: PlayCostExpr::OneOf {
+                        options: vec![
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Wood,
+                                    amount: 2,
+                                },
+                            },
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Stone,
+                                    amount: 1,
+                                },
+                            },
+                        ],
+                    },
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 2,

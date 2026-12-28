@@ -69,6 +69,10 @@ name = "a006_storage_barn"
 path = "tests/a006_storage_barn.rs"
 
 [[test]]
+name = "b048_forest_stone"
+path = "tests/b048_forest_stone.rs"
+
+[[test]]
 name = "card_scenarios"
 path = "tests/card_scenarios.rs"
 

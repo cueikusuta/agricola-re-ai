@@ -1772,10 +1772,13 @@ const explicitMinorPayments={
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
+const explicitMinorCostOptions={
+ B048:["木2","石1"]
+};
 function minorPaymentField(minor,buyKind=null){
  const cost=select("小改善の支払い","coopPayment",[["","資材を選ぶ"]],"");
  const refresh=()=>{
-  const payments=explicitMinorPayments[minor.value];
+  const payments=explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value];
   const visible=Boolean(payments)&&(!buyKind||buyKind.value==="minor");
   cost.parentElement.style.display=visible?"":"none";
   const choices=[["","資材を選ぶ"],...(visible?payments.map((label,index)=>[String(index),label]):[])];
@@ -1791,6 +1794,11 @@ function ordinaryMinorDetail(space){
   const choice=$("coopPayment")?.value;
   if(!choice)throw Error("小改善の支払いを選んでください。");
   return {PlayMinorChoice:{card_id:id,option:Number(choice)}};
+ }
+ if(explicitMinorCostOptions[id]){
+  const choice=$("coopPayment")?.value;
+  if(!choice)throw Error("小改善の支払いを選んでください。");
+  return {PlayMinorCostOption:{card_id:id,cost_option:Number(choice)}};
  }
  return space==="family_growth_with_room"||space==="modest_family_growth"
   ?{GrowWithMinor:{card_id:id}}:{PlayMinor:{card_id:id}};
@@ -1879,7 +1887,7 @@ function woodExpertPaymentField(quotes){
  function refresh(){
   const isMinor=minor&&(!kind||kind.value==="minor");
   let cap=isMinor?quotes.minor[minor.value]??0:quotes.major[buy?.value]??0;
-  if(isMinor&&explicitMinorPayments[minor.value]&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
+  if(isMinor&&(explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value])&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
   if(!isMinor&&mode?.value.startsWith("exchange_"))cap=0;
   const options=[new Option("代用しない","0")];
   for(let amount=1;amount<=cap;amount++)options.push(new Option("食料1で木材"+amount+"を代用",String(amount)));
