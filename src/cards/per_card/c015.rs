@@ -101,7 +101,8 @@ pub(crate) fn real_game_for_test(final_move: bool) -> crate::model::Game {
             for space in [Forest, Fishing, ReedBank] {
                 take(&mut game, space);
             }
-            take(&mut game, if game.public.round == 8 { MeetingPlace } else { ClayPit });
+            let final_space = if game.public.round == 8 { MeetingPlace } else { ClayPit };
+            take(&mut game, final_space);
         }
         assert_eq!(game.public.active_player, 1);
         for space in [Fishing, Forest, ClayPit] {
