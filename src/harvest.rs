@@ -3821,10 +3821,10 @@ fn apply_c107_baker(
                     .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
             })
         });
-        if !owns || !crate::engine::can_bake_bread(player) {
+        if !owns || !crate::engine::can_bake_registered(card_set, player) {
             continue;
         }
-        let _ = crate::engine::bake_bread_max(player);
+        let _ = crate::engine::bake_registered_max(card_set, player);
     }
     Ok(())
 }
