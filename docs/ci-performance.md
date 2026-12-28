@@ -2,6 +2,8 @@
 
 CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run・PR critical path の計測手順と指標定義は [ci-metrics.md](ci-metrics.md) を参照してください。
 
+赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
+
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
