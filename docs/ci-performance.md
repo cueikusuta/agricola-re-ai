@@ -259,3 +259,27 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 転送は約 60MB/PR、キャッシュステップに 4〜8 秒。見返りがないため `cache-workspace-crates: 'false'` のまま維持する。
 - integration の 2 shard は同一 `shared-key` のため同時保存が失敗する。将来キャッシュを使う場合も `add-job-id-key` などで shard ごとに分ける必要がある。
 - 効果が出るのはクレート分割で未変更側を再利用できる場合に限るが、分割自体は [ci-crate-split-estimate.md](ci-crate-split-estimate.md) のとおり非推奨。
+
+## 再実行（rerun）の実測（2026-12-28）
+
+2026-12-27T02:00Z〜2026-12-28T02:25Z に作成された `workflow_runs` 6,342 件を Actions API で集計し、`run_attempt > 1` を再実行として計測した。
+
+- 再実行された run: **15 件（0.24%）**、attempt 2 の実時間合計 **5,136 秒（85.6 分）**。同期間の全 run 実時間（約 21,130 分）の **0.4%**。
+- workflow 別:
+
+| workflow | 再実行 | attempt 2 | 主な原因 |
+| --- | ---: | ---: | --- |
+| Browser UI E2E | 6 | 55.6 分 | 5 件: `browser-smoke` のステップ失敗→再実行で成功（フレーク）。1 件: concurrency の cancel 後 |
+| Rust CI | 4 | 23.2 分 | `cargo test` 失敗→再実行で成功（フレーク）1、`rustfmt & clippy` の実失敗 1（再実行も失敗）、cancel 後 1、`action_required` 1 |
+| Script test suites | 1 | 3.8 分 | `action_required` |
+| Rustfmt autofix | 1 | 1.0 分 | `action_required` |
+| Card and player audits / Pipeline Gates / BGA Card Spec Contract | 3 | 2.0 分 | `action_required` |
+
+- 原因分類（attempt 2 秒ベース）: **フレーク 54.3 分（63%）**、人の操作（承認待ち `action_required` 14.6 分 + cancel 後 15.0 分）29.6 分（35%）、実失敗の再実行 1.8 分（2%）。
+- `browser-smoke` のフレークは、Playwright シナリオ 229 件が pass 229 / fail 0 でもステップが失敗している事例を含む（ジョブのステップ結論が failure）。再実行 1 回あたり 6〜13 分と高額。
+
+削減余地と対策:
+
+1. フレークの本体は Browser UI E2E（約 47 分）。`node --test` や Playwright の待機を安定化するか、テストランナーのリトライを入れる。ラベル `ci:heavy` の PR と日次 cron でしか走らないため件数は少ないが 1 件の被害が大きい。
+2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / `ci:heavy` 付与で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
+3. 実失敗（rustfmt）は再実行しても直らない。attempt 1 のジョブ結論は `/actions/runs/{id}/attempts/1/jobs` で確認できるので、再実行前に確認する。
