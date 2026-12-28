@@ -3597,10 +3597,6 @@ impl Game {
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
-        // A144 係争物取り扱人: snapshot farm counts before the action runs so
-        // the commit paths below can settle milestone claims on the
-        // post-action state (see `crate::a144_milestone`).
-        let a144_before = crate::a144_milestone::snapshot(self);
         // A before-work pause must not commit an impossible typed bake.
         // This stage accepts only the standalone bake detail, not a nested
         // construction/substitution/relocation protocol.
@@ -3694,7 +3690,6 @@ impl Game {
             {
                 if !allow_pause {
                     let original = self.clone();
-                    crate::a144_milestone::settle(&mut next, &a144_before);
                     let result = self
                         .commit_before_work_pause_decision(
                             next,
@@ -3717,7 +3712,6 @@ impl Game {
                     }
                     return result;
                 }
-                crate::a144_milestone::settle(&mut next, &a144_before);
                 return self.commit_before_work_pause_decision(
                     next,
                     Box::new(before_decision),
@@ -3772,7 +3766,6 @@ impl Game {
                 // byte-for-byte unchanged.
                 let original = self.clone();
                 let post_work_stamp = PostWorkStamp::from_headless(action.space, &pending);
-                crate::a144_milestone::settle(&mut next, &a144_before);
                 let result = self
                     .commit_pause_decision(
                         next,
@@ -3809,7 +3802,6 @@ impl Game {
                 if !offer_trigger_order && post_work_stamp == PostWorkStamp::None {
                     return Err("recorded automatic post-work mode did not bypass an order".into());
                 }
-                crate::a144_milestone::settle(&mut next, &a144_before);
                 let transition = self.commit_pause_decision(
                     next,
                     pending,
@@ -3852,7 +3844,6 @@ impl Game {
             if matches!(resolution, WorkResolution::ReplayComplete) {
                 return Err("recorded Night-School Student decision is missing".into());
             }
-            crate::a144_milestone::settle(&mut next, &a144_before);
             if record {
                 next.log.events.push(Event {
                     player: Some(player),
@@ -3928,7 +3919,6 @@ impl Game {
             None
         };
         next.next_worker_or_round(harvest_plans.as_deref(), breeding_plans.as_deref())?;
-        crate::a144_milestone::settle(&mut next, &a144_before);
         crate::validation::check_incremental_or_full(&next, self)?;
         if record {
             let after = next.state_hash();
