@@ -7001,7 +7001,9 @@ impl Session {
             };
             let mut next = self.clone();
             next.game
-                .resolve_pending_and_resume(PendingResolution::SowOneField { option: option_index })?;
+                .resolve_pending_and_resume(PendingResolution::SowOneField {
+                    option: option_index,
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
