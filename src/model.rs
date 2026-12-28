@@ -3510,6 +3510,9 @@ impl Game {
         }) {
             return Err("saved fifth-person reward differs from logged action replay".into());
         }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
         // The old state hash excludes the card ledger, and its integrity
         // hash doesn't cover the event annotations. In a non-harvest A149
         // turn, changing just the new annotation wouldn't change that
