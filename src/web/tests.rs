@@ -337,12 +337,15 @@ fn c140_web_substitute_without_c140_is_rejected() {
 
 #[test]
 fn c140_web_e152_round_space_offers_bake_substitute() {
-    let mut game = crate::cards::per_card_generated::e152::tests::opening(0, 1);
+    // Mutations must precede start_round: the paused E152 decision stamps
+    // the state hash, and later changes make every resolution fail.
+    let mut game = crate::cards::per_card_generated::e152::tests::setup(0, 1);
     game.public.players[0].played_cards.push("C140".into());
     game.public.players[0]
         .improvements
         .push(crate::model::Improvement::Fireplace2);
     game.public.players[0].supply.grain = 1;
+    game.start_round().unwrap();
     let dry_run_err = game
         .clone()
         .resolve_pending_and_resume(PendingResolution::RoundSpace {
