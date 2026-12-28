@@ -668,6 +668,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sign-generated-pr-body", type=Path, metavar="FILE", help="新しい生成本文に内容digestを付す")
     parser.add_argument("--generated-pr-body-head", nargs=2, metavar=("FILE", "SHA"), help="生成本文が既に期待headを示すか確認")
     args = parser.parse_args(argv)
+    non_sync_modes = (
+        args.self_test
+        or args.verify_generated_commit
+        or args.verify_generated_pr_body is not None
+        or args.sign_generated_pr_body is not None
+        or args.generated_pr_body_head is not None
+    )
+    if args.cards is not None and non_sync_modes:
+        parser.error("--cards can only be combined with --check, --report, or the default sync mode")
     if args.verify_generated_pr_body is not None:
         if not generated_pr_body_is_safe(args.verify_generated_pr_body.read_text(encoding="utf-8")):
             print("existing PR body is not a known generated body; preserve it", file=sys.stderr)
