@@ -45,6 +45,7 @@ jobs:
       !startsWith(github.event.workflow_run.head_commit.message, 'chore(clippy): apply clippy fixes')
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    permissions: {}
     outputs:
       eligible: ${{ steps.current.outputs.eligible }}
     steps:
@@ -73,7 +74,11 @@ jobs:
     # cancels the lint/test run. One autofix per branch at a time.
     concurrency:
       group: rustfmt-autofix-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.head_sha }}
-      cancel-in-progress: true
+      # Never cancel an in-flight writer: the same failed SHA can be reported
+      # twice (manual re-run etc.) and the first writer may already have pushed
+      # and be about to dispatch ci.yml. A queued writer re-checks the branch
+      # head and exits without writing when it is stale.
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
