@@ -5,7 +5,10 @@ name: Rust CI
 on:
   push:
     branches: [main, develop]
+  # Draft PR pushes create no runner work. Marking a draft ready for review
+  # fires `ready_for_review`, which runs CI and produces `CI required`.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
     inputs:
@@ -26,6 +29,7 @@ concurrency:
 jobs:
   changes:
     name: Detect changed files
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
     outputs:
       rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
@@ -478,7 +482,7 @@ jobs:
 
   gate:
     name: CI required
-    if: ${{ always() }}
+    if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     needs: [changes, lint, test, test-unit, test-integration, benchmark]
     runs-on: ubuntu-24.04
     env:
