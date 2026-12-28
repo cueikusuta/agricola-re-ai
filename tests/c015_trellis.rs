@@ -1,7 +1,7 @@
 // C015 Trellis regression tests through the real work-action path.
-use agricola_re_ai::cards::{card_set_for_game, CardEffect};
+use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardKind, CardRequirement};
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
-use agricola_re_ai::model::{Animal, Config, Game, RoundCard};
+use agricola_re_ai::model::{Animal, Config, Game, RoundCard, Space};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
 fn game(wood: u32) -> Game {
