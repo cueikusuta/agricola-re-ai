@@ -68,7 +68,6 @@ PENDING_KIND_ALLOWLIST = {
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
     "ChooseAnimalPlacement": "existing pending kind without a Web view",
-    "BuildStable": "existing pending kind without a Web view",
     "Renovate": "existing pending kind without a Web view",
     "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",

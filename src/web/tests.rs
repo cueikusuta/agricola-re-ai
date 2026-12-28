@@ -13186,3 +13186,48 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+#[test]
+fn a015_build_stable_web_offer_and_resolution() {
+    let config = SessionConfig {
+        player_count: 4,
+        seed: 42,
+        include_draft: false,
+        ..SessionConfig::default()
+    };
+    let mut game = Game::new(config.player_count, config.seed).unwrap();
+    game.public.players[0]
+        .played_improvements
+        .push("A015".to_string());
+    game.public.players[0].supply.wood = 4;
+
+    let transition = game
+        .apply_action_pausing(0, crate::engine::Action::PlaceWorker { space: Space::Forest })
+        .unwrap();
+    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "build_stable");
+    assert_eq!(decision["source_card"], "A015");
+    let id = decision["decision_id"].as_u64().unwrap();
+    let wood_cost = decision["wood_cost"].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": 0}))
+        .unwrap();
+    assert_eq!(
+        accept.game.public.players[0].supply.wood as u64,
+        7 - wood_cost
+    );
+    assert_eq!(accept.game.public.players[0].occupied_stables(), 1);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 7);
+    assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
+}

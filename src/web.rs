@@ -1892,6 +1892,32 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     }))
 }
 
+fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::BuildStable {
+        source_card,
+        valid_sites,
+        wood_cost,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card == "D016" {
+        return None;
+    }
+    Some(json!({
+        "type": "build_stable",
+        "decision_id": id,
+        "source_card": source_card,
+        "valid_sites": valid_sites,
+        "wood_cost": wood_cost,
+        "trigger_space": trigger_space,
+    }))
+}
+
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e167_dairy_offer() {
         return None;
@@ -4195,6 +4221,11 @@ impl Session {
                     if build_stable_before_space_offer(pending, pending.id).is_some() =>
                 {
                     build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::BuildStable { .. }
+                    if build_stable_offer(pending, pending.id).is_some() =>
+                {
+                    build_stable_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if decisions::c060_payload(pending).is_some() => {
                     c060_before_bake_offer(pending).unwrap_or_else(|| json!({"type":"unsupported"}))
@@ -6914,16 +6945,12 @@ impl Session {
                 return Err("現在の厩建設の選択ではありません。".into());
             }
             let PendingKind::BuildStable {
-                source_card,
                 valid_sites,
                 ..
             } = &pending.kind
             else {
                 return Err("現在の厩建設の選択ではありません。".into());
             };
-            if source_card != "D016" {
-                return Err("現在の厩建設の選択ではありません。".into());
-            }
             let site_index: Option<usize> = match input.get("build_stable_site") {
                 Some(Value::Null) => None,
                 Some(value) => value
