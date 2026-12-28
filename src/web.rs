@@ -845,6 +845,97 @@ fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     entries.iter().position(|entry| entry.card_id == "B097")
 }
 
+// C140 Packaging Artist: gate Web presentation on the engine's canonical
+// alternative-action legality check (which requires C140 in play, grain >= 1,
+// and an owned baking facility via `engine::can_bake_bread`).
+fn c140_can_substitute_bake_bread(player: &crate::model::Player) -> bool {
+    player.played_cards.iter().any(|id| id == "C140")
+        && crate::alt_action_access::legal_alternative_actions(
+            player,
+            crate::alt_action_access::ActionSourceKind::MinorImprovement,
+        )
+        .iter()
+        .any(|option| {
+            option.card_id == "C140"
+                && option.replacement == crate::alt_action_access::ActionSourceKind::BakeBread
+        })
+}
+
+fn c140_substitute_bake_bread_available(game: &Game, space: Space) -> bool {
+    if !c140_can_substitute_bake_bread(&game.public.players[0]) {
+        return false;
+    }
+    match space {
+        Space::MeetingPlace | Space::MajorImprovement => game
+            .validate_action(&Action {
+                space,
+                detail: Detail::SubstituteBakeBread,
+            })
+            .is_ok(),
+        Space::HouseRedevelopment => {
+            if game
+                .validate_action(&Action {
+                    space,
+                    detail: Detail::SubstituteBakeBread,
+                })
+                .is_ok()
+            {
+                return true;
+            }
+            if game
+                .validate_action(&Action {
+                    space,
+                    detail: Detail::WithConstructionPayment {
+                        detail: Box::new(Detail::SubstituteBakeBread),
+                        payment: crate::engine::ConstructionPayment::Renovation,
+                    },
+                })
+                .is_ok()
+            {
+                return true;
+            }
+            game.worker_renovation_quotes(space)
+                .into_iter()
+                .any(|quote| {
+                    [false, true].into_iter().any(|with_wood| {
+                        game.validate_action(&Action {
+                            space,
+                            detail: Detail::WithConstructionPayment {
+                                detail: Box::new(Detail::SubstituteBakeBread),
+                                payment: crate::engine::ConstructionPayment::RenovationTo {
+                                    target: quote.target,
+                                    with_wood,
+                                },
+                            },
+                        })
+                        .is_ok()
+                    })
+                })
+        }
+        _ => false,
+    }
+}
+
+// C140 Packaging Artist: a round-space reservation that grants a Minor
+// Improvement action may instead bake bread. Dry-run the actual
+// reservation (which also gates on the granted options containing
+// MinorImprovement) and offer the substitution only when it succeeds
+// for this owner.
+fn c140_round_space_substitute_option(game: &Game, entry: usize) -> Option<(String, Detail)> {
+    if !c140_can_substitute_bake_bread(&game.public.players[0]) {
+        return None;
+    }
+    let detail = Detail::SubstituteBakeBread;
+    let answer = PendingResolution::RoundSpace {
+        entry,
+        detail: Some(detail.clone()),
+    };
+    game.clone()
+        .resolve_pending_and_resume(answer)
+        .is_ok()
+        .then(|| ("パンを焼く（C140）".to_owned(), detail))
+}
+
 // B097 Scholar: dry-run each hand branch against the actual reservation
 // (occupation branch pays the 1-food fee through the B097 gate in
 // execute_round_space_delivery) and offer only resolutions that succeed.
@@ -871,6 +962,9 @@ fn b097_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
         if game.clone().resolve_pending_and_resume(answer).is_ok() {
             options.push((id.clone(), detail));
         }
+    }
+    if let Some(option) = c140_round_space_substitute_option(game, entry) {
+        options.push(option);
     }
     options
 }
@@ -957,6 +1051,9 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
                 options.push((label, detail));
             }
         }
+    }
+    if let Some(option) = c140_round_space_substitute_option(game, entry) {
+        options.push(option);
     }
     options
 }
@@ -4901,6 +4998,15 @@ impl Session {
                         {
                             value["d131_payments"] =
                                 json!(self.d131_meeting_place_payments(&hints.improvements));
+                        }
+                        if matches!(
+                            space,
+                            Space::MeetingPlace
+                                | Space::MajorImprovement
+                                | Space::HouseRedevelopment
+                        ) && c140_substitute_bake_bread_available(&self.game, space)
+                        {
+                            value["c140_substitute_bake_bread"] = json!(true);
                         }
                         map.insert(key, value);
                     }
