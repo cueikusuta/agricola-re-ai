@@ -10,8 +10,19 @@ class StripCfgTestAndCommentsTests(unittest.TestCase):
         self.assertEqual(strip_cfg_test_and_comments(code), code)
 
     def test_raw_strings_with_hashes_are_kept(self):
-        code = 'const A: &str = r##"...##";\nconst B: &str = r#"x"#;\n'
-        self.assertEqual(strip_cfg_test_and_comments(code), code)
+        code = (
+            'const A: &str = r##"quoted " and // inside"##;\n'
+            'const B: &str = r#"x"#;\n'
+            '// removed comment after strings\n'
+            'const C: u8 = 1;\n'
+        )
+        self.assertEqual(
+            strip_cfg_test_and_comments(code),
+            'const A: &str = r##"quoted " and // inside"##;\n'
+            'const B: &str = r#"x"#;\n'
+            '\n'
+            'const C: u8 = 1;\n',
+        )
 
     def test_cfg_test_items_and_comments_are_removed(self):
         code = (
