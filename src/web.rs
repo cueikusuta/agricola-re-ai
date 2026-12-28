@@ -704,7 +704,7 @@ impl HarvestWork {
                     return Err("農業用肥料の選択を再現できません。".into());
                 }
                 if !matches!(
-                    projected.preview_resume_a073_sow(answer.clone(), action.space)?,
+                    projected.preview_resume_card_before_harvest(answer.clone(), action.space)?,
                     Transition::Completed
                 ) {
                     return Err("収穫前に別の効果の選択が必要です。".into());
@@ -783,6 +783,7 @@ impl HarvestWork {
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                            || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1295,6 +1296,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
     {
         return game.preview_resume_c152_interrupt(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| renovate_offer_view(game, p, p.id).is_some())
+    {
+        return game.preview_resume_card_before_harvest(choice, space);
     }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);
@@ -1916,14 +1923,52 @@ fn renovate_offer_view(game: &Game, pending: &PendingDecision, id: u64) -> Optio
     if crate::on_play_real_actions::is_dwelling_plan_pending(game, pending, 0) {
         return None;
     }
+    // Quote the same charge as confirmation, before any post-renovation effects.
+    let player = &game.public.players[0];
+    let mut stacks = game.public.card_stacks.clone();
+    let (target, after) = crate::engine::renovation_payment_with_e123_stack(
+        player,
+        *cost,
+        *target_house,
+        None,
+        Some(&mut stacks),
+    )?;
+    let payment: Vec<_> = crate::returning_home::ALL_GOODS
+        .into_iter()
+        .filter_map(|good| {
+            let amount = player.supply.get(good) - after.get(good);
+            (amount > 0).then(|| json!({"good": good, "amount": amount}))
+        })
+        .collect();
+    let remaining = crate::card_stack::get_stack(&stacks, 0, "E123").map_or(0, |s| s.items.len());
+    let pile: Vec<_> = crate::card_stack::get_stack(&game.public.card_stacks, 0, "E123")
+        .into_iter()
+        .flat_map(|s| s.items.iter().skip(remaining))
+        .filter_map(|token| match token {
+            crate::card_stack::CardStackToken::Good(good) => Some(*good),
+            _ => None,
+        })
+        .collect();
     Some(json!({
         "type": "renovate_offer",
         "player": 0,
         "decision_id": id,
         "source_card": source_card,
         "cost": cost,
-        "target_house": target_house,
+        "target_house": target,
+        "payment": payment,
+        "pile_payment": pile,
     }))
+}
+
+fn renovate_answer(input: &Value) -> Result<PendingResolution, String> {
+    if !input.as_object().is_some_and(|fields| fields.len() == 2) {
+        return Err("改築の回答に余分な項目があります。".into());
+    }
+    let confirmed = input["renovate_confirmed"]
+        .as_bool()
+        .ok_or("改築するか辞退するかを指定してください。")?;
+    Ok(PendingResolution::Renovate { confirmed })
 }
 
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -2189,6 +2234,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         };
     }
     if let Some(offer) = c152_offer(game, decision, id) {
+        return Some(offer);
+    }
+    if let Some(offer) = renovate_offer_view(game, decision, id) {
         return Some(offer);
     }
     if let Some(offer) = c138_offer(decision, id) {
@@ -2475,6 +2523,7 @@ impl Session {
                 game.pending().ok_or("人形使いの選択がありません。")?,
                 *id,
             )?,
+            Some("renovate_offer") => renovate_answer(input)?,
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
@@ -4503,11 +4552,8 @@ impl Session {
                     })
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
-                PendingKind::Renovate { .. }
-                    if renovate_offer_view(&self.game, pending, pending.id).is_some() =>
-                {
-                    renovate_offer_view(&self.game, pending, pending.id).unwrap_or(Value::Null)
-                }
+                PendingKind::Renovate { .. } => renovate_offer_view(&self.game, pending, pending.id)
+                    .unwrap_or_else(|| json!({"type":"unsupported"})),
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
                     returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
                 _ => json!({"type": "unsupported"}),
@@ -5873,14 +5919,13 @@ impl Session {
                 }
             }
         }
-        if projection
-            .pending()
-            .is_some_and(|p| c138_offer(p, p.id).is_some())
-        {
+        if projection.pending().is_some_and(|p| {
+            c138_offer(p, p.id).is_some() || renovate_offer_view(&projection, p, p.id).is_some()
+        }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
-                    return Err("日雇いの選択を再現できません。".into());
+                    return Err("カードの選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -6980,10 +7025,16 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some(value) = input.get("renovate_confirmed") {
-            let confirmed = value
-                .as_bool()
-                .ok_or("改築するか辞退するかを指定してください。")?;
+        if input.get("renovate_confirmed").is_some() {
+            let answer = renovate_answer(input)?;
+            if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
+                if game
+                    .pending()
+                    .is_some_and(|p| renovate_offer_view(game, p, p.id).is_some())
+                {
+                    return self.resolve_post_work_sequence(input);
+                }
+            }
             if self.pending.is_some() {
                 return Err("現在の改築の選択ではありません。".into());
             }
@@ -7001,8 +7052,7 @@ impl Session {
                 return Err("現在の改築の選択ではありません。".into());
             }
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::Renovate { confirmed })?;
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

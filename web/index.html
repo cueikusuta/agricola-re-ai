@@ -1753,9 +1753,11 @@ if(decision.type==="b097_play"){
    $("actions").append(b);
   }
  }else if(decision.type==="renovate_offer"){
-  const target=decision.target_house==="clay"?"レンガの家":decision.target_house==="stone"?"石の家":"";
-  const discount=decision.cost&&decision.cost.material_discount?decision.cost.material_discount.amount:0;
-  $("notice").textContent="カードの効果：改築するか、辞退するかを選んでください。"+(target?target+"へ。":" ")+(discount?"資材"+discount+"つ分安くなります。":"")+"確定するまで保存はできません。";
+  const target=decision.target_house==="clay"?"レンガの家":"石の家";
+  const payment=decision.payment.map(({good,amount})=>goods[good]+amount);
+  for(const good of decision.pile_payment)payment.push("E123から"+goods[good]+"1");
+  const price=payment.length?"支払い："+payment.join("、"):"支払い不要";
+  $("notice").textContent=target+"に改築しますか？ "+price+"。";
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";b.textContent=confirmed?"改築する":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,renovate_confirmed:confirmed});

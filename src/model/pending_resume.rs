@@ -126,8 +126,8 @@ impl Game {
         )
     }
 
-    /// Preview an A073 answer without starting feeding on the discarded clone.
-    pub(crate) fn preview_resume_a073_sow(
+    /// Preview a card answer without starting feeding on the discarded clone.
+    pub(crate) fn preview_resume_card_before_harvest(
         &mut self,
         resolution: PendingResolution,
         space: Space,
