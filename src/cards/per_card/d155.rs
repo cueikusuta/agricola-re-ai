@@ -251,7 +251,13 @@ mod tests {
         assert_eq!(paid.wood + 1, control.wood);
         assert_eq!(paid.grain, control.grain + 1);
         assert_eq!(paid.clay, control.clay + 1);
-        assert_eq!(paid.food, control.food + 2);
+        // Both food gains pay the outstanding meal, rather than remaining in stock.
+        assert_eq!(paid.food, 0);
+        assert_eq!(control.food, 0);
+        assert_eq!(
+            game.public.players[0].begging + 2,
+            declined.public.players[0].begging
+        );
         for branch in [&game, &declined] {
             assert_eq!(
                 Game::load_json(&branch.save_json().unwrap()).unwrap().public,
