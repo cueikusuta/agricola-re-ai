@@ -92,3 +92,71 @@ python scripts/ci_metrics.py --input snapshot.json
 - 参考: 同時期の失敗 333 件は 2,601 分で、失敗と合わせると Rust CI の実行時間の 51%（4,297 分）が完了以外の結論に終わっています。bot 起点の Rust CI は 123 件 / 1,498 分で、うち 114 件は `workflow_dispatch`（rustfmt-autofix からの再ディスパッチ）です。
 
 最初の改善候補は、PR ごとに変化しない `main` のキャンセル（538 分/日）と、PR ブランチの二重実行の削減です。main のキャンセルは 2026-12-28 に main の Rust CI を 30 分バッチへ移す PR で対応済みです（[ci-performance.md](ci-performance.md) の「main の Rust CI は 30 分バッチ」）。変更前後は上記表と PR critical path で測れます。
+
+## Ledger Sync 変更（#4176）の before/after 観測
+
+#4176 で Ledger Sync の wake を `Rust CI` 完了のみに絞り、同期 PR ヘッド更新に 30 分の最小間隔を入れました。マージ後の効果を同じ定義で確認するための手順です。
+
+### 観測対象と before 基準値
+
+基準は #4176 マージ前の 24 時間（2026-12-27T01:03Z〜2026-12-28T01:03Z）です。取得コマンドは [scripts/ci_metrics.py](../scripts/ci_metrics.py) と Actions Runs API の branch 絞り込みです。
+
+| 指標 | before（24h） | 取得元 |
+| --- | ---: | --- |
+| Ledger Sync workflow 全 run | 405 | `ci_metrics.py` の `workflows[name="Ledger Sync"].runs` |
+| うち `event=push` / `event=workflow_run` | 222 / 183 | `ci_metrics.py` の `events` |
+| Ledger Sync 合計分 | 624.4 | `workflows[name="Ledger Sync"].total_minutes` |
+| Ledger Sync キャンセル率 / 失敗 | 18.5% / 20 | 同 row の `cancel_rate` / `failure` |
+| ledger-sync/auto ブランチ CI run | 227 | `actions/runs?branch=ledger-sync/auto` の `workflow_runs` 件数 |
+| 生成された同期 PR ヘッド数 | 43 | 同 branch run のユニーク `head_sha` 数 |
+| マージされた ledger-sync/auto PR | 5 | `git log --merges` の subject |
+
+### after の取得手順
+
+1. マージ時刻（#4176 は 2026-12-28T01:38Z）から最低 1 時間空け、変更後の完全な 24 時間窓を取る。例: `--since 2026-12-28T03:00:00Z --until 2026-12-29T03:00:00Z`。before と同じ長さ（24 時間）にする。
+2. 全体の集計と snapshot を保存する:
+
+```bash
+python scripts/ci_metrics.py \
+  --since 2026-12-28T03:00:00Z --until 2026-12-29T03:00:00Z \
+  --save-input work/ledger-after-snapshot.json --out work/ledger-after.md
+python scripts/ci_metrics.py --input work/ledger-after-snapshot.json --json > work/ledger-after.json
+```
+
+3. `ledger-after.json` の次の値を before と並べる:
+   - `workflows` の `workflow == "Ledger Sync"`: `runs`, `completed`, `success_rate`, `cancel_rate`, `avg_minutes`, `total_minutes`, `failure`
+   - `events`: `event == "workflow_run"`（183 からの削減が主指標）、`event == "push"`、`event == "schedule"`（保険なので通常は少数）
+   - `totals`: `runs`, `total_minutes`（他ワークフローの増減と混ざるため参考値）
+   - `pr_critical_path`: `prs`, `complete_prs`, `median_minutes`, `p90_minutes`, `total_minutes`
+   - `workflows` の `Rust CI` など他 5 workflow は全体値なので、Ledger 由来の分離は次の branch 集計で行う
+4. ledger-sync/auto ブランチに限定した run 数とヘッド数を取る:
+
+```bash
+gh api --paginate --slurp \
+  "repos/cueikusuta/agricola-re-ai/actions/runs?branch=ledger-sync/auto&per_page=100&created=%3E=2026-12-28T03:00:00Z" \
+  > work/ledger-branch-after.json
+python - <<'PY'
+import json, collections
+pages = json.load(open("work/ledger-branch-after.json"))
+runs = [r for page in pages for r in page.get("workflow_runs", [])]
+seen = [r for r in runs if r["created_at"] < "2026-12-29T03:00:00Z"]
+print("runs", len(seen), "heads", len({r["head_sha"] for r in seen}))
+print(collections.Counter(r["name"] for r in seen))
+PY
+```
+
+5. マージされた同期 PR を数える:
+
+```bash
+git fetch origin main
+git log --merges --since="2026-12-28T03:00:00Z" --until="2026-12-29T03:00:00Z" \
+  --format=%s origin/main | grep -c "ledger-sync/auto"
+```
+
+### 判定の見方
+
+- **主指標**: Ledger Sync の `events[workflow_run].runs` が before 183 から約 45 以下（`Rust CI` 完了 1 本分）に下がっていること。`Ledger Sync` 全体は 405 から約 267（push 222 + Rust CI 分 + schedule 数本）以下が目安。
+- **副指標**: `ledger-sync/auto` ブランチの総 run 数（before 227）とユニーク head 数（before 43）。30 分スロットルで更新ヘッドが減っていれば総 run も下がる。
+- **保護契約**: `active` / `approval_required` のヘッドが固定され、失敗・未完了のまま強制更新されないこと。`cancel_rate` が悪化していないことも確認する。
+- **同期の正しさ**: マージ後の main で `python scripts/sync_card_ledger.py --check` が差分なしになること、および同期 PR と同じ head の `CI required` が成功していることを確認する。6h schedule と Rust CI wake が動いているかは `events` の `schedule` / `workflow_run` に 0 でない値があることで確認する。
+- 単日の run 数はボリュームで上下するため、可能なら前後とも平日/同じ時間帯の 24 時間同士を比較する。比較期間の取得時刻（UTC）とコマンドを PR/レポートに併記する。
