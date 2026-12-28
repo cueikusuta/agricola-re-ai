@@ -626,4 +626,138 @@ mod tests {
         // replay also drives.)
         game.validate().expect("integrated A144 game stays valid");
     }
+
+    #[test]
+    fn a144_real_rival_milestones_precede_round_end_and_survive_replay() {
+        use crate::pending::{PendingResolution, Transition};
+        use crate::returning_home::{
+            is_returning_home_choice_offer, ReturningHomeResolution,
+        };
+        use Space::*;
+
+        let set = card_set_for_game(3, true);
+        for id in [ID, "D107"] {
+            assert!(set.definition(id).is_some(), "{id} must be in the 3p pool");
+        }
+        let mut hands = vec![vec![ID.to_owned()], vec![], vec!["D107".to_owned()]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|d| {
+                d.kind == kind && d.id != ID && d.id != "D107"
+            });
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|d| d.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|d| d.id.clone()));
+            }
+        }
+        let mut game = (0..64)
+            .find_map(|seed| {
+                let candidate = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 3,
+                        seed,
+                        ..Config::default()
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                candidate.available_spaces().contains(&Fencing).then_some(candidate)
+            })
+            .expect("round-one Fencing seed");
+        let work = |game: &mut Game, seat: usize, space: Space, detail: Detail| {
+            assert_eq!(game.public.active_player, seat, "turn before {space:?}");
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {} seat {seat} {space:?}: {err}", game.public.round));
+        };
+        let take = |game: &mut Game, seat, space| work(game, seat, space, Detail::None);
+        let plow_rival = |game: &mut Game, cell| {
+            work(game, 2, Farmland, Detail::Plow { cell });
+        };
+        work(&mut game, 0, Lessons, Detail::PlayOccupation { card_id: ID.into() });
+        assert_eq!(pool_of(&game, 0), (3, 4));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+        let mut forged = game.clone();
+        forged.public.card_accumulations.get_mut(&0).unwrap().get_mut(ID).unwrap()
+            .insert(Good::Reed, 30);
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved A144"), "{error}");
+
+        // Genuine forest/grove wood, distinct seat 1 pastures and seat 2 fields.
+        take(&mut game, 1, Forest);
+        take(&mut game, 2, Fishing);
+        take(&mut game, 0, ClayPit);
+        take(&mut game, 1, Grove);
+        plow_rival(&mut game, 10);
+
+        take(&mut game, 0, ClayPit);
+        take(&mut game, 1, Forest);
+        work(&mut game, 2, Lessons, Detail::PlayOccupation { card_id: "D107".into() });
+        take(&mut game, 0, Fishing);
+        work(&mut game, 1, Fencing, Detail::Fence { pastures: vec![vec![1], vec![2]] });
+        plow_rival(&mut game, 11);
+        assert_eq!(game.public.players[1].pastures.len(), 2);
+        assert_eq!(pool_of(&game, 0), (3, 4));
+
+        take(&mut game, 0, ClayPit);
+        take(&mut game, 1, Forest);
+        take(&mut game, 2, Fishing);
+        take(&mut game, 0, Grove);
+        let reed_before = game.public.players[1].supply.reed;
+        work(&mut game, 1, Fencing, Detail::Fence { pastures: vec![vec![3]] });
+        assert_eq!(game.public.players[1].pastures.len(), 3);
+        assert_eq!(game.public.players[1].supply.reed, reed_before + 3);
+        assert_eq!(pool_of(&game, 0), (0, 4));
+        plow_rival(&mut game, 12);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+
+        for (seat, space) in [(0, ClayPit), (1, Forest), (2, Fishing), (0, Grove), (1, DayLaborer)] {
+            take(&mut game, seat, space);
+        }
+        plow_rival(&mut game, 13);
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.players[2].farm_fields(), 4);
+        assert_eq!(game.public.players[2].supply.clay, 0);
+        assert_eq!(pool_of(&game, 0), (0, 4));
+
+        for (seat, space) in [(0, ClayPit), (1, Forest), (2, Fishing), (0, Grove), (1, DayLaborer)] {
+            take(&mut game, seat, space);
+        }
+        assert_eq!(game.public.active_player, 2);
+        let Transition::Paused(pending) = game
+            .apply_with_decisions(Action { space: Farmland, detail: Detail::Plow { cell: 14 } })
+            .unwrap()
+        else {
+            panic!("last worker's fifth field must pay clay before D107 is scheduled");
+        };
+        assert!(is_returning_home_choice_offer(&pending));
+        assert_eq!(pending.player, 2);
+        assert_eq!(game.public.players[2].farm_fields(), 5);
+        assert_eq!(game.public.players[2].supply.clay, 4);
+        assert_eq!(pool_of(&game, 0), (0, 0));
+        for (choice, clay) in [(ReturningHomeResolution::Decline, 4), (ReturningHomeResolution::ChooseOption { index: 0 }, 0)] {
+            let mut branch = game.clone();
+            assert_eq!(
+                branch.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::to_value(choice).unwrap(),
+                }).unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(branch.public.round, 6);
+            assert_eq!(branch.public.players[2].supply.clay, clay);
+            assert_eq!(pool_of(&branch, 0), (0, 0));
+            branch.validate().unwrap();
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public, branch.public);
+            let mut forged = branch.clone();
+            forged.public.card_accumulations.entry(0).or_default().entry(ID.into()).or_default()
+                .insert(Good::Clay, 4);
+            assert_eq!(forged.state_hash(), branch.state_hash());
+            let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+            assert!(error.contains("saved A144"), "{error}");
+        }
+    }
 }

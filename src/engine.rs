@@ -14,6 +14,7 @@ mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 pub(crate) use construction::available_field;
+pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
@@ -3734,6 +3735,8 @@ impl Game {
             }
         }
         next.execute_growth_checked_worker(&self.public.players[player], &action)?;
+        // Claim the milestone before immediate downstream effects inspect supplies.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
                 Transition::Paused(Box::new(play_pending)),
@@ -3842,6 +3845,8 @@ impl Game {
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
         }
+        // Post-work farm changes must also settle before returning-home and harvest.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         if let Some(transition) = next.pause_at_night_school()? {

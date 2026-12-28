@@ -10,6 +10,10 @@ Supersedes #<旧PR番号（置換する場合のみ。該当なしは行ごと�
 ## 実装内容
 - 
 
+## push 前に確認したこと
+- 実行したローカル検査と結果:
+- 未実行の場合の理由（例: AGENTS.md §18 によりローカル Cargo 禁止）:
+
 ## 検証・GitHub Actions ゲート（AGENTS.md §18）
 - [ ] 最新 HEAD の CI required と適用対象の検査が成功（ローカル実行による代替不可）
 - GitHub Actions 対象HEAD・チェック名・結論・run URL:

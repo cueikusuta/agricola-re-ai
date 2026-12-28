@@ -59,7 +59,39 @@ class LedgerPrScopeTests(unittest.TestCase):
 
     def test_unrelated_paths_are_out_of_scope(self):
         scope = module.classify_scope("", [".github/workflows/card-audits.yml", "docs/design.md"])
-        self.assertEqual(scope, {"kind": "none", "cards": [], "shared_paths": []})
+        self.assertEqual(
+            scope,
+            {"kind": "none", "cards": [], "shared_paths": [], "ledger_ids": []},
+        )
+
+    def test_cards_and_shared_are_independent_and_ledger_paths_are_scoped(self):
+        scope = module.classify_scope(
+            "Card: A144\n",
+            [
+                "src/cards/per_card/a144.rs",
+                "data/bga-card-base-ledger.csv",
+                "data/bga-card-specs/A144.json",
+                "src/engine.rs",
+            ],
+            ledger_ids=["A144"],
+        )
+        self.assertEqual(scope["kind"], "shared")
+        self.assertEqual(scope["cards"], ["A144"])
+        self.assertEqual(scope["shared_paths"], ["src/engine.rs"])
+        self.assertEqual(scope["ledger_ids"], ["A144"])
+
+    def test_ledger_changed_rows_outside_card_scope_fail_closed(self):
+        scope = module.classify_scope(
+            "Card: A144\n",
+            ["data/bga-card-base-ledger.csv", "src/cards/per_card/a144.rs"],
+            ledger_ids=["A081"],
+        )
+        self.assertEqual(scope["kind"], "error")
+        self.assertIn("A081", scope["error"])
+
+    def test_ledger_patch_extracts_only_changed_row_card_ids(self):
+        patch = "@@ -1,2 +1,2 @@\n-A081,old\n+A081,new\n A144,keep\n+B002,added\n"
+        self.assertEqual(module.ledger_ids_from_patch(patch), ["A081", "B002"])
 
     def test_github_scope_checks_head_base_file_count_and_uses_event_body(self):
         head = "a" * 40
@@ -93,6 +125,40 @@ class LedgerPrScopeTests(unittest.TestCase):
             self.assertIn("scope_kind=cards", output.read_text(encoding="utf-8"))
             self.assertIn("cards=A001,B002", output.read_text(encoding="utf-8"))
             self.assertIn("ledger scope kind: cards", summary.read_text(encoding="utf-8"))
+
+    def test_github_scope_fails_closed_when_ledger_patch_is_missing(self):
+        head = "a" * 40
+        base_sha = "c" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": "main"},
+            "changed_files": 1,
+            "body": "Card: A001\n",
+        }
+
+        def gh_side_effect(command, *args, **kwargs):
+            if "pulls/9/files" in " ".join(command):
+                return json.dumps([[{"filename": "data/bga-card-base-ledger.csv"}]])
+            return json.dumps(meta)
+
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            subprocess, "check_output", side_effect=gh_side_effect
+        ):
+            base = Path(temp_dir)
+            body = base / "body.md"
+            body.write_text("Card: A001\n", encoding="utf-8")
+            output = base / "output.txt"
+            summary = base / "summary.md"
+            scope_json = base / "scope.json"
+            self.assertEqual(
+                module.resolve_github_pr_scope(
+                    "o/r", 9, head, base_sha, "main", body, output, summary, scope_json
+                ),
+                0,
+            )
+            self.assertIn("scope_kind=error", output.read_text(encoding="utf-8"))
+            self.assertIn("without a full diff patch", summary.read_text(encoding="utf-8"))
+            self.assertEqual(json.loads(scope_json.read_text(encoding="utf-8"))["kind"], "error")
 
     def test_github_scope_rejects_identity_and_incomplete_file_mismatches(self):
         head = "a" * 40

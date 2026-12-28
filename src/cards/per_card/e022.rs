@@ -294,6 +294,194 @@ mod tests {
     }
 
     #[test]
+    fn e022_real_saved_food_reserve_must_match_logged_replay() {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        set.definitions.push(card_definition());
+        let mut hands = vec![Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            if let Some(index) = pool.iter().position(|id| id == CARD) {
+                pool.swap(0, index);
+            }
+            for (hand, dealt) in hands.iter_mut().zip(pool.chunks(7)) {
+                hand.extend_from_slice(dealt);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3605,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        for space in [
+            Space::Forest,
+            Space::DayLaborer,
+            Space::ReedBank,
+            Space::ClayPit,
+            Space::Forest,
+            Space::DayLaborer,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.public.players[0].supply.get(Good::Wood) >= 4);
+        assert!(game.public.players[0].supply.get(Good::Reed) >= 1);
+        let food_before = game.public.players[0].supply.food;
+        assert!(food_before >= 1);
+        let Transition::Paused(pending) = play_e022(&mut game) else {
+            panic!("real E022 play must offer food placement");
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = pending.kind
+        else {
+            panic!("expected E022 food placement");
+        };
+        assert_eq!(source_card, CARD);
+        let choice = GainOption {
+            good: Good::Food,
+            amount: 1,
+        };
+        assert!(options.contains(&choice));
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: choice })
+            .unwrap();
+        assert_eq!(food_on_card(&game, 0), 1);
+        assert!(game.public.players[0].supply.food >= food_before - 1);
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+        let mut forged = game.clone();
+        *forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut(CARD)
+            .unwrap()
+            .get_mut(&Good::Food)
+            .unwrap() = 2;
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E022 food reserve"), "{error}");
+    }
+
+    #[test]
+    fn e022_real_saved_guest_round_use_must_match_logged_replay() {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        set.definitions.push(card_definition());
+        let mut hands = vec![Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            if let Some(index) = pool.iter().position(|id| id == CARD) {
+                pool.swap(0, index);
+            }
+            for (hand, dealt) in hands.iter_mut().zip(pool.chunks(7)) {
+                hand.extend_from_slice(dealt);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3606,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        for space in [
+            Space::Forest,
+            Space::DayLaborer,
+            Space::ReedBank,
+            Space::ClayPit,
+            Space::Forest,
+            Space::DayLaborer,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.public.players[0].supply.get(Good::Wood) >= 4);
+        assert!(game.public.players[0].supply.get(Good::Reed) >= 1);
+        let food_before = game.public.players[0].supply.food;
+        assert!(food_before >= 2);
+        let Transition::Paused(pending) = play_e022(&mut game) else {
+            panic!("real E022 play must offer food placement");
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = pending.kind
+        else {
+            panic!("expected E022 food placement");
+        };
+        assert_eq!(source_card, CARD);
+        let choice = GainOption {
+            good: Good::Food,
+            amount: 2,
+        };
+        assert!(options.contains(&choice));
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen: choice })
+            .unwrap();
+        assert_eq!(food_on_card(&game, 0), 2);
+        assert!(game.public.players[0].supply.food >= food_before - 2);
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.legal_anytime_actions(0).contains(&use_action()));
+        let family = game.public.players[0].family;
+        game.apply_free(0, use_action()).unwrap();
+        assert_eq!(food_on_card(&game, 0), 1);
+        assert_eq!(game.public.work_quota[0], family + 1);
+        assert_eq!(game.public.card_uses.get(CARD), Some(&1));
+        assert!(!game.legal_anytime_actions(0).contains(&use_action()));
+        let saved = game.save_json().unwrap();
+        let loaded = Game::load_json(&saved).unwrap();
+        assert_eq!(loaded.public, game.public);
+        assert!(!loaded.legal_anytime_actions(0).contains(&use_action()));
+
+        let mut forged = game.clone();
+        assert_eq!(forged.public.card_uses.remove(CARD), Some(1));
+        assert!(forged.legal_anytime_actions(0).contains(&use_action()));
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E022 round use"), "{error}");
+    }
+
+    #[test]
     fn e022_on_play_places_the_chosen_amount_of_food_on_the_card() {
         let mut game = playable_game(3603);
         let transition = play_e022(&mut game);

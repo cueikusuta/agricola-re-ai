@@ -593,6 +593,92 @@ mod tests {
     // The pile is game state (`PublicState::card_stacks`), so a save/load must
     // carry the remaining order, and `integrity_hash` protects it.
     #[test]
+    fn b083_real_saved_stack_must_match_logged_replay() {
+        let set = card_set_for_game(2, true);
+        assert!(
+            set.definition(ID).is_some(),
+            "B083 must be in the 2-player pool"
+        );
+        let mut hands = vec![Vec::new(); 2];
+        hands[0].push(ID.to_owned());
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != ID);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3315,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("B083 scenario game must be constructible");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 2);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        let before = game.public.players[0].supply.clay;
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor { card_id: ID.into() },
+        );
+        assert_eq!(game.public.players[0].supply.clay, before - 2);
+        assert_eq!(pile(&game), pile_tokens());
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+
+        let mut forged = game.clone();
+        let stack =
+            crate::card_stack::get_stack_mut(&mut forged.public.card_stacks, 0, ID).unwrap();
+        assert_eq!(stack.pop().unwrap(), CardStackToken::Animal(Animal::Sheep));
+        stack.push(CardStackToken::Animal(Animal::Boar)).unwrap();
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved B083 stack"), "{error}");
+
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.round, 3);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        let clay = game.public.players[0].supply.clay;
+        assert!(game.legal_anytime_actions(0).contains(&take()));
+        game.apply_free(0, take()).unwrap();
+        assert_eq!(game.public.players[0].supply.clay, clay - 1);
+        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+        assert_eq!(pile(&game).len(), 4);
+        assert_eq!(pile(&game).last(), Some(&CardStackToken::Good(Good::Food)));
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+    }
+
+    #[test]
     fn b083_save_round_trip_preserves_the_pile_and_hashes() {
         let mut game = game_with_b083_played(2);
         game.apply_free(0, take()).expect("the sheep");

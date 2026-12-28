@@ -489,4 +489,98 @@ mod tests {
         assert_rejected(&mut game, action);
         game.validate().expect("valid game state after D087");
     }
+
+    #[test]
+    fn d087_real_saved_game_use_must_match_logged_replay() {
+        use crate::engine::{Action, Detail};
+        use Space::*;
+        let mut set = card_set_for_game(2, true);
+        // Use the current pool when available; otherwise add exactly the
+        // canonical card definition as an explicitly supplemental test deal.
+        if set.definition(CARD).is_none() {
+            set.definitions.push(card_definition());
+        }
+        assert_eq!(set.definition(CARD), Some(&card_definition()));
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|d| d.kind == kind && d.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let fixed = seat == 0 && kind == CardKind::Occupation;
+                hand.extend(
+                    pool.by_ref()
+                        .take(if fixed { 6 } else { 7 })
+                        .map(|d| d.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 87,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let take = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        game.apply(Action {
+            space: Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        for space in [Fishing, Forest, ClayPit] {
+            game.apply(take(space)).unwrap();
+        }
+        while game.public.players[0].supply.wood < 15
+            || game.public.players[0].supply.reed < 6
+        {
+            assert!(game.public.round < 10);
+            for space in [Forest, Fishing, ReedBank, ClayPit] {
+                game.apply(take(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.players[0].rooms(), 2);
+        game.apply(Action {
+            space: FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1, 6, 10],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        game.apply(take(Fishing)).unwrap();
+        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.players[0].rooms(), 5);
+        assert!(!game.public.card_uses_game.contains_key(CARD));
+        let supply = game.public.players[0].supply.clone();
+        let workers = game.public.workers_placed[0];
+        let action = room_action(7);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0, action.clone()).unwrap();
+        assert_eq!(game.public.players[0].rooms(), 6);
+        assert_eq!(game.public.players[0].supply, supply);
+        assert_eq!(game.public.workers_placed[0], workers);
+        assert_eq!(game.public.card_uses_game.get(CARD), Some(&1));
+        assert!(!game.legal_anytime_actions(0).contains(&room_action(8)));
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+        let mut forged = game.clone();
+        assert_eq!(forged.public.card_uses_game.remove(CARD), Some(1));
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D087 game use"), "{error}");
+    }
 }

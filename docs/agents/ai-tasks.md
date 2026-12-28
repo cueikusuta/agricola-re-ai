@@ -34,7 +34,7 @@ python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 
 
 1. 出力をUTF-8の `issue.json` として作業ツリー外に保存し、重複、対象外、検証コマンドの実在、ラベルの有無を確認する。
 2. 作成権限と依頼がある場合のみ、GitHub連携のIssue作成へ title、body、labels を渡すか、リポジトリ直下で `gh api --method POST "repos/{owner}/{repo}/issues" --input "作業ツリー外のissue.jsonの絶対パス"` を実行する。応答不明なら再送前に検索する。
-3. 番号とラベルを再読する。親Issue、依存待ち、ルール未確定は配布しない。自動配布を依頼された実行可能な子タスクにだけ `atelier:ready` を付ける。手動のAtelierフォームには既定でreadyが付くので注意する。
+3. 番号とラベルを再読する。`atelier:*` ラベルは Atelier 停止後も機械的に残る名称であり、新規配布には使わない。T3 運用では T3 の担当・スレッドで作業を割り当て、`atelier:ready` 付与による自動配布を前提にしない。`atelier:hold` など保護用のラベルは互換のため維持する。
 
 ## 3. レビューと競合解消
 
@@ -63,6 +63,8 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 
 ## 4. 台帳同期PRの確認
 
+台帳は PR の `Ledger pre-merge gate` で同期する。`ledger-daily-check.yml`（旧 `ledger-sync.yml`）の自動PR生成は停止し、日次の read-only `--check`（drift/エラー時は job fail）だけを残している。以下は停止前に作られた `ledger-sync/auto` PR を確認する手順。
+
 `ledger-sync.yml` が開く `ledger-sync/auto` PR は台帳 CSV と仕様 JSON の `implementation_status` だけを変える data-only PR になる。Push は GitHub App トークン（`LEDGER_SYNC_APP_CLIENT_ID` / `LEDGER_SYNC_APP_PRIVATE_KEY`）で行い、通常の `pull_request` CI が自動で走るようにしている。App 未設定時の `GITHUB_TOKEN` フォールバックでは CI が起動しないため、その場合は PR を close → reopen するか `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` で CI を実行して確認する（workflow_dispatch の結果は PR の必須チェックには数えられない）。マージ前の確認:
 
 ```sh
@@ -72,7 +74,7 @@ git grep -n 'implementation_status"' -- src tests
 
 - `CI required` が success になった最新 HEAD でマージする。
 - 同期で `implementation_status` が変わったカードの per-card Rust テストが旧 status を assert していないか確認し、壊れるものは同じ PR で期待値を更新する（例: #3696 の C137 `not_started` → `in_progress`）。
-- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
+- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行い、受入条件は [カード受入ポリシー](../card-acceptance-policy.md) による。
 - bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
 
 ### pre-merge 同期（report-only 計測中）
