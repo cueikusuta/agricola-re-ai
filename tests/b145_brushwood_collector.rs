@@ -881,6 +881,29 @@ fn e052_counts_a_real_room_inside_the_ordinary_cost_envelope() {
             plan: CostSubstitutionPlan::default(),
         },
     };
+    let mut stable_only = base.clone();
+    let stable_site = stable_only.detail_hints(FarmExpansion).stable_cells[0];
+    let stable_action = Action {
+        space: FarmExpansion,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Build {
+                rooms: vec![],
+                stables: vec![stable_site],
+            }),
+            plan: CostSubstitutionPlan::default(),
+        },
+    };
+    stable_only.validate_action(&stable_action).unwrap();
+    stable_only.apply(stable_action).unwrap();
+    assert_eq!(stable_only.public.players[0].rooms(), 2);
+    assert!(stable_only.public.players[0].stables.contains(&stable_site));
+    assert!(stable_only
+        .public
+        .card_accumulations
+        .get(&0)
+        .is_none_or(|cards| !cards.contains_key("E052")));
+    replay(&stable_only);
+
     let mut ordinary = base.clone();
     let mut quoted = base;
     ordinary.apply(plain).unwrap();
