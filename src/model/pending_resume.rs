@@ -126,8 +126,8 @@ impl Game {
         )
     }
 
-    /// Preview an A073 answer without starting feeding on the discarded clone.
-    pub(crate) fn preview_resume_a073_sow(
+    /// Preview a card answer without starting feeding on the discarded clone.
+    pub(crate) fn preview_resume_card_before_harvest(
         &mut self,
         resolution: PendingResolution,
         space: Space,
@@ -335,6 +335,25 @@ impl Game {
     ) -> Result<Transition, String> {
         if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
             return Err("expected an A108 wood accumulation space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Stop at manual feeding after a stable choice on the last placement.
+    pub(crate) fn preview_resume_build_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("stable decision is not pending")?;
+        let PendingKind::BuildStable { trigger_space, .. } = &pending.kind else {
+            return Err("expected a stable choice".into());
+        };
+        if *trigger_space != space {
+            return Err("expected a stable choice for this placement".into());
         }
         self.resume_pending_with_room_event(
             resolution,
