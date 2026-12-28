@@ -421,6 +421,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainInRounds { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -1524,6 +1525,7 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
             trigger.site == EventKind::RoundStart
         }
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => true,
         CardEffect::StartRoundGainInRounds { rounds, .. }
         | CardEffect::StartRoundMoveAllFromCardInRounds { rounds, .. } => {
             trigger.site == EventKind::RoundStart && rounds.matches(round)

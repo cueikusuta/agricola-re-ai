@@ -915,6 +915,7 @@ pub(crate) fn has_invalid_card_structure(
                             other_amount,
                             ..
                         } => (*on_space_amount).max(*other_amount),
+                        CardEffect::BeforeWorkerSpaceBuildFences { .. } => 1,
                         CardEffect::StartRoundMoveAllFromCardInRounds { rounds, goods } => {
                             if rounds.validate().is_err() || goods.is_empty() {
                                 return true;

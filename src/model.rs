@@ -3302,6 +3302,16 @@ impl Game {
         {
             return Err("saved animal placement offer differs from logged action replay".into());
         }
+        let c015_fence = |decision: &crate::pending::PendingDecision| {
+            matches!(&decision.kind, crate::pending::PendingKind::GrantedAction { source_card, .. }
+                if source_card == "C015")
+                || decision.is_c015_market_placement()
+        };
+        if (result.pending().is_some_and(c015_fence) || replayed.pending().is_some_and(c015_fence))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C015 fencing choice differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =

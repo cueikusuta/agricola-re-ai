@@ -167,6 +167,34 @@ impl Game {
         )
     }
 
+    /// C015 resolves its before-worker fencing choice before the Pig Market work.
+    pub(crate) fn preview_resume_c015_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::PigMarket
+            || !self.pending().is_some_and(|pending| {
+                (matches!(&pending.kind, PendingKind::GrantedAction {
+                    source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                    trigger_space: Space::PigMarket, optional: true,
+                } if source_card == "C015")
+                    && matches!(&resolution, PendingResolution::GrantedAction { .. })
+                    || pending.is_c015_market_placement()
+                        && matches!(&resolution, PendingResolution::Custom { .. }))
+                    && matches!(&pending.continuation,
+                        crate::pending::Continuation::BeforeWork { player, completion, .. }
+                            if *player == pending.player && completion.action.space == space)
+            })
+        {
+            return Err("expected a C015 before-work choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// A030/C061's after-bake optional exchange precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_after_bake_bread_optional_exchange(
         &mut self,
@@ -2643,6 +2671,27 @@ impl Game {
                     },
                 )
             }
+            (PendingKind::Custom { payload: offer, .. }, PendingResolution::Custom { payload })
+                if pending.is_c015_market_placement() =>
+            {
+                let plan: crate::engine::AnimalPlan = serde_json::from_value(payload.clone())
+                    .map_err(|e| format!("invalid C015 market allocation: {e}"))?;
+                let amount = self
+                    .public
+                    .animal_accumulations
+                    .get(&Space::PigMarket)
+                    .copied()
+                    .unwrap_or(0);
+                if plan.animal != Animal::Boar
+                    || offer["amount"].as_u64() != Some(u64::from(amount))
+                {
+                    return Err("invalid C015 market stock or animal".into());
+                }
+                let mut trial = self.public.players[pending.player].clone();
+                crate::engine::place_animals(&mut trial, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("invalid C015 market placement: {e}"))?;
+                Ok(())
+            }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("before_worker_gain_or_exchange") =>
@@ -4824,6 +4873,30 @@ impl Game {
                 && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences =>
             {
                 crate::cards::per_card_generated::c016::resolve_fences(
+                    &mut self.public.players[pending.player],
+                    detail.as_ref(),
+                )
+            }
+            (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    trigger_space,
+                    optional,
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "C015" => {
+                if *action != crate::turn_flow_ops::GrantedActionKind::BuildFences
+                    || *trigger_space != Space::PigMarket
+                    || !*optional
+                    || !matches!(&pending.continuation,
+                        crate::pending::Continuation::BeforeWork { player, completion, .. }
+                            if *player == pending.player
+                                && completion.action.space == Space::PigMarket)
+                {
+                    return Err("invalid C015 before-worker fencing grant".into());
+                }
+                crate::cards::per_card_generated::c015::resolve_fences(
                     &mut self.public.players[pending.player],
                     detail.as_ref(),
                 )

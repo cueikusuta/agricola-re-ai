@@ -305,19 +305,81 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            } => {
+                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "C015")
+                    && matches!(
+                        &resolution,
+                        PendingResolution::GrantedAction { detail: Some(_) }
+                    )
+                {
+                    let amount = self
+                        .public
+                        .animal_accumulations
+                        .get(&Space::PigMarket)
+                        .copied()
+                        .unwrap_or(0);
+                    let id = self.next_decision_id;
+                    let Some(next_id) = id.checked_add(1) else {
+                        *self = state_snapshot;
+                        return Err("decision ID overflow".into());
+                    };
+                    self.next_decision_id = next_id;
+                    let child = PendingDecision {
+                        id,
+                        player,
+                        kind: PendingKind::Custom {
+                            source_card: "C015".into(),
+                            payload: serde_json::json!({"type":"c015_market_placement","amount":amount}),
+                        },
+                        context: serde_json::json!({}),
+                        state_hash_before: self.state_hash(),
+                        continuation: crate::pending::Continuation::BeforeWork {
+                            player,
+                            stage,
+                            next_owner,
+                            next_card_index,
+                            completion,
+                        },
+                    };
+                    self.pending = Some(child.clone());
+                    Transition::Paused(Box::new(child))
+                } else {
+                    let mut completion = *completion;
+                    if pending.is_c015_market_placement() {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("missing C015 market allocation".into());
+                        };
+                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(
+                            payload.clone(),
+                        ) {
+                            Ok(plan) => plan,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error.to_string());
+                            }
+                        };
+                        completion.action.detail = crate::engine::Detail::Animals(plan);
+                    }
+                    match self.resume_before_work(
+                        player, stage, next_owner, next_card_index, completion,
+                        match room_source {
+                            RoomEventSource::PostWorkBeforeHarvest(space)
+                                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                            { Some(space) }
+                            _ => None,
+                        },
+                    ) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
                 }
-                Ok(t) => t,
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
