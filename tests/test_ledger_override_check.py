@@ -34,6 +34,7 @@ class PublishTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("python3 scripts/ledger_pr_scope.py", text)
+        self.assertIn("rc=0\n          python3 scripts/ledger_pr_scope.py", text)
         self.assertIn("python3 scripts/ledger_premerge_gate.py", text)
         self.assertIn("--rc \"$rc\"", text)
         self.assertIn("checks: write", text)

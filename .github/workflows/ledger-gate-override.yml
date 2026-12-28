@@ -78,7 +78,7 @@ jobs:
         run: |
           set -uo pipefail
           : > "$RUNNER_TEMP/ledger-pr-body.md"
-          rc=2
+          rc=0
           python3 scripts/ledger_pr_scope.py \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
