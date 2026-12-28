@@ -52,10 +52,9 @@ jobs:
             echo "base_sha=$BASE_SHA"
             echo "base_ref=$BASE_REF"
           } >> "$GITHUB_OUTPUT"
-          echo "merge_ref=refs/pull/$PR_NUMBER/merge" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
-          ref: ${{ steps.identity.outputs.merge_ref }}
+          ref: ${{ steps.identity.outputs.base_sha }}
           fetch-depth: 1
       - name: Snapshot pull request body
         env:
@@ -105,7 +104,8 @@ jobs:
             --scope-json "$RUNNER_TEMP/ledger-scope.json" \
             --base-sha "$BASE_SHA" \
             --head-sha "$HEAD_SHA" \
-            --verify-merge-checkout \
+            --evaluate-head-worktree \
+            --require-up-to-date \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
             --summary "$GITHUB_STEP_SUMMARY"

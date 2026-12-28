@@ -162,7 +162,7 @@ class EvaluateTests(unittest.TestCase):
                 result, verdict = module.evaluate(_scope(), _args())
                 self.assertEqual(result, expected)
                 self.assertEqual(verdict["scoped_rc"], rc)
-                run.assert_called_once_with(["A001"])
+                run.assert_called_once_with(["A001"], module.ROOT)
 
     def test_shared_change_uses_normalized_base_head_diff(self):
         scope = _scope(kind="shared", cards=["A144"], shared_paths=["src/engine.rs"])
@@ -317,26 +317,35 @@ class MainModeTests(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
-    def test_dedicated_workflow_runs_for_all_prs_and_checks_out_merge_ref(self):
+    def test_dedicated_workflow_runs_for_all_prs_and_uses_exact_sources(self):
         text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
         self.assertIn("  pull_request:", text)
         self.assertNotIn("paths:", text)
         self.assertIn("issue_comment:", text)
         self.assertIn("types: [created, edited, deleted]", text)
-        self.assertIn("ref: ${{ steps.identity.outputs.merge_ref }}", text)
-        self.assertIn("refs/pull/$PR_NUMBER/merge", text)
-        self.assertIn("--verify-merge-checkout", text)
+        self.assertIn("ref: ${{ steps.identity.outputs.base_sha }}", text)
+        self.assertNotIn("refs/pull/", text)
+        self.assertIn("--evaluate-head-worktree", text)
+        self.assertIn("--require-up-to-date", text)
         self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
 
-    def test_parse_commit_parents_reads_shallow_commit_metadata(self):
-        commit = (
-            "tree " + "1" * 40 + "\n"
-            "parent " + BASE + "\n"
-            "parent " + HEAD + "\n"
-            "author a <a@b> 0 +0000\n"
-        )
-        self.assertEqual(module.parse_commit_parents(commit), [BASE, HEAD])
+    def test_check_up_to_date_fails_closed_for_stale_or_diverged_pr(self):
+        for payload, ok in (
+            ({"status": "ahead", "behind_by": 0}, True),
+            ({"status": "identical", "behind_by": 0}, True),
+            ({"status": "diverged", "behind_by": 2}, False),
+            ({"status": "behind", "behind_by": 1}, False),
+            ({"status": "ahead", "behind_by": 1}, False),
+        ):
+            with self.subTest(payload=payload), mock.patch.object(
+                module.subprocess, "check_output", return_value=json.dumps(payload)
+            ):
+                if ok:
+                    module.check_up_to_date("o/r", BASE, HEAD)
+                else:
+                    with self.assertRaises(module.GateError):
+                        module.check_up_to_date("o/r", BASE, HEAD)
 
 
 if __name__ == "__main__":
