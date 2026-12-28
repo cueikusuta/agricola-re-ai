@@ -48,6 +48,53 @@ CARD_PROFILE = (
     "workflow_push_contract",
 )
 
+# Every other tests/test_*.py module is full-only. Keeping the reason explicit
+# means a newly added test module cannot silently vanish from PR runs: the card
+# profile fails closed until the module is classified.
+FULL_ONLY_REASONS = {
+    "ci_adaptive_shards": "CI shard planner tooling (scripts/ci_adaptive_shards.py)",
+    "ci_main_batch": "CI scheduled main-batch guard",
+    "ci_metrics": "CI metrics aggregation (scripts/ci_metrics.py)",
+    "episode_dataset": "episode dataset scripts",
+    "eval_ablation": "AI evaluation ablation reporting",
+    "eval_compare": "AI evaluation comparison reporting",
+    "eval_report": "AI evaluation report tooling",
+    "g0_evidence": "G0 workflow evidence tooling",
+    "g0_workflow_contract": "G0 workflow contract",
+    "integration_test_bundles": "Rust integration-test bundle layout",
+    "m13_direct_workflow": "M13 direct-evaluation workflow contract",
+    "m8_detail_matrix": "M8 evidence detail matrix",
+    "m8_evidence": "M8 evidence tooling",
+    "mass_batch_smoke": "mass-batch smoke workflow",
+    "mode_verify_summary": "mode verification summary",
+    "open_pr_health": "PR triage helper (scripts/ai_tasks.py)",
+    "paired_eval_stats": "paired-eval statistics",
+    "perf_merge": "performance merge tooling",
+    "script_collection": "script-test collection contract itself",
+    "script_tests_profile": "script-tests profile selection itself",
+    "web_decision_types": "web decision serde conversion",
+}
+
+
+def unclassified_modules(names):
+    known = set(CARD_PROFILE) | set(FULL_ONLY_REASONS)
+    return sorted(name for name in names if name not in known)
+
+
+def card_profile_modules(tests):
+    discovered = sorted(tests.rglob("test_*.py"))
+    names = [path.stem[5:] for path in discovered]
+    unknown = unclassified_modules(names)
+    if unknown:
+        raise ValueError(
+            "unclassified test modules for the card profile: "
+            f"{unknown}; add them to CARD_PROFILE or FULL_ONLY_REASONS"
+        )
+    missing = sorted(set(CARD_PROFILE) - set(names))
+    if missing:
+        raise ValueError(f"card profile module missing: {missing}")
+    return sorted(tests / f"test_{name}.py" for name in CARD_PROFILE)
+
 
 def collect(root, minimum=40, profile="full"):
     misplaced = sorted((root / "scripts").rglob("test_*.py"))
@@ -55,13 +102,7 @@ def collect(root, minimum=40, profile="full"):
         raise ValueError(f"move tests into tests/: {misplaced}")
     tests = root / "tests"
     if profile == "card":
-        modules = []
-        for name in CARD_PROFILE:
-            path = tests / f"test_{name}.py"
-            if not path.is_file():
-                raise ValueError(f"card profile module missing: {path}")
-            modules.append(path)
-        modules.sort()
+        modules = card_profile_modules(tests)
     else:
         modules = sorted(tests.rglob("test_*.py"))
     suite = unittest.TestSuite()

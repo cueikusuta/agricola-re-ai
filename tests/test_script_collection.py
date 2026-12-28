@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.run_script_tests import CARD_PROFILE, collect, ROOT
+from scripts.run_script_tests import CARD_PROFILE, FULL_ONLY_REASONS, ROOT, collect, unclassified_modules
 
 
 class CollectionTests(unittest.TestCase):
@@ -45,13 +45,26 @@ class CollectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "card profile module missing"):
                 collect(root, profile="card")
 
-    def test_workflow_selects_card_profile_only_for_card_paths(self):
+    def test_every_test_module_is_classified_card_or_full_only(self):
+        names = sorted(path.stem[5:] for path in (ROOT / "tests").glob("test_*.py"))
+        self.assertEqual(unclassified_modules(names), [])
+        self.assertEqual(
+            set(CARD_PROFILE) & set(FULL_ONLY_REASONS),
+            set(),
+            "a module must not be both card and full-only",
+        )
+        self.assertEqual(
+            set(CARD_PROFILE) | set(FULL_ONLY_REASONS),
+            set(names),
+            "classification must name exactly the current test modules",
+        )
+
+    def test_unclassified_new_module_is_rejected(self):
+        self.assertEqual(unclassified_modules(["brand_new_feature"]), ["brand_new_feature"])
+
+    def test_workflow_selects_card_profile_only_through_the_allowlist_script(self):
         workflow = (ROOT / ".github" / "workflows" / "script-tests.yml").read_text(encoding="utf-8")
-        self.assertIn("dorny/paths-filter@v4", workflow)
-        self.assertIn("scripts/run_script_tests.py -v --profile", workflow)
-        filter_block = workflow.split("filters: |", 1)[1].split("      - name: Select test profile", 1)[0]
-        for path in ("'scripts/**'", "'tests/**'", "'Cargo.toml'", "'.github/**'"):
-            self.assertIn(path, filter_block)
-        trigger = workflow.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
-        for path in ("'data/**'", "'src/cards/**'", "'src/registry.rs'"):
-            self.assertIn(path, trigger)
+        self.assertIn("scripts/script_tests_profile.py", workflow)
+        self.assertIn('--expected-head "${{ github.event.pull_request.head.sha }}"', workflow)
+        self.assertIn("steps.select.outputs.profile || 'full'", workflow)
+        self.assertNotIn("dorny/paths-filter", workflow)

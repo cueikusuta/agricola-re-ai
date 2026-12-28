@@ -89,10 +89,10 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 ## Script test suites のカード専用プロファイル（2026-12-28）
 
-- `script-tests.yml` はカード系パス（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）だけを変更した PR で `scripts/run_script_tests.py --profile card` を実行する。`card` プロファイルはカードデータ・台帳・仕様・`src/cards` を読むモジュール（`scripts/run_script_tests.py` の `CARD_PROFILE`、34 モジュール・317 テスト）だけを回し、収集件数の下限と全モジュールの存在確認は従来どおり fail closed。
-- `scripts/**`・`tests/**`・`tests_harness/**`・`Cargo.toml`・`.github/**` のいずれかを変更した PR と `workflow_dispatch` は従来どおり `--profile full` で `tests/test_*.py` 全件を実行する。どのモジュールをカード専用にするかは `CARD_PROFILE` に明示列挙し、モジュールが消えた場合はエラーにする。
-- 実測（2026-12-27T02:00Z〜2026-12-28T02:00Z の Actions API）: Script test suites は 651 run（pull_request 633、workflow_dispatch 18）、うち cancelled 61・failure 33。実行時間は合計 2,466 runner 分、中央値 3.25 分、p90 5.77 分。直近 100 PR の changed files では約 30% がカード系パスのみだった。
-- ローカル実測（Windows）: full 128 秒、card 106 秒（主な重いモジュール `test_bga_card_spec_cost_gate`・`test_card_impl_diff`・`test_bga_card_spec_bidirectional_tests` はカードデータを読むため card プロファイルにも残る）。削減幅はテストステップの約 17%。CI の Python unittest discovery ジョブ（テスト実行 63 秒）でも同じ比率なら 1 PR あたり約 10 秒、633 run/24h 換算で約 100 分/日の削減見込み。
+- `script-tests.yml` は PR の全 changed files が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、PR の head がイベントと一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head 不一致・空リストはすべて `full` に倒す（fail closed）。
+- `card` は `run_script_tests.py` の `CARD_PROFILE`（カードデータ・台帳・仕様・`src/cards` を読む 34 モジュール）だけを実行し、`FULL_ONLY_REASONS` に全 full 専用モジュールと理由を明示列挙する。未分類の新規 `tests/test_*.py` は card 実行時にエラーになり、分類を強制する。`scripts/**`・`tests/**`・`tests_harness/**`・`Cargo.toml`・`.github/**` の変更や `workflow_dispatch` は従来どおり `--profile full` で `tests/test_*.py` 全件。
+- 実測（2026-12-27T02:00Z〜2026-12-28T02:00Z の Actions API）: Script test suites は 651 run（pull_request 633、workflow_dispatch 18）、cancelled 61、failure 33。合計 2,466 runner 分、中央値 3.25 分、p90 5.77 分。直近 100 PR の changed files では約 30% がカード系パスのみだった。
+- ローカル実測（Windows）: full 128 秒、card 106 秒（重い `test_bga_card_spec_cost_gate`・`test_card_impl_diff`・`test_bga_card_spec_bidirectional_tests` はカードデータを読むので card にも残る）。削減幅はテストステップの約 17%。CI のテスト実行ステップは約 63 秒なので、同じ比率ならカード系 PR 1 件あたり約 10 秒。約 30% の PR が card に切り替わる前提で 633 run/24h の約 30% × 10 秒 ≒ 約 32 分/日の削減見込み（全 PR 適用の上限は約 105 分/日）。
 
 ## テストトポロジの自動選択（single / split / split3）
 
