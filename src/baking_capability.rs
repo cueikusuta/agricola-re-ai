@@ -1598,10 +1598,10 @@ pub(crate) mod tests {
             set.definitions
                 .push(crate::cards::card_definition("E064").unwrap());
         }
-        let featured: Vec<&str> = if registered {
-            vec!["C025", "E064"]
+        let featured: &[&str] = if registered {
+            &["C025", "E064"]
         } else {
-            vec!["C025"]
+            &["C025"]
         };
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -1705,7 +1705,7 @@ pub(crate) mod tests {
 
         let mut owner_q: VecDeque<(Space, Detail)> = VecDeque::new();
         let mut opponent_q: VecDeque<(Space, Detail)> = VecDeque::new();
-        let mut drive = |game: &mut Game,
+        let drive = |game: &mut Game,
                          owner_q: &mut VecDeque<(Space, Detail)>,
                          opponent_q: &mut VecDeque<(Space, Detail)>| {
             loop {
