@@ -3263,3 +3263,84 @@ fn e162_real_saved_food_reserve_must_match_logged_replay() {
     let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
     assert!(error.contains("saved E162 food reserve"), "{error}");
 }
+
+#[test]
+fn e110_real_saved_wood_reserve_must_match_logged_replay() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("E110").is_some());
+    let mut hands = vec![vec!["E110".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E110");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 110,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E110".into(),
+        },
+    );
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    for round in 2..=4 {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 5);
+    // The existing headless harvest path creates the wood reserve. This
+    // regression does not settle its separate optional-payment semantics.
+    assert_eq!(game.public.card_accumulations[&0]["E110"][&Good::Wood], 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    *forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("E110")
+        .unwrap()
+        .get_mut(&Good::Wood)
+        .unwrap() = 2;
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved E110 wood reserve"), "{error}");
+}
