@@ -3353,6 +3353,18 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        let after_bake_exchange = |decision: &crate::pending::PendingDecision| {
+            matches!(
+                &decision.kind,
+                crate::pending::PendingKind::AfterBakeBreadOptionalExchange { .. }
+            )
+        };
+        if (result.pending().is_some_and(after_bake_exchange)
+            || replayed.pending().is_some_and(after_bake_exchange))
+            && result.pending != replayed.pending
+        {
+            return Err("saved after-bake exchange differs from logged action replay".into());
+        }
         // A genuine Bake Bread grant may accept either physical or minor
         // typed allocations. Never allow saved data to substitute its source
         // or continuation, regardless of whether minor ovens are registered.
@@ -3564,6 +3576,9 @@ impl Game {
         if counters_differ("B055") {
             return Err("saved B055 counters differ from logged action replay".into());
         }
+        if counters_differ("B019") {
+            return Err("saved B019 field tiles differ from logged action replay".into());
+        }
         if counters_differ("D020") {
             return Err("saved D020 field tiles differ from logged action replay".into());
         }
@@ -3585,8 +3600,14 @@ impl Game {
         if counters_differ("E031") {
             return Err("saved E031 reed reserve differs from logged action replay".into());
         }
+        if counters_differ("C115") {
+            return Err("saved C115 reed reserve differs from logged action replay".into());
+        }
         if counters_differ("E027") {
             return Err("saved E027 food reserve differs from logged action replay".into());
+        }
+        if result.public.card_uses.get("E022") != replayed.public.card_uses.get("E022") {
+            return Err("saved E022 round use differs from logged action replay".into());
         }
         if counters_differ("E022") {
             return Err("saved E022 food reserve differs from logged action replay".into());
@@ -3772,6 +3793,24 @@ impl Game {
             // A legacy save can never carry a pending decision; if one shows up
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
+        }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E146") != replayed.public.card_uses_game.get("E146") {
+            return Err("saved E146 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("A017") != replayed.public.card_uses_game.get("A017") {
+            return Err("saved A017 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E092") != replayed.public.card_uses_game.get("E092") {
+            return Err("saved E092 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
+            return Err("saved E151 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
         }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
