@@ -44,6 +44,6 @@ PRでは[変更パス別の実行条件](../ci-performance.md)に沿って `CI r
 ## 6. 提出前チェック（頻出指摘）
 
 - 同じカードが main に既に実装されていないか確認する（`git grep -nE '"<ID>"' origin/main -- src`。`src/cards/per_card/` だけで判断しない）。
-- 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` を実装状態に合わせる（別バッチで更新する場合は PR 本文に明記）。
+- 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` を実装状態に合わせる（別バッチで更新する場合は PR 本文に明記）。`tested` への昇格は [カード受入ポリシー](../card-acceptance-policy.md) の条件（Web 本人選択の正準経路の検証を含む）を確認し、状態更新だけを目的に上げない。
 - 表示・操作が必要な効果はレーンBで近似せず §3 に従って分離し、レビュー時の「Web pending 配線」の対象として記録する。
 - 差分を対象カードのみに保ち、生成物・改行コード変更（CRLF 全行置換）・作業ツールの制御ファイルを混ぜない。
