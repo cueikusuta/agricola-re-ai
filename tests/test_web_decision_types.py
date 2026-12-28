@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import scripts.check_web_decision_types as check
 
@@ -242,6 +243,104 @@ class WebDecisionTypesTest(unittest.TestCase):
         root = self.make_tree("", "", extra_files={"src/returning_home.rs": ""})
         with self.assertRaises(ValueError):
             check.check_custom_op_variants(root)
+
+    def test_current_repository_has_no_satisfied_allowlist_entries(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(check.satisfied_allowlist_entries(root), [])
+
+    def test_card_prefixed_decision_type_satisfies_pending_payload_type(self):
+        root = self.make_tree(
+            'json!({"type":"c138_day_laborer_choice"})',
+            "",
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "day_laborer_choice"});',
+            },
+        )
+        self.assertEqual(check.check_pending_payload_types(root), [])
+        self.assertIn("day_laborer_choice", check.referenced_pending_payload_types(root))
+
+    def test_unrelated_longer_decision_type_does_not_satisfy_pending_payload(self):
+        root = self.make_tree(
+            'json!({"type":"bake_bread_optional_exchange"})',
+            "",
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "optional_exchange"});',
+            },
+        )
+        missing = check.check_pending_payload_types(root)
+        self.assertEqual([name for name, _ in missing], ["optional_exchange"])
+
+    def test_satisfied_handled_view_allowlist_entry_is_reported(self):
+        root = self.make_tree(
+            'json!({"type": "known_view"})',
+            'else if(decision.type==="known_view"){}',
+        )
+        with mock.patch.dict(check.UNHANDLED_ALLOWLIST, {"known_view": "test entry"}):
+            self.assertEqual(
+                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                [("UNHANDLED_ALLOWLIST", "known_view")],
+            )
+        self.assertEqual(check.satisfied_allowlist_entries(root), [])
+
+    def test_satisfied_pending_payload_allowlist_entry_is_reported(self):
+        root = self.make_tree(
+            'fn offer() { let _ = "new_custom_pending"; }',
+            "",
+            extra_files={
+                "src/card_events/worker.rs": 'let payload = json!({"type": "new_custom_pending"});',
+            },
+        )
+        with mock.patch.dict(
+            check.UNHANDLED_PENDING_ALLOWLIST, {"new_custom_pending": "test entry"}
+        ):
+            self.assertEqual(
+                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                [("UNHANDLED_PENDING_ALLOWLIST", "new_custom_pending")],
+            )
+
+    def test_satisfied_pending_kind_allowlist_entry_is_reported(self):
+        root = self.make_tree(
+            "fn view() { let _ = PendingKind::Known; }",
+            "",
+            extra_files={"src/pending.rs": "pub enum PendingKind {\n    Known,\n}\n"},
+        )
+        with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, {"Known": "test entry"}):
+            self.assertEqual(
+                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                [("PENDING_KIND_ALLOWLIST", "Known")],
+            )
+
+    def test_satisfied_returning_home_op_allowlist_entry_is_reported(self):
+        root = self.make_tree(
+            "fn view() { let _ = ReturningHomeOp::NewOp; }",
+            "",
+            extra_files={"src/returning_home.rs": "pub enum ReturningHomeOp {\n    NewOp,\n}\n"},
+        )
+        with mock.patch.dict(check.RETURNING_HOME_OP_ALLOWLIST, {"NewOp": "test entry"}):
+            self.assertEqual(
+                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                [("RETURNING_HOME_OP_ALLOWLIST", "NewOp")],
+            )
+
+    def test_satisfied_allowlist_entry_fails_main(self):
+        root = self.make_tree(
+            "fn view() {\n"
+            "    let _ = PendingKind::Known;\n"
+            "    let _ = ReturningHomeOp::Gain;\n"
+            '    let _ = "custom_offer";\n'
+            "}\n",
+            "",
+            extra_files={
+                "src/pending.rs": "pub enum PendingKind {\n    Known,\n}\n",
+                "src/returning_home.rs": "pub enum ReturningHomeOp {\n    Gain,\n}\n",
+                "src/card_events/worker.rs": 'let payload = json!({"type": "custom_offer"});',
+            },
+        )
+        self.assertEqual(check.main(["--root", str(root)]), 0)
+        with mock.patch.dict(
+            check.UNHANDLED_PENDING_ALLOWLIST, {"custom_offer": "test entry"}
+        ):
+            self.assertEqual(check.main(["--root", str(root)]), 1)
 
 
 if __name__ == "__main__":

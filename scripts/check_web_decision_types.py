@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """Check that Web decision types and pending payload types are wired.
 
-This script runs four static, deterministic checks:
+This script runs five static, deterministic checks:
 1. Every pending view "type" emitted by the Web layer has a branch in
    web/index.html. Otherwise the stock Web UI stops with
    "現在のWeb操作ではこの選択を扱えません".
 2. Every JSON "type" literal used by pending/engine source files is mentioned
    in the Web layer (src/web.rs / src/web/*.rs) or explicitly allowlisted.
+   A card-prefixed decision type (`^[a-z][0-9]{3}_<payload>`, e.g.
+   `c138_day_laborer_choice` for the payload `day_laborer_choice`) counts as
+   the payload reference.
 3. Every PendingKind enum variant has a lexical code reference in the Web
    layer or is explicitly allowlisted. This is not a semantic render/submit proof.
 4. Every variant of Custom inner op enums (currently ReturningHomeOp) is
    lexically referenced by the Web layer or explicitly allowlisted.
+5. No allowlist entry is already satisfied by the Web layer. A satisfied entry
+   is dead weight: it makes the unresolved list claim that finished work is
+   still missing, so remove the entry in the PR that wires the path.
 """
 from __future__ import annotations
 
@@ -28,10 +34,7 @@ VIEW_SOURCE_GLOBS = ("src/web/*.rs",)
 SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
-    "apiary_sow": "existing unhandled view",
-    "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "return_stable_for_minor": "D102: existing unhandled view",
     "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
@@ -46,12 +49,9 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "boar_spear_convert": "existing custom pending without a Web view",
     "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "buy_building_resource": "existing custom pending without a Web view",
-    "d093_return_placed_person_home": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
-    "day_laborer_choice": "existing custom pending without a Web view",
     "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
-    "e167_dairy_crier": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
     "harvest_decision_window": "existing pending context without a Web view",
     "harvest_field_optional_exchange": "existing custom pending without a Web view",
@@ -67,8 +67,6 @@ PENDING_KIND_ALLOWLIST = {
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
-    "ChooseAnimalPlacement": "existing pending kind without a Web view",
-    "BuildStable": "existing pending kind without a Web view",
     "Renovate": "existing pending kind without a Web view",
     "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",
@@ -98,6 +96,7 @@ EMITTED_TYPE_RE = re.compile(r'"type"\s*:\s*"([a-z0-9_]+)"')
 DYNAMIC_PLOW_TYPE_RE = re.compile(r'\(\s*"([a-z0-9_]+)"\s*,\s*"[A-Z]\d{3}"')
 CLIENT_TYPE_RE = re.compile(r'decision\??\.type\s*[!=]==?\s*"([a-z0-9_]+)"')
 STRING_LITERAL_RE = re.compile(r'"([a-z0-9_]+)"')
+CARD_PREFIXED_TYPE_RE = re.compile(r"^[a-z][0-9]{3}_")
 
 
 def view_sources(root: Path) -> list[Path]:
@@ -168,8 +167,35 @@ def web_presentation_literals(root: Path) -> set[str]:
     return literals
 
 
+def payload_reference_matches(name: str, literals: set[str]) -> bool:
+    """Whether the Web layer already names a pending payload type.
+
+    The Web layer often exposes a payload through a card-prefixed decision type
+    instead of the raw payload literal: the C138 payload `day_laborer_choice`
+    is presented as `c138_day_laborer_choice` (`src/web/decisions.rs`). Treat a
+    card-prefixed decision type (`^[a-z][0-9]{3}_<payload>`) as a reference so
+    the payload does not stay allowlisted forever. A merely longer name
+    (`bake_bread_optional_exchange` for `optional_exchange`) is not a reference.
+    """
+    suffix = "_" + name
+    return any(
+        literal == name
+        or (literal.endswith(suffix) and CARD_PREFIXED_TYPE_RE.match(literal))
+        for literal in literals
+    )
+
+
+def referenced_pending_payload_types(root: Path) -> set[str]:
+    literals = web_presentation_literals(root)
+    return {
+        name
+        for name in pending_payload_types(root)
+        if payload_reference_matches(name, literals)
+    }
+
+
 def check_pending_payload_types(root: Path) -> list[tuple[str, str]]:
-    referenced = web_presentation_literals(root)
+    referenced = referenced_pending_payload_types(root)
     return [
         (name, location)
         for name, location in sorted(pending_payload_types(root).items())
@@ -325,16 +351,77 @@ def check_pending_kind_variants(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def custom_op_references(root: Path, enum_name: str) -> set[str]:
+    layer = "\n".join(
+        rust_code_mask(path.read_text(encoding="utf-8")) for path in web_layer_sources(root)
+    )
+    return set(re.findall(rf"\b{re.escape(enum_name)}\s*::\s*([A-Za-z0-9_]+)", layer))
+
+
 def check_custom_op_variants(root: Path) -> list[tuple[str, str]]:
-    layer_text = "\n".join(rust_code_mask(path.read_text(encoding="utf-8")) for path in web_layer_sources(root))
     missing: list[tuple[str, str]] = []
     for rel, enum_name in CUSTOM_OP_ENUMS:
-        refs = set(re.findall(rf"\b{re.escape(enum_name)}\s*::\s*([A-Za-z0-9_]+)", layer_text))
+        refs = custom_op_references(root, enum_name)
         allowlist = RETURNING_HOME_OP_ALLOWLIST if enum_name == "ReturningHomeOp" else {}
         for name, location in sorted(enum_variants(root, rel, enum_name).items()):
             if name not in refs and name not in allowlist:
                 missing.append((f"{enum_name}::{name}", location))
     return missing
+
+
+def satisfied_allowlist_entries(root: Path) -> list[tuple[str, str, str]]:
+    """Allowlist entries that the Web layer already satisfies.
+
+    An allowlist entry only suppresses a "no Web reference" report. Once the
+    Web layer references the decision type / pending payload / pending kind /
+    custom op again, the entry is dead weight: it hides that the path is
+    already playable, so the "Web 未配線" backlog keeps listing finished work
+    and duplicate wiring PRs get opened. Report them so the entry is removed
+    in the PR that wires the path (`tests/test_legacy_effect_coverage.py`
+    keeps the same "allowlist must not rot" rule for legacy projections).
+    """
+    satisfied: list[tuple[str, str, str]] = []
+    handled = handled_decision_types(root)
+    for name in sorted(UNHANDLED_ALLOWLIST):
+        if name in handled:
+            satisfied.append(
+                (
+                    "UNHANDLED_ALLOWLIST",
+                    name,
+                    "web/index.html already renders and answers this decision type",
+                )
+            )
+    referenced_payloads = referenced_pending_payload_types(root)
+    for name in sorted(UNHANDLED_PENDING_ALLOWLIST):
+        if name in referenced_payloads:
+            satisfied.append(
+                (
+                    "UNHANDLED_PENDING_ALLOWLIST",
+                    name,
+                    "the Web layer already references this pending payload type",
+                )
+            )
+    kind_refs = pending_kind_references(root)
+    for name in sorted(PENDING_KIND_ALLOWLIST):
+        if name in kind_refs:
+            satisfied.append(
+                (
+                    "PENDING_KIND_ALLOWLIST",
+                    name,
+                    "the Web layer already references this PendingKind variant",
+                )
+            )
+    op_refs = custom_op_references(root, "ReturningHomeOp")
+    for name in sorted(RETURNING_HOME_OP_ALLOWLIST):
+        if name in op_refs:
+            satisfied.append(
+                (
+                    "RETURNING_HOME_OP_ALLOWLIST",
+                    name,
+                    f"the Web layer already references ReturningHomeOp::{name}",
+                )
+            )
+    return satisfied
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,7 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as error:
         print(f"Cannot verify pending enum references: {error}", file=sys.stderr)
         return 1
-    if missing or pending_missing or kind_missing or op_missing:
+    satisfied = satisfied_allowlist_entries(args.root)
+    if missing or pending_missing or kind_missing or op_missing or satisfied:
         if missing:
             print("Web decision types emitted by the server without a web/index.html handler:", file=sys.stderr)
             for name, location in missing:
@@ -380,6 +468,17 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  - {name} ({location})", file=sys.stderr)
             print(
                 "Add a Web view/resolution path, or add the variant to RETURNING_HOME_OP_ALLOWLIST in this script with the unresolved spec record.",
+                file=sys.stderr,
+            )
+        if satisfied:
+            print(
+                "Allowlist entries the Web layer already satisfies:",
+                file=sys.stderr,
+            )
+            for allowlist, name, reason in satisfied:
+                print(f"  - {allowlist}::{name}: {reason}", file=sys.stderr)
+            print(
+                "Remove these entries from the allowlist: the wiring already exists, so keeping the entry makes the unresolved list claim finished work is still missing.",
                 file=sys.stderr,
             )
         return 1
