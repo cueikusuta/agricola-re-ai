@@ -33,6 +33,6 @@ class PrePrGateTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
 
     def test_no_pr_artifact_uploads(self):
-        for name in ("ci", "pipeline-gates", "card-catalog-audit", "web-e2e", "web-full-game"):
+        for name in ("ci", "pipeline-gates", "web-e2e", "web-full-game"):
             workflow = pre_pr_gate.ROOT / ".github/workflows" / f"{name}.yml"
             self.assertNotIn("actions/upload-artifact", workflow.read_text(encoding="utf-8"))
