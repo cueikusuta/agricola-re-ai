@@ -1,23 +1,14 @@
 name: Browser UI E2E + Full Game
 
-# Tiered heavy browser gate: opt-in on PRs with the ci:heavy label, post-merge
-# on main, nightly on main, and manual dispatch. Default PRs keep the lightweight
-# required CI gate only.
+# Tiered heavy browser gate: post-merge on main (web paths), nightly on main,
+# and explicit workflow_dispatch. PRs keep the lightweight required CI gate only;
+# to run this on a PR branch, dispatch it explicitly:
+#   gh workflow run web-e2e.yml --ref <branch>
 # The full-game 14-round check shares the built server and browser setup with
 # the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
-  # Tiered heavy browser gate: opt-in on PRs by label, post-merge on main,
-  # nightly on main, and manual dispatch. Default PRs use the lightweight
-  # required CI gate only.
-  # No paths filter here: ci:heavy must be able to opt in from any PR, and
-  # the job-level label guard keeps non-labelled PR runs skipped.
-  pull_request:
-    # Opt-in only: adding any label fires this trigger, and the job-level guard
-    # runs the heavy check only when ci:heavy is present. `opened`,
-    # `synchronize`, `reopened`, and `ready_for_review` were removed because
-    # every PR push or new PR created a skipped run; to re-run a labelled PR
-    # after new commits, re-add the label or use workflow_dispatch.
-    types: [labeled]
+  # No pull_request trigger: `labeled` still created one skipped run for every
+  # label added to any PR. PR branches opt in explicitly with workflow_dispatch.
   push:
     branches: [main]
     paths:
@@ -36,13 +27,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-e2e-${{ github.event.pull_request.number || github.ref }}
+  group: web-e2e-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   browser-ui:
     name: Browser UI E2E + Full Game
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:heavy') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
