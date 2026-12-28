@@ -121,18 +121,40 @@ mod tests {
     use super::{card_definition, initial_tokens, CARD_ID};
     use crate::card_stack::{CardStackKey, CardStackToken};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, default_registry, CardEffect, CardKind,
-        CardRequirement, CardSet, PostPlayDestination,
+        all_per_card_definitions, card_set_for_game, default_registry, CardDefinition, CardEffect,
+        CardKind, CardRequirement, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, AnimalPlan, Detail};
     use crate::model::{Animal, Config, Game, Good, Player, Space};
-    use crate::pending::{PendingKind, PendingResolution};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    /// Helper occupation dealt into seat 0's hand. It fires in the same After
+    /// phase as B137 on the Vegetable Seeds space, so the engine has to ask for
+    /// the trigger order (`ChooseTriggerOrder`) before either effect resolves.
+    const ORDER_PROBE_CARD: &str = "B137_ORDER_PROBE";
+
+    fn order_probe_definition() -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: ORDER_PROBE_CARD.to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerGain {
+                space: Space::VegetableSeeds,
+                good: Good::Wood,
+                amount: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
 
     /// Build a three-player game whose seat 0 hand contains B137 as the first
     /// occupation. Other hands are filled with the remaining dealt cards so the
     /// game is a normal, fully dealt game rather than a synthetic fixture.
     fn game_with_b137(start_player: usize) -> Game {
-        let set = card_set_for_game(3, true);
+        let mut set = card_set_for_game(3, true);
+        set.definitions.push(order_probe_definition());
         // `CardState::from_hands` requires exactly seven occupations and seven
         // minor improvements per seat, so the B137 hand is filled from the
         // real 3-player pool instead of being handed a synthetic deck.
@@ -141,7 +163,9 @@ mod tests {
             let mut available = set
                 .definitions
                 .iter()
-                .filter(|card| card.kind == kind && card.id != CARD_ID)
+                .filter(|card| {
+                    card.kind == kind && card.id != CARD_ID && card.id != ORDER_PROBE_CARD
+                })
                 .map(|card| card.id.clone());
             for hand in &mut hands {
                 let count = hand
@@ -152,6 +176,19 @@ mod tests {
                 hand.extend(dealt);
             }
         }
+        // Seat 0 needs a second playable occupation for the trigger-order
+        // scenario; the probe replaces one dealt occupation so every hand stays
+        // a legal seven-plus-seven deal.
+        let slot = hands[0]
+            .iter()
+            .position(|id| {
+                id != CARD_ID
+                    && set
+                        .definition(id)
+                        .is_some_and(|card| card.kind == CardKind::Occupation)
+            })
+            .expect("seat 0 keeps a second occupation for the order probe");
+        hands[0][slot] = ORDER_PROBE_CARD.to_owned();
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 3,
@@ -399,5 +436,111 @@ mod tests {
         let tokens = tokens_on_card(&game, CARD_ID);
         assert_eq!(tokens.len(), 3);
         assert!(!tokens.contains(&CardStackToken::Animal(Animal::Boar)));
+    }
+
+    #[test]
+    fn b137_real_trigger_order_resume_and_save_replay_consume_the_token() {
+        let mut game = game_with_b137(0);
+        play_b137(&mut game);
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 4);
+
+        // Round 3: earn food with Day Laborer, then play the order probe
+        // through Lessons and pay its 1-food occupation fee. Other seats take
+        // their own spaces so the turn order comes back to seat 0.
+        advance_to(&mut game, 3);
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("use Day Laborer");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("seat 1 uses Fishing");
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("seat 2 uses Reed Bank");
+        assert_eq!(game.public.active_player, 0);
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: ORDER_PROBE_CARD.to_owned(),
+            },
+        })
+        .expect("play the order probe through Lessons");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == ORDER_PROBE_CARD));
+
+        // Round 11 has the Vegetable Seeds card (round spaces 8-11) face up, so
+        // B137 and the probe both trigger in the After phase.
+        advance_to(&mut game, 11);
+        let vegetables_before = supply(&game.public.players[0], Good::Vegetable);
+        let wood_before = supply(&game.public.players[0], Good::Wood);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::VegetableSeeds,
+                detail: Detail::None,
+            })
+            .expect("use Vegetable Seeds");
+        assert!(
+            matches!(transition, Transition::Paused(_)),
+            "two After-phase triggers must ask for the order, got {transition:?}"
+        );
+
+        let pending = game.pending.clone().expect("an order decision is recorded");
+        let b137_slot = match &pending.kind {
+            PendingKind::ChooseTriggerOrder { triggers, .. } => {
+                assert_eq!(triggers.len(), 2, "B137 and the probe are both offered");
+                triggers
+                    .iter()
+                    .position(|(card, _, _)| card == CARD_ID)
+                    .expect("B137 is one of the offered triggers")
+            }
+            other => panic!("expected ChooseTriggerOrder, got: {other:?}"),
+        };
+
+        // The paused state, including the on-card multiset, must survive the
+        // real save/restore path the web client uses before the resume fires.
+        let json = game.save_json().expect("save the paused game");
+        let mut game = Game::load_json(&json).expect("load the paused game");
+        assert_eq!(
+            tokens_on_card(&game, CARD_ID).len(),
+            4,
+            "the card stack survives save/restore"
+        );
+
+        let mut chosen = vec![b137_slot];
+        chosen.extend((0..2).filter(|slot| *slot != b137_slot));
+        let transition = game
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: chosen,
+            })
+            .expect("resolve the trigger order");
+        assert!(
+            matches!(transition, Transition::Completed),
+            "the resumed chain completes, got {transition:?}"
+        );
+        assert!(!game.has_pending());
+
+        // B137 takes its vegetable token and the ordered sibling effect still
+        // runs after the resume.
+        let tokens = tokens_on_card(&game, CARD_ID);
+        assert_eq!(tokens.len(), 3);
+        assert!(!tokens.contains(&CardStackToken::Good(Good::Vegetable)));
+        assert_eq!(
+            supply(&game.public.players[0], Good::Vegetable),
+            vegetables_before + 2,
+            "the space's vegetable plus B137's vegetable"
+        );
+        assert_eq!(
+            supply(&game.public.players[0], Good::Wood),
+            wood_before + 1,
+            "the second ordered effect still resolves"
+        );
     }
 }

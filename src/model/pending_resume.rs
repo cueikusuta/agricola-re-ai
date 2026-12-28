@@ -656,7 +656,9 @@ impl Game {
             animal_accumulations_mut: None,
             space_extra_goods: None,
             player_count: self.config.players,
-            card_stacks: None,
+            // B137 卸売業者: a token take resolved through the chosen trigger
+            // order must reach the on-card multiset registry.
+            card_stacks: Some(&mut self.public.card_stacks),
         };
 
         let previous_family = ctx.player.family;

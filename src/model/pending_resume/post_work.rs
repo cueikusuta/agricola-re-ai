@@ -893,7 +893,10 @@ impl Game {
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
                         player_count: next.public.players.len(),
-                        card_stacks: None,
+                        // B137 卸売業者: the resumed after-worker scan must see
+                        // the on-card multiset registry, otherwise a token taken
+                        // after a preceding pause would be silently skipped.
+                        card_stacks: Some(&mut next.public.card_stacks),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
