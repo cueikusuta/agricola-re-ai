@@ -110,7 +110,7 @@ jobs:
             --out "results/mass-smoke-shard-${{ matrix.shard }}" "${FLAGS[@]}"
       - name: Preserve shard results, including failure logs
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mass-smoke-shard-${{ matrix.shard }}
           path: results/mass-smoke-shard-${{ matrix.shard }}/
@@ -149,7 +149,7 @@ jobs:
           echo "Cardless game completion and speed only; no winner-rate inference." >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve aggregate
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mass-smoke-aggregate
           path: results/summary.json
