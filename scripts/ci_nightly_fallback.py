@@ -10,15 +10,23 @@ Actions API before the job exits; an unknown or malformed timestamp fails closed
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 
 
 WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml")
+TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45
 VERIFY_POLL_SECONDS = 3
+
+
+def claim_tag_ref(workflow, now):
+    stem = workflow.removesuffix(".yml")
+    day = now.astimezone(timezone.utc).date().isoformat()
+    return f"refs/tags/{TAG_PREFIX}/{stem}/{day}"
 
 
 def parse_timestamp(value):
@@ -76,6 +84,23 @@ def new_dispatched_run(before_ids, runs):
     return None
 
 
+def claim_tag(repo, workflow, now, sha):
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("TARGET_SHA must be a full 40-character commit SHA")
+    ref = claim_tag_ref(workflow, now)
+    command = [
+        "gh", "api", "-X", "POST", f"repos/{repo}/git/refs",
+        "-f", f"ref={ref}", "-f", f"sha={sha}",
+    ]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode == 0:
+        return ref
+    output = f"{result.stdout}\n{result.stderr}".lower()
+    if "already exists" in output:
+        return None
+    raise RuntimeError(f"tag claim failed for {ref}: {output.strip()}")
+
+
 def dispatch(repo, workflow):
     command = ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", "main"]
     return subprocess.run(command, capture_output=True, text=True, check=False)
@@ -97,7 +122,7 @@ def dispatch_and_confirm(repo, workflow, before_ids, timeout_seconds):
         if time.monotonic() >= deadline:
             raise RuntimeError(
                 f"dispatched {workflow}, but the new run was not visible within "
-                f"{timeout_seconds}s"
+                f"{timeout_seconds}s; the claim tag was kept to prevent a duplicate"
             )
         time.sleep(VERIFY_POLL_SECONDS)
 
@@ -106,6 +131,7 @@ def main():
     repo = os.environ.get("GITHUB_REPOSITORY")
     if not repo:
         raise SystemExit("GITHUB_REPOSITORY is required")
+    target_sha = os.environ.get("TARGET_SHA", "")
     now = datetime.now(timezone.utc)
     min_interval = int(os.environ.get("MIN_INTERVAL_SECONDS", DEFAULT_MIN_INTERVAL_SECONDS))
     verify_timeout = int(
@@ -120,8 +146,12 @@ def main():
                 state = latest.get("status") if latest else "missing"
                 print(f"skip {workflow}: latest main run is {state} and within {min_interval}s")
                 continue
+            claim = claim_tag(repo, workflow, now, target_sha)
+            if claim is None:
+                print(f"skip {workflow}: claim tag already exists for today's UTC date")
+                continue
             before_ids = {run.get("databaseId") for run in runs}
-            print(f"dispatch {workflow}: no completed run within {min_interval}s")
+            print(f"dispatch {workflow}: no completed run within {min_interval}s; claimed {claim}")
             dispatch_and_confirm(repo, workflow, before_ids, verify_timeout)
         except (RuntimeError, ValueError, subprocess.CalledProcessError) as error:
             print(f"{workflow}: {error}", file=sys.stderr)

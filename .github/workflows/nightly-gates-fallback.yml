@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 concurrency:
@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 5
     env:
       GITHUB_REPOSITORY: ${{ github.repository }}
+      TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       MIN_INTERVAL_SECONDS: 86400
       VERIFY_TIMEOUT_SECONDS: 45
       GH_TOKEN: ${{ github.token }}

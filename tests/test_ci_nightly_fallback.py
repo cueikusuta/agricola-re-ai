@@ -73,15 +73,29 @@ class NightlyFallbackTests(unittest.TestCase):
             )
         )
 
+    def test_claim_tag_ref_is_utc_daily_and_idempotent(self):
+        self.assertEqual(
+            "refs/tags/ci-nightly-gates/g0-gate/2026-12-28",
+            fallback.claim_tag_ref("g0-gate.yml", self.NOW),
+        )
+        self.assertEqual(
+            "refs/tags/ci-nightly-gates/mode-verification/2026-12-28",
+            fallback.claim_tag_ref("mode-verification.yml", self.NOW),
+        )
+        with self.assertRaises(ValueError):
+            fallback.claim_tag("cueikusuta/agricola-re-ai", "g0-gate.yml", self.NOW, "bad-sha")
+
     def test_workflow_uses_main_rust_ci_and_dispatch_permissions(self):
         content = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn('workflows: ["Rust CI"]', content)
         self.assertIn("branches: [main]", content)
         self.assertIn("types: [completed]", content)
         self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("  contents: write", content)
         self.assertIn("  actions: write", content)
         self.assertIn("github.event.workflow_run.event == 'push'", content)
         self.assertIn("github.event.workflow_run.head_branch == 'main'", content)
+        self.assertIn("TARGET_SHA:", content)
         self.assertIn("MIN_INTERVAL_SECONDS: 86400", content)
         self.assertIn("VERIFY_TIMEOUT_SECONDS: 45", content)
         self.assertNotIn("  schedule:", content)

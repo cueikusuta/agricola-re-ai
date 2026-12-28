@@ -28,7 +28,7 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | Browser UI E2E + Full Game（`web-e2e.yml`） | PR はラベル付与（`labeled`）時のみ（`ci:heavy` があるとき実行）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR では `ci:heavy` があるときだけ実行 | PR トリガーは `labeled` のみ。追加 push 後に再実行するにはラベルを付け直すか `workflow_dispatch`。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
-| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の前回完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch` | 実行しない | `schedule` 不発の代替。`actions: write` を使用 |
+| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
 | Ledger Sync（`ledger-sync.yml`） | main push（限定パス）、6 時間ごと（cron `0 */6 * * *`）、`workflow_run`（Rust CI `ledger-sync/auto`）、`workflow_dispatch` | 実行しない | GitHub App トークンで同期 PR を更新 |
 | Rustfmt autofix（`rustfmt-autofix.yml`） | `workflow_run`（Rust CI の completed）、`workflow_dispatch` | PR イベントでは起動しない | Rust CI 失敗後、同じ HEAD のときだけ整形コミットを作る |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
@@ -104,7 +104,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく E2E スモークと Full Game が同じビルド済みサーバーで起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
 - `web-e2e.yml`のPRトリガーは`labeled`のみにした（2026-12-28）。`opened`・`ready_for_review`に加え、`synchronize`・`reopened`も外した（通常の push ごとに skipped run が作られていたため）。`ci:heavy`はラベル付与の`labeled`で起動する。ラベル付きPRに追加 push した後に重い検証を再実行するには、ラベルを付け直すか `workflow_dispatch` を使う。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。`ci:heavy`を付ける前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
-- main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、前回完了から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される（最後の完了から最大24時間で再実行）。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
+- main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
