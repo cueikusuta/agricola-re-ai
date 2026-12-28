@@ -1,0 +1,74 @@
+name: Ledger Sync Auto Merge
+
+# 台帳の機械同期 PR (ledger-sync/auto) は、status-only の差分と必須チェック成功を
+# 確認できたときだけ自動マージする。構造変更（新しい workflow / 権限追加）なので
+# マージ前にユーザー承認を得る。
+on:
+  workflow_run:
+    workflows:
+      - "Rust CI"
+      - "Pipeline Gates"
+      - "Script test suites"
+      - "Card and player audits"
+      - "BGA Card Spec Contract"
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: ledger-sync-automerge-${{ github.event.workflow_run.head_sha || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_branch == 'ledger-sync/auto' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Merge the verified sync PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          sha="$EVENT_SHA"
+          if [ -z "$sha" ]; then
+            sha="$(gh pr list --repo "$GITHUB_REPOSITORY" --head ledger-sync/auto --state open --limit 1 --json headRefOid --jq '.[].headRefOid')"
+          fi
+          if [ -z "$sha" ]; then
+            echo "no open ledger-sync PR head"
+            exit 0
+          fi
+          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head ledger-sync/auto --state open --json number,headRefOid --jq --arg sha "$sha" '.[] | select(.headRefOid == $sha) | .number' | head -n1)"
+          if [ -z "$pr" ]; then
+            echo "no open ledger-sync PR for $sha"
+            exit 0
+          fi
+          # Only the ledger/spec status-only paths may be auto-merged.
+          unexpected="$(gh pr diff --repo "$GITHUB_REPOSITORY" "$pr" --name-only | grep -v -E '^(data/bga-card-base-ledger\.csv|data/bga-card-specs/[A-E][0-9]{3}\.json)$' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "unexpected paths in sync PR; keep for manual review:"
+            printf '%s\n' "$unexpected"
+            exit 0
+          fi
+          # Fail closed: every required check for this head must be green.
+          if ! gh pr checks --repo "$GITHUB_REPOSITORY" "$pr" --required --fail-fast=false >/dev/null 2>&1; then
+            echo "required checks are not all green for #$pr at $sha"
+            exit 0
+          fi
+          mergeable="$(gh pr view --repo "$GITHUB_REPOSITORY" "$pr" --json mergeable --jq .mergeable)"
+          if [ "$mergeable" != "MERGEABLE" ]; then
+            echo "sync PR #$pr is not mergeable: $mergeable"
+            exit 0
+          fi
+          gh pr merge --repo "$GITHUB_REPOSITORY" "$pr" --squash --match-head-commit "$sha"
