@@ -300,40 +300,46 @@ def _skip_attributed_item(code: str, pos: int) -> int:
     return pos
 
 
+_STRIP_TOKEN = re.compile(r'//|/\*|"|\'|#\[cfg\(test\)\]|r["#]')
+
+
 def strip_cfg_test_and_comments(code: str) -> str:
     """Return Rust source with ``#[cfg(test)]`` items/blocks and comments removed."""
-    n = len(code)
     out: list[str] = []
     i = 0
-    while i < n:
-        ch = code[i]
-        if ch == "/" and i + 1 < n and code[i + 1] == "/":
-            i = _skip_line_comment(code, i)
+    while i < len(code):
+        match = _STRIP_TOKEN.search(code, i)
+        if match is None:
+            out.append(code[i:])
+            break
+        start = match.start()
+        if start > i:
+            out.append(code[i:start])
+        token = match.group(0)
+        if token == "//":
+            i = _skip_line_comment(code, start)
             out.append("\n")
-        elif ch == "/" and i + 1 < n and code[i + 1] == "*":
-            i = _skip_block_comment(code, i)
+        elif token == "/*":
+            i = _skip_block_comment(code, start)
             out.append(" ")
-        elif ch == '"':
-            end = _skip_string(code, i)
-            out.append(code[i:end])
+        elif token == '"':
+            end = _skip_string(code, start)
+            out.append(code[start:end])
             i = end
-        elif ch == "r" and i + 1 < n and code[i + 1] in '#"':
-            raw_end = _skip_raw_string(code, i)
+        elif token == "'":
+            end = _skip_char_or_lifetime(code, start)
+            out.append(code[start:end])
+            i = end
+        elif token.startswith("r"):
+            raw_end = _skip_raw_string(code, start)
             if raw_end is not None:
-                out.append(code[i:raw_end])
+                out.append(code[start:raw_end])
                 i = raw_end
             else:
-                out.append(ch)
-                i += 1
-        elif ch == "'":
-            end = _skip_char_or_lifetime(code, i)
-            out.append(code[i:end])
-            i = end
-        elif ch == "#" and code.startswith("#[cfg(test)]", i):
-            i = _skip_attributed_item(code, i + len("#[cfg(test)]"))
+                out.append(token)
+                i = start + 1
         else:
-            out.append(ch)
-            i += 1
+            i = _skip_attributed_item(code, start + len("#[cfg(test)]"))
     return "".join(out)
 
 
