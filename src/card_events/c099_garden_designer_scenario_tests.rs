@@ -199,8 +199,37 @@ fn c099_resolution(placements: &BTreeMap<usize, u32>) -> PendingResolution {
     }
 }
 
-fn c099_decline() -> PendingResolution {
-    PendingResolution::Custom {
-        payload: serde_json::json!({ "placements": null }),
+),
     }
+}
+
+#[test]
+fn c099_final_harvest_placement_scores_each_field_once() {
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (fields, food_before, bonus_before) = c099_offer(&game);
+    assert!(fields.len() >= 2, "the owner plowed two fields: {fields:?}");
+    assert!(food_before >= 8, "food gathered all game: {food_before}");
+
+    // Contract cases C099-place-seven-food + C099-place-one-food combined:
+    // 7 food on one field (+3) and 1 on another (+1), spending exactly 8.
+    let placements = BTreeMap::from([(fields[0], 7), (fields[1], 1)]);
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
+    assert!(game.public.finished && !game.has_pending());
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Food), food_before - 8);
+    assert_eq!(owner.bonus_points, bonus_before + 4);
+    assert_eq!(owner.garden_designer_food_on_fields, placements);
+
+    // Re-reading the score never pays or charges again.
+    let standings = crate::score::standings_for_game(&game).unwrap();
+    let again = crate::score::standings_for_game(&game).unwrap();
+    assert_eq!(again.scores[0], standings.scores[0]);
 }
