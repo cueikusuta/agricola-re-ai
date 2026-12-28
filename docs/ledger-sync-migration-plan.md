@@ -259,7 +259,7 @@ jobs:
 
 - `sync` ジョブと `wake` ジョブ、GitHub App トークン設定、`ledger-sync/auto` ブランチの自動更新を削除する。
 - 日次チェックが drift を検出した場合は job を失敗させて通知し、自動では PR を作らない。修正は通常の PR で `python3 scripts/sync_card_ledger.py --cards <ID>` を実行して行う。検出時の修復担当は T3 統合担当（またはその時点の台帳 owner）とし、Tracking Issue を起票して通常PRで解消する。
-- このリポジトリでは `schedule` が発火しないため、`nightly-gates-fallback.yml`（main の Rust CI 完了を workflow_run で受ける）の `ci_nightly_fallback.py` の対象に `ledger-daily-check.yml` を追加し、24時間ガードで `workflow_dispatch` する。これは厳密な壁時計の日次ではなく「main の Rust CI 完了時の24時間間隔チェック」であり、main の push が24時間以上なければ実行されない。停止後は T3 統合担当（または Captain）が定期的に workflow_dispatch で発火と rc を確認し、未発火時は手動 dispatch する。dispatch は legacy push run ではなく workflow_dispatch run のみを24時間判定に使う。
+- このリポジトリでは `schedule` が発火しないため、`nightly-gates-fallback.yml`（main の Rust CI 完了を workflow_run で受ける）の `ci_nightly_fallback.py` の対象に `ledger-daily-check.yml` を追加し、24時間ガードで `workflow_dispatch` する。これは厳密な壁時計の日次ではなく「main の Rust CI 完了時の24時間間隔チェック」であり、main の push が24時間以上なければ実行されない。停止後は T3 統合担当（または Captain）が定期的に workflow_dispatch で発火と rc を確認し、未発火時は手動 dispatch する。24時間判定は新 `ledger-daily-check.yml` の `workflow_dispatch` と `schedule` run を対象にし、旧 push run は含めない。
 - 既存の `ledger-sync/auto` ブランチ・PR は削除しない。停止後も誰も更新しなくなるため、open のままなら監査対象として扱う。
 
 ### 4.3 影響の見積もり
