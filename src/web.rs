@@ -2184,6 +2184,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if b026_fences(decision, 0) {
         return Some(b026_view(game, id));
     }
+    if e015_fences(decision, 0) {
+        return Some(e015_view(game, id));
+    }
     if decision.is_c147_d164_cattle_order() {
         let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
             return None;
@@ -2423,6 +2426,7 @@ impl Session {
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("b026_fences") => b026_answer(input, *id)?,
+            Some("e015_stone_fences") => e015_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
@@ -3086,6 +3090,45 @@ fn b026_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
         Some(detail)
     };
     Ok(PendingResolution::AfterWorkerBuildFencesReplacement { detail })
+}
+
+// E015 釘入れかご (Nail Basket): after the owner uses a printed wood
+// accumulation space, they may pay 1 stone from supply onto that space and
+// take a Build Fences action (`PendingKind::AfterWorkerPlaceStoneBuildFences`).
+// The view reuses the ordinary fencing editor (the fence hints of the Build
+// Fences work action); the answer is a `Detail::Fence` / `FenceDetailed`
+// (optionally cost-substituted) that builds, or `null` to decline the printed
+// "may". The stone is paid by the resolution, not by the Web answer.
+fn e015_fences(pending: &PendingDecision, player: usize) -> bool {
+    pending.player == player
+        && matches!(&pending.kind, PendingKind::AfterWorkerPlaceStoneBuildFences {
+            source_card, ..
+        } if source_card == "E015")
+}
+
+fn e015_view(game: &Game, id: u64) -> Value {
+    json!({"type":"e015_stone_fences", "player":0, "source_card":"E015", "decision_id":id,
+        "hints":Game::fence_hints_for_payer(&game.public.players[0])})
+}
+
+fn e015_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
+        return Err("現在の釘入れかごの選択ではありません".into());
+    }
+    let value = input
+        .get("detail")
+        .ok_or("柵を建てるか、辞退してください")?;
+    let detail = if value.is_null() {
+        None
+    } else {
+        let detail = serde_json::from_value::<Detail>(value.clone())
+            .map_err(|_| "柵を建てる牧場の持ち方が不正です")?;
+        if !crate::cards::per_card_generated::c016::is_fencing_detail(&detail) {
+            return Err("柵を建てる牧場を指定してください".into());
+        }
+        Some(detail)
+    };
+    Ok(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail })
 }
 
 // Native C147 offers exactly one animal of the market species. Generate
@@ -4443,6 +4486,7 @@ impl Session {
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
                 _ if b026_fences(pending, 0) => b026_view(&self.game, pending.id),
+                _ if e015_fences(pending, 0) => e015_view(&self.game, pending.id),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c022_offer() =>
                 {
@@ -7754,6 +7798,7 @@ impl Session {
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
+            _ if e015_fences(pending, 0) => e015_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
