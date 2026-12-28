@@ -802,12 +802,19 @@ impl Game {
         // knife, B130, ...). The child's own continuation stays
         // untouched, and the PostWork decision's resolution is recorded
         // together with this return.
-        if matches!(
-            transition,
-            Transition::Paused(ref child)
-                if child.continuation.is_post_work()
-                    && child.context.get(crate::pending::QUEUED_ON_PLAY_CHOICES_KEY).is_none()
-        ) {
+        if !queued_handed_off
+            && matches!(
+                transition,
+                Transition::Paused(ref child)
+                    if matches!(
+                        child.continuation,
+                        crate::pending::Continuation::PostWork { .. }
+                    ) && child
+                        .context
+                        .get(crate::pending::QUEUED_ON_PLAY_CHOICES_KEY)
+                        .is_none()
+            )
+        {
             let still_pending = match self.validated_queued_on_play_choices(&pending) {
                 Ok(entries) => entries,
                 Err(error) => {

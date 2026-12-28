@@ -1247,28 +1247,26 @@ impl Game {
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
                 Space::Fencing => {
-                    checked_placement_payer(&self.card_set.definitions, me, &self.public, Some(s))
-                        .is_some_and(|payer| can_fence(&payer))
+                    any_placement_payer(&self.card_set.definitions, me, &self.public, s, can_fence)
                 }
                 Space::GrainUtilization => {
-                    let payer = round_space_payer(s);
-                    can_sow(&payer)
-                        || can_bake_registered(&self.card_set, &payer)
-                        || self.can_unlock_bake_before_work(self.public.active_player)
-                        || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
+                    round_space_payers(s).iter().any(|payer| {
+                        can_sow(payer)
+                            || can_bake_registered(&self.card_set, payer)
+                            || (me.played_cards.iter().any(|id| id == "B026") && can_fence(payer))
+                    }) || self.can_unlock_bake_before_work(self.public.active_player)
                 }
-                Space::MajorImprovement => {
-                    let payer = round_space_payer(s);
+                Space::MajorImprovement => round_space_payers(s).iter().any(|payer| {
                     can_buy(
                         &self.card_set.definitions,
-                        &payer,
+                        payer,
                         &self.public.improvement_market,
                     ) || crate::cards::per_card_generated::e123::can_buy_major_with_stack(
                         &self.card_set.definitions,
-                        &payer,
+                        payer,
                         &self.public,
-                    ) || minor_affordable(&payer)
-                }
+                    ) || minor_affordable(payer)
+                }),
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
                         && crate::cards::can_play_in_context(
@@ -6047,6 +6045,11 @@ pub(crate) mod action_grant_tests {
 
     pub fn roundtrip(initial: Game, game: &Game) {
         let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        replay(initial, game);
+    }
+}
+Game::load_json(&game.save_json().unwrap()).unwrap();
         assert_eq!(loaded.state_hash(), game.state_hash());
         replay(initial, game);
     }
