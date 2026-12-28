@@ -310,7 +310,7 @@
 
 ### 6.2 D-2 統一コスト解決パイプラインと `CostContext`（P0）
 
-すべての支払い経路（進歩・職業・部屋・厩・柵・改築・カード駆動建設）が共有する**単一の純関数パイプライン**を提案する（`src/cost.rs` 新設または `src/engine/cost.rs`）。
+すべての支払い経路（進歩・職業・部屋・厩・柵・改築・カード駆動建設）が共有する**単一の純関数パイプライン**を提案する（新設するコスト解決モジュール）。
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

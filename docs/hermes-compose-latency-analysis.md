@@ -13,7 +13,7 @@
 
 | 資料 | URL / 参照先 | 取得日時（JST） | 資料内の基準時刻（JST） |
 |---|---|---|---|
-| 設計文書（PR #670 案D） | https://github.com/cueikusuta/agricola-re-ai/pull/670 (`docs/hermes-low-lv-composition-design.md`, OPEN・未マージ) | 2026-12-08 04:10 | — |
+| 設計文書（PR #670 案D） | https://github.com/cueikusuta/agricola-re-ai/pull/670 (設計文書、OPEN・未マージ) | 2026-12-08 04:10 | — |
 | 稼働状態（`status.json`） | https://gist.githubusercontent.com/cueikusuta/bd8d5a1f3ab434fd6b4cf78898887591/raw/status.json | 2026-12-08 04:09:58 | `2026-12-08 04:09:16 JST` (`updated_epoch=1796670556`) |
 | 日次報告（`report.md`） | https://gist.githubusercontent.com/cueikusuta/bd8d5a1f3ab434fd6b4cf78898887591/raw/report.md | 2026-12-08 04:09:58 | `2026-12-08 00:00:20 JST` (`as_of_epoch=1796655620`) |
 
