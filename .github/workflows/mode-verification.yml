@@ -60,9 +60,9 @@ jobs:
         players: [2, 3, 4]
         extra: [false, true]
     env:
-      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
+      SEEDS: ${{ inputs.seeds }}
+      SEED_START: ${{ inputs.seed_start }}
+      POLICY: ${{ inputs.policy }}
       PLAYERS: ${{ matrix.players }}
       EXTRA: ${{ matrix.extra }}
     steps:
@@ -103,9 +103,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
+      SEEDS: ${{ inputs.seeds }}
+      SEED_START: ${{ inputs.seed_start }}
+      POLICY: ${{ inputs.policy }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
