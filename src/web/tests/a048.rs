@@ -201,7 +201,10 @@ fn a048_web_optional_exchange_nonfinal_and_final_harvest_with_replay() {
                     .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
                     .unwrap();
                 assert_eq!(branch.game.public.round, 5);
-                assert_eq!(branch.game.public.players[0].supply.wood, 5 - u32::from(exchange));
+                assert_eq!(
+                    branch.game.public.players[0].supply.wood,
+                    5 - u32::from(exchange)
+                );
             } else {
                 assert_eq!(
                     branch.game.public.players[0].supply.wood,

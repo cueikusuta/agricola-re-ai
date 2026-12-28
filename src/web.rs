@@ -1339,9 +1339,10 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_after_bake_bread_optional_exchange(choice, space);
     }
-    if game.pending().is_some_and(|p| {
-        a048_exchange_pending(p, 0) || cpu_a048_exchange_default(p).is_some()
-    }) {
+    if game
+        .pending()
+        .is_some_and(|p| a048_exchange_pending(p, 0) || cpu_a048_exchange_default(p).is_some())
+    {
         return game.preview_resume_a048_exchange(choice, space);
     }
     if game.pending().is_some_and(|p| b026_fences(p, p.player)) {
