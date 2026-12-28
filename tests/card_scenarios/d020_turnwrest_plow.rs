@@ -252,3 +252,142 @@ fn d020_partial_consumption_when_only_one_tile_remains() {
         "second Farmland use only plows base field (no tiles left)"
     );
 }
+
+#[test]
+fn d020_real_late_farm_keeps_the_tile_without_a_legal_site() {
+    use agricola_re_ai::cards::{card_set_for_game, CardKind};
+    use agricola_re_ai::engine::Action;
+    use agricola_re_ai::model::{Config, Game};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["A111", "B121", "D020"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 20,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    // Fill eleven actual fields using one standard Farmland action per
+    // round; obtain D020's prerequisites and wood through normal work.
+    for round in 1..=11 {
+        assert_eq!(game.public.round, round);
+        if round == 11 {
+            // In the third branch, three empty sites remain: the ordinary
+            // field and both of D020's extra tiles must all be constructed.
+            let mut two = game.clone();
+            work(
+                &mut two,
+                0,
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D020".into(),
+                },
+            );
+            assert_eq!(two.public.card_accumulations[&0]["D020"][&Good::Food], 2);
+            work(&mut two, 1, Space::ClayPit, Detail::None);
+            let cell = two.detail_hints(Space::Farmland).plow_cells[0];
+            work(&mut two, 0, Space::Farmland, Detail::Plow { cell });
+            assert_eq!(two.public.players[0].farm_fields(), 13);
+            assert!(two
+                .public
+                .card_accumulations
+                .get(&0)
+                .is_none_or(|cards| !cards.contains_key("D020")));
+            let saved = two.save_json().unwrap();
+            assert_eq!(Game::load_json(&saved).unwrap().public, two.public);
+        }
+        match round {
+            1 | 2 => work(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: if round == 1 { "A111" } else { "B121" }.into(),
+                },
+            ),
+            3 => work(&mut game, 0, Space::Forest, Detail::None),
+            _ => work(&mut game, 0, Space::Fishing, Detail::None),
+        }
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        assert_eq!(game.public.players[0].farm_fields(), usize::from(round));
+    }
+    assert_eq!(game.public.round, 12);
+    // A second genuine branch plays D020 only after the twelfth field.
+    // Its next Farmland fills the last site, so neither card tile may leave.
+    let mut no_room = game.clone();
+    let cell = no_room.detail_hints(Space::Farmland).plow_cells[0];
+    work(&mut no_room, 0, Space::Farmland, Detail::Plow { cell });
+    work(&mut no_room, 1, Space::ClayPit, Detail::None);
+    work(
+        &mut no_room,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "D020".into(),
+        },
+    );
+    work(&mut no_room, 1, Space::GrainSeeds, Detail::None);
+    assert_eq!(no_room.public.round, 13);
+    let cell = no_room.detail_hints(Space::Farmland).plow_cells[0];
+    work(&mut no_room, 0, Space::Farmland, Detail::Plow { cell });
+    assert_eq!(no_room.public.players[0].farm_fields(), 13);
+    assert_eq!(
+        no_room.public.card_accumulations[&0]["D020"][&Good::Food],
+        2
+    );
+    assert_eq!(
+        Game::load_json(&no_room.save_json().unwrap())
+            .unwrap()
+            .public,
+        no_room.public
+    );
+
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "D020".into(),
+        },
+    );
+    assert_eq!(game.public.card_accumulations[&0]["D020"][&Good::Food], 2);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    let cell = game.detail_hints(Space::Farmland).plow_cells[0];
+    work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+    assert_eq!(game.public.players[0].farm_fields(), 13);
+    assert_eq!(game.public.card_accumulations[&0]["D020"][&Good::Food], 1);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+}

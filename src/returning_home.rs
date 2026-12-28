@@ -2888,6 +2888,15 @@ pub fn apply_returning_home_resolution(
                 let before_family = game.public.players[effect.owner].family;
                 apply_extra_action(&mut game.public, effect.owner, action)?;
                 crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
+                if let ExtraHomeAction::ReturnStable { gain_goods, .. } = action {
+                    let grain = gain_goods.get(&Good::Grain).copied().unwrap_or(0);
+                    crate::card_events::settle_game_grain_receipt(
+                        game,
+                        effect.owner,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
             }
             if let Some((space, ws_effect)) = &opt.workerless_space {
                 apply_workerless_space_use(

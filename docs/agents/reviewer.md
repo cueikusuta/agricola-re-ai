@@ -77,6 +77,6 @@ batch4〜16 の独立レビューで繰り返した指摘の分類。該当す�
 
 - **到達性**: 新しい pending・任意アクション・フラグを追加したら、`src/web.rs` と `web/index.html` の提示・回答分岐、`src/policy.rs`／`src/web.rs` の生成元まで確認し、「Web pending 配線」欄に記録する。新規カード起因の未配線は P1、語彙全体の既存ギャップは P2。
 - **重複・実装済み**: 対象カードは `git grep -nE '"<ID>"' origin/main -- src` で確認する（`src/cards/per_card/` だけで判断しない。`band_*.rs` の `card("ID", ...)` もある）。`gh pr diff` が空、または `Supersedes`/`Replaces` 元が main にマージ済みなら重複として不合格・クローズ推奨。
-- **台帳・仕様の同期**: 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` が実装と一致するかを確認する。上限・併用・トリガーは spec の notes と PR テストの期待値を並べて照合する（例: `max_uses_per_action` と「2穀物→12食料」の矛盾）。
+- **台帳・仕様の同期**: 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` が実装と一致するかを確認する。上限・併用・トリガーは spec の notes と PR テストの期待値を並べて照合する（例: `max_uses_per_action` と「2穀物→12食料」の矛盾）。`implemented`→`tested` の昇格は [カード受入ポリシー](../card-acceptance-policy.md) を確認する。本人選択を伴うカードは、Web 本人選択の正準経路（`src/web.rs` のビュー、`web/index.html` の描画・回答、実決済、受諾／辞退・誤所有者拒否・保存再演のテスト）が揃っていなければ不合格とするか、そのカードを昇格対象から除外する。
 - **差分の純度**: 生成物（`docs/card-implementation-diff.*`, `data/card-effect-meta.json`）は必要最小限か、スコープ外ファイル・ツール制御ファイル（`.elb-decision.json`, `.lb-stop.json`）・CRLF 全行置換が混入していないかを確認する。
 - **ブランチ鮮度**: CONFLICTING の PR は合格でも「解消コミット後に再レビュー・最新HEADの CI」を条件として記録する。
