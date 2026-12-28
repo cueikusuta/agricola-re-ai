@@ -1,7 +1,7 @@
 # M9 実ブラウザ受入：4人戦14ラウンド（Issue #92）
 
 更新: 2026-11-08。**APIテストではなく、Chromium上の描画済みコントロールだけ**で操作した結果である。
-`tests/e2e/full-game.cjs` を `.github/workflows/web-full-game.yml`（手動実行・PRの当該ファイル変更時）で走らせる。
+`tests/e2e/full-game.cjs` を `.github/workflows/web-full-game.yml`（mainのnightly schedule、手動実行、`ci:heavy`ラベルを付けたPRの当該ファイル変更時）で走らせる。
 通常CIの60秒ゲートとは分離したままにする。
 
 ## 1. 対象モードと前提

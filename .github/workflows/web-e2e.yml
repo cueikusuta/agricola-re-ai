@@ -1,12 +1,19 @@
 name: Browser UI E2E
 
-# This is deliberately separate from the mandatory Rust CI until the runtime
-# is measured and the 60-second target can be preserved.
+# Tiered heavy browser gate: opt-in on PRs with the ci:heavy label, post-merge
+# on main, nightly on main, and manual dispatch. Default PRs keep the lightweight
+# required CI gate only.
 on:
-  workflow_dispatch:
+  # Tiered heavy browser gate: opt-in on PRs by label, post-merge on main,
+  # nightly on main, and manual dispatch. Default PRs use the lightweight
+  # required CI gate only.
+  # No paths filter here: ci:heavy must be able to opt in from any PR, and
+  # the job-level label guard keeps non-labelled PR runs skipped.
   pull_request:
+    types: [opened, labeled, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
     paths:
-      # Exercise the actual browser when either UI markup or its Web API changes.
       - 'web/**'
       - 'src/web.rs'
       - 'src/web/**'
@@ -14,6 +21,9 @@ on:
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +34,7 @@ concurrency:
 
 jobs:
   browser-smoke:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:heavy') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

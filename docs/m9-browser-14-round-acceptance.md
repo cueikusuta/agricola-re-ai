@@ -6,7 +6,7 @@
 
 ## 1. 位置付け
 
-`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ジョブで、`web-full-game.yml` が `tests/e2e/full-game.cjs` の変更時に自動実行される。
+`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ジョブで、`web-full-game.yml` が `tests/e2e/full-game.cjs` の変更を含むmainのnightly schedule、手動実行、または`ci:heavy`ラベルを付けたPRで実行される。
 
 ## 2. 既存からの拡張点
 

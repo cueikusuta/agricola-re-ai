@@ -1,13 +1,18 @@
 name: Browser UI Full Game
 
-# M9 Issue #92 is intentionally separated from the required, short smoke gate.
+# Tiered heavy browser gate (M9 Issue #92): opt-in on PRs with the ci:heavy
+# label, nightly on main, and manual dispatch. Default PRs keep the lightweight
+# required CI gate only.
 on:
-  workflow_dispatch:
+  # Tiered heavy browser gate: opt-in on PRs by label, nightly on main, and
+  # manual dispatch. Default PRs do not run the 14-round browser suite.
+  # No paths filter here: ci:heavy must be able to opt in from any PR, and
+  # the job-level label guard keeps non-labelled PR runs skipped.
   pull_request:
-    paths:
-      - 'tests/e2e/full-game.cjs'
-      - 'web/index.html' # UI behavior changes must also preserve all 14 rounds
-      - '.github/workflows/web-full-game.yml'
+    types: [opened, labeled, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '15 19 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,6 +23,7 @@ concurrency:
 
 jobs:
   browser-full-game:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:heavy') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
