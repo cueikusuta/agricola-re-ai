@@ -65,7 +65,8 @@ fn organic_c019_deal() -> (Game, Config, CardSet, Vec<Vec<String>>) {
             cards.push("C019".to_owned());
             cards.extend(minors[0..6].iter().cloned());
         } else {
-            cards.extend(minors[(seat - 1) * 7..seat * 7].iter().cloned());
+            let start = 6 + (seat - 1) * 7;
+            cards.extend(minors[start..start + 7].iter().cloned());
         }
         cards
     };
