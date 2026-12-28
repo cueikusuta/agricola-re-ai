@@ -437,8 +437,7 @@ fn immediate_e069_game(extra_cards: &[&str], seed: u64) -> Game {
 #[test]
 fn e069_immediate_field_phase_e025_offers_optional_plow_and_replays() {
     use agricola_re_ai::model::HARVEST_ROUNDS;
-    use agricola_re_ai::pending::{PendingKind, PendingResolution};
-    use agricola_re_ai::Transition;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
     let mut game = immediate_e069_game(&["E025"], 23861);
     let policy = MelonPlow {
@@ -640,8 +639,7 @@ fn e069_immediate_field_phase_e025_offers_optional_plow_and_replays() {
 #[test]
 fn e069_and_e070_simultaneous_c072_immediate_field_phase_chains_all_three_and_replays() {
     use agricola_re_ai::model::HARVEST_ROUNDS;
-    use agricola_re_ai::pending::{PendingKind, PendingResolution};
-    use agricola_re_ai::Transition;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
     let mut game = immediate_e069_game(&["E070", "C072"], 23862);
     let policy = MelonPlow {

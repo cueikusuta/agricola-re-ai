@@ -583,8 +583,7 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
 /// intact; save/reload/replay matches byte-for-byte state.
 #[test]
 fn e070_immediate_field_phase_e025_offers_accept_decline_and_replays() {
-    use agricola_re_ai::pending::{PendingKind, PendingResolution};
-    use agricola_re_ai::Transition;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
     let mut game = prepare_immediate_e070_turn("E025", 7281);
     let veg_before = game.public.players[0].supply.vegetable;
@@ -654,8 +653,7 @@ fn e070_immediate_field_phase_e025_offers_accept_decline_and_replays() {
 /// action, with full save/replay equivalence.
 #[test]
 fn e070_immediate_field_phase_c072_chains_into_improvement_action_and_replays() {
-    use agricola_re_ai::pending::{PendingKind, PendingResolution};
-    use agricola_re_ai::Transition;
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
 
     let mut game = prepare_immediate_e070_turn("C072", 7282);
     let veg_before = game.public.players[0].supply.vegetable;
