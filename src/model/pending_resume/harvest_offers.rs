@@ -116,6 +116,83 @@ impl Game {
         self.dispatch_after_sow_with_payload(owner, sow_payload)
     }
 
+    pub(super) fn apply_d115_sow_offer(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload,
+        choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice,
+        sites: &[usize],
+    ) -> Result<(), String> {
+        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+        if choice == HarvestDecisionChoice::Decline {
+            return self.apply_d115_sow_plantings(pending, None);
+        }
+        let plantings: Vec<_> = sites
+            .iter()
+            .map(|site| {
+                payload
+                    .valid_sow_plantings
+                    .iter()
+                    .find(|planting| planting.cell == *site)
+                    .cloned()
+                    .ok_or("chosen sow site was not offered by the harvest decision")
+            })
+            .collect::<std::result::Result<_, _>>()?;
+        self.apply_d115_sow_plantings(pending, Some(&plantings))
+    }
+
+    /// D115 Fodder Planter (飼い葉の栽培人): sow crops into at most
+    /// `max_fields` (accommodated newborns gained this breeding phase) empty
+    /// fields under normal crop-sowing rules. Dispatches `after_sow` with
+    /// `is_unconditional_sow_action = false` (matches D003/E023/C071).
+    pub(super) fn apply_d115_sow_plantings(
+        &mut self,
+        pending: &PendingDecision,
+        plantings: Option<&[crate::engine::Plant]>,
+    ) -> Result<(), String> {
+        let (max_fields, offered) = pending
+            .d115_sow_offer()
+            .ok_or("D115 sow requires its breeding-phase harvest offer")?;
+        if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+            if window.round == self.public.round)
+        {
+            return Err("D115 sow offer is from another round".into());
+        }
+        let owner = pending.player;
+        let player = self.public.players.get(owner).ok_or("invalid D115 owner")?;
+        if self.card_set.definition("D115").is_none()
+            || !player.played_cards.iter().any(|id| id == "D115")
+            || player.c108_next_harvest_skip.armed
+        {
+            return Err("D115 sow requires the played D115 owner".into());
+        }
+        let Some(plantings) = plantings else {
+            return Ok(());
+        };
+        if plantings.is_empty() {
+            return Ok(());
+        }
+        if plantings.len() > max_fields {
+            return Err(
+                "D115 allows sowing at most 1 field per accommodated newborn animal".into(),
+            );
+        }
+        let mut seen_cells = std::collections::BTreeSet::new();
+        for planting in plantings {
+            if !seen_cells.insert(planting.cell) {
+                return Err("D115 cannot sow the same field twice".into());
+            }
+            if !offered.contains(planting) {
+                return Err("chosen sow planting was not offered by the harvest decision".into());
+            }
+        }
+        crate::engine::sow(&mut self.public.players[owner], plantings)?;
+        let player = &self.public.players[owner];
+        let sow_payload =
+            crate::sow_hooks::SowPayload::from_plantings(player, None, false, plantings, &[]);
+        self.dispatch_after_sow_with_payload(owner, sow_payload)
+    }
+
     pub(super) fn apply_harvest_breeding_buy_offer(
         &mut self,
         pending: &PendingDecision,

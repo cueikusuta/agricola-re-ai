@@ -1659,6 +1659,79 @@ impl PendingDecision {
         Ok(plantings)
     }
 
+    /// D115 Fodder Planter (飼い葉の栽培人) breeding-phase sow offer: returns
+    /// `(max_fields, valid_sow_plantings)` where `max_fields` is the number of
+    /// accommodated newborns actually gained in this breeding phase.
+    pub(crate) fn d115_sow_offer(&self) -> Option<(usize, &[crate::engine::Plant])> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        let Continuation::HarvestWindow(window) = &self.continuation else {
+            return None;
+        };
+        if window.paused_stage != HarvestSubStage::BreedingPhase {
+            return None;
+        }
+        let max_fields = window
+            .breeding
+            .get(self.player)
+            .map(crate::cards::per_card_generated::d115::kept_newborns)
+            .unwrap_or(0);
+        if max_fields == 0 {
+            return None;
+        }
+        match &self.kind {
+            PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "D115"
+                    && payload.offer.player == self.player
+                    && payload.offer.stage == HarvestSubStage::BreedingPhase
+                    && payload.offer.optional
+                    && payload.offer.follow_up == Some(HarvestFollowUpAction::Sow) =>
+            {
+                Some((max_fields, &payload.valid_sow_plantings))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn d115_sow_options(&self) -> Option<&[crate::engine::Plant]> {
+        self.d115_sow_offer().map(|(_, options)| options)
+    }
+
+    /// Decode the exact D115 owner answer against its frozen quote and
+    /// accommodated-newborn field cap.
+    pub(crate) fn d115_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let (max_fields, options) = self.d115_sow_offer().ok_or("D115 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("D115 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if let Some(selected) = &plantings {
+            if selected.len() > max_fields {
+                return Err(
+                    "D115 allows sowing at most 1 field per accommodated newborn animal".into(),
+                );
+            }
+            let mut seen_cells = std::collections::BTreeSet::new();
+            for planting in selected {
+                if !seen_cells.insert(planting.cell) {
+                    return Err("D115 cannot sow the same field twice".into());
+                }
+                if !options.contains(planting) {
+                    return Err(
+                        "chosen sow planting was not offered by the harvest decision".into(),
+                    );
+                }
+            }
+        }
+        Ok(plantings)
+    }
+
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         matches!(&self.continuation, Continuation::HarvestWindow(window)
@@ -2611,6 +2684,11 @@ impl PendingDecision {
             {
                 self.c071_sow_selection(payload).map(|_| ())
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.d115_sow_options().is_some() =>
+            {
+                self.d115_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
@@ -2723,7 +2801,24 @@ impl PendingDecision {
                         return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(HarvestFollowUpAction::Sow) => {
-                        // C071: every chosen site must be an offered planting cell.
+                        // C071 / D115: every chosen site must be an offered planting cell.
+                        if payload.offer.card_id == "D115" {
+                            let (max_fields, _) = self
+                                .d115_sow_offer()
+                                .ok_or("D115 sow offer requires accommodated newborns")?;
+                            if sites.len() > max_fields {
+                                return Err(
+                                    "D115 allows sowing at most 1 field per accommodated newborn animal"
+                                        .into(),
+                                );
+                            }
+                            let mut seen = std::collections::BTreeSet::new();
+                            for site in sites {
+                                if !seen.insert(*site) {
+                                    return Err("D115 cannot sow the same field twice".into());
+                                }
+                            }
+                        }
                         for site in sites {
                             if !valid_sow_plantings.iter().any(|p| &p.cell == site) {
                                 return Err(

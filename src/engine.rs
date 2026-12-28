@@ -3984,7 +3984,8 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
-                        || pending.c071_sow_options().is_some())
+                        || pending.c071_sow_options().is_some()
+                        || pending.d115_sow_options().is_some())
                 {
                     return Ok(current);
                 }
@@ -4062,6 +4063,7 @@ impl Game {
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || pending.c071_sow_options().is_some()
+                    || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
                     || (pending.player == 0
                         && matches!(

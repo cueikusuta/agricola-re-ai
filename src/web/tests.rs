@@ -13962,3 +13962,314 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+fn d115_real_r7_before_last_worker(owner: usize) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    let opponent = 1 - owner;
+    let mut set = card_set_for_game(2, true);
+    set.definitions.sort_by_key(|card| card.id != "D115");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for seat in [owner, opponent] {
+            hands[seat].extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3254,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        owner,
+    )
+    .unwrap();
+    let mut sheep_taken = false;
+    let mut grain_taken = 0usize;
+    let mut fields_plowed = 0usize;
+    let mut stables_built = false;
+    let mut d115_played = false;
+    while !(game.public.round == 7 && game.public.workers_placed.iter().sum::<u8>() == 3) {
+        let active = game.public.active_player;
+        let used = &game.public.used;
+        let action = if active == owner {
+            let sheep_stock = game
+                .public
+                .animal_accumulations
+                .get(&Space::SheepMarket)
+                .copied()
+                .unwrap_or(0);
+            if !d115_played && !used.contains(&Space::Lessons) {
+                d115_played = true;
+                Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "D115".into(),
+                    },
+                }
+            } else if game.public.players[owner].supply.food < 5
+                && !used.contains(&Space::DayLaborer)
+            {
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                }
+            } else if !stables_built
+                && game.public.players[owner].supply.wood >= 6
+                && !used.contains(&Space::FarmExpansion)
+            {
+                stables_built = true;
+                Action {
+                    space: Space::FarmExpansion,
+                    detail: Detail::Build {
+                        rooms: vec![],
+                        stables: vec![12, 13, 14],
+                    },
+                }
+            } else if !sheep_taken
+                && stables_built
+                && game.public.round >= 5
+                && sheep_stock >= 2
+                && !used.contains(&Space::SheepMarket)
+            {
+                sheep_taken = true;
+                let mut take = AnimalPlan::discard_all(Animal::Sheep, sheep_stock - 2);
+                take.to_stables = vec![12, 13];
+                Action {
+                    space: Space::SheepMarket,
+                    detail: Detail::Animals(take),
+                }
+            } else if fields_plowed < 2 && !used.contains(&Space::Farmland) {
+                let cell =
+                    crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[owner])[0];
+                fields_plowed += 1;
+                Action {
+                    space: Space::Farmland,
+                    detail: Detail::Plow { cell },
+                }
+            } else if grain_taken < 2 && !used.contains(&Space::GrainSeeds) {
+                grain_taken += 1;
+                Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                }
+            } else if !stables_built && !used.contains(&Space::Forest) {
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                }
+            } else if !used.contains(&Space::Fishing) {
+                Action {
+                    space: Space::Fishing,
+                    detail: Detail::None,
+                }
+            } else if !used.contains(&Space::DayLaborer) {
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                }
+            } else {
+                Action {
+                    space: Space::ReedBank,
+                    detail: Detail::None,
+                }
+            }
+        } else if !used.contains(&Space::Fishing) {
+            Action {
+                space: Space::Fishing,
+                detail: Detail::None,
+            }
+        } else if !used.contains(&Space::ClayPit) {
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            }
+        } else if !used.contains(&Space::ReedBank) {
+            Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            }
+        } else {
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            }
+        };
+        game.apply_with_harvest_policy(action, &SimpleHarvestDetails)
+            .expect("setup turn must succeed");
+    }
+    assert!(d115_played && stables_built && sheep_taken && fields_plowed == 2 && grain_taken >= 2);
+    assert!(game.public.players[owner].supply.food >= 4);
+    assert_eq!(game.public.players[owner].animal_count(Animal::Sheep), 2);
+    game
+}
+
+#[test]
+fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
+    use crate::model::{Crop, Tile};
+    let game = d115_real_r7_before_last_worker(0);
+    let last_space = [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::Forest,
+    ]
+    .into_iter()
+    .find(|s| !game.public.used.contains(s))
+    .expect("free last space");
+    let mut forged = game.clone();
+    forged.enqueue_harvest_offer(crate::harvest_window_and_adjacency::QueuedHarvestOffer {
+        offer: crate::harvest_window_and_adjacency::HarvestDecisionOffer {
+            offer_id: "external-d115".into(),
+            card_id: "D115".into(),
+            player: 0,
+            stage: HarvestSubStage::BreedingPhase,
+            discard_down_to: vec![],
+            follow_up: Some(HarvestFollowUpAction::Sow),
+            optional: true,
+        },
+        follow_up_choices: vec![],
+    });
+    let forged_before = forged.save_json().unwrap();
+    assert!(Game::load_json(&forged_before).is_err());
+    assert!(forged
+        .apply_with_plans(
+            Action {
+                space: last_space,
+                detail: Detail::None
+            },
+            None,
+            None,
+            &SimpleHarvestDetails
+        )
+        .is_err());
+    assert_eq!(forged.save_json().unwrap(), forged_before);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: last_space,
+        detail: Detail::None
+    }));
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding expected")
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    let plan = BreedingPlan::simple(&fed.players[0]);
+    assert_eq!(
+        crate::cards::per_card_generated::d115::kept_newborns(&plan),
+        1
+    );
+    session.harvest(&json!({"breeding": plan})).unwrap();
+
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d115_breeding_sow");
+    assert_eq!(offer["source_card"], "D115");
+    assert_eq!(offer["max_fields"], 1);
+    let id = offer["decision_id"].as_u64().unwrap();
+    let options: Vec<Plant> = serde_json::from_value(offer["options"].clone()).unwrap();
+    let grain_opts: Vec<Plant> = options
+        .iter()
+        .filter(|p| p.crop == Crop::Grain && !p.extra)
+        .cloned()
+        .collect();
+    assert!(grain_opts.len() >= 2, "two empty plowed fields expected");
+    let grain0 = grain_opts[0].clone();
+    let grain1 = grain_opts[1].clone();
+
+    let before = session.game.public.clone();
+    let mut forged = session.game.clone();
+    let pending = forged.pending_mut().unwrap();
+    let PendingKind::HarvestDecisionWindow(payload) = &pending.kind else {
+        panic!("actual D115 offer")
+    };
+    let duplicate = crate::harvest_window_and_adjacency::QueuedHarvestOffer {
+        offer: payload.offer.clone(),
+        follow_up_choices: vec![],
+    };
+    let crate::pending::Continuation::HarvestWindow(window) = &mut pending.continuation else {
+        panic!("actual harvest continuation")
+    };
+    window.remaining_offers.push(duplicate);
+    assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "plantings": [grain0.clone()]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(
+            &json!({"decision_id": id, "plantings": [grain0.clone(), grain1.clone()]})
+        )
+        .is_err());
+    assert_eq!(session.game.public, before);
+
+    for accept in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(
+                &json!({"decision_id": id, "plantings": accept.then_some(vec![grain0.clone()])}),
+            )
+            .unwrap();
+        assert_eq!(branch.game.public.round, 8);
+        let owner = &branch.game.public.players[0];
+        assert_eq!(
+            owner.supply.grain,
+            before.players[0].supply.grain - u32::from(accept)
+        );
+        assert_eq!(
+            owner.farm[grain0.cell].tile,
+            Tile::Field {
+                crop: accept.then_some(Crop::Grain),
+                remaining: if accept { 3 } else { 0 }
+            }
+        );
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
+    }
+
+    let mut cpu = d115_real_r7_before_last_worker(1);
+    let cpu_last_space = [
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::DayLaborer,
+        Space::Forest,
+    ]
+    .into_iter()
+    .find(|s| !cpu.public.used.contains(s))
+    .expect("free last space");
+    let transition = cpu
+        .apply_with_plans(
+            Action {
+                space: cpu_last_space,
+                detail: Detail::None,
+            },
+            None,
+            None,
+            &SimpleHarvestDetails,
+        )
+        .unwrap();
+    assert!(
+        matches!(transition, Transition::Paused(ref p) if p.player == 1 && p.d115_sow_options().is_some())
+    );
+    let before_cpu = cpu.public.players[1].supply.clone();
+    finish_cpu_final_bonus(&mut cpu).unwrap();
+    assert_eq!(cpu.public.round, 8);
+    assert!(!cpu.has_pending());
+    assert_eq!(cpu.public.players[1].supply.grain, before_cpu.grain);
+    assert_eq!(
+        Game::load_json(&cpu.save_json().unwrap()).unwrap().public,
+        cpu.public
+    );
+}
