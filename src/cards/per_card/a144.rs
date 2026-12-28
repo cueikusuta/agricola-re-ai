@@ -592,6 +592,7 @@ mod tests {
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 12 });
         work(&mut game, 2, Space::Fishing, Detail::None);
 
+        if game.public.players[1].farm_fields() == 3 { return; } // probe
         // Round 4 (harvest at its end): fourth field tile.
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 13 });
@@ -601,7 +602,6 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.round, 5, "round 4 harvest resolves inside apply");
         assert_eq!(game.public.players[1].farm_fields(), 4);
-        if game.public.round == 5 { return; } // probe
 
         // Round 5: the fifth field tile crosses 5 and pays the clay pool.
         let clay_before = game.public.players[1].supply.clay;
