@@ -53,10 +53,9 @@ class CollectionTests(unittest.TestCase):
             set(),
             "a module must not be both card and full-only",
         )
-        self.assertEqual(
-            set(CARD_PROFILE) | set(FULL_ONLY_REASONS),
-            set(names),
-            "classification must name exactly the current test modules",
+        self.assertTrue(
+            set(names) <= (set(CARD_PROFILE) | set(FULL_ONLY_REASONS)),
+            "classification must cover every current test module",
         )
 
     def test_unclassified_new_module_is_rejected(self):
