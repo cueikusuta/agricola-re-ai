@@ -330,4 +330,107 @@ mod tests {
         assert_eq!(game.public.players[0].family, 3);
         assert!(!game.public.card_uses_game.contains_key(CARD));
     }
+
+    #[test]
+    fn e151_real_saved_game_use_must_match_logged_replay() {
+        use crate::engine::AnimalPlan;
+        use Space::*;
+        let set = card_set_for_game(2, true);
+        assert_eq!(set.definition(CARD), Some(&card_definition()));
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|d| d.kind == kind && d.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let fixed = seat == 0 && kind == CardKind::Occupation;
+                hand.extend(
+                    pool.by_ref()
+                        .take(if fixed { 6 } else { 7 })
+                        .map(|d| d.id.clone()),
+                );
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3597,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        for space in [Fishing, Forest, ReedBank, Forest, Fishing] {
+            game.apply(take(space)).unwrap();
+        }
+        game.apply(Action {
+            space: FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![],
+                stables: vec![1, 2, 3],
+            },
+        })
+        .unwrap();
+        game.apply(take(ReedBank)).unwrap();
+
+        while !game.public.card_uses_game.contains_key(CARD) {
+            assert!(game.public.round <= 12);
+            assert_eq!(game.public.active_player, 0);
+            for (fallback, rival) in [(DayLaborer, Fishing), (ReedBank, ClayPit)] {
+                let mut action = take(fallback);
+                if let Some((space, animal, cell)) = [
+                    (SheepMarket, Animal::Sheep, 1),
+                    (PigMarket, Animal::Boar, 2),
+                    (CattleMarket, Animal::Cattle, 3),
+                ]
+                .into_iter()
+                .find(|(space, animal, _)| {
+                    game.public.players[0].animal_count(*animal) == 0
+                        && game.legal_spaces().contains(space)
+                        && game.public.animal_accumulations.get(space).copied().unwrap_or(0) > 0
+                }) {
+                    let count = game.public.animal_accumulations[&space];
+                    let mut plan = AnimalPlan::discard_all(animal, count - 1);
+                    plan.to_stables = vec![cell];
+                    action = Action {
+                        space,
+                        detail: Detail::Animals(plan),
+                    };
+                } else if [Animal::Sheep, Animal::Boar, Animal::Cattle]
+                    .into_iter()
+                    .all(|animal| game.public.players[0].animal_count(animal) == 1)
+                    && game.legal_spaces().contains(&FamilyGrowthWithRoom)
+                {
+                    action = take(FamilyGrowthWithRoom);
+                }
+                game.apply(action).unwrap();
+                if game.public.card_uses_game.contains_key(CARD) {
+                    break;
+                }
+                game.apply(take(rival)).unwrap();
+            }
+        }
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.card_uses_game.get(CARD), Some(&1));
+        assert_eq!(
+            Game::load_json(&game.save_json().unwrap()).unwrap().public,
+            game.public
+        );
+        let mut forged = game.clone();
+        assert_eq!(forged.public.card_uses_game.remove(CARD), Some(1));
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved E151 game use"), "{error}");
+    }
 }
