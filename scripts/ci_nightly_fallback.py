@@ -16,11 +16,14 @@ import sys
 import time
 
 
-WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml")
+WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml", "web-e2e.yml")
 # The daily ledger check file was introduced after the auto-PR stop. Count all
 # its read-only triggers (schedule and workflow_dispatch) so a future schedule
 # recovery does not cause a duplicate dispatch within the same 24h window.
-EVENT_FILTERS = {"ledger-daily-check.yml": ("workflow_dispatch", "schedule")}
+EVENT_FILTERS = {
+    "ledger-daily-check.yml": ("workflow_dispatch", "schedule"),
+    "web-e2e.yml": ("workflow_dispatch", "schedule"),
+}
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45

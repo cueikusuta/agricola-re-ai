@@ -108,6 +108,10 @@ class NightlyFallbackTests(unittest.TestCase):
             ("workflow_dispatch", "schedule"),
             fallback.EVENT_FILTERS.get("ledger-daily-check.yml"),
         )
+        self.assertEqual(
+            ("workflow_dispatch", "schedule"),
+            fallback.EVENT_FILTERS.get("web-e2e.yml"),
+        )
         with mock.patch.object(
             fallback.subprocess,
             "run",
@@ -122,7 +126,7 @@ class NightlyFallbackTests(unittest.TestCase):
 
     def test_dispatcher_targets_both_heavy_gates(self):
         self.assertEqual(
-            ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml"),
+            ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml", "web-e2e.yml"),
             fallback.WORKFLOW_FILES,
         )
         self.assertEqual(86400, fallback.DEFAULT_MIN_INTERVAL_SECONDS)
