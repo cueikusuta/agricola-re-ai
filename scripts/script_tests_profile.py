@@ -26,11 +26,21 @@ CARD_PATH_PATTERNS = (
 )
 
 
+def _is_ambiguous_path(path: str) -> bool:
+    if not path or path != path.strip():
+        return True
+    if "\\" in path or path.startswith("/"):
+        return True
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in path):
+        return True
+    return ".." in path.split("/")
+
+
 def classify_profile(changed_files: list[str]) -> tuple[str, list[str]]:
-    files = [path.strip().replace("\\", "/") for path in changed_files if path.strip()]
-    if not files:
+    files = list(changed_files)
+    if not any(files):
         return "full", ["no changed files"]
-    malformed = sorted({path for path in files if any(ch in path for ch in "\r\n\0")})
+    malformed = sorted({path for path in files if _is_ambiguous_path(path)})
     if malformed:
         return "full", [json.dumps(path) for path in malformed]
     outside = sorted(
@@ -64,6 +74,8 @@ def _gh_entries(repo: str, pr: int) -> list[dict]:
             previous = item.get("previous_filename")
             if previous is not None and not isinstance(previous, str):
                 raise ValueError("unexpected files API previous_filename")
+            if item.get("status") == "renamed" and not previous:
+                raise ValueError("renamed file entry has no previous_filename")
             entries.append(item)
     return entries
 

@@ -43,8 +43,20 @@ class ClassifyProfileTests(unittest.TestCase):
 
     def test_empty_or_malformed_file_list_falls_back_to_full(self):
         self.assertEqual(classify_profile([]), ("full", ["no changed files"]))
-        self.assertEqual(classify_profile(["", "  "]), ("full", ["no changed files"]))
-        for bad in ("data/bga-card-specs/E080.json\nprofile=card", "data/bad\rname", "data/nul\x00name"):
+        profile, reason = classify_profile(["", "  "])
+        self.assertEqual(profile, "full")
+        self.assertTrue(reason)
+        for bad in (
+            "data/bga-card-specs/E080.json\nprofile=card",
+            "data/bad\rname",
+            "data/nul\x00name",
+            " data/bga-card-specs/E080.json",
+            "data/bga-card-specs/E080.json ",
+            "data\\bga-card-specs\\E080.json",
+            "/data/bga-card-specs/E080.json",
+            "data/../src/model.rs",
+            "data/card file.json",
+        ):
             with self.subTest(path=bad):
                 profile, outside = classify_profile([bad])
                 self.assertEqual(profile, "full")
@@ -120,6 +132,13 @@ class ResolveProfileTests(unittest.TestCase):
         }]]
         with self._patch(self._meta(), entries):
             self.assertEqual(resolve_profile("o/r", 7, HEAD, BASE, "main"), ("card", ""))
+
+    def test_renamed_entry_without_previous_filename_falls_back_to_full(self):
+        entries = [[{"filename": "data/bga-card-specs/E080.json", "status": "renamed"}]]
+        with self._patch(self._meta(), entries):
+            profile, reason = resolve_profile("o/r", 7, HEAD, BASE, "main")
+        self.assertEqual(profile, "full")
+        self.assertIn("previous_filename", reason)
 
     def test_api_error_falls_back_to_full(self):
         with mock.patch.object(subprocess, "check_output", side_effect=RuntimeError("api down")):
