@@ -1,13 +1,43 @@
 """Contract: pre-merge ledger sync check stays report-only during migration."""
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = (ROOT / ".github" / "workflows" / "card-audits.yml").read_text(encoding="utf-8")
 DOC = (ROOT / "docs" / "agents" / "ai-tasks.md").read_text(encoding="utf-8")
+SPEC = importlib.util.spec_from_file_location("sync_card_ledger_for_test", ROOT / "scripts" / "sync_card_ledger.py")
+module = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(module)
+
+
+def _sync_patches(ledger_status: str):
+    class FakeIndex:
+        tested = set()
+        defined = set()
+
+    def fake_ledger():
+        return (
+            ["card_id", "implementation_status"],
+            [{"card_id": "A001", "implementation_status": ledger_status}],
+            "\n",
+        )
+
+    def fake_specs():
+        return {"A001": (Path("dummy.json"), b'{"review": {}}', "not_started")}
+
+    return [
+        mock.patch.object(module, "collect_sources", return_value=[]),
+        mock.patch.object(module, "index_cards", return_value=({}, None)),
+        mock.patch.object(module, "parse_unwired_rule", return_value=(set(), set(), set(), set())),
+        mock.patch.object(module, "SourceIndex", FakeIndex),
+        mock.patch.object(module, "load_ledger", side_effect=fake_ledger),
+        mock.patch.object(module, "load_spec_statuses", side_effect=fake_specs),
+    ]
 
 
 def _step_script() -> str:
@@ -61,9 +91,26 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                     self.assertIn("### " + expected, text)
                     self.assertIn(f"Exit code: {rc}", text)
 
+    def test_sync_card_ledger_main_classifies_clean_and_drift(self):
+        for ledger_status, expected in [("not_started", 0), ("in_progress", 1)]:
+            patches = _sync_patches(ledger_status)
+            with self.subTest(ledger_status=ledger_status):
+                with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+                    self.assertEqual(module.main(["--check"]), expected)
+
+    def test_sync_card_ledger_main_returns_error_for_missing_input_and_exception(self):
+        patches = _sync_patches("not_started")
+        with patches[0], patches[1], patches[2], patches[3], patches[4]:
+            with mock.patch.object(module, "load_spec_statuses", side_effect=FileNotFoundError("missing")):
+                self.assertEqual(module.main(["--check"]), 2)
+        with mock.patch.object(module, "collect_sources", side_effect=RuntimeError("boom")):
+            self.assertEqual(module.main(["--check"]), 2)
+
     def test_docs_describe_read_only_measurement_and_ownership_gate(self):
         for text in ("--report", "report-only", "無関係", "必須化", "自動PR停止"):
             self.assertIn(text, DOC)
+        self.assertIn("--report は常に rc=0", DOC)
+        self.assertIn("checker error は rc=2 以上", DOC)
 
 
 if __name__ == "__main__":

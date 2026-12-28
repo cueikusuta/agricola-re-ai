@@ -80,9 +80,10 @@ git grep -n 'implementation_status"' -- src tests
 台帳同期PRの自動方式を置き換える候補として、まず read-only の drift 計測と、生成差分の所属確認を試行する。**この段階では全PRに無条件の生成・同梱を求めない。**
 
 ```sh
-# 読み取り専用で差分の内訳だけ確認する
+# 読み取り専用で差分の内訳だけ確認する（--report は常に rc=0）
 python3 scripts/sync_card_ledger.py --report
-python3 scripts/sync_card_ledger.py --check --report
+# 差分の有無を終了値で判定する（drift は rc=1、checker error は rc=2 以上）
+python3 scripts/sync_card_ledger.py --check
 ```
 
 - 現在は report-only。`card-audits.yml` の非ブロッキング step が `--check` の結果を job summary と warning annotation に出す。rc=0 は clean、rc=1 は drift、rc=2 以上は checker error として区別し、いずれも必須チェックは落とさない。

@@ -654,7 +654,11 @@ def main(argv: list[str] | None = None) -> int:
         generated_pr_body_self_test()
         print("acceptance policy self-test: OK")
         return 0
-    return sync(check=args.check, report_only=args.report)
+    try:
+        return sync(check=args.check, report_only=args.report)
+    except Exception as exc:
+        print(f"ledger sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
