@@ -20,6 +20,7 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::cards::{card_set_for_game, CardEffect};
     use crate::engine::{Action, AnimalPlan, Detail};
     use crate::model::{Animal, Config, Game, RoundCard};
