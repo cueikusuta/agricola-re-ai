@@ -20,7 +20,7 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
 | Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は changes → lint → unit のみ。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
-| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit。PR の Python validator の単一所有者 |
+| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |

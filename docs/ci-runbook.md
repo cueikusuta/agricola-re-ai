@@ -30,6 +30,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | `resolve autofix target` / `rustfmt autofix` / `clippy autofix (opt-in)` | Rustfmt autofix | Rust CI 失敗後の `workflow_run` が失敗 | 必須チェックではない。同じ HEAD で失敗が続く、または autofix が何もせず終わる場合はログの `resolve` 判定（source repo / fork / head 不一致）を確認し、必要なら手元で fmt / clippy を直して push |
 | `wake` / `sync` | Ledger Sync | main push・6 時間ごと・`workflow_run` の同期失敗 | PR の必須チェックではない。同期 PR が作られない／更新されないときは `wake` のスキップ理由と `sync` のログ、GitHub App トークンの設定を確認 |
 | `report` | Card implementation report | main push 後のレポート生成失敗 | PR の必須チェックではない。ログの `--check-reports --check` の差分を確認し、`python3 scripts/card_impl_diff.py --check` を再現 |
+| Docs link audit（report-only, non-blocking） | Pipeline Gates | ステップは `continue-on-error` のため、指摘があってもCIは赤くならない | PR で `issues: N` が出たら `python3 scripts/check_docs_links.py` を実行し、新規の切れを修正する。過去の監査・スナップショット文書は `scripts/docs_link_allowlist.json` の理由を確認 |
 
 ## チェックではない失敗
 
