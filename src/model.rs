@@ -3564,6 +3564,16 @@ impl Game {
         if counters_differ("B055") {
             return Err("saved B055 counters differ from logged action replay".into());
         }
+        if counters_differ("B021") {
+            return Err("saved B021 counters differ from logged action replay".into());
+        }
+        // B021's once-only growth latch is independent of the food ledger.
+        if (0..result.public.players.len()).any(|seat| {
+            let key = format!("B021:empty_trigger:Food:{seat}");
+            result.public.card_uses_game.get(&key) != replayed.public.card_uses_game.get(&key)
+        }) {
+            return Err("saved B021 growth latch differs from logged action replay".into());
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
