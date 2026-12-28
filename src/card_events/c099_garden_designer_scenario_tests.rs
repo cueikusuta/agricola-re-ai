@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::cards::{all_per_card_definitions, CardDefinition, CardKind, CardSet};
-use crate::harvest_window_and_adjacency::HarvestSubStage;
+use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
 use crate::model::{Config, Game, Good, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
@@ -119,17 +119,32 @@ fn c099_up_to_last_worker(game: &mut Game, with_c033: bool, plows: bool) -> crat
     // The other four placements rotate through the remaining base spaces,
     // always distinct within the round and never the owner's spaces.
     let taken = [owner_first.0, owner_second.0];
-    let mut candidates: Vec<Space> = [
-        Space::Forest,
-        Space::ClayPit,
-        Space::ReedBank,
-        Space::Grove,
-        Space::Hollow,
-        Space::Fishing,
-    ]
-    .into_iter()
-    .filter(|space| !taken.contains(space))
-    .collect();
+    // Grove and Hollow are stage spaces that only unlock from round 2 (the
+    // D132 scenario script avoids them in round 1 for the same reason), so
+    // the round-1 rotation pool stays with the round-1 surface spaces.
+    let pool: &[Space] = if round == 1 {
+        &[
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::DayLaborer,
+        ]
+    } else {
+        &[
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Grove,
+            Space::Hollow,
+            Space::Fishing,
+        ]
+    };
+    let mut candidates: Vec<Space> = pool
+        .iter()
+        .copied()
+        .filter(|space| !taken.contains(space))
+        .collect();
     let rotate_by = (round as usize) % candidates.len();
     candidates.rotate_left(rotate_by);
     let mut fills = candidates
@@ -340,4 +355,131 @@ fn c099_decline_keeps_everything_and_matches_the_headless_default() {
     assert!(headless.public.players[0]
         .garden_designer_food_on_fields
         .is_empty());
+}
+
+#[test]
+fn c099_placed_food_counts_as_planted_for_c033() {
+    // C099-placed-food-counts-as-planted: with C033 in play, the field
+    // holding placed food drops out of the empty-field count (Lookout
+    // erratum), so C033 scores one tier lower than on the decline path.
+    let mut run = |accept: bool| {
+        let mut game = c099_dealt_game(0, true);
+        c099_play_to_round_14(&mut game, true, true);
+        let last = c099_up_to_last_worker(&mut game, true, true);
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        let (fields, food_before, _bonus) = c099_offer(&game);
+        assert_eq!(fields.len(), 4, "four plowed empty fields: {fields:?}");
+        if accept {
+            // C099-place-four-food with the erratum side effect.
+            let placements = BTreeMap::from([(fields[0], 4)]);
+            game.resolve_pending_and_resume(c099_resolution(&placements))
+                .unwrap();
+            assert_eq!(
+                crate::bonus_scoring_ops::empty_field_indices(&game.public.players[0]).len(),
+                3,
+                "the planted field leaves the empty count"
+            );
+        } else {
+            game.resolve_pending_and_resume(c099_decline()).unwrap();
+        }
+        (game, food_before)
+    };
+    let (declined, declined_food) = run(false);
+    let (placed, placed_food) = run(true);
+    assert!(declined.public.finished && placed.public.finished);
+    assert_eq!(
+        placed.public.players[0].supply.get(Good::Food),
+        placed_food - 4
+    );
+    assert_eq!(
+        declined.public.players[0].supply.get(Good::Food),
+        declined_food
+    );
+    assert!(placed.public.players[0]
+        .garden_designer_food_on_fields
+        .values()
+        .any(|amount| *amount == 4));
+
+    // Identical games except the placement: C033's tier drops 4-empty (2
+    // points) to 3-empty (1 point), while C099 pays 2 points for the
+    // 4-food field, so the placed run ends exactly 1 point ahead.
+    let total = |g: &Game| crate::score::standings_for_game(g).unwrap().scores[0].total;
+    assert_eq!(
+        total(&placed) - total(&declined),
+        1,
+        "C099 +2 for the 4-food field, C033 -1 for the planted field"
+    );
+}
+
+#[test]
+fn c099_tampered_placements_are_refused_without_spending() {
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (fields, food_before, bonus_before) = c099_offer(&game);
+
+    // A room cell is not an empty field.
+    let on_room = BTreeMap::from([(0usize, 7u32)]);
+    assert!(game
+        .resolve_pending_and_resume(c099_resolution(&on_room))
+        .is_err());
+    assert!(game.has_pending(), "refusals leave the decision open");
+    // Spending food the owner does not hold.
+    let overspend = BTreeMap::from([(fields[0], 255u32)]);
+    assert!(game
+        .resolve_pending_and_resume(c099_resolution(&overspend))
+        .is_err());
+    // A bare harvest-window Accept carries no per-field amounts.
+    let bare_accept = PendingResolution::HarvestDecisionWindow {
+        choice: HarvestDecisionChoice::Accept,
+        chosen_follow_up: None,
+        sites: vec![fields[0]],
+    };
+    assert!(game.resolve_pending_and_resume(bare_accept).is_err());
+    // A malformed payload (negative amount) never reaches placement.
+    let malformed = PendingResolution::Custom {
+        payload: serde_json::json!({"placements": {"1": -1}}),
+    };
+    assert!(game.resolve_pending_and_resume(malformed).is_err());
+
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Food), food_before);
+    assert_eq!(owner.bonus_points, bonus_before);
+    assert!(owner.garden_designer_food_on_fields.is_empty());
+    assert!(game.has_pending());
+
+    game.resolve_pending_and_resume(c099_decline()).unwrap();
+    assert!(game.public.finished);
+}
+
+#[test]
+fn c099_no_offer_without_empty_fields() {
+    // Same owner, same card, but never plowed: no empty field exists at
+    // scoring time, so the final harvest completes with no decision.
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, false);
+    let last = c099_up_to_last_worker(&mut game, false, false);
+    assert_eq!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Completed,
+        "no empty field means no placement offer"
+    );
+    assert!(game.public.finished && !game.has_pending());
+    assert!(game.public.players[0]
+        .garden_designer_food_on_fields
+        .is_empty());
+}
+
+pub(crate) fn c099_web_final_worker(owner: usize) -> (Game, crate::engine::Action) {
+    let mut game = c099_dealt_game(owner, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    (game, last)
 }
