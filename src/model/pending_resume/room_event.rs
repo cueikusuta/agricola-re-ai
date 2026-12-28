@@ -762,7 +762,10 @@ impl Game {
                     let mut context = self.pending.as_ref().map(|d| d.context.clone());
                     match &mut context {
                         Some(ctx) => {
-                            crate::pending::push_queued_on_play_choice(ctx, still_pending[0].clone())?;
+                            crate::pending::push_queued_on_play_choice(
+                                ctx,
+                                still_pending[0].clone(),
+                            )?;
                             for rest in &still_pending[1..] {
                                 crate::pending::push_queued_on_play_choice(ctx, rest.clone())?;
                             }
@@ -847,10 +850,7 @@ impl Game {
         pending: &PendingDecision,
     ) -> Result<Vec<crate::pending::QueuedOnPlayChoice>, String> {
         let entries = crate::pending::queued_on_play_choices(&pending.context)?;
-        if entries
-            .iter()
-            .all(|choice| self.firing_receipt_ok(choice))
-        {
+        if entries.iter().all(|choice| self.firing_receipt_ok(choice)) {
             Ok(entries)
         } else {
             Err("queued on-play choice receipt mismatch".into())

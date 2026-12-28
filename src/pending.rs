@@ -793,10 +793,8 @@ pub(crate) fn queued_on_play_choices(
     let Some(raw) = context.get(QUEUED_ON_PLAY_CHOICES_KEY) else {
         return Ok(Vec::new());
     };
-    let entries: Vec<QueuedOnPlayChoice> =
-        serde_json::from_value(raw.clone()).map_err(|err| {
-            format!("invalid {QUEUED_ON_PLAY_CHOICES_KEY} in pending context: {err}")
-        })?;
+    let entries: Vec<QueuedOnPlayChoice> = serde_json::from_value(raw.clone())
+        .map_err(|err| format!("invalid {QUEUED_ON_PLAY_CHOICES_KEY} in pending context: {err}"))?;
     if entries.iter().any(|entry| entry.options.is_empty()) {
         return Err(format!(
             "invalid {QUEUED_ON_PLAY_CHOICES_KEY} in pending context: empty options"
