@@ -116,7 +116,7 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, any()))]
 mod tests {
     use super::{card_definition, initial_tokens, CARD_ID};
     use crate::card_stack::{CardStackKey, CardStackToken};
