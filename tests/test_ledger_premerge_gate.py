@@ -162,7 +162,7 @@ class EvaluateTests(unittest.TestCase):
                 result, verdict = module.evaluate(_scope(), _args())
                 self.assertEqual(result, expected)
                 self.assertEqual(verdict["scoped_rc"], rc)
-                run.assert_called_once_with(["A001"])
+                run.assert_called_once_with(["A001"], module.ROOT)
 
     def test_shared_change_uses_normalized_base_head_diff(self):
         scope = _scope(kind="shared", cards=["A144"], shared_paths=["src/engine.rs"])
@@ -317,13 +317,48 @@ class MainModeTests(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
-    def test_dedicated_workflow_runs_for_all_prs_and_checks_out_head(self):
+    def test_dedicated_workflow_runs_for_all_prs_and_uses_exact_sources(self):
         text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
         self.assertIn("  pull_request:", text)
         self.assertNotIn("paths:", text)
-        self.assertIn("ref: ${{ github.event.pull_request.head.sha }}", text)
-        self.assertIn("--verify-checkout", text)
+        self.assertIn("issue_comment:", text)
+        self.assertIn("types: [created, edited, deleted]", text)
+        self.assertIn("ref: ${{ github.sha }}", text)
+        self.assertNotIn("refs/pull/", text)
+        self.assertIn("--evaluate-head-worktree", text)
+        self.assertIn("--require-up-to-date", text)
+        self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
+
+    def _check(self, pr_head=HEAD, current_base=BASE, compare=None, status=None):
+        pr_meta = {"head": {"sha": pr_head}, "base": {"ref": "main", "sha": BASE}}
+        ref = {"sha": current_base}
+        compare = compare or {"status": "ahead", "behind_by": 0}
+        with mock.patch.object(
+            module.subprocess,
+            "check_output",
+            side_effect=[json.dumps(pr_meta), json.dumps(ref), json.dumps(compare)],
+        ):
+            if status is None:
+                return module.check_up_to_date("o/r", 7, BASE, HEAD)
+            with self.assertRaises(module.GateError):
+                module.check_up_to_date("o/r", 7, BASE, HEAD)
+
+    def test_check_up_to_date_fails_closed_for_stale_or_diverged_pr(self):
+        for kwargs, ok in (
+            ({}, True),
+            ({"compare": {"status": "identical", "behind_by": 0}}, True),
+            ({"compare": {"status": "diverged", "behind_by": 2}}, False),
+            ({"compare": {"status": "behind", "behind_by": 1}}, False),
+            ({"compare": {"status": "ahead", "behind_by": 1}}, False),
+            ({"pr_head": "c" * 40}, False),
+            ({"current_base": "c" * 40}, False),
+        ):
+            with self.subTest(**kwargs):
+                if ok:
+                    self._check(**kwargs)
+                else:
+                    self._check(**kwargs, status=False)
 
 
 if __name__ == "__main__":

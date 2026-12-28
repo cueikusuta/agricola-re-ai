@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -90,16 +91,16 @@ def _run_report_json(cwd: Path) -> set[tuple[str, str, str, str]]:
     return normalize_entries(payload)
 
 
-def _run_sync_check(cards: list[str]) -> int:
+def _run_sync_check(cards: list[str], cwd: Path = ROOT) -> int:
     result = subprocess.run(
         [
             sys.executable,
-            str(SYNC_SCRIPT),
+            str(cwd / "scripts" / "sync_card_ledger.py"),
             "--check",
             "--cards",
             ",".join(cards),
         ],
-        cwd=ROOT,
+        cwd=cwd,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -125,12 +126,13 @@ def _ensure_commit(sha: str) -> None:
         raise GateError(f"cannot fetch base commit {sha}")
 
 
-def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
+@contextlib.contextmanager
+def _tree_at(sha: str, copy_sync: bool = True):
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise GateError(f"invalid sha: {sha}")
     _ensure_commit(sha)
     with tempfile.TemporaryDirectory() as temp_dir:
-        worktree = Path(temp_dir)
+        worktree = Path(temp_dir) / "wt"
         add = subprocess.run(
             ["git", "worktree", "add", "--detach", str(worktree), sha],
             cwd=ROOT,
@@ -142,14 +144,71 @@ def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
         if add.returncode != 0:
             raise GateError(f"git worktree add failed: {add.stderr.strip()[:300]}")
         try:
-            shutil.copyfile(SYNC_SCRIPT, worktree / "scripts" / "sync_card_ledger.py")
-            return _run_report_json(worktree)
+            if copy_sync:
+                shutil.copyfile(SYNC_SCRIPT, worktree / "scripts" / "sync_card_ledger.py")
+            yield worktree
         finally:
             subprocess.run(
                 ["git", "worktree", "remove", "--force", str(worktree)],
                 cwd=ROOT,
                 capture_output=True,
             )
+
+
+def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
+    with _tree_at(sha) as worktree:
+        return _run_report_json(worktree)
+
+
+def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> None:
+    pr_output = subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/pulls/{pr}"],
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    pr_data = json.loads(pr_output)
+    pr_head = ((pr_data.get("head") or {}).get("sha")) or ""
+    base_ref = ((pr_data.get("base") or {}).get("ref")) or ""
+    if pr_head != head_sha:
+        raise GateError(
+            f"PR head changed since the check snapshot ({pr_head or 'missing'} != {head_sha})"
+        )
+    if not base_ref:
+        raise GateError("PR metadata has no base ref")
+    ref_output = subprocess.check_output(
+        [
+            "gh", "api",
+            f"repos/{repo}/git/ref/heads/{base_ref}",
+            "--jq", "{sha:.object.sha}",
+        ],
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    current_base = (json.loads(ref_output) or {}).get("sha") or ""
+    if current_base != base_sha:
+        raise GateError(
+            f"base branch {base_ref} advanced ({base_sha} -> {current_base or 'unknown'}); "
+            "update the branch and re-run before merging"
+        )
+    compare_output = subprocess.check_output(
+        [
+            "gh", "api",
+            f"repos/{repo}/compare/{base_sha}...{head_sha}",
+            "--jq", "{status:.status,behind_by:.behind_by}",
+        ],
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    data = json.loads(compare_output)
+    if data.get("behind_by") != 0 or data.get("status") not in ("ahead", "identical"):
+        raise GateError(
+            "PR head is not up to date with base "
+            f"(status={data.get('status')}, behind_by={data.get('behind_by')}); "
+            "update the branch before merging"
+        )
 
 
 def validate_override_text(body: str, head_sha: str, base_sha: str) -> bool:
@@ -262,24 +321,31 @@ def evaluate(scope: dict, args: argparse.Namespace) -> tuple[int, dict]:
         "scoped_rc": None,
     }
     rc = 0
-    if cards:
-        scoped_rc = _run_sync_check(cards)
-        verdict["scoped_rc"] = scoped_rc
-        if scoped_rc == 1:
-            rc = 1
-        elif scoped_rc != 0:
-            # Any non-zero/non-1 result (including negative signal exits) is an error.
-            rc = 2
-    if shared_paths:
-        base_entries = _report_entries_at(base_sha)
-        head_entries = _run_report_json(ROOT)
-        outside = new_out_of_scope_entries(base_entries, head_entries, cards)
-        verdict["new_out_of_scope"] = [
-            {"kind": kind, "card_id": card_id, "before": before, "after": after}
-            for kind, card_id, before, after in outside
-        ]
-        if outside and rc == 0:
-            rc = 1
+    use_head_worktree = bool(getattr(args, "evaluate_head_worktree", False))
+    with contextlib.ExitStack() as stack:
+        head_dir = (
+            stack.enter_context(_tree_at(head_sha))
+            if use_head_worktree
+            else ROOT
+        )
+        if cards:
+            scoped_rc = _run_sync_check(cards, head_dir)
+            verdict["scoped_rc"] = scoped_rc
+            if scoped_rc == 1:
+                rc = 1
+            elif scoped_rc != 0:
+                # Any non-zero/non-1 result (including negative signal exits) is an error.
+                rc = 2
+        if shared_paths:
+            base_entries = _report_entries_at(base_sha)
+            head_entries = _run_report_json(head_dir)
+            outside = new_out_of_scope_entries(base_entries, head_entries, cards)
+            verdict["new_out_of_scope"] = [
+                {"kind": kind, "card_id": card_id, "before": before, "after": after}
+                for kind, card_id, before, after in outside
+            ]
+            if outside and rc == 0:
+                rc = 1
     return rc, verdict
 
 
@@ -303,6 +369,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", type=int)
     parser.add_argument("--override-actors", default=os.environ.get("LEDGER_OVERRIDE_ACTORS", ""))
     parser.add_argument("--verify-checkout", action="store_true")
+    parser.add_argument("--evaluate-head-worktree", action="store_true")
+    parser.add_argument("--require-up-to-date", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
 
@@ -326,6 +394,12 @@ def main(argv: list[str] | None = None) -> int:
                     f"checked out tree HEAD {actual_head or 'unknown'} does not match head sha "
                     f"{args.head_sha or 'missing'}"
                 )
+        if args.require_up_to_date:
+            if not args.repo or args.pr is None or not args.base_sha or not args.head_sha:
+                raise GateError(
+                    "--require-up-to-date needs --repo, --pr, --base-sha, and --head-sha"
+                )
+            check_up_to_date(args.repo, args.pr, args.base_sha, args.head_sha)
         scope = load_scope(args)
         rc, verdict = evaluate(scope, args)
     except (GateError, OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
