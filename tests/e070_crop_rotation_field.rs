@@ -481,6 +481,7 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
                 true
             };
             let occs_ok = occupation_count(&game, 0) >= 2;
+            let food_ok = trigger_card != "C072" || owner.supply.food >= 1;
             let non_harvest_round = !HARVEST_ROUNDS.contains(&game.public.round);
             let ready = non_harvest_round
                 && e070_played
@@ -488,7 +489,7 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
                 && owner.supply.vegetable >= 1
                 && grain_fields_ok
                 && occs_ok
-                && owner.supply.food >= 1
+                && food_ok
                 && legal.contains(&Space::MeetingPlace);
             if ready {
                 return game;
@@ -497,7 +498,18 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
             // leave E070 at remaining=1 in round 10, after VegetableSeeds
             // (stage 3, rounds 8-9) has opened.
             let grain_needed = if trigger_card == "E025" { 2 } else { 1 };
-            let action = if occupation_count(&game, 0) < 2 && legal.contains(&Space::Lessons) {
+            let harvest_soon = HARVEST_ROUNDS.contains(&game.public.round) && owner.supply.food < 4;
+            let action = if harvest_soon && legal.contains(&Space::Fishing) {
+                Action {
+                    space: Space::Fishing,
+                    detail: Detail::None,
+                }
+            } else if harvest_soon && legal.contains(&Space::DayLaborer) {
+                Action {
+                    space: Space::DayLaborer,
+                    detail: Detail::None,
+                }
+            } else if occupation_count(&game, 0) < 2 && legal.contains(&Space::Lessons) {
                 let id = format!("E070_IMM_{trigger_card}_Occupation_0_{occ}");
                 occ += 1;
                 Action {

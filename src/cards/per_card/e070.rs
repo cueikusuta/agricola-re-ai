@@ -473,6 +473,7 @@ mod tests {
             p.card_fields[1].slots[0].as_mut().unwrap().remaining = 1;
         }
         sow_card_crop(&mut game, crate::card_field::CardFieldCrop::Grain, 1);
+        game.public.players[0].supply.vegetable = 1;
         let plan = FeedingPlan {
             e070_resow: true,
             ..FeedingPlan::default()

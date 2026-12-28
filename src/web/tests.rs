@@ -14279,8 +14279,17 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
             web.game = game;
             for _ in 0..2 {
                 assert_eq!(web.game.public.active_player, 0);
-                let action =
-                    card_field_human_action(&web.game, &script, &mut occupations, &mut sown);
+                let action = if sown
+                    && web.game.public.players[0].supply.vegetable == 0
+                    && web.game.legal_spaces().contains(&Space::VegetableSeeds)
+                {
+                    Action {
+                        space: Space::VegetableSeeds,
+                        detail: Detail::None,
+                    }
+                } else {
+                    card_field_human_action(&web.game, &script, &mut occupations, &mut sown)
+                };
                 assert!(web.try_cpu_candidate(&action), "{action:?}");
                 assert_eq!(web.game.public.active_player, 1);
                 let action = web_filler(&web.game);
@@ -14310,11 +14319,6 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     }
     let session = session.expect("the last-crop harvest is reached");
     assert_eq!(session.view()["harvest"]["phase"], "feeding");
-    let veg_before = session.game.public.players[0].supply.vegetable;
-    assert!(
-        veg_before >= 1,
-        "seat 0 took a vegetable at Vegetable Seeds"
-    );
     let hints = session.view()["feeding_hints"].clone();
     assert_eq!(
         hints["e070_resow"], "vegetable",
@@ -14325,6 +14329,11 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     let mut declined = session.clone();
     card_field_answer_harvest(&mut declined, FeedingPlan::default());
     assert!(planted_on_card(&declined.game, "E070").is_none());
+    let declined_veg = declined.game.public.players[0].supply.vegetable;
+    assert!(
+        declined_veg >= 1,
+        "declining keeps the vegetable taken at Vegetable Seeds"
+    );
 
     // Accepting spends 1 vegetable from personal supply and places 2 on E070.
     let mut accepted = session.clone();
@@ -14340,7 +14349,7 @@ fn e070_web_resow_choice_is_presented_answered_and_replayed() {
     assert_eq!(planting.remaining, 2);
     assert_eq!(
         accepted.game.public.players[0].supply.vegetable,
-        veg_before - 1
+        declined_veg - 1
     );
 
     let saved = accepted.export_save().unwrap();
