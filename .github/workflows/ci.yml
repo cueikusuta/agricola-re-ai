@@ -114,8 +114,14 @@ jobs:
               - '!tests/**'
               - '!scripts/**'
               - '!src/cards/band_*.rs'
-              - '!.github/ISSUE_TEMPLATE/**'
-              - '!.github/pull_request_template.md'
+              # Test-only, Web UI, and workflow-only changes cannot alter the
+              # release benchmark or the runtime card-pool report.
+              - '!src/**/tests.rs'
+              - '!src/**/*_tests.rs'
+              - '!src/web.rs'
+              - '!src/web/**'
+              - '!web/**'
+              - '!.github/**'
       - uses: dorny/paths-filter@v4
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: special
