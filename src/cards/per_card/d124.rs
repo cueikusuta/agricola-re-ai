@@ -26,15 +26,14 @@
 //   (`CardStorageItem::Good(good)`), enforcing distinct good types (BGA bug
 //   #165015) and excluding placed goods from supply, scoring, and tiebreak.
 //
-// Explicitly unresolved spec points (kept open in data/bga-card-specs/D124.json
+// Ruled on 2026-12-28 (docs/rule-decisions.md): only supply goods may be
+// placed on the card (wood, clay, reed, stone, grain, vegetable, food; stone
+// itself counts as a good and may be placed) and farmyard animals (sheep,
+// boar, cattle) cannot be placed, following the official 2016 Rules p.4 and
+// Appendix §5 that keep animals on the farmyard board.
+//
+// Still unresolved (kept open in data/bga-card-specs/D124.json
 // `review.unresolved_fields` with `review.status = "needs_resolution"`):
-// - Whether BGA allows placing farmyard animals (sheep/boar/cattle) on D124
-//   (official Rules/Appendix describe animals on the farmyard board rather than
-//   in supply, while unofficial BGA wiki commentary ?p=2797 mentions sheep;
-//   no direct official or BGA developer ruling was found).
-// - Direct BGA UI verification that stone itself may be placed on D124
-//   (printed text and official Appendix §5 include stone as a good, with no
-//   printed exclusion).
 // - Full V10 `anytime` window set beyond own-turn before/after work (off-turn
 //   and harvest sub-windows remain the shared V10 engine boundary).
 //
@@ -626,6 +625,54 @@ mod tests {
         assert_eq!(card_scored.total, without_storage_score.total);
         assert_eq!(card_scored.tiebreak_resources, 1);
         assert_eq!(card_scored.categories.get("cards").copied().unwrap_or(0), 0);
+    }
+
+    #[test]
+    fn d124_real_saved_storage_must_match_logged_replay() {
+        let mut game = d124_game_setup(true, false, false, 1246);
+        for action in [
+            Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            },
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation { card_id: CARD.into() },
+            },
+            Action {
+                space: Space::ClayPit,
+                detail: Detail::None,
+            },
+        ] {
+            game.apply(action).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnBeforeWork);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        let stone_before = game.public.players[0].supply.get(Good::Stone);
+        game.apply_free(0, place_action(Good::Wood)).unwrap();
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before - 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), stone_before + 1);
+        assert!(game.public.card_storage(0, CARD).unwrap().contains_unique(CardStorageItem::Good(Good::Wood)));
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+        // The omitted unique item would permit purchasing Stone for the same
+        // good again. Restamping this snapshot cannot make it canonical.
+        let mut forged = game.clone();
+        let storage = forged.public.card_storage.get_mut(&0).unwrap();
+        assert!(storage.remove(CARD).is_some());
+        if storage.is_empty() {
+            forged.public.card_storage.remove(&0);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        assert_ne!(forged.integrity_hash(), game.integrity_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D124 storage"), "{error}");
     }
 
     #[test]

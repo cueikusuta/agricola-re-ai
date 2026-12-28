@@ -1892,6 +1892,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // registering it in the default pool would reshuffle the same protected
     // seeded deals (the card is exercised from src/cards/per_card/a094.rs with
     // its definition pushed into the scenario set).
+    // A130 ママっ子 rejoins the chain now that its shared-space vocabulary
+    // (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound) is implemented;
+    // its MinimumPlayers(3) prerequisite keeps it out of the 2-player pool.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position

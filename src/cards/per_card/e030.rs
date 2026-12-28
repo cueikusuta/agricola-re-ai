@@ -58,10 +58,9 @@
 // pool exactly once. E030 was never listed in a band file, and this change
 // adds none (band files are outside this Issue's scope).
 //
-// Spec: data/bga-card-specs/E030.json — `review.status` stays
-// `needs_resolution` because the recorded unresolved fields are the missing
-// FORMAL vocabulary registration, not the rule semantics implemented here;
-// this file is not edited to flip it. Contract:
+// Spec: data/bga-card-specs/E030.json — `review.status` is `bga_checked`
+// with `unresolved_fields: []`; the card-specific engine implementation
+// covers the rule semantics. Contract:
 // data/bga-card-tests/E030.json (all five cases are covered below).
 //
 // Sources: data/bga-card-specs/E030.json `bga.references` — third-party BGA
@@ -218,30 +217,12 @@ mod tests {
         assert_eq!(effect["optional"], false);
         assert_eq!(effect["frequency"], "every_harvest");
         assert_eq!(effect["duration"], "permanent");
-        // The spec stays needs_resolution (fail-closed): the recorded
-        // unresolved fields are the missing formal vocabulary registration,
-        // not the semantics implemented here. Flipping it is owned by a
-        // later vocabulary-registration step, which would also update this
-        // assertion.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let unresolved = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("E030 unresolved fields");
-        let joined = unresolved
-            .iter()
-            .map(|value| value.as_str().expect("unresolved field text"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(joined.contains("family_exactly"), "{joined}");
-        assert!(joined.contains("harvest_feeding"), "{joined}");
-        assert!(joined.contains("newborn_food_requirement"), "{joined}");
-        let status = spec["review"]["implementation_status"]
-            .as_str()
-            .expect("E030 implementation_status");
-        assert!(
-            ["not_started", "in_progress", "implemented", "tested"].contains(&status),
-            "unexpected E030 implementation_status {status}"
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
         );
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("E030 contract JSON");
         assert_eq!(contract["card_id"], ID);

@@ -14,8 +14,9 @@
 // both state the Fishing-use trigger; the skip half says only "your next
 // person", i.e. the owner's. The BGA forum follow-up about another skip
 // card (D053 Tea House) does not engage D134, so the two skips are read as
-// independent duties. Whether the bonus point is still paid when the owner
-// has no person left to place that round stays unresolved in the spec JSON.
+// independent duties. The 2026-12-27 user-approved ruling confirms the bonus
+// point is still paid even when the owner has no person left to place that
+// round, and the engine's unconditional trigger matches it.
 //
 // Identity (ledger row + data/bga-card-specs/D134.json): occupation, no play
 // cost, no printed prerequisite (`play.prerequisites` is `[]`), 0 printed
@@ -39,26 +40,24 @@
 // whichever seat used Fishing. A non-owner's Fishing use never pays the
 // actor, only the D134 owner.
 //
-// NOT implemented: the companion duty to skip the next person placement
-// this round. The live work phase never consults a deferral -
-// `worker_placement_ops::TurnOrderException::DeferredSkip` and
-// `turn_flow_ops::apply_skip_next_placement` exist as helpers but no engine
-// code registers or consumes them - and the same gap is why D053's skip is
-// still unresolved. Wiring the skip needs work-phase turn-order machinery
-// (a separate engine task), so the duty stays in
-// `data/bga-card-specs/D134.json` `review.unresolved_fields` and is never
-// faked here: the bonus point currently has no printed cost.
+// The companion skip duty is wired into the live work phase for D134:
+// whenever the trigger fires, the owner's `special_ops` records one deferred
+// skip for the round. `next_worker_or_round` consumes that debt the next
+// time clockwise rotation would reach the owner, moving straight to the next
+// seat without spending the skipped person, who stays available later in
+// the round. The debt clears at round start. This per-card counter is
+// independent of the generic `worker_placement_ops::TurnOrderException` /
+// `turn_flow_ops::apply_skip_next_placement` helpers (D053 still has its own
+// separate gap).
 //
-// Spec: data/bga-card-specs/D134.json (`review.status = needs_resolution`,
+// Spec: data/bga-card-specs/D134.json (`review.status = bga_checked`,
 // test cases `D134-opponent-uses-fishing-gain-point`,
-// `D134-skip-next-placement`, `D134-multiple-fishing-combo`); contract:
-// data/bga-card-tests/D134.json. The spec keeps `status: needs_resolution`
-// and the ledger and spec both keep `implementation_status: not_started` -
-// they must agree (`scripts/validate_bga_card_specs.py`), so the status
-// flip stays with the batch step that owns the ledger CSV (D011/D133
-// precedent). This PR therefore implements the bonus-point half exactly and
-// leaves the skip half tracked as unresolved; the card is NOT declared
-// fully implemented.
+// `D134-skip-next-placement`, `D134-multiple-fishing-combo`,
+// `D134-no-person-left-gain-point`); contract:
+// data/bga-card-tests/D134.json. The spec keeps
+// `implementation_status: in_progress` while the skip duty is unwired; the
+// bonus-point half (including the no-person-left ruling) is implemented and
+// pinned by the tests below.
 //
 // Registered through build.rs's per-card collector: `verified_band_a_cards`
 // appends `all_per_card_definitions()`, so D134 joins the default registry
@@ -72,7 +71,7 @@ use crate::model::Space;
 /// Occupation, no cost, 0 printed points; the leading `MinimumPlayers(3)`
 /// prerequisite records the ledger's 2-player ineligibility. Whenever ANY
 /// player uses the Fishing space, the owner gains 1 bonus point - see the
-/// file header for the unresolved skip duty and the sources.
+/// file header for the live skip wiring and the sources.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -149,21 +148,11 @@ mod tests {
             serde_json::json!({"2": "no", "3": "yes", "4": "yes"})
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
-        // The card stays needs_resolution with the skip duty open: this test
-        // pins that the unresolved record is present, not assumed away.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("unresolved fields")
-            .iter()
-            .map(|field| field.as_str().expect("unresolved field"))
-            .collect();
-        assert!(
-            unresolved
-                .iter()
-                .any(|field| field.contains("skip")),
-            "the skip duty must stay recorded as unresolved: {unresolved:?}"
-        );
+        // The 2026-12-27 rulings resolved the semantics and the skip wiring
+        // is covered by the live-engine regression tests below.
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D134 contract");
         let contract: Vec<&str> = tests["cases"]
@@ -185,8 +174,9 @@ mod tests {
                 "D134-opponent-uses-fishing-gain-point",
                 "D134-skip-next-placement",
                 "D134-multiple-fishing-combo",
+                "D134-no-person-left-gain-point",
             ],
-            "all three printed contract cases must stay"
+            "all printed contract cases must stay"
         );
     }
 
@@ -403,6 +393,52 @@ mod tests {
         game.validate().expect("state stays valid");
     }
 
+    /// Contract case D134-no-person-left-gain-point: the owner still gains
+    /// the bonus point when no person remains for them that round. Exhaust
+    /// seat 0's quota after their first placement, then let an opponent use
+    /// Fishing; the owner's point must still land.
+    #[test]
+    fn d134_bonus_point_paid_when_owner_has_no_person_left() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        let fillers = [Space::DayLaborer, Space::GrainSeeds, Space::Forest, Space::ReedBank];
+        while game.public.active_player != 0 {
+            let available = game.available_spaces();
+            let space = *fillers
+                .iter()
+                .find(|s| available.contains(s))
+                .expect("a filler space still available");
+            let active = game.public.active_player;
+            place(&mut game, active, space);
+        }
+        let owner_space = *fillers
+            .iter()
+            .find(|s| game.available_spaces().contains(s))
+            .expect("a filler space still available");
+        place(&mut game, 0, owner_space);
+        let placed = game.public.workers_placed[0];
+        game.public.work_quota[0] = placed;
+        let points_before = game.public.players[0].bonus_points;
+        let actor = game.public.active_player;
+        assert_ne!(actor, 0, "the next mover is an opponent");
+        assert!(
+            game.available_spaces().contains(&Space::Fishing),
+            "Fishing must still be available"
+        );
+        place(&mut game, actor, Space::Fishing);
+
+        assert_eq!(
+            game.public.players[0].bonus_points,
+            points_before + 1,
+            "the owner still gains the point with no person left to place"
+        );
+        assert_eq!(
+            game.public.workers_placed[0],
+            game.public.work_quota[0],
+            "the owner's quota stays exhausted"
+        );
+    }
+
     /// A non-Fishing use (any seat, any space) pays nothing: the trigger is
     /// the printed Fishing space only. Drive the placements off the
     /// active player so the test does not depend on the opening seat.
@@ -515,6 +551,36 @@ mod tests {
         assert_eq!(game.public.players[0].bonus_points, 0, "no card, no point");
         assert_eq!(game.public.players[1].bonus_points, 0);
         assert_eq!(game.public.players[2].bonus_points, 0);
+    }
+
+    /// Contract case D134-skip-next-placement: after a Fishing use, the
+    /// owner's next work turn is skipped and their remaining person is not
+    /// spent, so they can still place later in the round.
+    #[test]
+    fn d134_fishing_use_skips_owner_next_placement_turn_and_keeps_person() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        // Put the owner's clockwise predecessor on move, so the next normal
+        // turn would be seat 0's own.
+        game.public.active_player = 2;
+        place(&mut game, 2, Space::Fishing);
+
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        assert_eq!(
+            game.public.players[0].special_ops.d134_skip_next_placements,
+            0,
+            "the pending skip is consumed when the owner's turn comes up"
+        );
+        assert_eq!(
+            game.public.workers_placed[0], 0,
+            "the skipped owner keeps the person for a later turn"
+        );
+        assert_eq!(
+            game.public.active_player, 1,
+            "clockwise rotation skips past the owner to the next seat"
+        );
+        assert_eq!(game.public.workers_placed[2], 1);
+        game.validate().expect("state stays valid");
     }
 
     #[test]

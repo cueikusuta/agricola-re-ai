@@ -8,9 +8,8 @@ fn live_action_grants_enter_the_pool_at_every_player_count() {
         for id in ["B108", "B120", "E014"] {
             assert!(set.definition(id).is_some(), "{id} at {players}p");
         }
-        for id in ["B092", "D016"] {
-            assert!(set.definition(id).is_none(), "{id} at {players}p");
-        }
+        assert!(set.definition("B092").is_none(), "B092 at {players}p");
+        assert!(set.definition("D016").is_some(), "D016 at {players}p");
     }
 }
 
@@ -52,7 +51,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
         ("A132", 3),
         ("A150", 4),
         ("A154", 4),
-        ("A156", 4),
         ("A158", 4),
         ("A160", 4),
         ("C149", 4),
@@ -82,7 +80,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
         for id in [
-            "A090", "A151", "B135", "C064", "C003", "D160", "E160",
+            "A090", "A151", "B135", "C064", "D160", "E160",
         ] {
             assert!(
                 registry.get_by_external(id).is_some(),

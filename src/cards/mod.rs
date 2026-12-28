@@ -32,6 +32,8 @@ pub(crate) mod per_card_generated {
     include!(concat!(env!("OUT_DIR"), "/per_card_generated.rs"));
 }
 #[cfg(test)]
+mod e106_emergency_seller_tests;
+#[cfg(test)]
 mod place_on_round_spaces_tests;
 mod play_cost;
 mod presets;
@@ -2147,6 +2149,12 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D096 家具調達人: after building one or more new rooms, may take one
+    /// Major or Minor Improvement action per room built, with the wood cost
+    /// reduced by `discount` (wood-free improvements remain eligible).
+    AfterRoomBuildDiscountedImprovementAction {
+        discount: u32,
+    },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
@@ -2193,7 +2201,8 @@ pub enum CardEffect {
         plow_fields: u32,
     },
     /// C093 / C130: after using either space of `pair`, optionally place `give_amount` of
-    /// `give_good` onto the other space and immediately place another worker.
+    /// `give_good` from the general supply onto the other space and immediately place
+    /// another worker.
     AfterWorkerSpacePlaceOnOtherAndExtraWorker {
         card_id: String,
         pair: crate::accum_hetero_ops::SpacePair,
@@ -2215,6 +2224,14 @@ pub enum CardEffect {
         space: Space,
         give_good: Good,
         give_amount: u32,
+    },
+    /// C131 Private Teacher: after using `space` (GrainSeeds) while any
+    /// Lessons space is occupied by any player, optionally pay `food_cost`
+    /// food to play 1 occupation from hand.
+    AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+        card_id: String,
+        space: Space,
+        food_cost: u32,
     },
     /// A082 労働証明書: after using any action space, optionally take 1 building material
     /// from 1 building-material accumulation space with at least `min_on_space` materials.
@@ -3707,6 +3724,13 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of each harvest
+    /// (AfterReturningHome window), the owner may pay `food_cost` food
+    /// (printed: 3) to take a Family Growth action if the house has an empty room.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
     /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
     /// at the start of each round the owner chooses exactly one of
     /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
@@ -3796,8 +3820,8 @@ pub enum CardEffect {
     /// placement that round and may place that person on a later turn - has no
     /// engine wiring yet (the `DeferredSkip` turn-order exception in
     /// `worker_placement_ops` is never consulted by the live work phase), so
-    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
-    /// instead of being faked here. Resolved by the dedicated all-players
+    /// it is tracked as an implementation gap in
+    /// `data/bga-card-specs/D134.json` instead of being faked here. Resolved by the dedicated all-players
     /// after-worker scan `dispatch_after_worker_any_player`, after the
     /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
     /// phase scan no-ops it. Appended at the enum tail so existing serde
@@ -4275,6 +4299,34 @@ pub enum CardEffect {
     OnPlayBakeBread,
     /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
     HarvestFeedingBakeBread,
+    /// A100: may buy a point after three or more own accumulation returns.
+    ReturningHomeCurator,
+    /// E025 Bumper Crop: on play, immediately run the field phase of a
+    /// harvest for the owner only (spec run_field_phase, only_owner true,
+    /// mandatory, once per play). No feeding/breeding and no granted
+    /// improvement action (unlike the C072 sibling). Owned by
+    /// dispatch_play's dedicated scan; generic scan stays dormant.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and CardSet::content_hash stay byte-identical.
+    OnPlayRunFieldPhaseOnlyOwner,
+    /// C096 商人 (Merchant): after the owner takes the Major-or-Minor Improvement action (Space::MajorImprovement) or the Minor Improvement action (Space::MeetingPlace, minors only), may pay food_cost food to take the same action a second time. Offered through the shared MajorOrMinorImprovementAction pending, narrowed to minors only after MeetingPlace; food is paid and the improvement is resolved at pending resolution, declining changes nothing. Appended at the enum tail so existing serde variants stay byte-identical.
+    AfterWorkerSpacePayFoodRepeatImprovementAction {
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
+    /// C060 陶工の小窯 (Small Potter's Oven): immediately before each Bake
+    /// Bread action, the owner may build one of `options` from the major
+    /// improvement supply board at its normal cost. The nested Bake Bread
+    /// granted by the newly built oven does not re-trigger this effect.
+    BeforeBakeBuildMajorImprovement {
+        options: Vec<Improvement>,
+    },
+    /// A081 Interim Storage releases all stored units of each listed good
+    /// together at the start of the specified rounds.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
+    },
 }
 
 impl CardEffect {
@@ -4489,6 +4541,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 harvest_field_rewards(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
+                harvest_field_rewards(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             CardEffect::OnPlayGainEachWithAtLeast {
                 goods,
                 threshold,
@@ -4548,6 +4604,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::ReturningHomeRelocateArchwayWorker
+            | CardEffect::ReturningHomeCurator
             | CardEffect::ReturningHomeStrawHatRelocateOrFood
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -4580,7 +4637,9 @@ pub(crate) fn apply_on_play_with_receipts(
                     CountKind::Occupations => occupation_count(set, player) as u32,
                     CountKind::ClayRooms => clay_room_count(player) as u32,
                     CountKind::Improvements => improvement_count_in_front(set, player),
-                    CountKind::MajorImprovements => player.improvements.len() as u32,
+                    CountKind::MajorImprovements => {
+                        crate::multi_role_card_ops::major_improvement_count(&set.definitions, player)
+                    }
                     CountKind::FamilyMembers => player.family as u32,
                     CountKind::MajorImprovementsBottomRow => {
                         major_improvements_bottom_row(player) as u32
@@ -4795,6 +4854,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
+                | PassiveRule::MinorBakingSlot(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: the permission is read live from the played
@@ -4886,6 +4946,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 // C150 Parrot Breeder: shared-space gate read live by engine.
                 PassiveRule::ReuseRightNeighborLastSpace => {}
+                // A130 ママっ子: shared-space gate read live by engine
+                // (`engine::a130_shared_space`); nothing to set on play.
+                PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
                 // C125 夜間労働者: the placement offer is created by the
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
@@ -5308,6 +5371,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // E126 収税官: the stone-house round-start choice belongs to
             // the round-start dispatch
             // (`handle_start_round_choose_gain_if_stone_house`), never to

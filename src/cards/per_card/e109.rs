@@ -36,9 +36,8 @@
 // (third-party, secondary); Unofficial Compendium v4.1 (compiled
 // rulings, secondary); BGA bug #110323 fixed 2024-01-12 (classification
 // as a reed-to-food conversion card). No unresolved rule question is
-// known for the printed text itself; the spec `unresolved_fields` note
-// records only the older vocabulary/engine gap, which this change
-// closes with the existing vocabularies plus the two-action price
+// known for the printed text itself; the spec's older vocabulary/engine
+// gap is closed by the existing vocabularies plus the two-action price
 // wiring in `engine/improvements.rs`.
 //
 // Registered through build.rs's per-card collector:
@@ -152,6 +151,11 @@ mod tests {
         assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
+        assert_eq!(spec["effects"][0]["trigger"], "harvest_feeding");
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E109 contract");
         let contract: Vec<&str> = tests["cases"]

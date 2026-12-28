@@ -128,7 +128,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: paired-eval-${{ github.event.pull_request.number || github.ref }}
+  group: paired-eval-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id)) || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -136,8 +136,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build and unit-test evaluation
         run: |
           cargo test --release --locked --bin paired_eval
@@ -246,7 +246,7 @@ jobs:
             --output demo-time/report.json
       - name: Save smoke output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paired-eval-pr-smoke
           path: |
@@ -295,7 +295,7 @@ jobs:
       PUCT_FINAL_PRIOR: ${{ inputs.puct_final_prior }}
       BASELINE_PUCT_SPEC: ${{ inputs.baseline_puct }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Validate dispatch parameters before building
         shell: bash
         run: |
@@ -326,7 +326,7 @@ jobs:
             echo "BASELINE_PUCT_ROOT_LIMIT=${BASELINE_PUCT_PARTS[6]}"
             echo "BASELINE_PUCT_FINAL_PRIOR=${BASELINE_PUCT_PARTS[7]}"
           } >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked --bin paired_eval
       - name: Evaluate distinct complete seed blocks
         shell: bash
@@ -367,7 +367,7 @@ jobs:
             --output "results/shard-$INDEX/matches.jsonl"
       - name: Save results and failure artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shard-${{ matrix.shard }}
           path: results/shard-${{ matrix.shard }}/
@@ -391,8 +391,8 @@ jobs:
       SEARCH_MODE: ${{ inputs.search_mode }}
       DECISION_BUDGET_MS: ${{ inputs.decision_budget_ms }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: shard-*
           path: results
@@ -413,7 +413,7 @@ jobs:
           echo 'Paired seeded seat-block comparison; search arms use a per-decision search budget. NOT full-decision 10s enforcement or official-rule proof.' >> "$GITHUB_STEP_SUMMARY"
       - name: Save confidence interval report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paired-eval-report
           path: results/report.json

@@ -82,6 +82,190 @@ mod verified_band_d_tests {
         }
     }
 
+    #[test]
+    fn d075_real_play_preserves_field_tile_scoring_and_replays_wood_sowing() {
+        use crate::engine::{card_field_sow_cell, Plant};
+        use crate::model::{Crop, Tile};
+        use crate::sow_hooks::SowPayload;
+
+        let cards = crate::cards::card_set_for_game(2, true);
+        let named = ["D075", "B026", "A121"];
+        let mut hands = vec![named.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = match (seat, kind) {
+                    (0, CardKind::MinorImprovement) => 5,
+                    (0, CardKind::Occupation) => 6,
+                    _ => 7,
+                };
+                hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            cards.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        for round in 1..=3 {
+            assert_eq!(game.public.round, round);
+            let source = if round == 3 {
+                Space::GrainSeeds
+            } else {
+                Space::Forest
+            };
+            work(&mut game, 0, source, Detail::None);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+            let (space, detail) = match round {
+                1 => (
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "A121".into(),
+                    },
+                ),
+                2 => (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "D075".into(),
+                    },
+                ),
+                _ => (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B026".into(),
+                    },
+                ),
+            };
+            work(&mut game, 0, space, detail);
+            work(&mut game, 1, Space::Fishing, Detail::None);
+        }
+        assert_eq!(game.public.round, 4);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let owner = &game.public.players[0];
+        let initial_wood = owner.supply.wood;
+        let initial_food = owner.supply.food;
+        assert_eq!(owner.supply.grain, 1);
+        assert_eq!(owner.farm_fields(), 0);
+        let slot = card_field_sow_cell(0, 0);
+        let wood: Plant = serde_json::from_value(serde_json::json!({
+            "cell": slot, "crop": "wood"
+        }))
+        .unwrap();
+        let wood_sow = SowPayload::from_plantings(
+            owner,
+            Some(Space::GrainUtilization),
+            true,
+            std::slice::from_ref(&wood),
+            &[],
+        );
+        assert_eq!(wood_sow.sown_field_count, 1);
+        assert!(wood_sow.any_card_field_sown);
+        assert_eq!(wood_sow.distinct_crop_types, 0, "wood is not a crop");
+        let sow = |plantings| Detail::SowDetailed {
+            plantings,
+            baking: vec![],
+        };
+
+        let mut wood_only = game.clone();
+        work(
+            &mut wood_only,
+            0,
+            Space::GrainUtilization,
+            sow(vec![wood.clone()]),
+        );
+        let owner = &wood_only.public.players[0];
+        assert_eq!(owner.supply.food, initial_food);
+        assert_eq!(owner.supply.wood, initial_wood - 1);
+        assert_eq!(owner.supply.grain, 1);
+
+        for fence_first in [false, true] {
+            let mut fenced = game.clone();
+            work(
+                &mut fenced,
+                0,
+                Space::GrainUtilization,
+                Detail::AgrarianFences {
+                    pastures: vec![vec![6]],
+                    occupancy: None,
+                    plantings: vec![wood.clone()],
+                    baking: vec![],
+                    fence_first,
+                },
+            );
+            let owner = &fenced.public.players[0];
+            assert_eq!(owner.fences.len(), 4);
+            assert_eq!(owner.supply.wood, initial_wood - 5);
+            assert_eq!(owner.supply.food, initial_food);
+            assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
+        }
+
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::GrainUtilization,
+            sow(vec![
+                wood,
+                Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+            ]),
+        );
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, initial_food);
+        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.supply.wood, initial_wood - 1);
+        assert_eq!(owner.farm_fields(), 1);
+        assert_eq!(owner.fields(), 2, "one farm tile and one card field");
+        let score = crate::score::score(owner);
+        assert_eq!(score.categories["fields"], -1, "only the farm tile scores");
+        assert_eq!(
+            owner.card_points, 1,
+            "Wood Field's printed point is separate"
+        );
+        assert_eq!(
+            owner.farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
+        assert!(owner.card_fields[0].slots[1].is_none());
+
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        assert_eq!(game.public.round, 5);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, initial_wood);
+        assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 2);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            cards,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
@@ -4948,6 +5132,154 @@ mod verified_band_d_tests {
     }
 
     #[test]
+    fn d138_real_sheep_market_grain_receipt_notifies_c120_and_b021_on_accept_only() {
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::model::{Animal, Good};
+
+        let set = crate::cards::card_set_for_game(4, true);
+        let featured = ["C120", "D138", "B021"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    if kind == CardKind::Occupation {
+                        2
+                    } else {
+                        1
+                    }
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 0xD138,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+        for round in 1..=4 {
+            assert_eq!(game.public.round, round);
+            match round {
+                1 => work(&mut game, 0, Space::Lessons, occupation("C120")),
+                2 => work(&mut game, 0, Space::Lessons, occupation("D138")),
+                _ => work(&mut game, 0, Space::ResourceMarket, Detail::None),
+            }
+            if game.legal_spaces().contains(&Space::SheepMarket) {
+                let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+                work(
+                    &mut game,
+                    1,
+                    Space::SheepMarket,
+                    Detail::Animals(AnimalPlan {
+                        animal: Animal::Sheep,
+                        to_pastures: vec![],
+                        to_stables: vec![],
+                        pet: false,
+                        cook: 0,
+                        discard: sheep,
+                        to_cards: vec![],
+                    }),
+                );
+            } else {
+                work(&mut game, 1, Space::ClayPit, Detail::None);
+            }
+            work(&mut game, 2, Space::ReedBank, Detail::None);
+            work(&mut game, 3, Space::Fishing, Detail::None);
+            if round == 2 {
+                work(
+                    &mut game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B021".into(),
+                    },
+                );
+            } else {
+                work(&mut game, 0, Space::Forest, Detail::None);
+            }
+            for (seat, space) in [Space::DayLaborer, Space::GrainSeeds, Space::Grove]
+                .into_iter()
+                .enumerate()
+            {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 1);
+        let before = game.public.players[0].supply.clone();
+        let t = game
+            .apply_with_decisions(Action {
+                space: Space::SheepMarket,
+                detail: Detail::Animals(AnimalPlan {
+                    animal: Animal::Sheep,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }),
+            })
+            .unwrap();
+        let crate::pending::Transition::Paused(decision) = t else {
+            panic!("D138 must offer its owner the choice");
+        };
+        assert_eq!(decision.player, 0);
+        let mut declined = game.clone();
+        for (g, confirmed) in [(&mut game, true), (&mut declined, false)] {
+            let done = g
+                .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": confirmed, "plan": d138_pet_plan(Animal::Sheep)}),
+                })
+                .unwrap();
+            assert!(matches!(done, crate::pending::Transition::Completed));
+            let supply = &g.public.players[0].supply;
+            let received = u32::from(confirmed);
+            assert_eq!(supply.grain, before.grain + received);
+            assert_eq!(supply.clay, before.clay + received);
+            assert_eq!(supply.food, before.food + 4 * received);
+            assert_eq!(
+                g.public.card_accumulations[&0]["C120"][&Good::Clay],
+                8 - received
+            );
+            assert_eq!(
+                g.public.card_accumulations[&0]["B021"][&Good::Food],
+                4 - received
+            );
+            assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 1);
+            assert_eq!(
+                g.public
+                    .animal_accumulations
+                    .get(&Space::SheepMarket)
+                    .copied()
+                    .unwrap_or(0),
+                received
+            );
+            assert_eq!(
+                Game::load_json(&g.save_json().unwrap()).unwrap().public,
+                g.public
+            );
+        }
+    }
+
+    #[test]
     fn d138_exact_one_sheep_accept_leaves_sheep_and_gains_matching_animal_food_grain() {
         use crate::model::Animal;
         let mut game = d138_three_player_game();
@@ -5192,5 +5524,58 @@ mod verified_band_d_tests {
         cards
             .validate_location_invariant(&set, &players)
             .expect("dealt card state must satisfy the location partition invariant");
+    }
+
+    #[test]
+    fn d025_is_dealt_as_a_minor_improvement_in_the_game_pool() {
+        let set = crate::cards::card_set_for_game(2, true);
+        let card = set.definition("D025").expect("D025 in the 2p game pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        let pool = crate::draft_game::pool_from_card_set(&set);
+        assert!(pool.minors.iter().any(|id| id == "D025"));
+        assert!(!pool.occupations.iter().any(|id| id == "D025"));
+    }
+
+    #[test]
+    fn d025_can_be_returned_as_a_fireplace_for_a_cooking_hearth() {
+        use crate::engine::PurchaseMode;
+
+        let (mut game, _set) = d007_engine_game(3, 2, 0);
+        game.cards.undealt.retain(|id| id != "D025");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D025");
+        }
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push("D025".into());
+        crate::multi_role_card_ops::register_on_play_card_field(
+            &mut game.public.players[0],
+            "D025",
+        )
+        .expect("register D025 field");
+        assert!(
+            !crate::vocab_ext_ops::has_cooking_improvement(&game.public.players[0]),
+            "D025 has no Fireplace cooking or baking effect"
+        );
+        assert!(game
+            .public
+            .improvement_market
+            .contains(&Improvement::Hearth4));
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::BuyWithMode {
+                improvement: Improvement::Hearth4,
+                instant_baking: vec![],
+                mode: PurchaseMode::ExchangeD025,
+            },
+        })
+        .expect("D025 exchange builds the Cooking Hearth without resources");
+        let player = &game.public.players[0];
+        assert!(player.improvements.contains(&Improvement::Hearth4));
+        assert!(!player.played_cards.iter().any(|id| id == "D025"));
+        assert!(player
+            .card_fields
+            .iter()
+            .all(|field| field.spec.card_id != "D025"));
+        assert!(game.cards.undealt.iter().any(|id| id == "D025"));
     }
 }

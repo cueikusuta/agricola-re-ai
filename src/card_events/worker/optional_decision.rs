@@ -231,15 +231,14 @@ pub fn apply_after_worker_optional_decision_with_board(
             Ok(())
         }
         (_, "place_on_other_and_extra_worker") => {
-            let (cost_good, cost_amount) = get_cost()?;
+            let (give_good, give_amount) = get_cost()?;
             let other_space: Space = payload
                 .get("other_space")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .ok_or("after-worker optional decision missing other_space")?;
-            player.supply.pay(cost_good, cost_amount)?;
             let extra = space_extra_goods.ok_or("space_extra_goods required")?;
             let space_map = extra.entry(other_space).or_default();
-            *space_map.entry(cost_good).or_insert(0) += cost_amount;
+            *space_map.entry(give_good).or_insert(0) += give_amount;
             if let Some(slot) = immediate_extra_worker {
                 *slot = Some(beneficiary);
             }
@@ -289,6 +288,41 @@ pub fn apply_after_worker_optional_decision_with_board(
             player.supply.pay(cost_good, cost_amount)?;
             let accums = accumulations.ok_or("accumulations required")?;
             *accums.entry(space).or_insert(0) += cost_amount;
+            crate::cards::play(
+                set,
+                &mut cards_state.hands[beneficiary],
+                player,
+                &occ_id,
+                crate::cards::CardKind::Occupation,
+                round,
+                0,
+            )?;
+            Ok(())
+        }
+        (_, "play_occupation_for_food") => {
+            let (cost_good, cost_amount) = get_cost()?;
+            if cost_good != Good::Food {
+                return Err("play_occupation_for_food requires food cost".into());
+            }
+            let cards_state = cards.ok_or("cards state required")?;
+            let set = card_set.ok_or("card set required")?;
+            let occ_id: String =
+                if let Some(cid) = res_payload.get("card_id").and_then(|v| v.as_str()) {
+                    cid.to_string()
+                } else {
+                    cards_state.hands[beneficiary]
+                        .iter()
+                        .find(|cid| {
+                            set.definition(cid)
+                                .is_some_and(|d| d.kind == crate::cards::CardKind::Occupation)
+                        })
+                        .cloned()
+                        .ok_or("no occupation in hand")?
+                };
+            if !cards_state.hands[beneficiary].iter().any(|c| c == &occ_id) {
+                return Err("chosen occupation is not in hand".into());
+            }
+            player.supply.pay(Good::Food, cost_amount)?;
             crate::cards::play(
                 set,
                 &mut cards_state.hands[beneficiary],

@@ -44,21 +44,77 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "add_animal_to_accumulation",
+            "space": "cattle_market",
+            "animal": "cattle",
+            "add_amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "grain",
+            "amount": {
+              "op": "count",
+              "args": [
+                "animals_on_accumulation_space",
+                {
+                  "space": "cattle_market",
+                  "animal": "cattle"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "count",
+              "args": [
+                "animals_on_accumulation_space",
+                {
+                  "space": "cattle_market",
+                  "animal": "cattle"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play, add 1 cattle from the general supply to the Cattle Market accumulation space, then gain 1 grain and 1 food per cattle standing on Cattle Market (the newly added cattle count too)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: operation 'add 1 cattle from general supply to Cattle Market accumulation space' and count source 'cattle currently on Cattle Market' are not in docs/bga-card-effect-vocabulary.md"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C156-normal"
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "Confirmed via Compendium v4.1: on play, add 1 cattle from general supply to Cattle Market, then gain 1 grain and 1 food per cattle on Cattle Market. Kept needs_resolution due to missing space-add operation and count source."
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1: on play, add 1 cattle from general supply to Cattle Market, then gain 1 grain and 1 food per cattle on Cattle Market. 2026-12-27 (Issue #3984 follow-up): effects を登録済み語彙で記入し bga_checked へ揃えた。2026-12-27 (Issue #3984): 追加家畜と累積スペースのカウント源を docs/bga-card-effect-vocabulary.md の追補へ登録した（operation: other の kind add_animal_to_accumulation、カウント源 animals_on_accumulation_space）。Rust の CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal は累積スペースへ牛1を加えたうえで、そのスペースに立つ牛1頭につき小麦1と食料1を与える（実行テストあり）。未解決フィールドを空にし implementation_status を tested へ同期。"
   }
 }

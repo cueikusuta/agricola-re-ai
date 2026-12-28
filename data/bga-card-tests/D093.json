@@ -11,7 +11,7 @@
         "placed_people": 2
       },
       "action": {
-        "trigger": "after_work_phase",
+        "trigger": "after_worker_space",
         "pay_sheep": 1,
         "pay_food": 2,
         "return_person_index": 0
@@ -33,7 +33,7 @@
         "placed_people": 2
       },
       "action": {
-        "trigger": "after_work_phase",
+        "trigger": "after_worker_space",
         "pay_sheep": 1,
         "pay_food": 2,
         "return_person_index": 0
@@ -53,7 +53,7 @@
         "placed_people": 3
       },
       "action": {
-        "trigger": "after_work_phase",
+        "trigger": "after_worker_space",
         "first_use": {
           "pay_sheep": 1,
           "pay_food": 2,
