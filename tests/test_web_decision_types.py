@@ -53,7 +53,7 @@ class WebDecisionTypesTest(unittest.TestCase):
         self.assertEqual(check.check(root), [])
 
     def test_allowlisted_type_is_ignored(self):
-        root = self.make_tree('json!({"type": "spend_resource"})', "")
+        root = self.make_tree('json!({"type": "plow_fields"})', "")
         self.assertEqual(check.check(root), [])
 
     def test_dynamic_paid_plow_types_are_extracted(self):

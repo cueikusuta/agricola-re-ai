@@ -13186,3 +13186,169 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+fn spend_resource_web_session(seed: u64) -> Session {
+    use crate::cards::verified_basic_card_set;
+    let mut set = verified_basic_card_set(2).expect("verified 2p pool");
+    if set.definition("D073").is_none() {
+        set.definitions
+            .push(crate::cards::per_card_generated::d073::card_definition());
+    }
+    let config = Config {
+        players: 2,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards(config.clone(), set).expect("spend_resource web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "D073");
+    }
+    game.cards.undealt.retain(|id| id != "D073");
+    game.public.players[0].played_cards.push("D073".into());
+    game.public.players[0].card_points += 1;
+    game.public.accumulations.insert(Space::Fishing, 1);
+    game.public.players[0].supply.food = 3;
+    game.public.active_player = 0;
+    game.public.work_quota[0] = 2;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn spend_resource_web_offer_accepts_and_declines() {
+    let mut session = spend_resource_web_session(4271);
+    session
+        .play(&json!({"space":Space::Fishing,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "spend_resource");
+    assert_eq!(offer["source_card"], "D073");
+    assert_eq!(offer["optional"], true);
+    let options = offer["options"].as_array().unwrap();
+    assert_eq!(options.len(), 2, "both purchases affordable at 4 food");
+    assert_eq!(options[0]["costs"], json!([["food", 1]]));
+    assert_eq!(options[0]["gain_goods"], json!([["grain", 1]]));
+    assert_eq!(options[1]["costs"], json!([["food", 3]]));
+    assert_eq!(options[1]["gain_goods"], json!([["vegetable", 1]]));
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    for invalid in [
+        json!({"decision_id": id + 1, "option_index": 0}),
+        json!({"decision_id": id, "option_index": 999}),
+        json!({"decision_id": id, "option_index": 0, "extra": true}),
+        json!({"decision_id": id}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err(), "{invalid}");
+        assert_eq!(session.game.public, before);
+        assert_eq!(session.view()["decision"]["decision_id"].as_u64(), Some(id));
+    }
+    for (option_index, food, grain, vegetable) in [
+        (json!(0), 3, 1, 0),
+        (json!(1), 1, 0, 1),
+        (Value::Null, 4, 0, 0),
+    ] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": id,
+                "option_index": option_index,
+            }))
+            .unwrap();
+        let owner = &branch.game.public.players[0];
+        assert_eq!(
+            owner.supply.food, food,
+            "3 stock + 1 fishing gain - payment"
+        );
+        assert_eq!(owner.supply.grain, grain);
+        assert_eq!(owner.supply.vegetable, vegetable);
+        assert!(!branch.game.has_pending());
+    }
+}
+
+#[test]
+fn spend_resource_web_final_worker_stages_before_manual_harvest() {
+    let mut session = spend_resource_web_session(4272);
+    session.game.public.players[0].supply.food = 5;
+    session.game.public.round = 4;
+    session.game.public.work_quota = vec![1, 1];
+    session.game.public.workers_placed = vec![0, 1];
+    session.game.public.active_player = 0;
+    assert!(session.game.will_harvest_after_work());
+    let before = session.game.public.clone();
+    session
+        .play(&json!({"space":Space::Fishing,"detail":Detail::None}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "spend_resource");
+    assert_eq!(offer["source_card"], "D073");
+    assert!(session.view()["harvest"].is_null());
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "option_index": 999}))
+        .is_err());
+    assert_eq!(session.game.public, before);
+    session
+        .resolve_decision(&json!({"decision_id": id, "option_index": 1}))
+        .unwrap();
+    assert!(matches!(&session.pending, Some(PendingHarvest::Feeding(_))));
+    assert_eq!(session.game.public, before);
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("spend_resource answer precedes manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(
+        projected.players[0].supply.food, 3,
+        "5 stock + 1 fishing gain - 3 paid"
+    );
+    assert_eq!(projected.players[0].supply.vegetable, 1);
+    assert_eq!(projected.players[0].supply.grain, 0);
+}
+
+#[test]
+fn spend_resource_web_direct_pending_answer() {
+    let mut session = spend_resource_web_session(4273);
+    let paused = session
+        .game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(paused, Transition::Paused(_)));
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "spend_resource");
+    assert_eq!(offer["source_card"], "D073");
+    assert_eq!(
+        offer["decision_id"].as_u64(),
+        Some(session.game.pending().unwrap().id)
+    );
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    for invalid in [
+        json!({"decision_id": id + 1, "option_index": 0}),
+        json!({"decision_id": id, "option_index": 999}),
+        json!({"decision_id": id, "option_index": 0, "extra": true}),
+        json!({"decision_id": id}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err(), "{invalid}");
+        assert_eq!(session.game.public, before);
+    }
+    for (option_index, food, grain) in [(json!(0), 3, 1), (Value::Null, 4, 0)] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": id,
+                "option_index": option_index,
+            }))
+            .unwrap();
+        let owner = &branch.game.public.players[0];
+        assert_eq!(
+            owner.supply.food, food,
+            "3 stock + 1 fishing gain - payment"
+        );
+        assert_eq!(owner.supply.grain, grain);
+        assert!(!branch.game.has_pending());
+    }
+}
