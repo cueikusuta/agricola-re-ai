@@ -133,22 +133,24 @@ mod tests {
     /// game is a normal, fully dealt game rather than a synthetic fixture.
     fn game_with_b137(start_player: usize) -> Game {
         let set = card_set_for_game(3, true);
-        let definitions = set.definitions.clone();
-        let occupations: Vec<String> = definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::Occupation && card.id != CARD_ID)
-            .map(|card| card.id.clone())
-            .collect();
-        let mut hands = vec![vec![CARD_ID.to_owned()], vec![], vec![]];
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let take = if seat == 0 { 6 } else { 7 };
-            let dealt: Vec<String> = occupations
+        // `CardState::from_hands` requires exactly seven occupations and seven
+        // minor improvements per seat, so the B137 hand is filled from the
+        // real 3-player pool instead of being handed a synthetic deck.
+        let mut hands: Vec<Vec<String>> = vec![vec![CARD_ID.to_owned()], Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
                 .iter()
-                .filter(|id| !hand.contains(*id))
-                .take(take)
-                .cloned()
-                .collect();
-            hand.extend(dealt);
+                .filter(|card| card.kind == kind && card.id != CARD_ID)
+                .map(|card| card.id.clone());
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                let dealt: Vec<String> = available.by_ref().take(7 - count).collect();
+                hand.extend(dealt);
+            }
         }
         Game::with_cards_and_hands_with_start_player(
             Config {
