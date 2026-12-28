@@ -205,6 +205,16 @@ mod tests {
     }
 
     #[test]
+    fn c015_write_browser_fixtures() {
+        if let Ok(dir) = std::env::var("AGRICOLA_C015_FIXTURE_DIR") {
+            for (final_move, name) in [(false, "normal.json"), (true, "final.json")] {
+                let game = super::real_game_for_test(final_move);
+                std::fs::write(std::path::Path::new(&dir).join(name), game.save_json().unwrap()).unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn c015_real_paid_fencing_and_decline_precede_pig_market() {
         use crate::pending::PendingResolution;
         let base = super::real_game_for_test(false);
@@ -221,7 +231,7 @@ mod tests {
         };
         for confirmed in [false, true] {
             let mut game = base.clone();
-            let Transition::Paused(offer) = game.apply_with_decisions(action(confirmed)).unwrap() else {
+            let Transition::Paused(offer) = game.apply_with_decisions(action(false)).unwrap() else {
                 panic!("C015 must pause before consuming the market");
             };
             assert!(matches!(&offer.kind, PendingKind::GrantedAction { source_card, .. } if source_card == "C015"));
@@ -242,8 +252,33 @@ mod tests {
             }).is_err());
             assert_eq!(game.save_json().unwrap(), saved);
             let detail = confirmed.then(|| Detail::Fence { pastures: vec![vec![1]] });
-            assert_eq!(game.resolve_pending_and_resume(PendingResolution::GrantedAction { detail }).unwrap(),
-                Transition::Completed);
+            let next = game.resolve_pending_and_resume(PendingResolution::GrantedAction { detail }).unwrap();
+            if confirmed {
+                let Transition::Paused(child) = next else { panic!("placement must follow fencing"); };
+                assert!(child.is_c015_market_placement());
+                assert_ne!(child.id, offer.id);
+                assert_eq!(game.public.animal_accumulations[&Space::PigMarket], amount);
+                assert_eq!(game.public.workers_placed[0], 0);
+                assert_eq!(game.public.players[0].animal_count(Animal::Boar), 0);
+                let saved_child = game.save_json().unwrap();
+                let mut restored = Game::load_json(&saved_child).unwrap();
+                assert_eq!(restored.pending(), game.pending());
+                let mut forged = game.clone();
+                if let PendingKind::Custom { payload, .. } = &mut forged.pending.as_mut().unwrap().kind {
+                    payload["amount"] = serde_json::json!(amount + 1);
+                }
+                assert!(Game::load_json(&forged.save_json().unwrap()).unwrap_err().contains("saved C015 fencing choice"));
+                let wrong = AnimalPlan::discard_all(Animal::Sheep, amount);
+                assert!(game.resolve_pending_and_resume(PendingResolution::Custom { payload: serde_json::to_value(wrong).unwrap() }).is_err());
+                assert_eq!(game.save_json().unwrap(), saved_child);
+                let Detail::Animals(plan) = action(true).detail else { unreachable!() };
+                let answer = PendingResolution::Custom { payload: serde_json::to_value(plan).unwrap() };
+                assert_eq!(game.resolve_pending_and_resume(answer.clone()).unwrap(), Transition::Completed);
+                assert_eq!(restored.resolve_pending_and_resume(answer).unwrap(), Transition::Completed);
+                assert_eq!(restored.public, game.public);
+            } else {
+                assert_eq!(next, Transition::Completed);
+            }
             assert_eq!(game.public.players[0].supply.wood, if confirmed { wood - 4 } else { wood });
             assert_eq!(game.public.players[0].pastures.len(), usize::from(confirmed));
             assert_eq!(game.public.players[0].animal_count(Animal::Boar), 1);

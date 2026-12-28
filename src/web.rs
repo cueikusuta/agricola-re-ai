@@ -1322,7 +1322,7 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_d093_return(choice, space);
     }
-    if game.pending().is_some_and(|p| c015_fences(p, 0)) {
+    if game.pending().is_some_and(|p| c015_fences(p, 0) || p.player == 0 && p.is_c015_market_placement()) {
         return game.preview_resume_c015_fences(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -2331,6 +2331,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
         return Some(offer);
     }
+    if decision.player == 0 && decision.is_c015_market_placement() {
+        return Some(c015_market_view(game, decision, id, true));
+    }
     if c015_fences(decision, 0) {
         return Some(c015_view(game, id, true));
     }
@@ -2585,6 +2588,7 @@ impl Session {
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c015_fences") => c015_answer(input, *id)?,
+            Some("c015_market_placement") => c015_market_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
             Some("after_bake_bread_optional_exchange") => {
                 after_bake_bread_exchange_answer(input, *id)?
@@ -3198,6 +3202,27 @@ fn c015_fences(pending: &PendingDecision, player: usize) -> bool {
 fn c015_view(game: &Game, id: u64, cancellable: bool) -> Value {
     json!({"type":"c015_fences", "player":0, "source_card":"C015", "decision_id":id,
         "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
+}
+
+fn c015_market_view(game: &Game, pending: &PendingDecision, id: u64, cancellable: bool) -> Value {
+    let amount = match &pending.kind {
+        PendingKind::Custom { payload, .. } => payload["amount"].clone(),
+        _ => Value::Null,
+    };
+    json!({"type":"c015_market_placement","source_card":"C015","player":0,
+        "decision_id":id,"cancellable":cancellable,"amount":amount,
+        "player_projection":game.public.players[0]})
+}
+
+fn c015_market_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id)
+        || !input.as_object().is_some_and(|fields| fields.len() == 2)
+    {
+        return Err("現在の猪配置の選択ではありません".into());
+    }
+    let plan: crate::engine::AnimalPlan = serde_json::from_value(input.get("plan").cloned()
+        .ok_or("猪の配置を指定してください")?).map_err(|_| "猪の配置が不正です")?;
+    Ok(PendingResolution::Custom { payload: serde_json::to_value(plan).map_err(|e| e.to_string())? })
 }
 
 fn c015_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -4733,6 +4758,7 @@ impl Session {
                 }
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
+                _ if pending.player == 0 && pending.is_c015_market_placement() => c015_market_view(&self.game, pending, pending.id, false),
                 _ if c015_fences(pending, 0) => c015_view(&self.game, pending.id, false),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
                 _ if after_bake_bread_exchange_pending(pending, 0) =>
@@ -8110,6 +8136,7 @@ impl Session {
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }
+            _ if pending.player == 0 && pending.is_c015_market_placement() => c015_market_answer(input, pending.id)?,
             _ if c015_fences(pending, 0) => c015_answer(input, pending.id)?,
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if after_bake_bread_exchange_pending(pending, 0) => {

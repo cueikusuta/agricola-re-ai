@@ -175,20 +175,19 @@ impl Game {
     ) -> Result<Transition, String> {
         if space != Space::PigMarket
             || !self.pending().is_some_and(|pending| {
-                matches!(&pending.kind,
-                    PendingKind::GrantedAction {
-                        source_card,
-                        action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
-                        trigger_space: Space::PigMarket,
-                        optional: true,
-                    } if source_card == "C015")
+                (matches!(&pending.kind, PendingKind::GrantedAction {
+                    source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                    trigger_space: Space::PigMarket, optional: true,
+                } if source_card == "C015")
+                    && matches!(&resolution, PendingResolution::GrantedAction { .. })
+                    || pending.is_c015_market_placement()
+                        && matches!(&resolution, PendingResolution::Custom { .. }))
                     && matches!(&pending.continuation,
                         crate::pending::Continuation::BeforeWork { player, completion, .. }
                             if *player == pending.player && completion.action.space == space)
             })
-            || !matches!(&resolution, PendingResolution::GrantedAction { .. })
         {
-            return Err("expected a C015 before-work fencing choice".into());
+            return Err("expected a C015 before-work choice".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -2664,6 +2663,20 @@ impl Game {
                         effects,
                     },
                 )
+            }
+            (PendingKind::Custom { payload: offer, .. }, PendingResolution::Custom { payload })
+                if pending.is_c015_market_placement() =>
+            {
+                let plan: crate::engine::AnimalPlan = serde_json::from_value(payload.clone())
+                    .map_err(|e| format!("invalid C015 market allocation: {e}"))?;
+                let amount = self.public.animal_accumulations.get(&Space::PigMarket).copied().unwrap_or(0);
+                if plan.animal != Animal::Boar || offer["amount"].as_u64() != Some(u64::from(amount)) {
+                    return Err("invalid C015 market stock or animal".into());
+                }
+                let mut trial = self.public.players[pending.player].clone();
+                crate::engine::place_animals(&mut trial, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("invalid C015 market placement: {e}"))?;
+                Ok(())
             }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if payload.get("type").and_then(serde_json::Value::as_str)
