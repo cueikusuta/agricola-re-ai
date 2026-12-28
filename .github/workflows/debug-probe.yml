@@ -1,0 +1,59 @@
+name: debug-probe
+
+# TEMPORARY diagnostic workflow (removed before the PR is finished).
+# GitHub Actions job logs are currently unreadable from the sandbox, so the
+# test output is re-published as a check-run annotation instead.
+on:
+  push:
+    paths:
+      - ci-debug-probe.txt
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Probe E069/E070 integration tests
+        shell: bash
+        env:
+          RUST_BACKTRACE: '1'
+        run: |
+          set +e
+          cargo nextest run --cargo-profile ci-test --locked --no-capture \
+            --test e069_melon_patch --test e070_crop_rotation_field \
+            > /tmp/probe.txt 2>&1
+          echo "probe-exit=$?" | tee -a /tmp/probe.txt
+          python3 - /tmp/probe.txt <<'PY'
+          import sys
+          text = open(sys.argv[1], errors="replace").read()
+          # GitHub caps one annotation at ~64KB and encodes newlines as %0A.
+          text = text[-40000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print("::error title=integration-probe::" + text)
+          PY
+      - name: Probe benchmark smoke with cards
+        shell: bash
+        env:
+          RUST_BACKTRACE: '1'
+        run: |
+          set +e
+          cargo run --locked --quiet -- --benchmark 3 --seed 7100 > /tmp/bench.txt 2>&1
+          echo "bench-exit=$?" | tee -a /tmp/bench.txt
+          cargo run --locked --quiet -- --benchmark-cards 2 --seed 901 >> /tmp/bench.txt 2>&1
+          echo "bench-cards-exit=$?" | tee -a /tmp/bench.txt
+          python3 - /tmp/bench.txt <<'PY'
+          import sys
+          text = open(sys.argv[1], errors="replace").read()
+          text = text[-20000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print("::error title=benchmark-probe::" + text)
+          PY
