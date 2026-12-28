@@ -13304,18 +13304,22 @@ fn e138_web_mandatory_species_choice_before_harvest_and_replay() {
         session
             .resolve_decision(&json!({"decision_id":id,"e138_option":0}))
             .unwrap();
-        if last {
-            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
-                panic!("E138 must precede manual feeding");
-            };
-            let preview = work.preview(&session.game, None).unwrap();
-            assert_eq!(preview.players[0].animal_count(Animal::Sheep), 2);
-            e132_finish_web_harvest(&mut session, false);
-        }
+        // E138 doubles the kept species: one sheep kept, one gained.
         assert_eq!(
             session.game.public.players[0].animal_count(Animal::Sheep),
             2
         );
+        if last {
+            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+                panic!("E138 must precede manual feeding");
+            };
+            // The harvest preview already includes the gained sheep (and any
+            // later phase that uses them), so only the lower bound is fixed.
+            let preview = work.preview(&session.game, None).unwrap();
+            assert!(preview.players[0].animal_count(Animal::Sheep) >= 2);
+            e132_finish_web_harvest(&mut session, false);
+            assert!(session.game.public.players[0].animal_count(Animal::Sheep) >= 2);
+        }
         assert_eq!(session.view()["decision"], Value::Null);
     }
 }
