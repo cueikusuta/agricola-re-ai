@@ -3037,19 +3037,29 @@ fn c102_real_wood_return_receipt_notifies_c120_and_b021() {
     else {
         panic!("C102 must offer the real wood return");
     };
-    assert!(matches!(&offer.kind, PendingKind::Custom { source_card, payload }
-        if source_card == "C102" && payload["action"] == "space_return_or_place_exchange"));
+    assert!(
+        matches!(&offer.kind, PendingKind::Custom { source_card, payload }
+        if source_card == "C102" && payload["action"] == "space_return_or_place_exchange")
+    );
     let before = game.public.players[0].supply.clone();
     let answer = |confirmed| PendingResolution::Custom {
         payload: serde_json::json!({"confirmed": confirmed}),
     };
     let mut decline = game.clone();
     decline.resolve_pending_and_resume(answer(false)).unwrap();
-    assert_eq!(decline.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
-    assert_eq!(decline.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+    assert_eq!(
+        decline.public.card_accumulations[&0]["C120"][&Good::Clay],
+        8
+    );
+    assert_eq!(
+        decline.public.card_accumulations[&0]["B021"][&Good::Food],
+        4
+    );
     assert_eq!(decline.public.players[0].supply, before);
     assert_eq!(
-        Game::load_json(&decline.save_json().unwrap()).unwrap().public,
+        Game::load_json(&decline.save_json().unwrap())
+            .unwrap()
+            .public,
         decline.public
     );
     game.resolve_pending_and_resume(answer(true)).unwrap();
