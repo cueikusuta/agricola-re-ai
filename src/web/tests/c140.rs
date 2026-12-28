@@ -274,10 +274,9 @@ fn c140_web_work_spaces_gate_on_bake_legality_and_replay() {
     // advertise substitution.
     {
         let mut session = session_from_game(game.clone());
-        assert!(
-            session.view()["detail_hints"]["house_redevelopment"]["c140_substitute_bake_bread"]
-                .is_null()
-        );
+        assert!(session.view()["detail_hints"]["house_redevelopment"]
+            ["c140_substitute_bake_bread"]
+            .is_null());
         assert!(session
             .play(&json!({"space": Space::HouseRedevelopment, "detail": "substitute_bake_bread"}))
             .is_err());
