@@ -324,7 +324,10 @@ mod tests {
     fn b137_real_eastern_quarry_takes_the_stone_token() {
         let mut game = game_with_b137(0);
         play_b137(&mut game);
-        advance_to(&mut game, 10);
+        // Cattle Market and Eastern Quarry are both stage-4 cards, so the
+        // shuffled deck reveals them on round spaces 10 and 11: only at round
+        // 11 is Eastern Quarry guaranteed to be face up.
+        advance_to(&mut game, 11);
         let stone_before = supply(&game.public.players[0], Good::Stone);
         game.apply(Action {
             space: Space::EasternQuarry,
