@@ -499,7 +499,33 @@ def load_ledger(path: Path = LEDGER) -> tuple[list[str], list[dict[str, str]], s
     return fieldnames, rows, newline
 
 
-def sync(*, check: bool, report_only: bool) -> int:
+def parse_card_scope(values: list[str] | None) -> tuple[str, ...] | None:
+    if values is None:
+        return None
+    tokens: list[str] = []
+    for value in values:
+        for part in value.split(","):
+            token = part.strip()
+            if not token:
+                raise ValueError("empty card id")
+            tokens.append(token)
+    if not tokens:
+        raise ValueError("at least one card id is required")
+    duplicates = sorted(card for card, count in Counter(tokens).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"duplicate card id(s): {', '.join(duplicates)}")
+    return tuple(tokens)
+
+
+def sync(*, check: bool, report_only: bool, cards: tuple[str, ...] | None = None) -> int:
+    if cards is not None:
+        if not cards:
+            print("--cards: at least one card id is required", file=sys.stderr)
+            return 2
+        duplicates = sorted(card for card, count in Counter(cards).items() if count > 1)
+        if duplicates:
+            print(f"--cards: duplicate card id(s): {', '.join(duplicates)}", file=sys.stderr)
+            return 2
     sources = collect_sources()
     definitions, _registry = index_cards(sources)
     by_card: dict[str, list[dict]] = {}
@@ -527,6 +553,13 @@ def sync(*, check: bool, report_only: bool) -> int:
     if len(set(ids)) != len(ids) or set(ids) != set(specs):
         print("ledger/spec card IDs disagree or repeat; no changes written", file=sys.stderr)
         return 2
+    scope = set(cards) if cards is not None else None
+    if scope is not None:
+        unknown = sorted(scope - set(ids))
+        if unknown:
+            print(f"--cards: unknown card id(s): {', '.join(unknown)}", file=sys.stderr)
+            return 2
+        print(f"スコープ: {', '.join(cards)}（スコープ外カードは判定しない）")
 
     transitions: Counter = Counter()
     changed: list[tuple[str, str, str]] = []
@@ -535,6 +568,8 @@ def sync(*, check: bool, report_only: bool) -> int:
     review_queue: list[tuple[str, str, str]] = []
     for row in rows:
         card_id = row["card_id"]
+        if scope is not None and card_id not in scope:
+            continue
         current = row["implementation_status"]
         spec = specs[card_id]
         try:
@@ -621,12 +656,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="差分があれば exit 1")
     parser.add_argument("--report", action="store_true", help="内訳と変更カードを表示するだけ")
+    parser.add_argument(
+        "--cards",
+        action="append",
+        metavar="IDS",
+        help="comma-separated card IDs to scope evaluation (fail closed on empty, duplicate, or unknown IDs)",
+    )
     parser.add_argument("--self-test", action="store_true", help="保守的受入ポリシーの対照")
     parser.add_argument("--verify-generated-commit", metavar="SHA", help="既存同期commitがstatus-onlyであることを確認")
     parser.add_argument("--verify-generated-pr-body", type=Path, metavar="FILE", help="既存PR本文が生成済みで人手追記なしと確認")
     parser.add_argument("--sign-generated-pr-body", type=Path, metavar="FILE", help="新しい生成本文に内容digestを付す")
     parser.add_argument("--generated-pr-body-head", nargs=2, metavar=("FILE", "SHA"), help="生成本文が既に期待headを示すか確認")
     args = parser.parse_args(argv)
+    non_sync_modes = (
+        args.self_test
+        or args.verify_generated_commit
+        or args.verify_generated_pr_body is not None
+        or args.sign_generated_pr_body is not None
+        or args.generated_pr_body_head is not None
+    )
+    if args.cards is not None and non_sync_modes:
+        parser.error("--cards can only be combined with --check, --report, or the default sync mode")
     if args.verify_generated_pr_body is not None:
         if not generated_pr_body_is_safe(args.verify_generated_pr_body.read_text(encoding="utf-8")):
             print("existing PR body is not a known generated body; preserve it", file=sys.stderr)
@@ -655,7 +705,12 @@ def main(argv: list[str] | None = None) -> int:
         print("acceptance policy self-test: OK")
         return 0
     try:
-        return sync(check=args.check, report_only=args.report)
+        cards = parse_card_scope(args.cards)
+    except ValueError as exc:
+        print(f"--cards: {exc}", file=sys.stderr)
+        return 2
+    try:
+        return sync(check=args.check, report_only=args.report, cards=cards)
     except Exception as exc:
         print(f"ledger sync failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
