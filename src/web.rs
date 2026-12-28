@@ -1322,7 +1322,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_d093_return(choice, space);
     }
-    if game.pending().is_some_and(|p| c015_fences(p, 0) || p.player == 0 && p.is_c015_market_placement()) {
+    if game
+        .pending()
+        .is_some_and(|p| c015_fences(p, 0) || p.player == 0 && p.is_c015_market_placement())
+    {
         return game.preview_resume_c015_fences(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -3220,9 +3223,16 @@ fn c015_market_answer(input: &Value, id: u64) -> Result<PendingResolution, Strin
     {
         return Err("現在の猪配置の選択ではありません".into());
     }
-    let plan: crate::engine::AnimalPlan = serde_json::from_value(input.get("plan").cloned()
-        .ok_or("猪の配置を指定してください")?).map_err(|_| "猪の配置が不正です")?;
-    Ok(PendingResolution::Custom { payload: serde_json::to_value(plan).map_err(|e| e.to_string())? })
+    let plan: crate::engine::AnimalPlan = serde_json::from_value(
+        input
+            .get("plan")
+            .cloned()
+            .ok_or("猪の配置を指定してください")?,
+    )
+    .map_err(|_| "猪の配置が不正です")?;
+    Ok(PendingResolution::Custom {
+        payload: serde_json::to_value(plan).map_err(|e| e.to_string())?,
+    })
 }
 
 fn c015_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
@@ -8136,7 +8146,9 @@ impl Session {
             _ if b027_workshop_view(pending, pending.id).is_some() => {
                 b027_workshop_answer(input, pending.id)?
             }
-            _ if pending.player == 0 && pending.is_c015_market_placement() => c015_market_answer(input, pending.id)?,
+            _ if pending.player == 0 && pending.is_c015_market_placement() => {
+                c015_market_answer(input, pending.id)?
+            }
             _ if c015_fences(pending, 0) => c015_answer(input, pending.id)?,
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if after_bake_bread_exchange_pending(pending, 0) => {

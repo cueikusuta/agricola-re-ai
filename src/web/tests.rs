@@ -13892,14 +13892,21 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
             let placement = branch.view()["decision"].clone();
             assert_eq!(placement["type"], "c015_market_placement");
             assert_eq!(placement["amount"], count);
-            assert_eq!(placement["player_projection"]["pastures"][0]["cells"], json!([1]));
+            assert_eq!(
+                placement["player_projection"]["pastures"][0]["cells"],
+                json!([1])
+            );
             assert_ne!(placement["decision_id"], offer["decision_id"]);
             assert_eq!(branch.game.save_json().unwrap(), before);
             let mut plan = AnimalPlan::discard_all(Animal::Boar, count - 1);
             plan.to_pastures = vec![(0, 1)];
-            assert!(branch.resolve_decision(&json!({"decision_id":offer["decision_id"],"plan":plan})).is_err());
+            assert!(branch
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"plan":plan}))
+                .is_err());
             assert_eq!(branch.view()["decision"], placement);
-            branch.resolve_decision(&json!({"decision_id":placement["decision_id"],"plan":plan})).unwrap();
+            branch
+                .resolve_decision(&json!({"decision_id":placement["decision_id"],"plan":plan}))
+                .unwrap();
         }
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("C015 must finish the original final worker before manual feeding");

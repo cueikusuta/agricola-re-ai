@@ -1327,10 +1327,14 @@ impl PendingDecision {
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if self.is_c015_market_placement() {
-            let PendingKind::Custom { payload, .. } = &self.kind else { unreachable!() };
+            let PendingKind::Custom { payload, .. } = &self.kind else {
+                unreachable!()
+            };
             let amount = payload["amount"].as_u64()?.try_into().ok()?;
             let plan = crate::engine::AnimalPlan::discard_all(crate::model::Animal::Boar, amount);
-            return Some(PendingResolution::Custom { payload: serde_json::to_value(plan).ok()? });
+            return Some(PendingResolution::Custom {
+                payload: serde_json::to_value(plan).ok()?,
+            });
         }
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });

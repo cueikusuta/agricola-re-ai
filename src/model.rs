@@ -3355,7 +3355,8 @@ impl Game {
         }
         let c015_fence = |decision: &crate::pending::PendingDecision| {
             matches!(&decision.kind, crate::pending::PendingKind::GrantedAction { source_card, .. }
-                if source_card == "C015") || decision.is_c015_market_placement()
+                if source_card == "C015")
+                || decision.is_c015_market_placement()
         };
         if (result.pending().is_some_and(c015_fence) || replayed.pending().is_some_and(c015_fence))
             && result.pending != replayed.pending

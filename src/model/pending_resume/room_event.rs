@@ -308,9 +308,17 @@ impl Game {
             } => {
                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
                     if source_card == "C015")
-                    && matches!(&resolution, PendingResolution::GrantedAction { detail: Some(_) })
+                    && matches!(
+                        &resolution,
+                        PendingResolution::GrantedAction { detail: Some(_) }
+                    )
                 {
-                    let amount = self.public.animal_accumulations.get(&Space::PigMarket).copied().unwrap_or(0);
+                    let amount = self
+                        .public
+                        .animal_accumulations
+                        .get(&Space::PigMarket)
+                        .copied()
+                        .unwrap_or(0);
                     let id = self.next_decision_id;
                     let Some(next_id) = id.checked_add(1) else {
                         *self = state_snapshot;
@@ -318,7 +326,8 @@ impl Game {
                     };
                     self.next_decision_id = next_id;
                     let child = PendingDecision {
-                        id, player,
+                        id,
+                        player,
                         kind: PendingKind::Custom {
                             source_card: "C015".into(),
                             payload: serde_json::json!({"type":"c015_market_placement","amount":amount}),
@@ -326,7 +335,11 @@ impl Game {
                         context: serde_json::json!({}),
                         state_hash_before: self.state_hash(),
                         continuation: crate::pending::Continuation::BeforeWork {
-                            player, stage, next_owner, next_card_index, completion,
+                            player,
+                            stage,
+                            next_owner,
+                            next_card_index,
+                            completion,
                         },
                     };
                     self.pending = Some(child.clone());
@@ -338,7 +351,9 @@ impl Game {
                             *self = state_snapshot;
                             return Err("missing C015 market allocation".into());
                         };
-                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(payload.clone()) {
+                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(
+                            payload.clone(),
+                        ) {
                             Ok(plan) => plan,
                             Err(error) => {
                                 *self = state_snapshot;
@@ -364,7 +379,7 @@ impl Game {
                         Ok(t) => t,
                     }
                 }
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,

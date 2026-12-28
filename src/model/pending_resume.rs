@@ -2669,8 +2669,15 @@ impl Game {
             {
                 let plan: crate::engine::AnimalPlan = serde_json::from_value(payload.clone())
                     .map_err(|e| format!("invalid C015 market allocation: {e}"))?;
-                let amount = self.public.animal_accumulations.get(&Space::PigMarket).copied().unwrap_or(0);
-                if plan.animal != Animal::Boar || offer["amount"].as_u64() != Some(u64::from(amount)) {
+                let amount = self
+                    .public
+                    .animal_accumulations
+                    .get(&Space::PigMarket)
+                    .copied()
+                    .unwrap_or(0);
+                if plan.animal != Animal::Boar
+                    || offer["amount"].as_u64() != Some(u64::from(amount))
+                {
                     return Err("invalid C015 market stock or animal".into());
                 }
                 let mut trial = self.public.players[pending.player].clone();
