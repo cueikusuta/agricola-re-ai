@@ -25,7 +25,7 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
-| Browser UI E2E + Full Game（`web-e2e.yml`） | PR はラベル付与（`labeled`）時のみ（`ci:heavy` があるとき実行）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR では `ci:heavy` があるときだけ実行 | PR トリガーは `labeled` のみ。追加 push 後に再実行するにはラベルを付け直すか `workflow_dispatch`。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
+| Browser UI E2E + Full Game（`web-e2e.yml`） | PR トリガーなし（`pull_request` を外した）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR ブランチは `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ | ラベル付与（`labeled`）でもスキップ run が立つため PR トリガーを廃止。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
 | Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
@@ -101,11 +101,11 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
 | `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
-| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRブランチでは`gh workflow run web-e2e.yml --ref <branch>`で明示実行したとき |
 
-- PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく E2E スモークと Full Game が同じビルド済みサーバーで起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
-- `web-e2e.yml`のPRトリガーは`labeled`のみにした（2026-12-28）。`opened`・`ready_for_review`に加え、`synchronize`・`reopened`も外した（通常の push ごとに skipped run が作られていたため）。`ci:heavy`はラベル付与の`labeled`で起動する。ラベル付きPRに追加 push した後に重い検証を再実行するには、ラベルを付け直すか `workflow_dispatch` を使う。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
-- 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。`ci:heavy`を付ける前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
+- PRで重いUI検証を先に回したい場合だけ、`gh workflow run web-e2e.yml --ref <branch>` で明示的に dispatch する。E2E スモークと Full Game が同じビルド済みサーバーで起動し、追加 push 後の再実行も同じコマンドで行う。既定PRには`CI required`と軽量な検査だけが走る。
+- `web-e2e.yml`から`pull_request`トリガー自体を外した（2026-12-28）。`labeled`だけに絞った後も、PRにラベルを付けるたびに skipped run が1本立っていたため。PRブランチでの実行は `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
+- 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。重いブラウザ検証をdispatchする前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
 - main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
@@ -315,8 +315,8 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 
 削減余地と対策:
 
-1. フレークの本体は Browser UI E2E（約 47 分）。`node --test` や Playwright の待機を安定化するか、テストランナーのリトライを入れる。ラベル `ci:heavy` の PR と日次 cron でしか走らないため件数は少ないが 1 件の被害が大きい。
-2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / `ci:heavy` 付与で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
+1. フレークの本体は Browser UI E2E（約 47 分）。`node --test` や Playwright の待機を安定化するか、テストランナーのリトライを入れる。PR の明示 dispatch と日次 cron でしか走らないため件数は少ないが 1 件の被害が大きい。
+2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / 明示 dispatch で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
 3. 実失敗（rustfmt）は再実行しても直らない。attempt 1 のジョブ結論は `/actions/runs/{id}/attempts/1/jobs` で確認できるので、再実行前に確認する。
 
 ### 2026-12-28: 変更後の CI 計測（after）
