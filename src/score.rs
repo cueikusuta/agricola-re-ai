@@ -358,7 +358,7 @@ impl<'a> ScoringInput<'a> {
         self.hand_len
     }
 
-    fn with_card_counters(
+    pub(crate) fn with_card_counters(
         mut self,
         counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
     ) -> Self {

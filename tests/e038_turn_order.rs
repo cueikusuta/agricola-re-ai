@@ -222,6 +222,27 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
     assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], 2);
     check(&game, 1);
     game.apply(take(Space::ClayPit)).unwrap();
+    // The advisory evaluator must preserve existing card points on unrelated
+    // work, and project a genuine E038 receipt on Fishing exactly once.
+    let obs = game.observation(0).unwrap();
+    let before_value = agricola_re_ai::evaluation::evaluate_player(
+        &game.public.players[0],
+        game.public.round,
+    )
+    .total();
+    for space in [Space::Forest, Space::Fishing] {
+        let mut actual = game.clone();
+        actual.apply(take(space)).unwrap();
+        let after_value = agricola_re_ai::evaluation::evaluate_player(
+            &actual.public.players[0],
+            game.public.round,
+        )
+        .total();
+        let points = standings_for_game(&actual).unwrap().scores[0].categories["card_bonus"];
+        let projected = agricola_re_ai::evaluation::action_value(&obs, space).unwrap();
+        let expected = after_value - before_value + 3.0 * f64::from(points - 1);
+        assert!((projected - expected).abs() < 1e-9, "{space:?}");
+    }
     game.apply(take(Space::Fishing)).unwrap();
     assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], 4);
     check(&game, 2);
