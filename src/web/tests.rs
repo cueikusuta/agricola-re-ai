@@ -13986,5 +13986,8 @@ fn b137_web_owner_answers_the_animal_placement() {
         .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_index}))
         .unwrap();
     assert!(returned.game.pending().is_none());
-    assert_eq!(returned.game.public.players[0].animal_count(Animal::Boar), 0);
+    assert_eq!(
+        returned.game.public.players[0].animal_count(Animal::Boar),
+        0
+    );
 }
