@@ -529,7 +529,7 @@ mod live_tests {
                 .map(|index| filler(CardKind::MinorImprovement, index).id)
                 .collect()
         };
-        let mut seat0 = vec![CARD.to_owned()];
+        let mut seat0 = vec!["E130".to_owned()];
         seat0.extend(occupations(0..6));
         seat0.push(OVEN.to_owned());
         seat0.extend(minors(0..6));
@@ -568,7 +568,7 @@ mod live_tests {
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
-                card_id: CARD.into(),
+                card_id: "E130".into(),
             },
         })
         .unwrap();
