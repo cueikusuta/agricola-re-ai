@@ -58,6 +58,17 @@ class CostGateIntegrationTests(unittest.TestCase):
         )
 
     @classmethod
+    def _run_mutations(cls, cases: list[tuple[str, str, object]]) -> tuple[int, str]:
+        originals: list[tuple[str, dict]] = []
+        try:
+            for _, card_id, cost in cases:
+                originals.append((card_id, cls._modify_spec_cost(card_id, cost)))
+            return cls._run_validator()
+        finally:
+            for card_id, original in reversed(originals):
+                cls._restore_spec(card_id, original)
+
+    @classmethod
     def setUpClass(cls) -> None:
         with cls.base_ledger.open(encoding="utf-8-sig", newline="") as handle:
             rows = list(csv.DictReader(handle))
@@ -77,7 +88,7 @@ class CostGateIntegrationTests(unittest.TestCase):
             and (cls.specs_dir / f"{row['card_id']}.json").exists()
         ]
         cls.paid_wrong_cost_id = paid[0][0] if paid else None
-        cls.paid_wrong_amount = paid[1] if len(paid) > 1 else None
+        cls.paid_wrong_amount = paid[1] if len(paid) > 1 else (paid[0] if paid else None)
         cls.unknown_id = next(
             (
                 row["card_id"]
@@ -92,41 +103,34 @@ class CostGateIntegrationTests(unittest.TestCase):
 
         cls.baseline = cls._run_validator()
 
-        invalid_files: list[tuple[str, dict]] = []
-        try:
-            if cls.free_id:
-                invalid_files.append(
-                    (
-                        cls.free_id,
-                        cls._modify_spec_cost(
-                            cls.free_id, [{"good": "stone", "amount": 99}]
-                        ),
+        invalid_cases: list[tuple[str, str, object]] = []
+        if cls.free_id:
+            invalid_cases.append(
+                ("free", cls.free_id, [{"good": "stone", "amount": 99}])
+            )
+        if cls.paid_wrong_cost_id:
+            invalid_cases.append(
+                ("paid_cost", cls.paid_wrong_cost_id, [{"good": "stone", "amount": 99}])
+            )
+        if cls.paid_wrong_amount:
+            card_id, good = cls.paid_wrong_amount
+            invalid_cases.append(
+                ("paid_amount", card_id, [{"good": good, "amount": 99}])
+            )
+
+        cls.invalid_runs: dict[str, tuple[int, str]] = {}
+        if invalid_cases:
+            cards = [card_id for _, card_id, _ in invalid_cases]
+            if len(set(cards)) == len(cards):
+                result = cls._run_mutations(invalid_cases)
+                cls.invalid_runs = {
+                    name: result for name, _, _ in invalid_cases
+                }
+            else:
+                for name, card_id, cost in invalid_cases:
+                    cls.invalid_runs[name] = cls._run_mutations(
+                        [(name, card_id, cost)]
                     )
-                )
-            if cls.paid_wrong_cost_id:
-                invalid_files.append(
-                    (
-                        cls.paid_wrong_cost_id,
-                        cls._modify_spec_cost(
-                            cls.paid_wrong_cost_id,
-                            [{"good": "stone", "amount": 99}],
-                        ),
-                    )
-                )
-            if cls.paid_wrong_amount:
-                card_id, good = cls.paid_wrong_amount
-                invalid_files.append(
-                    (
-                        card_id,
-                        cls._modify_spec_cost(
-                            card_id, [{"good": good, "amount": 99}]
-                        ),
-                    )
-                )
-            cls.invalid_run = cls._run_validator() if invalid_files else (0, "{}")
-        finally:
-            for card_id, original in reversed(invalid_files):
-                cls._restore_spec(card_id, original)
 
         if cls.unknown_id:
             original = cls._modify_spec_cost(
@@ -164,7 +168,7 @@ class CostGateIntegrationTests(unittest.TestCase):
     def test_free_card_with_wrong_cost_fails(self) -> None:
         """Free card (base cost 'none') with non-empty spec cost must fail."""
         self.assertIsNotNone(self.free_id)
-        exit_code, output = self.invalid_run
+        exit_code, output = self.invalid_runs["free"]
         self.assertNotEqual(exit_code, 0, "Free card with wrong cost should fail")
         self._assert_cost_error(output, self.free_id)
 
@@ -175,15 +179,14 @@ class CostGateIntegrationTests(unittest.TestCase):
     def test_paid_card_with_wrong_cost_fails(self) -> None:
         """Paid card with non-matching spec cost must fail."""
         self.assertIsNotNone(self.paid_wrong_cost_id)
-        exit_code, output = self.invalid_run
+        exit_code, output = self.invalid_runs["paid_cost"]
         self.assertNotEqual(exit_code, 0, "Paid card with wrong cost should fail")
         self._assert_cost_error(output, self.paid_wrong_cost_id)
 
     def test_paid_card_with_wrong_amount_fails(self) -> None:
         """Paid card with correct good but wrong amount must fail."""
-        if self.paid_wrong_amount is None:
-            self.skipTest("Need at least two paid cards with specs")
-        exit_code, output = self.invalid_run
+        self.assertIsNotNone(self.paid_wrong_amount)
+        exit_code, output = self.invalid_runs["paid_amount"]
         card_id, _ = self.paid_wrong_amount
         self.assertNotEqual(exit_code, 0, "Paid card with wrong amount should fail")
         self._assert_cost_error(output, card_id)

@@ -12,6 +12,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -491,10 +493,9 @@ class GeneratedReportTests(unittest.TestCase):
         cls.output = Path(directory.name) / "audit"
         cls.json_path = cls.output / "report.json"
         cls.md_path = cls.output / "report.md"
-        cls.cli = ["--json", str(cls.json_path), "--markdown", str(cls.md_path)]
-        code, _, err = cls._run_cli(cls.cli)
-        if code != 0:
-            raise AssertionError(err)
+        cls.cli_args = ["--json", str(cls.json_path), "--markdown", str(cls.md_path)]
+        cls.cli = [sys.executable, "scripts/card_impl_diff.py", *cls.cli_args]
+        subprocess.run(cls.cli, cwd=ROOT, check=True)
 
     def test_default_paths_are_under_target(self):
         output = ROOT / "target" / "card-audit"
@@ -512,7 +513,7 @@ class GeneratedReportTests(unittest.TestCase):
         self.assertIn("verified` へ昇格させない", text)
 
     def test_check_reports_passes_on_generated_reports(self):
-        code, _, err = self._run_cli(self.cli + ["--check-reports"], report=shared_report())
+        code, _, err = self._run_cli(self.cli_args + ["--check-reports"], report=shared_report())
         self.assertEqual(code, 0, err)
 
     def test_check_reports_does_not_create_missing_directory(self):
@@ -533,34 +534,44 @@ class GeneratedReportTests(unittest.TestCase):
             md_path = Path(directory) / "report.md"
             outputs = (json_path, md_path)
             cli = ["--json", str(json_path), "--markdown", str(md_path)]
-            report = shared_report()
             fresh = {
-                json_path: (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode(),
-                md_path: render_markdown(report).encode(),
+                json_path: self.json_path.read_bytes(),
+                md_path: self.md_path.read_bytes(),
             }
             for path, content in fresh.items():
                 path.write_bytes(content)
             check = cli + ["--check-reports", "--check"]
-            code, _, err = self._run_cli(check, report=report)
+            code, _, err = self._run_cli(check, report=shared_report())
             self.assertEqual(code, 0, err)
 
-            for path in outputs:
+            stale_cases = {}
+            modified = json.loads(fresh[json_path])
+            modified["counts"]["default_registry_cards"] -= 1
+            stale_cases[json_path] = (
+                json.dumps(modified, ensure_ascii=False, indent=2) + "\n"
+            ).encode()
+            counts = json.loads(fresh[json_path])["counts"]
+            registered = counts["default_registry_cards"]
+            stale_cases[md_path] = fresh[md_path].replace(
+                f"| 既定レジストリに登録されたID | {registered} |".encode(),
+                f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
+                1,
+            )
+
+            for path, stale in stale_cases.items():
                 with self.subTest(path=path.name):
-                    if path == json_path:
-                        modified = json.loads(fresh[path])
-                        modified["counts"]["default_registry_cards"] -= 1
-                        stale = (json.dumps(modified, ensure_ascii=False, indent=2) + "\n").encode()
-                    else:
-                        counts = json.loads(fresh[json_path])["counts"]
-                        registered = counts["default_registry_cards"]
-                        stale = fresh[path].replace(
-                            f"| 既定レジストリに登録されたID | {registered} |".encode(),
-                            f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
-                            1,
-                        )
                     self.assertNotEqual(stale, fresh[path])
                     path.write_bytes(stale)
-                    code, _, err = self._run_cli(check, report=report)
+                    if path == json_path:
+                        result = subprocess.run(
+                            [sys.executable, "scripts/card_impl_diff.py", *check],
+                            cwd=ROOT,
+                            capture_output=True,
+                            text=True,
+                        )
+                        code, err = result.returncode, result.stderr
+                    else:
+                        code, _, err = self._run_cli(check, report=shared_report())
                     self.assertEqual(code, 1, err)
                     self.assertIn(f"stale generated report: {path}", err)
                     self.assertEqual(path.read_bytes(), stale)
@@ -570,15 +581,20 @@ class GeneratedReportTests(unittest.TestCase):
                     path.write_bytes(fresh[path])
 
             md_path.unlink()
-            code, _, err = self._run_cli(check, report=report)
+            code, _, err = self._run_cli(check, report=shared_report())
             self.assertEqual(code, 1, err)
             self.assertIn(f"cannot read generated report {md_path}", err)
             self.assertFalse(md_path.exists())
             self.assertEqual(json_path.read_bytes(), fresh[json_path])
 
     def test_check_mode_passes_on_the_real_tree(self):
-        code, _, err = self._run_cli(["--check", "--stdout"], report=shared_report())
-        self.assertEqual(code, 0, err)
+        result = subprocess.run(
+            [sys.executable, "scripts/card_impl_diff.py", "--check", "--stdout"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class RuntimeReportTests(unittest.TestCase):

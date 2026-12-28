@@ -58,38 +58,39 @@ class BidirectionalTestCaseIdValidationTests(unittest.TestCase):
         if not cards:
             raise AssertionError("Expected at least one card with both spec and test file")
         cls.unreferenced_card, cls.unreferenced_cases = cards[0]
-        cls.missing_card = cards[1][0] if len(cards) > 1 else None
+        cls.missing_card = cards[1][0] if len(cards) > 1 else cards[0][0]
+        cls.dropped_id = cls.unreferenced_cases[-1]
 
-        mutations: list[tuple[Path, str]] = []
-        try:
-            unreferenced_path = cls.specs_dir / f"{cls.unreferenced_card}.json"
-            original_text = unreferenced_path.read_text(encoding="utf-8")
-            mutations.append((unreferenced_path, original_text))
-            modified = json.loads(original_text)
-            cls.dropped_id = cls.unreferenced_cases[-1]
-            modified["review"]["test_case_ids"] = cls.unreferenced_cases[:-1]
-            unreferenced_path.write_text(
-                json.dumps(modified, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
+        def run_mutations(mutations: list[tuple[Path, str]]) -> tuple[int, str]:
+            originals: list[tuple[Path, str]] = []
+            try:
+                for path, text in mutations:
+                    originals.append((path, path.read_text(encoding="utf-8")))
+                    path.write_text(text, encoding="utf-8")
+                return cls._run_validator()
+            finally:
+                for path, original in reversed(originals):
+                    path.write_text(original, encoding="utf-8")
+
+        unreferenced_path = cls.specs_dir / f"{cls.unreferenced_card}.json"
+        unreferenced_spec = json.loads(unreferenced_path.read_text(encoding="utf-8"))
+        unreferenced_spec["review"]["test_case_ids"] = cls.unreferenced_cases[:-1]
+        unreferenced_text = json.dumps(unreferenced_spec, ensure_ascii=False, indent=2) + "\n"
+
+        missing_path = cls.specs_dir / f"{cls.missing_card}.json"
+        missing_spec = json.loads(missing_path.read_text(encoding="utf-8"))
+        missing_spec["review"]["test_case_ids"] = list(
+            missing_spec["review"]["test_case_ids"]
+        ) + [f"{cls.missing_card}-nonexistent-case"]
+        missing_text = json.dumps(missing_spec, ensure_ascii=False, indent=2) + "\n"
+
+        if cls.unreferenced_card != cls.missing_card:
+            cls.unreferenced_run = cls.missing_run = run_mutations(
+                [(unreferenced_path, unreferenced_text), (missing_path, missing_text)]
             )
-
-            if cls.missing_card:
-                missing_path = cls.specs_dir / f"{cls.missing_card}.json"
-                missing_original = missing_path.read_text(encoding="utf-8")
-                mutations.append((missing_path, missing_original))
-                missing_spec = json.loads(missing_original)
-                missing_spec["review"]["test_case_ids"] = list(
-                    missing_spec["review"]["test_case_ids"]
-                ) + [f"{cls.missing_card}-nonexistent-case"]
-                missing_path.write_text(
-                    json.dumps(missing_spec, ensure_ascii=False, indent=2) + "\n",
-                    encoding="utf-8",
-                )
-
-            cls.invalid_run = cls._run_validator()
-        finally:
-            for path, original_text in reversed(mutations):
-                path.write_text(original_text, encoding="utf-8")
+        else:
+            cls.unreferenced_run = run_mutations([(unreferenced_path, unreferenced_text)])
+            cls.missing_run = run_mutations([(missing_path, missing_text)])
 
     def test_existing_specs_pass_bidirectional_check(self) -> None:
         exit_code, output = self.baseline
@@ -98,17 +99,17 @@ class BidirectionalTestCaseIdValidationTests(unittest.TestCase):
         self.assertEqual(payload["errors"], [])
 
     def test_unreferenced_test_case_fails_validation(self) -> None:
-        exit_code, output = self.invalid_run
+        exit_code, output = self.unreferenced_run
         self.assertNotEqual(exit_code, 0, "Unreferenced test case ID must fail validation")
         self.assertIn("unreferenced test cases in test file", output)
         self.assertIn(self.dropped_id, output)
+        self.assertIn(self.unreferenced_card, output)
 
     def test_missing_referenced_test_case_fails_validation(self) -> None:
-        if self.missing_card is None:
-            self.skipTest("Need at least two cards with specs and test files")
-        exit_code, output = self.invalid_run
+        exit_code, output = self.missing_run
         self.assertNotEqual(exit_code, 0, "Missing referenced test case ID must fail validation")
         self.assertIn("test case references are not present", output)
+        self.assertIn(self.missing_card, output)
 
 
 if __name__ == "__main__":
