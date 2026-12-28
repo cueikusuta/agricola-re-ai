@@ -13807,12 +13807,7 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
         a129_use_space(&mut game, 3, Space::Hollow, Detail::None);
         a129_use_space(&mut game, 0, Space::Forest, Detail::None);
         a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
-        a129_use_space(
-            &mut game,
-            2,
-            Space::Farmland,
-            Detail::Plow { cell: round },
-        );
+        a129_use_space(&mut game, 2, Space::Farmland, Detail::Plow { cell: round });
         if round != 4 {
             a129_use_space(&mut game, 3, Space::TravelingPlayers, Detail::None);
         }
@@ -13859,8 +13854,6 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
         let projected = work.preview(&session.game, Some(feeding)).unwrap();
         BreedingPlan::simple(&projected.players[0])
     };
-    session
-        .harvest(&json!({"breeding": breeding}))
-        .unwrap();
+    session.harvest(&json!({"breeding": breeding})).unwrap();
     assert!(session.game.public.players[0].farm[cell].stable);
 }

@@ -1295,9 +1295,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c152_interrupt(choice, space);
     }
-    if game.pending().is_some_and(|p| {
-        matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
-    }) {
+    if game
+        .pending()
+        .is_some_and(|p| matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
+    {
         return game.preview_resume_e148_reserved_stable(choice, space);
     }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
