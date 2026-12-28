@@ -44,7 +44,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -545,7 +545,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;

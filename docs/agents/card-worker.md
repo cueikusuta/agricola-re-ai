@@ -35,7 +35,7 @@
 
 ## 5. 提出と検証
 
-ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを各ワーカーが push し、PR を作成・更新する（旧 Atelier の監督プロセスによる代行 push は行わない）。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
 必要なら scripts/pre_pr_gate.py にカード名を渡して Python 検査のみ実行できる。Rust の検証結果は Actions のログで確認する。
 
@@ -44,6 +44,6 @@ PRでは[変更パス別の実行条件](../ci-performance.md)に沿って `CI r
 ## 6. 提出前チェック（頻出指摘）
 
 - 同じカードが main に既に実装されていないか確認する（`git grep -nE '"<ID>"' origin/main -- src`。`src/cards/per_card/` だけで判断しない）。
-- 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` を実装状態に合わせる（別バッチで更新する場合は PR 本文に明記）。
+- 台帳 `implementation_status` と `data/bga-card-specs/{ID}.json` の `review.status` を実装状態に合わせる（別バッチで更新する場合は PR 本文に明記）。`tested` への昇格は [カード受入ポリシー](../card-acceptance-policy.md) の条件（Web 本人選択の正準経路の検証を含む）を確認し、状態更新だけを目的に上げない。
 - 表示・操作が必要な効果はレーンBで近似せず §3 に従って分離し、レビュー時の「Web pending 配線」の対象として記録する。
 - 差分を対象カードのみに保ち、生成物・改行コード変更（CRLF 全行置換）・作業ツールの制御ファイルを混ぜない。

@@ -3520,21 +3520,71 @@ impl Game {
                 .iter()
                 .any(|effect| matches!(effect, CardEffect::AfterRoomBuildPlaceOnCard { .. }))
         });
-        if has_cubbyhole
-            && (0..result.public.players.len()).any(|seat| {
+        // Compare every good, including missing or extra entries after restamping.
+        let counters_differ = |id: &str| {
+            (0..result.public.players.len()).any(|seat| {
                 result
                     .public
                     .card_accumulations
                     .get(&seat)
-                    .and_then(|cards| cards.get("E052"))
+                    .and_then(|cards| cards.get(id))
                     != replayed
                         .public
                         .card_accumulations
                         .get(&seat)
-                        .and_then(|cards| cards.get("E052"))
+                        .and_then(|cards| cards.get(id))
             })
-        {
+        };
+        if counters_differ("B048") {
+            return Err("saved B048 counters differ from logged action replay".into());
+        }
+        if has_cubbyhole && counters_differ("E052") {
             return Err("saved E052 counters differ from logged action replay".into());
+        }
+        if result.card_set.definition("C019").is_some() {
+            if counters_differ("C019") {
+                return Err("saved C019 field tiles differ from logged action replay".into());
+            }
+            let is_c019_offer = |pending: &Option<crate::pending::PendingDecision>| {
+                matches!(
+                    pending.as_ref().map(|pending| &pending.kind),
+                    Some(crate::pending::PendingKind::PlowFields { source_card, .. })
+                        if source_card == "C019"
+                )
+            };
+            if (is_c019_offer(&result.pending) || is_c019_offer(&replayed.pending))
+                && result.pending != replayed.pending
+            {
+                return Err("saved C019 field offer differs from logged action replay".into());
+            }
+        }
+        if counters_differ("A081") {
+            return Err("saved A081 counters differ from logged action replay".into());
+        }
+        if counters_differ("B055") {
+            return Err("saved B055 counters differ from logged action replay".into());
+        }
+        if counters_differ("D118") {
+            return Err("saved D118 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E051") {
+            return Err("saved E051 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E038") {
+            return Err("saved E038 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("D114") {
+            return Err("saved D114 stock differs from logged action replay".into());
+        }
+        if counters_differ("B021") {
+            return Err("saved B021 counters differ from logged action replay".into());
+        }
+        // B021's once-only growth latch is independent of the food ledger.
+        if (0..result.public.players.len()).any(|seat| {
+            let key = format!("B021:empty_trigger:Food:{seat}");
+            result.public.card_uses_game.get(&key) != replayed.public.card_uses_game.get(&key)
+        }) {
+            return Err("saved B021 growth latch differs from logged action replay".into());
         }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a

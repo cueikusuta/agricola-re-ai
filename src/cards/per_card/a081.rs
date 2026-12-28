@@ -224,6 +224,86 @@ mod tests {
     }
 
     #[test]
+    fn a081_organic_saved_batch_must_match_logged_replay_and_release_once() {
+        let mut game = game_with_a081_in_hand(2);
+        assert_eq!(game.public.players[0].supply.food, 2);
+        game.apply(play_a081()).unwrap();
+        place(&mut game, Space::Fishing);
+        place(&mut game, Space::ClayPit);
+        assert_eq!(stored(&game), BTreeMap::from([(Good::Wood, 1)]));
+
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+        for (seat, good, count) in [
+            (0, Good::Wood, Some(99)),
+            (0, Good::Wood, None),
+            (1, Good::Wood, Some(1)),
+            (0, Good::Food, Some(1)),
+        ] {
+            let mut forged = game.clone();
+            let card = forged
+                .public
+                .card_accumulations
+                .entry(seat)
+                .or_default()
+                .entry(CARD.into())
+                .or_default();
+            if let Some(count) = count {
+                card.insert(good, count);
+            } else {
+                card.remove(&good);
+            }
+            assert_eq!(forged.state_hash(), game.state_hash());
+            let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+            if seat == 1 {
+                assert!(error.contains("unplayed card A081"), "{error}");
+            } else {
+                assert!(error.contains("saved A081 counters"), "{error}");
+            }
+        }
+
+        game = Game::load_json(&saved).unwrap();
+        place(&mut game, Space::DayLaborer);
+        for round in 2..=13 {
+            assert_eq!(game.public.round, round);
+            assert_eq!(game.public.active_player, 0);
+            place(&mut game, Space::ClayPit);
+            place(&mut game, Space::Forest);
+            let second = if game.legal_spaces().contains(&Space::WesternQuarry) {
+                Space::WesternQuarry
+            } else {
+                Space::ReedBank
+            };
+            place(&mut game, second);
+            let held = stored(&game);
+            let before = stock(&game, 0);
+            let opponent_before = stock(&game, 1);
+            place(&mut game, Space::Fishing);
+            assert_eq!(game.public.round, round + 1);
+            assert_eq!(stock(&game, 1), opponent_before);
+            if [7, 11, 14].contains(&(round + 1)) {
+                assert!(!held.is_empty());
+                assert_eq!(
+                    stock(&game, 0),
+                    [
+                        before[0] + held.get(&Good::Wood).copied().unwrap_or(0),
+                        before[1] + held.get(&Good::Clay).copied().unwrap_or(0),
+                        before[2] + held.get(&Good::Reed).copied().unwrap_or(0),
+                    ]
+                );
+                assert!(stored(&game).is_empty());
+                assert_eq!(
+                    Game::load_json(&game.save_json().unwrap()).unwrap().public,
+                    game.public
+                );
+            } else {
+                assert_eq!(stock(&game, 0), before);
+                assert_eq!(stored(&game), held);
+            }
+        }
+    }
+
+    #[test]
     fn a081_empty_card_grants_nothing() {
         let mut game = played(2);
         let before = stock(&game, 0);
