@@ -4382,6 +4382,20 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                PendingKind::RenovationPayment {
+                    source_card,
+                    cost,
+                    target_house,
+                    ordinary,
+                } if pending.player == 0 => json!({
+                    "type": "renovation_payment",
+                    "decision_id": pending.id,
+                    "player": pending.player,
+                    "source_card": source_card,
+                    "cost": cost,
+                    "target_house": target_house,
+                    "ordinary": ordinary,
+                }),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_d159_reed_seller_offer() =>
                 {
@@ -7848,6 +7862,24 @@ impl Session {
             {
                 PendingResolution::FurrowsSow {
                     planting: web_furrows_resolution(input, pending.id)?,
+                }
+            }
+            PendingKind::RenovationPayment { ordinary, .. } if pending.player == 0 => {
+                if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                    return Err("決定IDが一致しません。".into());
+                }
+                match (
+                    input.get("confirmed").and_then(Value::as_bool),
+                    input.get("with_wood").and_then(Value::as_bool),
+                ) {
+                    (Some(false), None | Some(false)) => {
+                        PendingResolution::Renovate { confirmed: false }
+                    }
+                    (Some(true), None | Some(false)) if *ordinary => {
+                        PendingResolution::Renovate { confirmed: true }
+                    }
+                    (Some(true), Some(true)) => PendingResolution::RenovateWithWood,
+                    _ => return Err("改築の支払い方法を選び直してください。".into()),
                 }
             }
             PendingKind::BeforeWorkerExchange { source_card, .. } if source_card == "B063" => {

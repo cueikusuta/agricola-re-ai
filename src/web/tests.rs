@@ -1,5 +1,7 @@
 use super::*;
 use crate::evaluation::EvaluationPolicy;
+use crate::model::House;
+use crate::pending::Continuation;
 
 mod a037;
 mod a129;
@@ -13185,4 +13187,62 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         restored.import_save(&saved).unwrap();
         assert_eq!(restored.game.public, branch.game.public);
     }
+}
+
+#[test]
+fn renovation_payment_web_view_and_answer() {
+    let config = Config {
+        players: 3,
+        seed: 3921,
+        additional_action_space_enabled: false,
+    };
+    let mut session = Session::new(config).unwrap();
+    let player = &mut session.game.public.players[0];
+    player.house = House::Wood;
+    player.supply.clay = 2;
+    player.supply.reed = 1;
+    player.supply.wood = 2;
+
+    let pending_id = 42;
+    let pending = PendingDecision {
+        id: pending_id,
+        player: 0,
+        kind: PendingKind::RenovationPayment {
+            source_card: "B128".into(),
+            cost: crate::cards::RenovateCost::Normal,
+            target_house: Some(House::Clay),
+            ordinary: true,
+        },
+        state_hash_before: session.game.state_hash(),
+        context: Value::Null,
+        continuation: Continuation::None,
+    };
+    session.game.pending = Some(pending);
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "renovation_payment");
+    assert_eq!(view["decision_id"], pending_id);
+    assert_eq!(view["player"], 0);
+    assert_eq!(view["source_card"], "B128");
+    assert_eq!(view["ordinary"], true);
+
+    assert!(session
+        .resolve_decision(&json!({"decision_id": pending_id + 1, "confirmed": true}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": pending_id}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": pending_id, "confirmed": false}))
+        .unwrap();
+    assert!(declined.game.pending.is_none());
+    assert_eq!(declined.game.public.players[0].house, House::Wood);
+
+    let mut ordinary = session.clone();
+    ordinary
+        .resolve_decision(&json!({"decision_id": pending_id, "confirmed": true}))
+        .unwrap();
+    assert!(ordinary.game.pending.is_none());
+    assert_eq!(ordinary.game.public.players[0].house, House::Clay);
 }
