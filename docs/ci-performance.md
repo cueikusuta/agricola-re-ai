@@ -225,3 +225,21 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - 最速の opt-level 0 はテスト実行が支配的になり、CI 全体では不利。codegen-units の拡大もこのコードベースでは逆効果だった。
 - 結論: プロファイル設定の調整では lib compile 104s を実用上短縮できない。残る手段はテスト対象のビルド数削減またはクレート分割などの構造変更であり、単独の設定変更としては採用しない。
 - 2026-12-28 の shard 構成での再測定（#4191 実験、integration 1/2・2/2）: `ci-test` は build 132〜140s + run 34〜37s、`ci-test-unit` は build 60〜65s + run 114〜120s で、合計はほぼ同じ（+3〜10s）かわずかに悪化。統合テストは `ci-test` のままにする。unit ジョブは既に `ci-test-unit`（build 55〜84s + run 82〜97s）で、これ以上のプロファイル変更余地はない。一方 data-specs 経路（`scripts/run_spec_tests.py`）は対象テストが少なく実行時間の増加（60→112s）よりビルド短縮（261→93s）が勝つため `ci-test-unit` を採用した（#4190）。
+
+## 統合 shard のビルド内訳（2026-12-28）
+
+統合テスト shard 1/2（job 161435305004、`ci-test`）の `[build-timings]` 出力:
+
+- wall 137.9s / 31 units / unit 合計 188.0s
+  - lib: 1 unit 105.1s（55.9%、[6.0..111.1s]）
+  - tests_bundle: 2 units 44.6s（23.7%、24.6s + 20.1s、lib 完了後の [113.4..137.9s] に並列）
+  - bins: 14 units 18.3s（9.7%）
+  - standalone_tests: 12 units 14.1s（7.5%）
+  - build_script: 2 units 5.8s（3.1%）
+
+削減余地の確認:
+
+- `[dev-dependencies]` は空。`[features]` は `perf-count-alloc` のみで、`perf-baseline.yml` 専用（テストジョブでは未使用）。
+- テストターゲットは `[[test]]` 27 件（standalone + bundle 4）で、shard 1/2 と 2/2 の合計と一致し、未使用ターゲットはない。bins のテスト（`eval_harness`・`perf_baseline`・`paired_eval`）も実行されている。
+- wall の 76% は lib 単体のコンパイル（105.1s）で、ターゲット・依存・フィーチャの整理では変わらない。lib 完了後の tail は約 27s（tests_bundle のコンパイル）。
+- 結論: テスト範囲を変えずにターゲット・依存・フィーチャの整理で削れるビルド時間はほぼない。削るにはプロファイル（前節で不採用）かクレート構成の変更が必要。
