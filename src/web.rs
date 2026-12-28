@@ -777,6 +777,7 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         c016_fences(p, 0)
+                            || build_stable_offer(p, p.id).is_some()
                             || after_bake_bread_exchange_pending(p, 0)
                             || cpu_after_bake_bread_exchange_default(p).is_some()
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
@@ -1351,6 +1352,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_shelter(choice);
     }
+    if game
+        .pending()
+        .is_some_and(|p| build_stable_offer(p, p.id).is_some())
+    {
+        return game.preview_resume_build_stable(choice, space);
+    }
     if game.pending().is_some_and(Game::e097_work_offer) {
         return game.preview_resume_e097_work(choice, space);
     }
@@ -1895,7 +1902,7 @@ fn a156_buyer_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     }))
 }
 
-fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
     }
@@ -1908,17 +1915,45 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     else {
         return None;
     };
-    if source_card != "D016" {
+    if source_card == "A001" {
         return None;
     }
+    let kind = if source_card == "D016" {
+        "build_stable_before_space"
+    } else {
+        "build_stable"
+    };
     Some(json!({
-        "type": "build_stable_before_space",
+        "type": kind,
         "decision_id": id,
         "source_card": source_card,
         "valid_sites": valid_sites,
         "wood_cost": wood_cost,
         "trigger_space": trigger_space,
     }))
+}
+
+fn build_stable_answer(
+    input: &Value,
+    pending: &PendingDecision,
+) -> Result<PendingResolution, String> {
+    let PendingKind::BuildStable { valid_sites, .. } = &pending.kind else {
+        return Err("現在の厩建設の選択ではありません。".into());
+    };
+    if build_stable_offer(pending, pending.id).is_none() {
+        return Err("現在の厩建設の選択ではありません。".into());
+    }
+    let site_index: Option<usize> = match input.get("build_stable_site") {
+        Some(Value::Null) => None,
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|index| *index < valid_sites.len())
+            .map(Some)
+            .ok_or("提示された建設場所を選んでください。")?,
+        None => return Err("提示された建設場所を選んでください。".into()),
+    };
+    Ok(PendingResolution::BuildStable { site_index })
 }
 
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -2151,6 +2186,9 @@ fn before_worker_gain_or_exchange_answer(
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = build_stable_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = before_worker_gain_or_exchange_offer(decision, id) {
         return Some(offer);
     }
@@ -2394,6 +2432,10 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
+            Some("build_stable" | "build_stable_before_space") => {
+                let pending = game.pending().ok_or("厩建設の選択がありません。")?;
+                build_stable_answer(input, pending)?
+            }
             Some("c042_extra_accumulation") => {
                 let pending = game.pending().ok_or("C042 の追加配置がありません。")?;
                 let offer = c042_extra_accumulation_offer(game, pending.id)
@@ -4309,9 +4351,9 @@ impl Session {
                     a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::BuildStable { .. }
-                    if build_stable_before_space_offer(pending, pending.id).is_some() =>
+                    if build_stable_offer(pending, pending.id).is_some() =>
                 {
-                    build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
+                    build_stable_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if decisions::c060_payload(pending).is_some() => {
                     c060_before_bake_offer(pending).unwrap_or_else(|| json!({"type":"unsupported"}))
@@ -4967,6 +5009,9 @@ impl Session {
             };
             view[key] = json!(id);
         }
+        if let Some(reason) = self.save_blocker() {
+            view["save_blocker"] = json!(reason);
+        }
         if let Some(id) = self.cancel_plow_id() {
             view["cancel_paid_plow_id"] = json!(id);
         }
@@ -5352,9 +5397,7 @@ impl Session {
                     | PendingHarvest::Breeding(HarvestWork::WaresSalesman { .. }, _)
             )
         ) {
-            return Some(
-                "牛飼いの女とてき屋の選択を確定するか、手を取り消してから保存してください。",
-            );
+            return Some("カードの選択と収穫を確定するか、手を取り消してから保存してください。");
         }
 
         match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
@@ -6228,7 +6271,8 @@ impl Session {
             || space == Space::Farmland
             || projection.pending().is_some_and(|pending| {
                 pending.player == 0
-                    && (pending.is_c147_d164_cattle_order()
+                    && (matches!(pending.kind, PendingKind::BuildStable { .. })
+                        || pending.is_c147_d164_cattle_order()
                         || (is_renovation_work_choice(pending)
                             && !matches!(
                                 pending.kind,
@@ -6239,7 +6283,9 @@ impl Session {
                 matches!(
                     value["type"].as_str(),
                     Some(
-                        "b166_trigger_order"
+                        "build_stable"
+                            | "build_stable_before_space"
+                            | "b166_trigger_order"
                             | "c147_trigger_order"
                             | "e013_trigger_order"
                             | "e013_renovation_stable"
@@ -7052,7 +7098,9 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if input.get("build_stable_site").is_some() {
+        if input.get("build_stable_site").is_some()
+            && !matches!(self.pending, Some(PendingHarvest::PostWorkSequence { .. }))
+        {
             let pending = self
                 .game
                 .pending()
@@ -7060,30 +7108,9 @@ impl Session {
             if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
                 return Err("現在の厩建設の選択ではありません。".into());
             }
-            let PendingKind::BuildStable {
-                source_card,
-                valid_sites,
-                ..
-            } = &pending.kind
-            else {
-                return Err("現在の厩建設の選択ではありません。".into());
-            };
-            if source_card != "D016" {
-                return Err("現在の厩建設の選択ではありません。".into());
-            }
-            let site_index: Option<usize> = match input.get("build_stable_site") {
-                Some(Value::Null) => None,
-                Some(value) => value
-                    .as_u64()
-                    .and_then(|n| usize::try_from(n).ok())
-                    .filter(|index| *index < valid_sites.len())
-                    .map(Some)
-                    .ok_or("提示された建設場所を選んでください。")?,
-                None => return Err("提示された建設場所を選んでください。".into()),
-            };
+            let answer = build_stable_answer(input, pending)?;
             let mut next = self.clone();
-            next.game
-                .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })?;
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
