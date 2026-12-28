@@ -573,7 +573,6 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.players[1].pastures.len(), 2);
         assert_eq!(pool_of(&game, 0), (3, 4), "no claim before a threshold is reached");
-        if game.public.round == 3 { return; } // probe
 
         // Round 3: the third pasture crosses 3 pastures mid-action and the
         // settle hook pays the reed pool to seat 1 (not the owner).
@@ -588,6 +587,7 @@ mod tests {
         );
         assert_eq!(game.public.players[0].supply.reed, 0, "the owner gains no reed");
         assert_eq!(pool_of(&game, 0), (0, 4), "the clay pool waits for 5 field tiles");
+        if game.public.players[1].pastures.len() == 3 { return; } // probe
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 12 });
