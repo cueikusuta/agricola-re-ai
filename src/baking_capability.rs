@@ -1635,7 +1635,12 @@ pub(crate) mod tests {
                 },
                 Space::ReedBank,
             ),
-            (Space::ClayPit, Space::DayLaborer, Detail::None, Space::Forest),
+            (
+                Space::ClayPit,
+                Space::DayLaborer,
+                Detail::None,
+                Space::Forest,
+            ),
             (
                 Space::GrainSeeds,
                 Space::DayLaborer,
