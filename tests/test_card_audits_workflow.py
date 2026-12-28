@@ -4,6 +4,12 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 CARD_AUDITS = ROOT / ".github" / "workflows" / "card-audits.yml"
 SCRIPT_TESTS = ROOT / ".github" / "workflows" / "script-tests.yml"
+RUN_SCRIPT_TESTS = ROOT / "scripts" / "run_script_tests.py"
+UNIT_TESTS = [
+    "test_player_model_growth.py",
+    "test_card_reachability.py",
+    "test_card_status_drift.py",
+]
 
 
 def paths_after(lines: list[str], marker: str) -> list[str]:
@@ -22,23 +28,42 @@ def paths_after(lines: list[str], marker: str) -> list[str]:
 
 
 class CardAuditsWorkflowTests(unittest.TestCase):
-    def test_script_duplicate_filter_matches_script_test_suite_paths(self):
+    def test_unit_tests_are_delegated_from_pull_requests_to_nightly(self):
+        content = CARD_AUDITS.read_text(encoding="utf-8")
+        self.assertEqual(content.count("github.event_name != 'pull_request'"), 3)
+        for filename in UNIT_TESTS:
+            self.assertIn(
+                f"python3 -m unittest discover -s tests -p {filename} -v",
+                content,
+            )
+            self.assertTrue((ROOT / "tests" / filename).is_file())
+
+    def test_script_test_suites_cover_the_delegated_python_changes(self):
         script_lines = SCRIPT_TESTS.read_text(encoding="utf-8").splitlines()
-        card_lines = CARD_AUDITS.read_text(encoding="utf-8").splitlines()
-        script_paths = paths_after(script_lines, "paths:")
-        card_filter_paths = paths_after(card_lines, "triggered:")
-        self.assertEqual(set(card_filter_paths), set(script_paths))
+        script_paths = set(paths_after(script_lines, "paths:"))
+        for required in ("scripts/**", "tests/**", "data/**", ".github/workflows/**"):
+            self.assertIn(required, script_paths)
         self.assertIn("python3 scripts/run_script_tests.py -v", "\n".join(script_lines))
+        runner = RUN_SCRIPT_TESTS.read_text(encoding="utf-8")
+        self.assertIn('tests.rglob("test_*.py")', runner)
 
-    def test_duplicate_unit_tests_run_only_when_script_suite_did_not_trigger(self):
+    def test_report_only_steps_remain_on_pull_requests(self):
         content = CARD_AUDITS.read_text(encoding="utf-8")
-        self.assertEqual(content.count("steps.script_suite.outputs.triggered != 'true'"), 3)
+        self.assertIn(
+            "      - name: Report ledger vs code-evidence drift (non-blocking)\n"
+            "        continue-on-error: true\n",
+            content,
+        )
+        self.assertIn(
+            "      - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)\n"
+            "        run: |\n",
+            content,
+        )
 
-    def test_report_only_steps_are_not_run_for_pull_requests(self):
+    def test_schedule_and_workflow_dispatch_are_available(self):
         content = CARD_AUDITS.read_text(encoding="utf-8")
-        self.assertEqual(content.count("github.event_name != 'pull_request'"), 2)
-        self.assertIn("  schedule:", content)
-        self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("  schedule:\n", content)
+        self.assertIn("  workflow_dispatch:\n", content)
 
 
 if __name__ == "__main__":

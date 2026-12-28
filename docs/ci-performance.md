@@ -286,7 +286,8 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 
 ## Card and player audits の重複削減（2026-12-28）
 
-- `card-audits.yml` の PR 実行から、Script test suites の full discovery に含まれる3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を、Script test suites のパス条件に該当する PR では実行しないようにした。
-- 条件判定は `dorny/paths-filter` で Script test suites と同じパス一覧を使用する。Script test suites が該当しない `src/**/*.rs` 単独変更などでは、従来どおり card-audits 側で3テストを実行するため検証範囲は落ちない。同期は `tests/test_card_audits_workflow.py` で固定。
-- ledger drift と sync_card_ledger の report-only 2ステップは PR では実行せず、nightly schedule（04:45 JST）と `workflow_dispatch` に移した。ブロッキング監査（player allowlist と card reachability）は PR に残す。
-- 直近の card-audits 成功 20 run ではジョブ平均 0.33 分で、3 unittest と report-only 2ステップを除く PR 実行は約 0.10〜0.12 分になる見込み。24h 140 分ベースでは約 55〜65% の削減余地に相当するが、マージ後の 24h 計測で確認する。
+- `card-audits.yml` の PR 実行では、Script test suites の full discovery に含まれる3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を実行しない。nightly schedule（04:45 JST）と `workflow_dispatch` では従来どおり実行する。
+- 3テストが対象とする Python スクリプト・テスト・データ・workflow の変更は Script test suites のパス条件でカバーされる。`src/**/*.rs` など Script test suites がトリガーされない PR でも、ブロッキング監査（player allowlist と card reachability）は Card audits で常に実行する。マージ時は AGENTS.md §18 に従い、同一 HEAD の Script test suites を含む適用チェックの成功を確認する。
+- 3テストの委譲と Script test suites のカバレッジは `tests/test_card_audits_workflow.py` で固定した。
+- report-only の ledger drift と sync_card_ledger の2ステップは、PR ごとの scoped report-only 観測を行う #4203 と競合するため、PR 実行のまま維持する。移動は観測完了後の別変更で判断する。
+- 直近の card-audits 成功 20 run ではジョブ平均 0.33 分。3 unittest を除く PR 実行の短縮は約 3.7 秒/PR の見込みで、マージ後の実測で確認する。
