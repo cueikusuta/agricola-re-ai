@@ -7761,12 +7761,16 @@ impl Session {
                 }
                 ReturningHomeOp::OptionalPayment { .. } => {
                     let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
-                    serde_json::to_value(if accept {
+                    let mut payment = serde_json::to_value(if accept {
                         ReturningHomeResolution::Accept
                     } else {
                         ReturningHomeResolution::Decline
                     })
-                    .map_err(|e| e.to_string())?
+                    .map_err(|e| e.to_string())?;
+                    if crate::returning_home::is_c092_family_growth_offer(pending) {
+                        payment["manual_harvest"] = json!(true);
+                    }
+                    payment
                 }
                 ReturningHomeOp::PaidFarmlandUse { .. }
                 | ReturningHomeOp::ApiarySowOneField { .. }
