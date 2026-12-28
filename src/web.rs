@@ -787,6 +787,7 @@ impl HarvestWork {
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || renovate_offer_view(&projected, p, p.id).is_some()
+                            || c146_offer(p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1300,10 +1301,9 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c152_interrupt(choice, space);
     }
-    if game
-        .pending()
-        .is_some_and(|p| renovate_offer_view(game, p, p.id).is_some())
-    {
+    if game.pending().is_some_and(|p| {
+        c146_offer(p, p.id).is_some() || renovate_offer_view(game, p, p.id).is_some()
+    }) {
         return game.preview_resume_card_before_harvest(choice, space);
     }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
@@ -2035,6 +2035,54 @@ fn renovate_answer(input: &Value) -> Result<PendingResolution, String> {
     Ok(PendingResolution::Renovate { confirmed })
 }
 
+fn c146_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    match &pending.kind {
+        PendingKind::PlaceResourcePairsOnCard {
+            source_card,
+            candidate_pairs,
+            count,
+        } => Some(json!({
+            "type":"c146_place_pairs","player":0,"decision_id":id,
+            "source_card":source_card,"candidate_pairs":candidate_pairs,"count":count
+        })),
+        PendingKind::ClaimPlacedResourcePair {
+            source_card,
+            available_pairs,
+        } => Some(json!({
+            "type":"c146_claim_pair","player":0,"decision_id":id,
+            "source_card":source_card,"available_pairs":available_pairs
+        })),
+        _ => None,
+    }
+}
+
+fn c146_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if pending.player != 0 {
+        return Err("C146 decision belongs to another player".into());
+    }
+    match &pending.kind {
+        PendingKind::PlaceResourcePairsOnCard { .. } => {
+            let pairs = serde_json::from_value(input.get("pairs").cloned().ok_or("missing pairs")?)
+                .map_err(|_| "invalid C146 pairs")?;
+            Ok(PendingResolution::PlaceResourcePairsOnCard { pairs })
+        }
+        PendingKind::ClaimPlacedResourcePair { .. } => {
+            let pair = serde_json::from_value(input.get("pair").cloned().ok_or("missing pair")?)
+                .map_err(|_| "invalid C146 pair")?;
+            Ok(PendingResolution::ClaimPlacedResourcePair { pair })
+        }
+        _ => Err("expected a C146 decision".into()),
+    }
+}
+
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e167_dairy_offer() {
         return None;
@@ -2309,6 +2357,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = c146_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = e167_offer(decision, id) {
         return Some(offer);
     }
@@ -2496,9 +2547,13 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game
-                .pending()
-                .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
+            if game.pending().is_some_and(|p| {
+                matches!(
+                    &p.kind,
+                    PendingKind::C152PuppeteerInterrupt { .. }
+                        | PendingKind::ClaimPlacedResourcePair { .. }
+                )
+            })
             {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
@@ -2604,6 +2659,11 @@ impl Session {
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
+                *id,
+            )?,
+            Some("c146_place_pairs" | "c146_claim_pair") => c146_answer(
+                input,
+                game.pending().ok_or("missing C146 decision")?,
                 *id,
             )?,
             Some("e167_dairy_crier") => e167_answer(
@@ -3500,24 +3560,34 @@ impl Session {
 
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
         if self.game.public.active_player != 0
-            && action.space == Space::TravelingPlayers
-            && self.game.public.players[0]
-                .played_cards
-                .iter()
-                .any(|id| id == "C152")
+            && self.game.public.players[0].played_cards.iter().any(|id| {
+                (action.space == Space::TravelingPlayers && id == "C152")
+                    || (id == "C146"
+                        && matches!(
+                            &action.detail,
+                            Detail::Renovate { .. }
+                                | Detail::RenovateDetailed { .. }
+                                | Detail::RenovateAndPlayMinor { .. }
+                        ))
+            })
         {
-            let (step, _) = self.game.probe_action(&action)?;
-            if matches!(&step,Transition::Paused(p) if p.player==0 && matches!(&p.kind,PendingKind::C152PuppeteerInterrupt {..}))
-            {
+            let owner_interrupt = |p: &PendingDecision| {
+                p.player == 0
+                    && matches!(
+                        &p.kind,
+                        PendingKind::C152PuppeteerInterrupt { .. }
+                            | PendingKind::ClaimPlacedResourcePair { .. }
+                    )
+            };
+            let (_, projection) = self.game.probe_action(&action)?;
+            if projection.pending().is_some_and(owner_interrupt) {
                 if self.game.will_harvest_after_work() {
                     let mut staged = self.game.clone();
                     let Transition::Paused(p) = staged.apply_with_decisions(action.clone())? else {
-                        return Err("人形使いの選択を再現できません。".into());
+                        return Err("カード所有者の選択を再現できません。".into());
                     };
-                    if p.player != 0
-                        || !matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-                    {
-                        return Err("人形使いの選択を再現できません。".into());
+                    if !owner_interrupt(&p) {
+                        return Err("カード所有者の選択を再現できません。".into());
                     }
                     self.pending = Some(PendingHarvest::PostWorkSequence {
                         game: Box::new(staged),
@@ -4418,6 +4488,9 @@ impl Session {
                            "cards":triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>()})
                 }
                 PendingKind::RenovationExchange { source_card, give, give_amount, receive, receive_amount, bonus_points } if pending.player == 0 && matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) => json!({"type":"a037_renovation_exchange","player":0,"decision_id":pending.id,"source_card":source_card,"give":give,"give_amount":give_amount,"receive":receive,"receive_amount":receive_amount,"bonus_points":bonus_points}),
+                PendingKind::PlaceResourcePairsOnCard { .. } | PendingKind::ClaimPlacedResourcePair { .. } => {
+                    c146_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::AfterRenovationBuildStable { source_card, cells, .. }
                     if matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) =>
                 {
@@ -6090,7 +6163,9 @@ impl Session {
             }
         }
         if projection.pending().is_some_and(|p| {
-            c138_offer(p, p.id).is_some() || renovate_offer_view(&projection, p, p.id).is_some()
+            c138_offer(p, p.id).is_some()
+                || c146_offer(p, p.id).is_some()
+                || renovate_offer_view(&projection, p, p.id).is_some()
         }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
@@ -8007,6 +8082,14 @@ impl Session {
         }
         if matches!(&pending.kind, PendingKind::C152PuppeteerInterrupt { .. }) {
             let answer = c152_answer(&self.game, input, pending, pending.id)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if c146_offer(pending, pending.id).is_some() {
+            let answer = c146_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

@@ -1088,6 +1088,29 @@ if(decision.type==="b097_play"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="c146_place_pairs"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：カードに置く資材の組を"+decision.count+"組選んでください。";
+  const submit=document.createElement("button"), selected=new Set();
+  submit.type="button";submit.disabled=true;submit.textContent="選んだ組を置く";
+  for(const pair of decision.candidate_pairs){
+   const label=document.createElement("label"), box=document.createElement("input");
+   box.type="checkbox";label.append(box,document.createTextNode(pair.map(g=>goods[g]).join("＋")));
+   box.onchange=()=>{
+    if(box.checked)selected.add(pair);else selected.delete(pair);
+    submit.disabled=selected.size!==decision.count;
+   };
+   $("actions").append(label);
+  }
+  submit.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,pairs:[...selected]});
+  $("actions").append(submit);
+ }else if(decision.type==="c146_claim_pair"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：資材を1組受け取るか、辞退できます。";
+  for(const pair of [...decision.available_pairs,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=pair?pair.map(g=>goods[g]).join("＋")+"を受け取る":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,pair});
+   $("actions").append(b);
+  }
  }else if(decision.type==="farmland_plow"){
   const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
   $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
