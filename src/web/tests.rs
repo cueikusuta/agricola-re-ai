@@ -1,6 +1,7 @@
 use super::*;
 use crate::evaluation::EvaluationPolicy;
 use crate::model::House;
+use crate::pending::Continuation;
 
 mod a037;
 mod a129;
