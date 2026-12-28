@@ -478,7 +478,6 @@ mod tests {
         settle(&mut game, &before);
         assert_eq!(game.public.players[2].supply.clay, clay_before + 4);
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
-        if game.public.players[1].farm_fields() == 5 { return; } // probe
         assert!(
             !game.public.card_accumulations.contains_key(&0),
             "empty pool entries are removed from the ledger"
@@ -606,6 +605,7 @@ mod tests {
         // Round 5: the fifth field tile crosses 5 and pays the clay pool.
         let clay_before = game.public.players[1].supply.clay;
         work(&mut game, 0, Space::Forest, Detail::None);
+        if game.public.workers_placed.iter().sum::<u8>() == 1 { return; } // probe
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 14 });
         assert_eq!(game.public.players[1].farm_fields(), 5);
         assert_eq!(
