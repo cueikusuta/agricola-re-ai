@@ -107,15 +107,39 @@ impl Game {
             ) else {
                 continue;
             };
-            let mut continuation = parent.continuation.clone();
-            let crate::pending::Continuation::PostWork { resume, .. } = &mut continuation else {
-                return Err("on-play bake needs the parent post-work continuation".into());
-            };
-            resume.step = crate::pending::ChainStep::AfterCardPlay;
-            resume.phase = crate::card_events::TriggerPhase::After;
-            resume.after = crate::pending::ChainPosition {
+            let position = crate::pending::ChainPosition {
                 card_index,
                 effect_index,
+            };
+            let continuation = match &parent.continuation {
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    completion,
+                } => {
+                    let mut resume = resume.clone();
+                    resume.step = crate::pending::ChainStep::AfterCardPlay;
+                    resume.phase = crate::card_events::TriggerPhase::After;
+                    resume.after = position;
+                    crate::pending::Continuation::PostWork {
+                        player: *player,
+                        resume,
+                        completion: completion.clone(),
+                    }
+                }
+                crate::pending::Continuation::BeforeWork {
+                    player, completion, ..
+                } => crate::pending::Continuation::PostWork {
+                    player: *player,
+                    resume: crate::pending::PostWorkResume {
+                        step: crate::pending::ChainStep::AfterCardPlay,
+                        phase: crate::card_events::TriggerPhase::After,
+                        after: position,
+                        space_applied: false,
+                    },
+                    completion: completion.clone(),
+                },
+                _ => return Err("on-play bake needs the parent work continuation".into()),
             };
             decision.id = self.next_decision_id;
             self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
