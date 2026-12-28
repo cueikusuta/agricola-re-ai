@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: player-field-audit-${{ github.event.pull_request.number || github.ref }}
@@ -44,3 +45,71 @@ jobs:
       - name: Report ledger vs code-evidence drift (non-blocking)
         continue-on-error: true
         run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"
+      # PR の Card: 行と changed files から対象カードを抽出する（report-only）。
+      - name: Resolve PR card scope (pre-merge tracking, non-blocking)
+        id: ledger-scope
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          body = (event.get("pull_request") or {}).get("body") or ""
+          Path(os.environ["RUNNER_TEMP"], "ledger-pr-body.md").write_text(body, encoding="utf-8")
+          PY
+          python3 scripts/ledger_pr_scope.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --expected-head "${{ github.event.pull_request.head.sha }}" \
+            --expected-base-sha "${{ github.event.pull_request.base.sha }}" \
+            --expected-base-ref "${{ github.event.pull_request.base.ref }}" \
+            --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
+            --github-output "$GITHUB_OUTPUT" \
+            --summary "$GITHUB_STEP_SUMMARY"
+      # pre-merge 同期への移行を測るための report-only チェック（必須にしない）。
+      - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)
+        if: github.event_name == 'pull_request' && (steps.ledger-scope.outputs.scope_kind == 'cards' || steps.ledger-scope.outputs.scope_kind == 'shared')
+        env:
+          LEDGER_SCOPE_KIND: ${{ steps.ledger-scope.outputs.scope_kind }}
+          LEDGER_CARDS: ${{ steps.ledger-scope.outputs.cards }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$LEDGER_SCOPE_KIND" = "cards" ]; then
+            args=(--check --cards "$LEDGER_CARDS")
+            scope_label="$LEDGER_CARDS"
+          else
+            args=(--check)
+            scope_label="shared/unknown"
+          fi
+          set +e
+          python3 scripts/sync_card_ledger.py "${args[@]}" > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
+          status=$?
+          set -e
+          cards_label="${LEDGER_CARDS:--}"
+          echo "LEDGER_SYNC_SCOPE_RESULT kind=$LEDGER_SCOPE_KIND cards=$cards_label rc=$status run=${GITHUB_RUN_ID:-0} attempt=${GITHUB_RUN_ATTEMPT:-0} head=${PR_HEAD_SHA:-0}"
+          if [ "$status" -eq 0 ]; then
+            echo "sync_card_ledger (${args[*]}): clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py (${args[*]}) found drift (report-only, non-blocking)"
+            heading="Ledger sync drift (report-only, non-blocking)"
+          else
+            echo "::warning title=Ledger sync check error::scripts/sync_card_ledger.py (${args[*]}) failed with rc=$status (report-only, non-blocking)"
+            heading="Ledger sync check error (report-only, non-blocking)"
+          fi
+          {
+            echo "### $heading"
+            echo ""
+            echo "Scope kind: $LEDGER_SCOPE_KIND"
+            echo "Cards: ${LEDGER_CARDS:-shared/unknown}"
+            echo "Exit code: $status"
+            echo ""
+            echo '```'
+            head -n 80 "$RUNNER_TEMP/ledger-sync-check.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0

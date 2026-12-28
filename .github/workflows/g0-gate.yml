@@ -1,6 +1,6 @@
 name: G0 gate (real data)
 
-# A relevant main push (or explicit manual dispatch) produces every artifact
+# A daily fallback dispatch on main (or explicit manual dispatch) produces every artifact
 # the M14 G0 gate needs at the exact triggering commit:
 #
 #   M8 evidence  -> tests actually executed (rule expectations, legal detail API,
@@ -21,37 +21,6 @@ name: G0 gate (real data)
 #
 # Cost: standard GitHub-hosted CPU runners only. No GPU, no paid runner.
 on:
-  push:
-    branches: [main]
-    paths:
-      # Source and data changes affecting simulator rules, observations or G0.
-      # Exclude UI and CLI tools unrelated to G0 to avoid expensive redundant runs.
-      - 'src/**'
-      - '!src/web.rs'
-      - '!src/web/**'
-      - '!src/draft*.rs'
-      # Card-only changes cannot change the cardless (CARDS=none) verdict:
-      # card definitions and card effect handlers never run without cards.
-      # Card PRs are still compiled and rule-tested by the PR CI, and any
-      # engine/evaluation change alongside them still matches 'src/**'.
-      - '!src/cards/**'
-      - '!src/card_events/**'
-      - '!src/card_events.rs'
-      - '!src/bin/**'
-      - 'src/bin/dataset_split.rs'
-      - 'src/bin/episode_export.rs'
-      - 'src/bin/episode_inspect.rs'
-      - 'src/bin/paired_eval.rs'
-      - 'scripts/episode_dataset.py'
-      - 'scripts/g0_evidence.py'
-      - 'scripts/m8_evidence.py'
-      - 'scripts/paired_eval_stats.py'
-      - 'docs/m8-evidence-requirements.json'
-      - 'tests/m8_*.rs'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - '.github/workflows/g0-gate.yml'
-      - '.github/workflows/m8-evidence.yml'
   workflow_dispatch:
     inputs:
       episodes:
@@ -155,23 +124,23 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EPISODES: ${{ github.event_name == 'push' && '1000' || inputs.episodes }}
-  DATASET_SHARDS: ${{ github.event_name == 'push' && '4' || inputs.dataset_shards }}
-  DATASET_POLICY: ${{ github.event_name == 'push' && 'eval' || inputs.dataset_policy }}
-  DATASET_SEED_START: ${{ github.event_name == 'push' && '920000' || inputs.dataset_seed_start }}
-  TRAIN_RANGE: ${{ github.event_name == 'push' && '920000:920249' || inputs.train_range }}
-  VALIDATION_RANGE: ${{ github.event_name == 'push' && '920250:920399' || inputs.validation_range }}
-  TEST_RANGE: ${{ github.event_name == 'push' && '920400:920999' || inputs.test_range }}
-  PLAYERS: ${{ github.event_name == 'push' && '2' || inputs.players }}
-  BLOCKS: ${{ github.event_name == 'push' && '500' || inputs.blocks }}
-  EVAL_SEED_START: ${{ github.event_name == 'push' && '920500' || inputs.eval_seed_start }}
-  CANDIDATE: ${{ github.event_name == 'push' && 'eval' || inputs.candidate }}
-  BASELINE: ${{ github.event_name == 'push' && 'random' || inputs.baseline }}
-  OPPONENT: ${{ github.event_name == 'push' && 'greedy' || inputs.opponent }}
-  CARDS: ${{ github.event_name == 'push' && 'none' || inputs.cards }}
-  EXTRA: ${{ github.event_name == 'push' && 'false' || inputs.extra }}
-  SEARCH_MODE: ${{ github.event_name == 'push' && 'simulation-capped' || inputs.search_mode }}
-  DECISION_BUDGET_MS: ${{ github.event_name == 'push' && '0' || inputs.decision_budget_ms }}
+  EPISODES: ${{ github.event_name == 'schedule' && '1000' || inputs.episodes }}
+  DATASET_SHARDS: ${{ github.event_name == 'schedule' && '4' || inputs.dataset_shards }}
+  DATASET_POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.dataset_policy }}
+  DATASET_SEED_START: ${{ github.event_name == 'schedule' && '920000' || inputs.dataset_seed_start }}
+  TRAIN_RANGE: ${{ github.event_name == 'schedule' && '920000:920249' || inputs.train_range }}
+  VALIDATION_RANGE: ${{ github.event_name == 'schedule' && '920250:920399' || inputs.validation_range }}
+  TEST_RANGE: ${{ github.event_name == 'schedule' && '920400:920999' || inputs.test_range }}
+  PLAYERS: ${{ github.event_name == 'schedule' && '2' || inputs.players }}
+  BLOCKS: ${{ github.event_name == 'schedule' && '500' || inputs.blocks }}
+  EVAL_SEED_START: ${{ github.event_name == 'schedule' && '920500' || inputs.eval_seed_start }}
+  CANDIDATE: ${{ github.event_name == 'schedule' && 'eval' || inputs.candidate }}
+  BASELINE: ${{ github.event_name == 'schedule' && 'random' || inputs.baseline }}
+  OPPONENT: ${{ github.event_name == 'schedule' && 'greedy' || inputs.opponent }}
+  CARDS: ${{ github.event_name == 'schedule' && 'none' || inputs.cards }}
+  EXTRA: ${{ github.event_name == 'schedule' && 'false' || inputs.extra }}
+  SEARCH_MODE: ${{ github.event_name == 'schedule' && 'simulation-capped' || inputs.search_mode }}
+  DECISION_BUDGET_MS: ${{ github.event_name == 'schedule' && '0' || inputs.decision_budget_ms }}
 
 jobs:
   m8-evidence:

@@ -177,6 +177,6 @@ python3 scripts/card_impl_diff.py
 python3 -m unittest tests.test_card_catalog_validator tests.test_card_impl_diff
 ```
 
-CI（`card-catalog-audit.yml` / `script-tests.yml`）は上記のうち台帳検証・
+CI（`pipeline-gates.yml` / `script-tests.yml`）は上記のうち台帳検証・
 ブロッカー検証・Python テストを実行する。`src/` を触っていないため
 Rust の CI は `ci.yml` のフィルタでスキップされる。

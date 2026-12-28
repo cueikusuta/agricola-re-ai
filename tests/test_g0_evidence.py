@@ -111,26 +111,22 @@ class G0EvidenceTests(unittest.TestCase):
 
 
 class AutoGateWorkflowContractTests(unittest.TestCase):
-    """Regression guard: heavy jobs run only on relevant main pushes or dispatch."""
+    """Regression guard: heavy jobs are tiered outside the default PR path."""
 
     @staticmethod
     def workflow(name):
         return (Path(__file__).resolve().parents[1] /
                 ".github" / "workflows" / name).read_text(encoding="utf-8")
 
-    def test_g0_main_push_and_manual_dispatch_are_both_supported(self):
+    def test_g0_fallback_dispatcher_and_manual_dispatch_are_both_supported(self):
         content = self.workflow("g0-gate.yml")
-        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
-        self.assertIn("'!src/web.rs'", content)
-        self.assertIn("'!src/web/**'", content)
-        self.assertIn("'!src/draft*.rs'", content)
-        self.assertIn("'src/bin/dataset_split.rs'", content)
-        self.assertIn("'scripts/g0_evidence.py'", content)
+        self.assertNotIn("  push:", content)
         self.assertIn("  cancel-in-progress: false", content)
 
-    def test_g0_push_defaults_preserve_manual_invalid_values(self):
+    def test_g0_schedule_defaults_preserve_manual_invalid_values(self):
         content = self.workflow("g0-gate.yml")
         defaults = {
             "EPISODES": ("episodes", "1000"),
@@ -153,7 +149,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         }
         for env_name, (input_name, default_value) in defaults.items():
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'push' "
+                expected = (f"{env_name}: ${{{{ github.event_name == 'schedule' "
                             f"&& '{default_value}' || inputs.{input_name} }}}}")
                 self.assertIn(expected, content)
                 self.assertNotIn(f"inputs.{input_name} ||", content)
@@ -161,42 +157,50 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertIn('test "$SEARCH_MODE" == "simulation-capped"', content)
         self.assertIn('test "$DECISION_BUDGET_MS" -eq 0', content)
 
-    def test_six_mode_main_push_keeps_manual_override_and_fail_closed(self):
+    def test_six_mode_nightly_schedule_keeps_manual_override_and_fail_closed(self):
         content = self.workflow("mode-verification.yml")
-        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
-        self.assertIn("'src/bin/mode_verify.rs'", content)
-        self.assertIn("'!src/web.rs'", content)
-        self.assertIn("'!src/web/**'", content)
+        self.assertNotIn("  push:", content)
         for env_name, input_name, default_value in (
             ("SEEDS", "seeds", "1000"),
             ("SEED_START", "seed_start", "700000"),
             ("POLICY", "policy", "eval"),
         ):
             with self.subTest(name=env_name):
-                expected = (f"{env_name}: ${{{{ github.event_name == 'push' "
+                expected = (f"{env_name}: ${{{{ github.event_name == 'schedule' "
                             f"&& '{default_value}' || inputs.{input_name} }}}}")
                 self.assertEqual(content.count(expected), 2)
         self.assertIn("needs.verify.result", content)
         self.assertIn("if: always()", content)
 
-    def test_card_only_changes_do_not_trigger_heavy_cardless_evaluation(self):
+    def test_heavy_cardless_workflows_do_not_run_per_push(self):
         for name in ("g0-gate.yml", "mode-verification.yml"):
             with self.subTest(workflow=name):
                 content = self.workflow(name)
-                trigger = content.split("  push:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
-                # The negative patterns only exclude card-only changes when
-                # they follow the positive source match.
-                positive = trigger.index("- 'src/**'")
-                for excluded in ("- '!src/cards/**'", "- '!src/card_events/**'",
-                                 "- '!src/card_events.rs'"):
-                    with self.subTest(pattern=excluded):
-                        self.assertIn(excluded, trigger)
-                        self.assertGreater(trigger.index(excluded), positive)
-                # Engine, evaluation and test changes must still trigger.
-                for kept in ("- 'src/**'", "- 'Cargo.toml'", "- 'Cargo.lock'"):
-                    self.assertIn(kept, trigger)
+                self.assertNotIn("  push:", content)
+                self.assertNotIn("  schedule:", content)
+                self.assertIn("  workflow_dispatch:", content)
+
+    def test_browser_workflow_has_no_pull_request_trigger(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertNotIn("  pull_request:", content)
+        self.assertNotIn("labels.*.name", content)
+        self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("gh workflow run web-e2e.yml --ref <branch>", content)
+
+    def test_web_e2e_runs_post_merge_on_main_and_nightly(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn("  push:\n    branches: [main]\n    paths:", content)
+        self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
+        self.assertIn("  workflow_dispatch:", content)
+
+    def test_full_game_runs_with_web_e2e_nightly_and_on_dispatch(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
+        self.assertIn("  workflow_dispatch:", content)
+        self.assertIn("node --test tests/e2e/full-game.cjs", content)
 
     def test_long_running_ai_comparisons_are_not_unconditionally_push_triggered(self):
         content = self.workflow("paired-eval.yml")

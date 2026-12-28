@@ -312,13 +312,22 @@ impl Game {
                                         *self = next;
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
-                                    if let Some(dec) = crate::on_play_real_actions::post_play_offer(
-                                        card,
-                                        &mut players[player],
-                                        completion.action.space,
+                                    if let Some(dec) = crate::baking_capability::on_play_bake_offer(
+                                        &card_set,
+                                        &players[player],
+                                        &completion.action,
                                         card_index,
                                         effect_index,
-                                    ) {
+                                    )
+                                    .or_else(|| {
+                                        crate::on_play_real_actions::post_play_offer(
+                                            card,
+                                            &mut players[player],
+                                            completion.action.space,
+                                            card_index,
+                                            effect_index,
+                                        )
+                                    }) {
                                         next.cards = cards;
                                         next.public.players = players;
                                         next.public.improvement_market = improvement_market;
@@ -1040,6 +1049,28 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            // The initial dispatcher only reaches E148 after the actor's own
+            // chain completes. A paused actor must still consume the same
+            // reserved stable once before the next placement. A prior E148
+            // offer has already removed its reservation, so this re-entry
+            // cannot build another stable from the same space.
+            if let Some(offer) = crate::card_events::dispatch_e148_reserved_stable_trigger(
+                &next.card_set,
+                player,
+                space,
+                &mut next.public.players,
+                &mut next.event_budget,
+                &mut next.public.card_uses,
+                &next.card_use_limits,
+            )? {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             if let Some(offer) = crate::card_events::cord_maker_offer(
                 &next.card_set,
                 &next.public.players,
@@ -1109,6 +1140,31 @@ impl Game {
             }
         }
 
+        // C080 may have become eligible only after an earlier field choice
+        // (e.g. B091 Day Laborer) resolved. Keep the previously supported
+        // higher-priority FinishPlacement choices ahead of it. The
+        // FinishPlacement guard prevents a declined/accepted purchase from
+        // reopening on its own second resume.
+        if resume.step != crate::pending::ChainStep::FinishPlacement
+            && next.pending.is_none()
+            && (will_harvest || next.stock_protector_offer(player, space, true).is_none())
+            && next.full_peasant_offer(player, space).is_none()
+            && next.junior_artist_offer(player, space).is_none()
+        {
+            use crate::cards::per_card_generated::c080;
+            if let Some(offer) =
+                c080::plow_purchase_offer(&next.public.players[player], &completion.previous_player)
+            {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         if let Some(expected_space) = stop_before_harvest {
             if !will_harvest || space != expected_space {
                 return Err("expected the specified final worker before harvest".into());
@@ -1138,6 +1194,9 @@ impl Game {
             next.public.active_player = player;
             next.free_actions_this_turn = 0;
             next.card_uses_turn.clear();
+            next.public.players[player]
+                .special_ops
+                .c053_cooking_goods_this_turn = 0;
             if next.legal_spaces().is_empty() {
                 return Err("there is no legal placement for your remaining person".into());
             }
@@ -1181,9 +1240,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
-            preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
-            preview.feed_after_fields(feeding)?;
+            preview.project_prepared_harvest_feeding(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -1297,6 +1354,10 @@ impl Game {
             // stays in Continuation::PostWork and still finishes this action.
             player: if p.wares_salesman_options().is_some()
                 || p.is_cord_maker_offer()
+                || matches!(
+                    &p.kind,
+                    crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
+                )
                 || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
             {
                 p.player

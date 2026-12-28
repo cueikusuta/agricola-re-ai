@@ -61,6 +61,15 @@ class LedgerCiHeadGateTests(unittest.TestCase):
     def test_exact_workflow_snapshot_classifier(self):
         gate.self_test()
 
+    def test_trigger_contract_uses_single_runtime_wake_and_schedule(self):
+        self.assertIn('    workflows: ["Rust CI"]\n', WORKFLOW)
+        self.assertIn("  schedule:\n", WORKFLOW)
+        self.assertIn("cron: '0 */6 * * *'", WORKFLOW)
+        self.assertNotIn("BGA Card Spec Contract\", \"Card and player audits\"", WORKFLOW)
+        self.assertIn("  wake:\n", WORKFLOW)
+        self.assertIn("SYNC_HEAD_MIN_INTERVAL_SECONDS: 1800", WORKFLOW)
+        self.assertNotIn("SYNC_HEAD_MAX_WAIT_SECONDS", WORKFLOW)
+
     def test_current_head_wake_rejects_stale_before_writer_queue(self):
         body = shell_between(
             "          set -euo pipefail\n          if [ \"$GITHUB_EVENT_NAME\"",
@@ -71,6 +80,7 @@ class LedgerCiHeadGateTests(unittest.TestCase):
         )
         for event, completed, current, result, mode in [
             ("push", "", "", 0, "true"),
+            ("schedule", "", "", 0, "true"),
             ("workflow_dispatch", "", "", 0, "true"),
             ("workflow_run", HEAD, HEAD, 0, "true"),
             ("workflow_run", HEAD, "b" * 40, 0, "false"),
@@ -89,6 +99,27 @@ class LedgerCiHeadGateTests(unittest.TestCase):
                 self.assertEqual(result_obj.returncode, result, result_obj.stderr)
                 if mode is not None:
                     self.assertIn("proceed=" + mode, result_obj.stdout)
+
+    def test_head_update_throttle_min_interval(self):
+        body = shell_between(
+            "          # Throttle sync PR head updates",
+            "          if [ -n \"$pr_number\" ]; then\n            confirm_pr_identity",
+        )
+        stub = """set -euo pipefail
+pr_number=12; old_sha=old
+git() { printf "%s\\n" "$OLD_EPOCH"; }
+date() { printf "%s\\n" "$NOW_EPOCH"; }
+"""
+        for age, should_continue in [(600, False), (1800, True)]:
+            with self.subTest(age=age):
+                result = run_shell(
+                    stub + body + "\necho CONTINUE",
+                    OLD_EPOCH="1000",
+                    NOW_EPOCH=str(1000 + age),
+                    SYNC_HEAD_MIN_INTERVAL_SECONDS="1800",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual("CONTINUE" in result.stdout, should_continue)
 
     def test_actual_publish_shell_defers_active_and_incomplete_ci(self):
         body = shell_between(
@@ -163,7 +194,7 @@ git() {{
     def test_same_data_keeps_exact_pr_head(self):
         body = shell_between(
             '          if [ -n "$pr_number" ] && [ -n "$old_sha" ] && git diff --quiet',
-            '          if [ -n "$pr_number" ]; then\n            confirm_pr_identity',
+            '          # Throttle sync PR head updates',
         )
         stub = """set -euo pipefail
 pr_number=12; old_sha=old; SOURCE_SHA=main1

@@ -35,6 +35,12 @@ class WebDecisionTypesTest(unittest.TestCase):
         missing = check.check(root)
         self.assertEqual([name for name, _ in missing], ["new_view"])
 
+    def test_unhandled_type_in_decisions_module_is_reported(self):
+        root = self.make_tree(
+            "", "", extra_files={"src/web/decisions.rs": 'json!({"type":"new_view"})'}
+        )
+        self.assertEqual(check.check(root), [("new_view", "src/web/decisions.rs:1")])
+
     def test_client_optional_chain_and_inequality_are_handled(self):
         root = self.make_tree(
             'json!({"type": "new_view"})',
@@ -107,7 +113,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "",
             "",
             extra_files={
-                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp {\n        candidate_spaces: Vec<Space>,\n    },\n}\n',
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    NewOp {\n        candidate_spaces: Vec<Space>,\n    },\n}\n',
             },
         )
         missing = check.check_custom_op_variants(root)
@@ -118,7 +124,7 @@ class WebDecisionTypesTest(unittest.TestCase):
             "fn f() { let _ = ReturningHomeOp::NewOp; }",
             "",
             extra_files={
-                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    Gain,\n    NewOp,\n}\n',
+                "src/returning_home.rs": 'pub enum ReturningHomeOp {\n    NewOp,\n}\n',
             },
         )
         self.assertEqual(check.check_custom_op_variants(root), [])
@@ -223,13 +229,13 @@ class WebDecisionTypesTest(unittest.TestCase):
             extra_files={
                 "src/returning_home.rs": "pub enum ReturningHomeOp {\n"
                 "    // unmatched punctuation: (\n"
-                "    Gain,\n"
+                ""
                 "    NewOp\n}\n",
             },
         )
         self.assertEqual(
             check.check_custom_op_variants(root),
-            [("ReturningHomeOp::NewOp", "src/returning_home.rs:4")],
+            [("ReturningHomeOp::NewOp", "src/returning_home.rs:3")],
         )
 
     def test_missing_custom_op_enum_fails_closed(self):

@@ -130,11 +130,8 @@ mod tests {
         );
     }
 
-    // Like B092, the timing effect is not yet read by live worker dispatch,
-    // so the card is registered in the default registry but kept out of the
-    // deal pool (`has_unwired_gameplay_effect`).
     #[test]
-    fn d016_is_registered_but_not_dealt_until_its_rule_is_wired() {
+    fn d016_is_dealt_after_live_dispatch_wiring() {
         let registry = crate::registry::build_default_registry().expect("default registry builds");
         assert!(
             registry.get_by_external("D016").is_some(),
@@ -144,10 +141,67 @@ mod tests {
             assert!(
                 card_set_for_game(players, true)
                     .definition("D016")
-                    .is_none(),
-                "D016 would do nothing in a real {players}-player game yet"
+                    .is_some(),
+                "D016 is dealt at {players} players"
             );
         }
+    }
+
+    #[test]
+    fn d016_live_sheep_market_offers_and_builds_a_stable_before_the_action() {
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::model::{Animal, Config, Game, RoundCard};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut set = crate::cards::verified_basic_card_set(2).unwrap();
+        set.definitions.push(card_definition());
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .unwrap();
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != "D016");
+        }
+        game.cards.undealt.retain(|id| id != "D016");
+        game.public.players[0].played_cards.push("D016".to_owned());
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.active_player = 0;
+        game.public.revealed[0] = RoundCard::SheepMarket;
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 1);
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::SheepMarket,
+                detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
+            })
+            .expect("player 0 uses Sheep Market");
+        let Transition::Paused(decision) = transition else {
+            panic!("expected D016 stable offer, got {transition:?}");
+        };
+        let PendingKind::BuildStable {
+            source_card,
+            valid_sites,
+            wood_cost,
+            ..
+        } = &decision.kind
+        else {
+            panic!("expected D016 BuildStable, got {:?}", decision.kind);
+        };
+        assert_eq!(source_card, "D016");
+        assert_eq!(*wood_cost, 1);
+        assert!(!valid_sites.is_empty());
+        game.resolve_pending_and_resume(PendingResolution::BuildStable {
+            site_index: Some(0),
+        })
+        .expect("build the D016 stable");
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[0].occupied_stables(), 1);
     }
 
     /// Spec case D016-sheep: before using the Sheep Market, optionally build

@@ -22,7 +22,7 @@
           "major_improvement_fireplace_no_effect"
         ]
       },
-      "notes": "D025 (Witches' Dance Floor, Dulcinaria Deck) has 0 cost and can be played ONLY via a Minor Improvement action; acts as a sowable field (not a field tile), an occupation, and a no-effect Major Improvement Fireplace."
+      "notes": "D025 (Witches' Dance Floor, Dulcinaria Deck) has 0 cost and can be played ONLY via a Minor Improvement action; acts as a sowable field (not a field tile), an occupation, and a no-effect Major Improvement Fireplace. Implemented: D025 is dealt as a minor improvement and played through the minor-improvement channel."
     },
     {
       "id": "D025-fireplace-no-effect-errata",
@@ -44,7 +44,7 @@
         "conversion_allowed": false,
         "exchange_for_cooking_hearth_allowed": true
       },
-      "notes": "Per Lookout dev errata (BGG #2592254), D025 does NOT grant Fireplace food conversion or bread baking, but CAN be returned/exchanged as a Fireplace for a Cooking Hearth."
+      "notes": "Per Lookout dev errata (BGG #2592254), D025 does NOT grant Fireplace food conversion or bread baking, but CAN be returned/exchanged as a Fireplace for a Cooking Hearth. Implemented: D025 has no conversion/baking effect and can be returned as a no-effect Fireplace for a Cooking Hearth."
     },
     {
       "id": "D025-single-role-per-condition",
@@ -63,7 +63,7 @@
       "expected": {
         "prerequisite_met": false
       },
-      "notes": "Per BGG D-deck ruling (#2555413), D025 can satisfy at most one role per condition check and cannot simultaneously count as both the 2nd field and the 1st occupation."
+      "notes": "Per BGG D-deck ruling (#2555413), D025 can satisfy at most one role per condition check and cannot simultaneously count as both the 2nd field and the 1st occupation. Implemented via role-aware prerequisite evaluation."
     }
   ]
 }

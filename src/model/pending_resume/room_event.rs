@@ -327,9 +327,13 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // D096: the next improvement offer from a multi-room build.
+                        || decision.is_d096_improvement_offer()
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -386,6 +390,15 @@ impl Game {
                             return Err(error);
                         }
                     }
+                    // C003 馬車旅行: a confirmed follow-up grants the immediate
+                    // extra placement through the normal turn rotation, inside
+                    // the same snapshot transaction.
+                    if pending.is_c003_offer() {
+                        if let Err(error) = self.apply_c003_carriage_trip(player, &resolution) {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,
@@ -419,6 +432,9 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                // C092 秋の母: the harvest-start paid family growth needs the
+                // same post-answer harvest tail as the other pre-harvest offers.
+                let c092_growth = crate::returning_home::is_c092_family_growth_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
                 let curator = crate::returning_home::is_curator_offer(&pending);
@@ -581,6 +597,7 @@ impl Game {
                         || curator
                         || free_occ
                         || paper_maker
+                        || c092_growth
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
@@ -601,6 +618,7 @@ impl Game {
                                 || curator
                                 || free_occ
                                 || copy
+                                || c092_growth
                                 || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)

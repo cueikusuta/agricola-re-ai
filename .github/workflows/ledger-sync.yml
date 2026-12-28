@@ -19,21 +19,26 @@ on:
       - 'scripts/analyze_card_unlocks.py'
       - 'scripts/check_bga_card_status_consistency.py'
       - '.github/workflows/ledger-sync.yml'
-  workflow_dispatch:
+  schedule:
+    # Fallback so a main push deferred by throttle/CI still gets reconciled.
+    - cron: '0 */6 * * *'
   workflow_run:
-    workflows: ["BGA Card Spec Contract", "Card and player audits", "Rust CI", "Pipeline Gates", "Script test suites"]
+    # Single representative completion: re-evaluate after the slowest CI
+    # workflow finishes without waking on all five workflow completions.
+    workflows: ["Rust CI"]
     branches: [ledger-sync/auto]
     types: [completed]
+  workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
 jobs:
-  # Reject unrelated/stale CI completions before they can replace a queued
-  # main sync in GitHub's single-pending concurrency group.
+  # Reject unrelated/stale Rust CI completions before they can replace a
+  # queued main sync in GitHub's single-pending concurrency group.
   wake:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'ledger-sync/auto' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.repository.full_name == github.repository))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'ledger-sync/auto' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.repository.full_name == github.repository))
     permissions: {}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -63,7 +68,7 @@ jobs:
           fi
   sync:
     needs: wake
-    if: needs.wake.outputs.proceed == 'true'
+    if: github.ref == 'refs/heads/main' && needs.wake.outputs.proceed == 'true'
     # One running writer, newest valid pending request coalesced. Every
     # admitted request reads latest main at execution, not its trigger SHA.
     concurrency:
@@ -71,6 +76,8 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      SYNC_HEAD_MIN_INTERVAL_SECONDS: 1800
     steps:
       # A GitHub App credential lets the push/PR events start the normal
       # pull_request CI (GITHUB_TOKEN events do not). Keep the existing
@@ -291,12 +298,25 @@ jobs:
             echo "main advanced during generation; do not publish stale ledger calculation"
             exit 0
           fi
+          # Throttle sync PR head updates so CI runs are not replaced on every
+          # main merge. A new head is published only after the minimum
+          # interval; active or approval-required CI is never replaced.
+          if [ -n "$pr_number" ] && [ -n "$old_sha" ]; then
+            old_epoch="$(git show -s --format=%ct "$old_sha")"
+            now_epoch="$(date -u +%s)"
+            head_age=$((now_epoch - old_epoch))
+            if [ "$head_age" -lt "$SYNC_HEAD_MIN_INTERVAL_SECONDS" ]; then
+              echo "sync PR head age ${head_age}s is below minimum interval ${SYNC_HEAD_MIN_INTERVAL_SECONDS}s; defer update"
+              exit 0
+            fi
+          fi
           if [ -n "$pr_number" ]; then
             confirm_pr_identity "$old_sha" "" || exit 1
             # Keep the actual reviewed head while its CI is active. The
             # public REST endpoint needs no additional App/Actions permission.
-            # A new main push or the final admitted CI completion regenerates
-            # from the latest main; no deferred snapshot is ever published.
+            # A new main push, Rust CI completion, or the 6h schedule
+            # regenerates from the latest main; no deferred snapshot is ever
+            # published.
             # The old head's single status-only commit has already passed
             # the generated-commit guard. Its changed paths identify every
             # workflow that must be registered on this exact head, including

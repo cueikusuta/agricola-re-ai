@@ -56,18 +56,55 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "harvest_start",
+      "conditions": [
+        {
+          "predicate": "resource_at_least",
+          "params": {
+            "good": "wood",
+            "n": 5
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "discard_down_to_then_build_choice",
+            "discard": {
+              "good": "wood",
+              "down_to": 5
+            },
+            "options": [
+              "build_stables",
+              "build_wood_rooms"
+            ],
+            "exclusive": true,
+            "normal_cost": true,
+            "rooms_require_house": "wood",
+            "notes": "収穫開始時に木材5以上あれば、木材5まで捨て（ちょうど5なら0枚でよい）、「厩の建設」か「木の部屋の建設」のどちらか一方だけを通常コストで行える。木の部屋の建設は木の家に住んでいるときだけ。"
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_harvest",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At harvest start, when the owner has at least 5 wood, the owner may discard wood down to exactly 5 (discarding nothing when holding exactly 5) and take exactly one of Build Stables or Build Wood Rooms at the normal cost. The room option needs a wooden house; the stables option never does."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "rule_timing: exact harvest sub-phase window (harvest_start before field phase vs during feeding/breeding) is not explicitly settled by official rules or BGA developer ruling; Compendium v4.1 wording ('enter the harvest with exactly 5 wood') suggests harvest_start",
-      "rule_interaction: whether 'Build Wood Rooms' requires living in a wooden house (standard Agricola room-material rule) is not explicitly confirmed in BGA rulings",
-      "vocabulary_gap: discard-down-to-N resource manipulation (wood down to 5, allowing 0-wood discard when wood == 5) and harvest-time exclusive choice action grant (build_stables OR build_wood_rooms, paying normal costs, once_per_harvest) are not yet registered/implemented in core vocabulary/engine (V01/V05)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D129-harvest-stock-5-wood-build-stable",
       "D129-harvest-stock-5-wood-build-wood-room",
@@ -77,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per harvest. When stock has >=5 wood, may discard wood down to exactly 5 (discarding 0 wood if stock has exactly 5 wood, per Compendium v4.1) to take EITHER a 'Build Stables' OR a 'Build Wood Rooms' action (exclusive OR confirmed by BGA #162615), paying normal building costs. Occurs off-turn during harvest (does not trigger on-turn-only effects like Stable Tree A074). Remains needs_resolution due to harvest sub-phase timing ambiguity and unimplemented V01/V05 vocabulary (discard_down_to + harvest-time action grant)."
+    "implementation_status": "tested",
+    "notes": "Occupation. Resolved semantics (2026-12-14): Optional (decision_owner=owner), once per harvest. When stock has >=5 wood, may discard wood down to exactly 5 (discarding 0 wood if stock has exactly 5 wood, per Compendium v4.1) to take EITHER a 'Build Stables' OR a 'Build Wood Rooms' action (exclusive OR confirmed by BGA #162615), paying normal building costs. Occurs off-turn during harvest (does not trigger on-turn-only effects like Stable Tree A074). Remains needs_resolution due to harvest sub-phase timing ambiguity and unimplemented V01/V05 vocabulary (discard_down_to + harvest-time action grant). 2026-12-28 (Issue #3984): 2026-12-28 裁定（docs/rule-decisions.md）で、発火は harvest_start（畑フェイズ前の収穫開始時）、木の部屋建設には木の家条件が必要と確定。effects を harvest_start + resource_at_least(wood,5) + 新 kind discard_down_to_then_build_choice で記入し、unresolved_fields を空に、review.status を bga_checked、implementation_status を tested に更新。実装は src/cards/per_card/d129.rs と harvest エンジンの収穫窓（maybe_pause_harvest_window / apply_harvest_window_resolution）、実行テスト9件。"
   }
 }

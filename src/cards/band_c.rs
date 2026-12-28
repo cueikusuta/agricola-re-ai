@@ -558,10 +558,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C094 厩掃除人 (Stable Cleaner): occupation, no cost, no prerequisite,
         // 0 printed points. Anytime free action (V10): Build Stables without
         // placing a person, 1 wood + 1 food per stable, up to 4 stables per
-        // use, on any legal stable site. The printed anytime timing across
-        // other players' turns and harvest phases remains unresolved
-        // (Issue #2677); only the owner's turn without a pending decision is
-        // open, before or after work. Spec: data/bga-card-specs/C094.json.
+        // use, on any legal stable site. The confirmed anytime ruling allows
+        // use outside the owner's turn, during harvest, and between rounds,
+        // but not while an action is being resolved. Own-turn windows and
+        // OtherPlayerTurn are wired; harvest/inter-round pending states remain
+        // open. Spec: data/bga-card-specs/C094.json.
         card(
             "C094",
             occupation,
@@ -570,6 +571,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 allowed_windows: vec![
                     crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                     crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    crate::cards::AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: crate::cards::AnytimeFrequency::Unlimited,
                 commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
@@ -1322,7 +1324,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayCarriageTrip],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
@@ -1797,7 +1804,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                 card_id: "C093".to_owned(),
                 pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
-                give_good: Good::Food,
+                give_good: Good::Stone,
                 give_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -1876,7 +1883,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
                     card_id: "C130".to_owned(),
-                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    pair: crate::accum_hetero_ops::SpacePair::GroveHollow,
                     give_good: Good::Reed,
                     give_amount: 2,
                 },

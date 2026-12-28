@@ -44,7 +44,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -87,10 +87,11 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
-    trigger_claypit_owner_improvement, wares_salesman_work_offer,
+    cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
+    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
+    wares_salesman_work_offer,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -1536,6 +1537,29 @@ mod a135_animal_reeve_scenario_tests;
 #[cfg(test)]
 mod a067_corn_scoop_tests;
 
+// E033 ビーバーの巣 (Beaver Colony): the empty stable pasture restriction and the
+// +1 bonus point for taking reed from an action space.
+#[cfg(test)]
+mod e033_beaver_colony_scenario_tests;
+
+// E127 勤勉な農夫 (Diligent Farmer): the free room with three maxed scoring categories.
+#[cfg(test)]
+mod e127_diligent_farmer_scenario_tests;
+
+// E096 長老 (Elder): the occupation play path and its no-other-effect behaviour.
+#[cfg(test)]
+mod e096_elder_scenario_tests;
+
+// C117 補助作業員 (Legworker): orthogonal adjacency geometry and the +1 wood
+// granted when an owned action space is used next to the owner's own worker.
+#[cfg(test)]
+mod c117_legworker_scenario_tests;
+
+// C132 こけら葺き職人 (Timber Shingle Maker): stone renovation wood placement
+// on rooms and the per-room end-game bonus.
+#[cfg(test)]
+mod c132_timber_shingle_maker_scenario_tests;
+
 #[cfg(test)]
 mod a103_portmonger_tests;
 
@@ -1557,6 +1581,9 @@ mod a161_patch_caretaker_scenario_tests;
 // offered while a payable major is.
 #[cfg(test)]
 mod a095_angler_scenario_tests;
+// C096 商人 scenario tests (Issue #3720): food-paid repeat of the improvement action through real Game::apply paths.
+#[cfg(test)]
+mod c096_merchant_scenario_tests;
 
 // A096 受注生産職人 (Task Artisan) scenario tests: the printed on-play wood
 // through the real Lessons play chain (costless first play, paid second-

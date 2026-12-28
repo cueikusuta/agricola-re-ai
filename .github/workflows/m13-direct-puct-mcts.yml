@@ -1,11 +1,11 @@
 name: M13 PUCT vs MCTS 4P Formal Direct Evaluation
 
-# Explicit experiment only: an authorized issue #106 command or workflow_dispatch.
-# Never run 2,000 search games on pull_request or ordinary main pushes.
+# Explicit experiment only: workflow_dispatch by the repository owner.
+# Never run 2,000 search games on pull_request, issue comments, or ordinary
+# main pushes. (The former issue_comment trigger created a skipped run for
+# every issue/PR comment in the repository.)
 on:
   workflow_dispatch:
-  issue_comment:
-    types: [created]
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   authorize:
     name: Authorize exact owner command (no arbitrary shell inputs)
-    if: ${{ github.repository == 'cueikusuta/agricola-re-ai' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'issue_comment' && github.event.issue.number == 106 && github.event.issue.pull_request == null && github.event.comment.body == '/run-m13-4p-puct-vs-mcts-20261109' && github.event.comment.user.login == 'cueikusuta' && github.actor == 'cueikusuta')) }}
+    if: ${{ github.repository == 'cueikusuta/agricola-re-ai' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

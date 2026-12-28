@@ -2,7 +2,7 @@
 
 **作成日**: 2026-11-19  
 **基準コミット**: `origin/main` = `82e6fb5e4f31f964ec2edf2fff4fa1750cef2dd4`  
-**参照分類文書**: PR #376 (`docs/outband-classification.md`, head `6d97269a`)  
+**参照分類文書**: PR #376 の分類文書（当時、head `6d97269a`）  
 **参照仕様JSON**: `data/bga-card-specs/` (main 時点)  
 **参照台帳**: `data/bga-card-base-ledger.csv`  
 **参照一覧表**: `docs/card-catalog-ae-preliminary.csv`

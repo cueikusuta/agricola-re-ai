@@ -54,6 +54,15 @@ fn counter_set() -> CardSet {
     definitions.push(CardDefinition {
         post_play: PostPlayDestination::PlayedArea,
         use_limit: None,
+        id: "FILLER_OCC_2".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+    });
+    definitions.push(CardDefinition {
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
         id: "FILLER_MINOR".into(),
         kind: CardKind::MinorImprovement,
         cost: vec![],
@@ -2112,4 +2121,846 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
     .unwrap();
     assert_eq!(loaded.public, state);
     assert_eq!(replay.public, state);
+}
+
+// ---------------- B055 整備保証 (Maintenance Premium) ----------------
+
+#[test]
+fn b055_definition_matches_the_printed_card_and_precondition() {
+    use crate::cards::{can_play, CardDefinition, CardSet};
+    use crate::model::{Player, Space};
+
+    let definition = verified_band_b_counter_cards()
+        .into_iter()
+        .find(|card| card.id == "B055")
+        .expect("B055 must be defined in the band-b counter pool");
+    assert_eq!(definition.kind, CardKind::MinorImprovement);
+    assert!(definition.cost.is_empty(), "B055 has no play cost");
+    assert_eq!(definition.points, 0);
+    assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::Prerequisite {
+            rule: crate::cards::CardRequirement::MinimumOccupations(2)
+        }
+    )));
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::OnPlayPlaceOnCard {
+            good: Good::Food,
+            amount: 3
+        }
+    )));
+    for space in [Space::Forest, Space::Copse, Space::Grove] {
+        assert!(definition.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AfterWorkerGainFromCard {
+                space: s,
+                good: Good::Food,
+                amount: 1
+            } if *s == space
+        )));
+    }
+    assert!(definition.effects.iter().any(|effect| matches!(
+        effect,
+        CardEffect::AfterRenovationRestockCard {
+            good: Good::Food,
+            refill_to: 3
+        }
+    )));
+
+    let mut definitions = vec![definition.clone()];
+    for index in 0..2 {
+        definitions.push(CardDefinition {
+            use_limit: None,
+            id: format!("B055_TEST_OCC_{index}"),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    let set = CardSet { definitions };
+    let mut player = Player::new(0, 0);
+    assert!(
+        !can_play(&set, &definition, &player, 1, 0),
+        "B055 needs two occupations already played"
+    );
+    player.played_cards.push("B055_TEST_OCC_0".into());
+    assert!(
+        !can_play(&set, &definition, &player, 1, 0),
+        "one played occupation is not enough"
+    );
+    player.played_cards.push("B055_TEST_OCC_1".into());
+    assert!(
+        can_play(&set, &definition, &player, 1, 0),
+        "two occupations satisfy the printed prerequisite"
+    );
+}
+
+#[test]
+fn b055_on_play_places_three_food_on_the_card() {
+    // B055 prints a two-occupation prerequisite; satisfy it so the play
+    // dispatch reaches the on-play counter effect.
+    let mut c = counter_ctx(&["FILLER_OCC", "FILLER_OCC_2"]);
+    let food_before = c.players[0].supply.food;
+    play_card(&mut c, "B055");
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        3,
+        "on play the card takes 3 food from the general supply"
+    );
+    assert_eq!(
+        c.players[0].supply.food, food_before,
+        "the owner's own food is untouched"
+    );
+}
+
+#[test]
+fn b055_wood_spaces_take_one_food_per_use_and_stop_at_zero() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 3);
+
+    for (index, space) in [Space::Forest, Space::Copse, Space::Grove]
+        .into_iter()
+        .enumerate()
+    {
+        let before = c.players[0].supply.food;
+        worker_action(&mut c, space, None, 1);
+        assert_eq!(
+            counter_of(&c, "B055", Good::Food),
+            2 - index as u32,
+            "each wood accumulation use takes 1 food off the card"
+        );
+        assert_eq!(
+            c.players[0].supply.food,
+            before + 1,
+            "the taken food belongs to the owner"
+        );
+    }
+
+    let before = c.players[0].supply.food;
+    worker_action(&mut c, Space::Forest, None, 1);
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        0,
+        "an empty card never goes negative"
+    );
+    assert_eq!(
+        c.players[0].supply.food, before,
+        "an empty card yields no food"
+    );
+}
+
+#[test]
+fn b055_non_wood_space_does_not_take_food() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 3);
+    let before = c.players[0].supply.food;
+    worker_action(&mut c, Space::ClayPit, None, 1);
+    assert_eq!(
+        counter_of(&c, "B055", Good::Food),
+        3,
+        "clay pit is not a wood accumulation space"
+    );
+    assert_eq!(c.players[0].supply.food, before);
+}
+
+fn b055_renovate(c: &mut CounterCtx) {
+    let set = counter_set();
+    let previous = c.players[0].clone();
+    c.players[0].house = crate::model::House::Clay;
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut pending = None;
+    let mut card_uses_game = BTreeMap::new();
+    dispatch_after_clay_construction_with_accumulations(
+        &set,
+        0,
+        &previous,
+        None,
+        &mut c.cards,
+        &mut c.players,
+        &mut c.public.card_accumulations,
+        &mut market,
+        &mut delayed_well,
+        1,
+        &std::collections::BTreeSet::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &mut card_uses_game,
+        &c.limits,
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "B055 never asks for a decision");
+}
+
+#[test]
+fn b055_renovation_restocks_to_three_from_any_stock() {
+    for (before, after) in [(0, 3), (1, 3), (3, 3)] {
+        let mut c = counter_ctx(&["B055"]);
+        seed_counter(&mut c, "B055", Good::Food, before);
+        let owner_food = c.players[0].supply.food;
+        b055_renovate(&mut c);
+        assert_eq!(
+            counter_of(&c, "B055", Good::Food),
+            after,
+            "renovation tops the card up to 3, never more"
+        );
+        assert_eq!(
+            c.players[0].supply.food, owner_food,
+            "restocking comes from the general supply, not the owner"
+        );
+    }
+}
+
+#[test]
+fn b055_exhausted_then_renovate_refills_the_card() {
+    let mut c = counter_ctx(&["B055"]);
+    seed_counter(&mut c, "B055", Good::Food, 1);
+    worker_action(&mut c, Space::Forest, None, 1);
+    assert_eq!(counter_of(&c, "B055", Good::Food), 0);
+    assert_eq!(c.players[0].supply.food, 1);
+    b055_renovate(&mut c);
+    assert_eq!(counter_of(&c, "B055", Good::Food), 3);
+}
+
+#[test]
+fn b055_organic_food_reserve_matches_logged_replay_before_and_after_draw() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["B055", "A111", "A112"];
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 55,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    let play = |game: &mut Game, space, detail| {
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    play(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    play(&mut game, Space::Fishing, Detail::None);
+    play(&mut game, Space::Forest, Detail::None);
+    play(&mut game, Space::DayLaborer, Detail::None);
+    play(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A112".into(),
+        },
+    );
+    play(&mut game, Space::Fishing, Detail::None);
+    play(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B055".into(),
+        },
+    );
+    let count = |g: &Game| {
+        g.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("B055"))
+            .and_then(|goods| goods.get(&Good::Food))
+            .copied()
+            .unwrap_or(0)
+    };
+    assert_eq!(count(&game), 3);
+    play(&mut game, Space::DayLaborer, Detail::None);
+    let before = game.public.players[0].supply.food;
+    play(&mut game, Space::Forest, Detail::None);
+    assert_eq!(count(&game), 2);
+    assert_eq!(game.public.players[0].supply.food, before + 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    let replay = Game::replay_with_setup_and_start_player(
+        config.clone(),
+        set.clone(),
+        Some(hands.clone()),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, game.public);
+
+    for (good, quantity) in [
+        (Good::Food, Some(3)),
+        (Good::Food, None),
+        (Good::Wood, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let card = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("B055")
+            .unwrap();
+        if let Some(quantity) = quantity {
+            card.insert(good, quantity);
+        } else {
+            card.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved B055 counters"), "{error}");
+    }
+
+    // Complete round 3 with enough clay and round 4 with enough reed.
+    // Harvest feeding is ordinary; it may change food but not the card reserve.
+    play(&mut game, Space::Fishing, Detail::None);
+    assert_eq!(count(&game), 2, "rival Fishing leaves reserve unchanged");
+    assert_eq!(
+        game.public.active_player, 0,
+        "ClayPit belongs to B055 owner"
+    );
+    play(&mut game, Space::ClayPit, Detail::None);
+    assert_eq!(count(&game), 2, "non-renovation ClayPit cannot restock");
+    play(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0, "R4 starts with B055 owner");
+    assert_eq!(count(&game), 2, "R3 round tail preserves reserve");
+    play(&mut game, Space::ReedBank, Detail::None);
+    play(&mut game, Space::Fishing, Detail::None);
+    assert_eq!(
+        game.public.active_player, 0,
+        "second Forest belongs to B055 owner"
+    );
+    assert_eq!(count(&game), 2, "non-wood placements preserve reserve");
+    let food_before_second_draw = game.public.players[0].supply.food;
+    play(&mut game, Space::Forest, Detail::None);
+    assert_eq!(
+        count(&game),
+        1,
+        "second genuine Forest spends one reserve food immediately"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food,
+        food_before_second_draw + 1,
+        "second Forest transfers one food to owner"
+    );
+    play(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(count(&game), 1, "R4 harvest preserves reserve");
+    for round in 5..=7 {
+        assert_eq!(game.public.round, round);
+        if game.legal_spaces().contains(&Space::HouseRedevelopment) {
+            let previous_food = game.public.players[0].supply.food;
+            assert!(count(&game) < 3);
+            play(
+                &mut game,
+                Space::HouseRedevelopment,
+                Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                },
+            );
+            assert_eq!(game.public.players[0].house, crate::model::House::Clay);
+            assert_eq!(count(&game), 3);
+            assert_eq!(game.public.players[0].supply.food, previous_food);
+            assert_eq!(
+                Game::load_json(&game.save_json().unwrap()).unwrap().public,
+                game.public
+            );
+            let replay = Game::replay_with_setup_and_start_player(
+                config,
+                set,
+                Some(hands),
+                Some(0),
+                &game.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, game.public);
+            return;
+        }
+        play(&mut game, Space::Forest, Detail::None);
+        play(&mut game, Space::Fishing, Detail::None);
+        play(&mut game, Space::ClayPit, Detail::None);
+        play(&mut game, Space::DayLaborer, Detail::None);
+    }
+    panic!("House Redevelopment must be revealed by the end of stage 2");
+}
+
+#[test]
+fn b021_organic_saved_reserve_cannot_forge_the_last_growth_trigger() {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+    let set = b021_game_set();
+    let hands = b021_forced_hands(&set);
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 21,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, space, detail| {
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(&mut game, Space::Forest, Detail::None);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 2);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+    for (good, quantity) in [
+        (Good::Food, Some(1)),
+        (Good::Food, Some(4)),
+        (Good::Food, None),
+        (Good::Wood, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let reserve = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("B021")
+            .unwrap();
+        if let Some(amount) = quantity {
+            reserve.insert(good, amount);
+        } else {
+            reserve.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved B021 counters"), "{error}");
+    }
+
+    // A forged spent latch suppresses the legitimate future family growth
+    // even when the card reserve and historical v5 hash remain unchanged.
+    let key = "B021:empty_trigger:Food:0".to_owned();
+    assert!(!game.public.card_uses_game.contains_key(&key));
+    let mut forged = game.clone();
+    forged.public.card_uses_game.insert(key, 1);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved B021 growth latch"), "{error}");
+
+    game = Game::load_json(&saved).unwrap();
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 3);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 2);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 2);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 4);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 5);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 3);
+    let key = "B021:empty_trigger:Food:0";
+    assert_eq!(game.public.card_uses_game.get(key), Some(&1));
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    let mut forged = game.clone();
+    forged.public.card_uses_game.remove(key);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved B021 growth latch"), "{error}");
+}
+
+#[test]
+fn d118_organic_saved_wood_reserve_matches_actual_card_plays() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["D118", "A111", "B055"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 118,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, space, detail| {
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "D118".into(),
+        },
+    );
+    let reserve = |game: &Game| game.public.card_accumulations[&0]["D118"][&Good::Wood];
+    assert_eq!(reserve(&game), 5);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.round, 2);
+    assert_eq!(reserve(&game), 5);
+    let before = game.public.players[0].supply.wood;
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 4);
+    assert_eq!(game.public.players[0].supply.wood, before + 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    let before_minor = game.public.players[0].supply.wood;
+    work(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B055".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 3);
+    assert_eq!(game.public.players[0].supply.wood, before_minor + 1);
+    assert_eq!(game.public.card_accumulations[&0]["B055"][&Good::Food], 3);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    for (good, quantity) in [
+        (Good::Wood, Some(5)),
+        (Good::Wood, Some(1)),
+        (Good::Wood, None),
+        (Good::Food, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let counter = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("D118")
+            .unwrap();
+        if let Some(amount) = quantity {
+            counter.insert(good, amount);
+        } else {
+            counter.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D118 wood reserve"), "{error}");
+    }
+}
+
+#[test]
+fn c120_real_grain_receipts_not_sow_and_two_crop_harvest() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail, Plant};
+    use crate::model::{Config, Crop, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C120".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C120");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 120,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let reserve = |game: &Game| {
+        game.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("C120"))
+            .and_then(|goods| goods.get(&Good::Clay))
+            .copied()
+            .unwrap_or_default()
+    };
+    work(&mut game, 0, Space::Fishing, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C120".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 8);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    for cell in [1, 2] {
+        let clay_before = game.public.players[0].supply.clay;
+        let before = reserve(&game);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        assert_eq!(reserve(&game), before - 1);
+        assert_eq!(game.public.players[0].supply.clay, clay_before + 1);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(reserve(&game), 6);
+    let soil_clay = game.public.players[0].supply.clay;
+    work(
+        &mut game,
+        0,
+        Space::GrainUtilization,
+        Detail::Sow {
+            plantings: vec![
+                Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+                Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+            ],
+            bake: 0,
+        },
+    );
+    assert_eq!(reserve(&game), 6);
+    assert_eq!(game.public.players[0].supply.clay, soil_clay);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::GrainSeeds, Detail::None);
+    assert_eq!(reserve(&game), 5);
+    let saved = game.save_json().unwrap();
+    game = Game::load_json(&saved).unwrap();
+    let before_harvest = game.public.players[0].supply.clay;
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 5);
+    assert_eq!(reserve(&game), 3);
+    assert_eq!(game.public.players[0].supply.clay, before_harvest + 2);
+    for round in 5..=8 {
+        assert_eq!(game.public.round, round);
+        let before = reserve(&game);
+        let clay_before = game.public.players[0].supply.clay;
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        assert_eq!(reserve(&game), before.saturating_sub(1));
+        assert_eq!(
+            game.public.players[0].supply.clay,
+            clay_before + before.min(1)
+        );
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(reserve(&game), 0);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}
+
+#[test]
+fn c120_and_b021_share_the_real_rival_triggered_grain_receipt() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(3, true);
+    let featured = ["C120", "A142", "B021"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 3,
+            seed: 120,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("C120"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("A142"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    // A142's existing headless policy takes the free grain only when
+    // food is below two. Reach that state through the real R4 feeding,
+    // not by editing the supply or changing the card policy.
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 4);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::DayLaborer, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 5);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 8);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+    assert!(game.public.accumulations[&Space::ReedBank] >= 2);
+    let before = game.public.players[0].supply.clone();
+    assert!(before.food < 2);
+    work(&mut game, 1, Space::ReedBank, Detail::None);
+    assert_eq!(game.public.players[0].supply.grain, before.grain + 1);
+    assert_eq!(game.public.players[0].supply.clay, before.clay + 1);
+    assert_eq!(game.public.players[0].supply.food, before.food + 1);
+    assert_eq!(game.public.card_accumulations[&0]["C120"][&Good::Clay], 7);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
 }
