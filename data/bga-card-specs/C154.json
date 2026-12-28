@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "ちょうど同じ数の品物がある同じ種類の品物の累積スペース2つのうち1つを使用するたび、食料1を払うことでボーナス1点も購入できる（任意・毎回・恒久）。人間決定2026-12-08: (1) 同数のペアが1つでもあれば発動し、3つ同数でも発動する; (2) 使用直前（take前）の各スペースに実際に置かれている品物の種類と数で比較する（snapshot: before_event）。実装は CardEffect::AfterWorkerAccumulationPairBuyPoints + 任意の after-worker 決定（食料1を払いボーナス1点を得る）。"
   }
 }
