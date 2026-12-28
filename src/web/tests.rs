@@ -29,6 +29,184 @@ fn e152_web_accepts_only_the_current_owners_offer() {
     assert_eq!(session.game.public.players[0].supply.food, 0);
 }
 
+fn e146_real_web_game(start: usize) -> Game {
+    use crate::cards::{
+        e146_reseller, verified_extra_simple_cards, CardDefinition, CardKind, CardSet,
+        PostPlayDestination,
+    };
+
+    let b010 = verified_extra_simple_cards()
+        .into_iter()
+        .find(|card| card.id == "B010")
+        .unwrap();
+    let mut definitions = vec![e146_reseller(), b010];
+    let mut hands = vec![Vec::new(); 2];
+    hands[0].push("B010".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            for index in 0..count {
+                let id = format!("E146_WEB_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3918,
+            additional_action_space_enabled: false,
+        },
+        CardSet { definitions },
+        hands,
+        start,
+    )
+    .unwrap();
+    game.cards.undealt.retain(|id| id != "E146");
+    game.public.players[0].played_cards.push("E146".into());
+    game
+}
+
+#[test]
+fn e146_web_offer_accepts_and_declines_printed_cost() {
+    let mut game = e146_real_web_game(0);
+    game.public.players[0].supply.wood = 10;
+    game.public.players[0].supply.food = 8;
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B010".into(),
+            },
+        })
+        .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let pending = game.pending().unwrap();
+    assert_eq!(pending.player, 0);
+    match &pending.kind {
+        PendingKind::AfterImprovementPrintedCostGain {
+            source_card,
+            improvement,
+            gains,
+        } => {
+            assert_eq!(source_card, "E146");
+            assert_eq!(improvement, "B010");
+            assert_eq!(gains, &[(Good::Wood, 3), (Good::Food, 3)]);
+        }
+        other => panic!("expected the E146 printed-cost offer, got {other:?}"),
+    }
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e146_printed_cost_gain");
+    assert_eq!(offer["source_card"], "E146");
+    assert_eq!(offer["improvement"], "B010");
+    assert_eq!(offer["gains"], json!([["wood", 3], ["food", 3]]));
+    let id = offer["decision_id"].as_u64().unwrap();
+
+    let before = session.game.save_json().unwrap();
+    for invalid in [
+        json!({"decision_id":id + 1,"e146_accept":true}),
+        json!({"decision_id":id}),
+        json!({"decision_id":id,"e146_accept":"yes"}),
+        json!({"decision_id":id,"e146_accept":true,"extra":1}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), before);
+        assert_eq!(session.view()["decision"], offer);
+    }
+
+    let supply = session.game.public.players[0].supply.clone();
+    for confirmed in [true, false] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"e146_accept":confirmed}))
+            .unwrap();
+        let gained = u32::from(confirmed) * 3;
+        assert_eq!(branch.game.public.players[0].supply.wood, supply.wood + gained);
+        assert_eq!(branch.game.public.players[0].supply.food, supply.food + gained);
+        assert!(branch.game.pending().is_none());
+    }
+}
+
+#[test]
+fn e146_web_final_worker_stages_choice_before_manual_harvest() {
+    let mut game = e146_real_web_game(1);
+    let work = |game: &mut Game, seat, space| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    };
+    for _ in 1..=3 {
+        work(&mut game, 1, Space::Forest);
+        work(&mut game, 0, Space::DayLaborer);
+        work(&mut game, 1, Space::ClayPit);
+        work(&mut game, 0, Space::Fishing);
+    }
+    assert_eq!(game.public.round, 4);
+    work(&mut game, 1, Space::Forest);
+    work(&mut game, 0, Space::DayLaborer);
+    work(&mut game, 1, Space::ClayPit);
+    assert!(game.will_harvest_after_work());
+    game.public.players[0].supply.wood = 10;
+    game.public.players[0].supply.food = 8;
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinor { card_id: "B010" },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e146_printed_cost_gain");
+    assert!(matches!(
+        &session.pending,
+        Some(PendingHarvest::PostWorkSequence { .. })
+    ));
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.save_json().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id + 1,"e146_accept":true}))
+        .is_err());
+    assert_eq!(session.game.save_json().unwrap(), before);
+    assert_eq!(session.view()["decision"], offer);
+
+    let mut projected_supplies = Vec::new();
+    for confirmed in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"e146_accept":confirmed}))
+            .unwrap();
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding after the E146 answer");
+        };
+        let projected = work.preview(&branch.game, None).unwrap();
+        projected_supplies.push(projected.players[0].supply.clone());
+    }
+    assert_eq!(projected_supplies[1].wood, projected_supplies[0].wood + 3);
+    assert_eq!(projected_supplies[1].food, projected_supplies[0].food + 3);
+}
+
 #[test]
 fn e152_web_c016_quotes_the_owner_even_when_another_player_starts() {
     let mut game = crate::cards::per_card_generated::e152::tests::setup(0, 3);

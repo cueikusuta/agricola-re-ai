@@ -36,7 +36,9 @@ mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
-use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer};
+use decisions::{
+    c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e146_answer, e146_offer,
+};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
@@ -784,6 +786,7 @@ impl HarvestWork {
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || p.is_c138_day_laborer_offer()
+                            || e146_offer(p, p.id).is_some()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
@@ -1298,6 +1301,12 @@ fn preview_resume_post_work_sequence(
     }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| e146_offer(p, p.id).is_some())
+    {
+        return game.preview_resume_e146_printed_cost(choice, space);
     }
     if game
         .pending()
@@ -2157,6 +2166,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c152_offer(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e146_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
@@ -2439,6 +2451,11 @@ impl Session {
                 game,
                 input,
                 game.pending().ok_or("人形使いの選択がありません。")?,
+                *id,
+            )?,
+            Some("e146_printed_cost_gain") => e146_answer(
+                input,
+                game.pending().ok_or("転売人の選択がありません。")?,
                 *id,
             )?,
             Some("c138_day_laborer_choice") => c138_answer(
@@ -2993,6 +3010,14 @@ pub(crate) fn finish_web_followups(
         }
         if pending.player == 0 && plow_sites(&pending).is_some() {
             return Err("先に種子図鑑の支払いか辞退を確定してください。".into());
+        }
+        if pending.player == 0
+            && matches!(
+                &pending.kind,
+                PendingKind::AfterImprovementPrintedCostGain { .. }
+            )
+        {
+            return Ok(());
         }
         // #2715 gave ChooseTriggerOrder a one-shot headless default (offer
         // order) so seeded simulations never abort on a simultaneous-trigger
@@ -3913,6 +3938,19 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player != 0
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterImprovementPrintedCostGain { source_card, .. }
+                            if source_card == "E146"
+                    )
+                {
+                    let answer = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E146 printed-cost default")?;
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if let Some(answer) = e167_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -4190,6 +4228,10 @@ impl Session {
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
                 PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
                     a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::AfterImprovementPrintedCostGain { .. } if pending.player == 0 => {
+                    e146_offer(pending, pending.id)
+                        .unwrap_or_else(|| json!({"type":"unsupported"}))
                 }
                 PendingKind::BuildStable { .. }
                     if build_stable_before_space_offer(pending, pending.id).is_some() =>
@@ -5851,6 +5893,26 @@ impl Session {
                 });
             } else {
                 self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| e146_offer(p, p.id).is_some())
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("転売人の選択を再現できません。".into());
+            };
+            if self.game.will_harvest_after_work() {
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game = staged;
             }
             return Ok(());
         }
@@ -7754,6 +7816,9 @@ impl Session {
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
             _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
+            PendingKind::AfterImprovementPrintedCostGain { .. } => {
+                e146_answer(input, pending, pending.id)?
+            }
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?
