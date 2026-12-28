@@ -7389,6 +7389,128 @@ fn check_c016_harvest(session: Session, toolbox: bool) {
     }
 }
 
+fn d066_web_session() -> Session {
+    use crate::cards::{verified_basic_card_set, CardKind};
+    use crate::pending::Transition;
+    use std::collections::BTreeMap;
+
+    let mut set = verified_basic_card_set(2).expect("basic set");
+    if set.definition("D066").is_none() {
+        if let Some(d066) = crate::cards::verified_band_d_cards()
+            .into_iter()
+            .find(|card| card.id == "D066")
+        {
+            set.definitions.push(d066);
+        }
+    }
+    let minors: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::MinorImprovement && d.id != "D066")
+        .map(|d| d.id.clone())
+        .collect();
+    let occupations: Vec<String> = set
+        .definitions
+        .iter()
+        .filter(|d| d.kind == CardKind::Occupation)
+        .map(|d| d.id.clone())
+        .collect();
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[0].extend(minors[0..7].iter().cloned());
+    hands[1].extend(minors[7..14].iter().cloned());
+    hands[0].extend(occupations[0..7].iter().cloned());
+    hands[1].extend(occupations[7..14].iter().cloned());
+
+    let config = Config {
+        players: 2,
+        seed: 0xA030,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+        .expect("game setup");
+    game.public.players[0].played_cards.push("D066".into());
+    game.public.players[0].supply.clay = 1;
+
+    // The typed BeforeBakeBreadOptionalExchange decision is raised by the
+    // dispatcher (resolve.rs handle_bake_bread_optional_exchange); fire it
+    // directly, as tests/card_events_dispatch_bake_bread.rs does, and stamp
+    // the hash the resume path validates.
+    let occupants: BTreeMap<Space, Vec<usize>> = BTreeMap::new();
+    let transition = crate::card_events::dispatch_before_bake_bread(
+        game.card_set.card_set(),
+        0,
+        &mut game.cards,
+        &mut game.public.players,
+        &mut game.public.improvement_market,
+        &mut game.delayed_well,
+        game.public.round,
+        &game.public.used,
+        &occupants,
+        &mut game.event_budget,
+        &mut game.public.card_uses,
+        &game.card_use_limits,
+        &mut game.pending,
+        false,
+    )
+    .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let hash = game.state_hash();
+    game.pending
+        .as_mut()
+        .expect("D066 before-bake offer")
+        .state_hash_before = hash;
+
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+}
+
+#[test]
+fn d066_web_before_bake_exchange_offer_can_confirm_or_decline() {
+    for accepted in [false, true] {
+        let mut session = d066_web_session();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "before_bake_bread_optional_exchange");
+        assert_eq!(offer["source_card"], "D066");
+        assert_eq!(offer["cancellable"], false);
+        assert_eq!(offer["give"], "clay");
+        assert_eq!(offer["give_amount"], 1);
+        assert_eq!(offer["receive"], "grain");
+        assert_eq!(offer["receive_amount"], 1);
+        assert_eq!(offer["bonus_points"], 0);
+        let id = offer["decision_id"].as_u64().unwrap();
+        // Malformed answers are rejected without consuming the offer.
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id+1,"confirmed":true}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":true,"extra":1}))
+            .is_err());
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+            .is_err());
+        assert_eq!(session.view()["decision"], offer);
+
+        let grain_at_offer = session.game.public.players[0].supply.grain;
+        let clay_at_offer = session.game.public.players[0].supply.clay;
+        session
+            .resolve_decision(&json!({"decision_id":id,"confirmed":accepted}))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        let owner = &session.game.public.players[0];
+        if accepted {
+            assert_eq!(owner.supply.clay, clay_at_offer - 1);
+            assert_eq!(owner.supply.grain, grain_at_offer + 1);
+        } else {
+            assert_eq!(owner.supply.clay, clay_at_offer);
+            assert_eq!(owner.supply.grain, grain_at_offer);
+        }
+    }
+}
+
 #[test]
 fn a_save_name_is_a_safe_file_name() {
     let session = seeded_session(48);
