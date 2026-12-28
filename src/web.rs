@@ -4889,6 +4889,9 @@ impl Session {
             };
             view[key] = json!(id);
         }
+        if let Some(reason) = self.save_blocker() {
+            view["save_blocker"] = json!(reason);
+        }
         if let Some(id) = self.cancel_plow_id() {
             view["cancel_paid_plow_id"] = json!(id);
         }

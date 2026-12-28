@@ -13291,6 +13291,7 @@ fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
         .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "build_stable");
+    assert!(session.view()["save_blocker"].is_string());
     assert!(session.export_save().is_err());
     for site in [Some(0), None] {
         let mut branch = session.clone();
@@ -13302,6 +13303,7 @@ fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("manual feeding must follow the stable decision");
         };
+        assert!(branch.view()["save_blocker"].is_string());
         let preview = work.preview(&branch.game, None).unwrap();
         let expected = usize::from(site.is_some());
         assert_eq!(preview.players[0].occupied_stables(), expected);
@@ -13311,12 +13313,14 @@ fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
         let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
             panic!("manual breeding must follow feeding");
         };
+        assert!(branch.view()["save_blocker"].is_string());
         let fed = work.preview(&branch.game, Some(feeding)).unwrap();
         branch
             .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
             .unwrap();
         assert_eq!(branch.game.public.round, 5);
         assert_eq!(branch.game.public.players[0].occupied_stables(), expected);
+        assert!(branch.view()["save_blocker"].is_null());
         let mut restored = session.clone();
         restored
             .import_save(&branch.export_save().unwrap())
