@@ -491,6 +491,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         animal_accumulations_mut: None,
         space_extra_goods: None,
         player_count: 2,
+        card_stacks: None,
     };
     let trigger = PhaseTriggerData {
         space: None,

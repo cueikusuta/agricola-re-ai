@@ -271,6 +271,12 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterWorkerForestReturnToPlayFreeOcc { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // B137 卸売業者: the take fires on the owner's use of one of the four
+        // round-8-11 action-space cards. Reveal and token checks live in the
+        // handler (fail closed when the space is not revealed yet).
+        CardEffect::AfterWorkerTakeCardStackToken { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }

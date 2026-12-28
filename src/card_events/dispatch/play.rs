@@ -626,6 +626,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         animal_accumulations_mut,
         space_extra_goods,
         player_count,
+        card_stacks: None,
     };
 
     let trigger = PhaseTriggerData {

@@ -4315,6 +4315,24 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// B137 卸売業者 (Wholesaler): after the owner uses `space` — one of the
+    /// four action-space cards revealed on round spaces 8-11 (Vegetable
+    /// Seeds, Pig Market, Eastern Quarry, Cattle Market) — take the matching
+    /// `token` from this card's own unordered multiset (loaded on play by
+    /// `CardEffect::CardStackLoadMultiset`). A good moves into the owner's
+    /// supply immediately; an animal pauses the after-worker chain on the
+    /// usual `ChooseAnimalPlacement` decision so the owner places, cooks or
+    /// returns it under the normal animal rules. A token already taken stays
+    /// gone: a second use of the same space grants nothing. The handler also
+    /// requires the space's round card to be revealed, so an effect that
+    /// reaches a round-8-11 space before it appears grants nothing.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay identical for unaffected cards.
+    AfterWorkerTakeCardStackToken {
+        space: Space,
+        token: crate::card_stack::CardStackToken,
+    },
 }
 
 impl CardEffect {

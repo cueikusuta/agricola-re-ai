@@ -152,6 +152,7 @@ pub(crate) fn dispatch_stable_build_rewards(
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        card_stacks: None,
     };
     // The stable effects key on `WorkerPlaced` plus the pre-build snapshot;
     // `space` stays empty because no action space was used.
@@ -672,6 +673,7 @@ pub(crate) fn dispatch_clay_construction_phases(
         animal_accumulations_mut: None,
         space_extra_goods: None,
         player_count: _player_count,
+        card_stacks: None,
     };
 
     let trigger = PhaseTriggerData {
