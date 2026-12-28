@@ -23,9 +23,10 @@
 //   improvement exists but an offered oven can still be built.
 // - Points: 5, played area destination.
 //
-// Remaining open item (recorded in the spec's `review.unresolved_fields`):
-// the 'oven' card tag (counts as an oven for C075 Firewood, is not an upgrade,
-// cannot bake). No card-type tag vocabulary exists yet.
+// Card tag (2026-12-28): the spec's top-level `card_tags` records that C060
+// counts as an oven (for C075 Firewood), is not an upgrade, and cannot bake
+// (`{"tags": ["oven"], "upgrade": false, "can_bake": false}`). The vocabulary
+// entry for `card_tags` is in docs/bga-card-effect-vocabulary.md.
 //
 // Sources (details in data/bga-card-specs/C060.json `bga.references` and
 // docs/rule-decisions.md 2026-12-14 Lane-C Batch C4-1): official Lookout

@@ -44,7 +44,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -87,10 +87,11 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
-    trigger_claypit_owner_improvement, wares_salesman_work_offer,
+    cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
+    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
+    wares_salesman_work_offer,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -544,7 +545,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;

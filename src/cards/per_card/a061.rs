@@ -86,6 +86,124 @@ mod tests {
         "/data/bga-card-tests/A061.json"
     ));
 
+    #[test]
+    fn a061_real_feeding_exchange_accepts_a060_as_bread_marked_source() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+        use crate::pending::Transition;
+
+        let set = card_set_for_game(2, true);
+        let featured = [CARD, "A060"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut deck = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 && kind == CardKind::MinorImprovement {
+                    2
+                } else {
+                    0
+                };
+                hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 61,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let minor = |id: &str| Detail::PlayMinor {
+            card_id: id.into(),
+        };
+        let buy = || Detail::Buy {
+            improvement: Improvement::Fireplace2,
+            instant_bake: 0,
+        };
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::GrainSeeds, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::MeetingPlace, minor(CARD));
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 3);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        let fireplace_bought = game.legal_spaces().contains(&Space::MajorImprovement);
+        if fireplace_bought {
+            work(&mut game, 0, Space::MajorImprovement, buy());
+        } else {
+            work(&mut game, 0, Space::Fishing, Detail::None);
+        }
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 4);
+        if fireplace_bought {
+            work(&mut game, 0, Space::MeetingPlace, minor("A060"));
+        } else {
+            work(&mut game, 0, Space::MajorImprovement, buy());
+        }
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        if fireplace_bought {
+            work(&mut game, 0, Space::Fishing, Detail::None);
+        } else {
+            work(&mut game, 0, Space::MeetingPlace, minor("A060"));
+        }
+        assert_eq!(game.public.active_player, 1);
+        assert!(game.will_harvest_after_work());
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert!(owner.played_cards.iter().any(|id| id == "A060"));
+        assert!(!owner.improvements.contains(&Improvement::Fireplace2));
+        assert!(game.public.improvement_market.contains(&Improvement::Fireplace2));
+        assert!(!crate::engine::can_bake_bread(owner));
+        assert!(crate::engine::can_bake_registered(&game.card_set, owner));
+        let grain = owner.supply.grain;
+        let food = owner.supply.food;
+        assert!(grain > 0 && food >= 4);
+        for accepted in [false, true] {
+            let mut branch = game.clone();
+            let mut feeding = vec![FeedingPlan::default(); 2];
+            feeding[0].a061_bake = accepted;
+            let breeding: Vec<_> = branch.public.players.iter().map(BreedingPlan::simple).collect();
+            let done = branch
+                .apply_with_plans(
+                    Action {
+                        space: Space::Forest,
+                        detail: Detail::None,
+                    },
+                    Some(feeding),
+                    Some(breeding),
+                    &crate::harvest::SimpleHarvestDetails,
+                )
+                .unwrap();
+            assert!(matches!(done, Transition::Completed));
+            assert_eq!(branch.public.round, 5);
+            let owner = &branch.public.players[0];
+            let used = u32::from(accepted);
+            assert_eq!(owner.supply.grain, grain - used);
+            assert_eq!(owner.supply.food, food - 4 + used * 2);
+            assert_eq!(owner.begging, 0);
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+                branch.public
+            );
+        }
+    }
+
     // ---------------- definition / spec / contract ----------------
 
     #[test]

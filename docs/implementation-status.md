@@ -15,7 +15,7 @@
 | M8-1 公式ルール期待結果 | テスト群あり（`tests/rule_regressions.rs`・`legal_invariants.rs` ほか） | CI | **G0 用の証拠ファイル化が未実施** |
 | M8-2 合法詳細API | `SimpleDetails` 外の合法手受理・不正手拒否を実装、`tests/m8_legal_detail_api.rs` | CI | 同上 |
 | M8-3 大量再演・評価基盤 | `paired_eval`・専用Actions・アブレーション | 実データ実行済み（PR #173 の run） | 4人カードありは M10 待ち |
-| M9 日本語UI・Playwright | 実装済み | **実ブラウザ14ラウンド完走をCIで確認**（`Browser UI Full Game`） | 永続保存/復元は未実装（セッション復帰のみ） |
+| M9 日本語UI・Playwright | 実装済み | **実ブラウザ14ラウンド完走をCIで確認**（`Browser UI E2E + Full Game`） | 永続保存/復元は未実装（セッション復帰のみ） |
 | M10 4人カードプール | 台帳840枚・実装34枚 | 台帳構造の自動監査 | **公式照合0枚・4人配布可0枚 → 40+40未達**（PR #172 が照合キューを追加） |
 | M11 ドラフト | 7-7 / 10-7同時 / 10-7選択、観測履歴、AIベースライン | `tests/m11_*`・Playwright draft | **パス方向・フェーズ順の慣行決定が未確定**（#155） |
 | M12 評価・学習環境 | Episode API、JSONL、再演検証、train/validation/test Manifest、G0ゲート | 実データ1,000試合/armで判定（PR #173） | G0 は **hold**（M8証拠待ち） |

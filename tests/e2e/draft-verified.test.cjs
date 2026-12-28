@@ -195,7 +195,7 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
     assert.ok(history.length >= 14, "every round contributes to the history");
 
     await page.locator("#draftStartGame").click();
-    await page.waitForFunction(() => Boolean(state.draft && state.draft.game_started),
+    await page.waitForFunction(() => Boolean(state && state.draft && state.draft.game_started),
       null, { timeout: 20000 });
     assert.equal(await page.evaluate(() => state.public.start_player), completed.start_player);
     assert.match(await page.locator("#turn").innerText(), /ラウンド 1\/14・1Pの手番/);
@@ -250,7 +250,7 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
 
     await page.reload();
     await page.waitForFunction(expected =>
-      Boolean(state.draft) && state.draft.request_token === expected, before.request_token);
+      Boolean(state && state.draft) && state.draft.request_token === expected, before.request_token);
     const after = await draftView(page);
     // The whole public observation must survive the reload unchanged.
     assert.equal(after.request_token, before.request_token);
@@ -273,7 +273,7 @@ test("Issue #104: verified draft pool and draft-to-game path in the browser", as
   await scenario("every_draft_ai_baseline_runs_and_observation_hides_private_data", async () => {
     for (const ai of ["random", "card_value", "synergy"]) {
       await startDraft(page, { mode: "deal_7", seed: 611, pool: "test_fixture", ai });
-      await page.waitForFunction(() => Boolean(state.draft && state.draft.complete));
+      await page.waitForFunction(() => Boolean(state && state.draft && state.draft.complete));
       const view = await draftView(page);
       assert.equal(view.ai, ai, "the chosen draft baseline is the one in use");
       assert.equal(view.own_final_hands.occupations.length, 7);
