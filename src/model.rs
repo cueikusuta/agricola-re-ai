@@ -3561,6 +3561,9 @@ impl Game {
         if counters_differ("A081") {
             return Err("saved A081 counters differ from logged action replay".into());
         }
+        if counters_differ("B055") {
+            return Err("saved B055 counters differ from logged action replay".into());
+        }
         // The historical state hash excludes the reservation ledger. New
         // action-bearing entries must additionally match the replay, or a
         // save could fabricate a future action while keeping the v5 hash.
