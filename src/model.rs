@@ -3573,6 +3573,12 @@ impl Game {
         if counters_differ("E038") {
             return Err("saved E038 wood reserve differs from logged action replay".into());
         }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E040")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E040")
+        }) {
+            return Err("saved E040 stack differs from logged action replay".into());
+        }
         if counters_differ("D114") {
             return Err("saved D114 stock differs from logged action replay".into());
         }
