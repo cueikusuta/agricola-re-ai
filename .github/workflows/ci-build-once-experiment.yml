@@ -1,0 +1,88 @@
+name: Rust CI build-once experiment
+
+# Manual experiment: build the nextest integration archive once and run two
+# partitioned shards without recompiling the library. Compare wall time and
+# runner minutes against the normal ci.yml split/split3 integration topology.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-build-once-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-archive:
+    name: Build integration test archive
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build integration nextest archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard 1/1 --with-tested-bins)"
+          echo "INTEGRATION_TARGET_FLAGS=${#test_flags[@]}"
+          cargo nextest archive --archive-file nextest-integration-archive.tar.zst --cargo-profile ci-test --locked "${test_flags[@]}"
+          ls -lh nextest-integration-archive.tar.zst
+      - name: Upload nextest archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-integration-archive
+          path: nextest-integration-archive.tar.zst
+          retention-days: 1
+
+  run-shard:
+    name: Run integration shard ${{ matrix.shard }}/2
+    needs: build-archive
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Download nextest archive
+        uses: actions/download-artifact@v4
+        with:
+          name: nextest-integration-archive
+      - name: Run integration shard from archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo nextest run --archive-file nextest-integration-archive.tar.zst --workspace-remap "$GITHUB_WORKSPACE" --partition hash:${{ matrix.shard }}/2
