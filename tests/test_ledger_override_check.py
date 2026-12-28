@@ -29,9 +29,20 @@ class GateResultTests(unittest.TestCase):
         )
 
     def test_process_failure_never_becomes_success(self):
-        rc, reason = module.resolve_gate_result(0, 1, marker(0), HEAD, BASE)
-        self.assertEqual(rc, 1)
-        self.assertTrue(reason)
+        for scope_rc, gate_exit_rc, out in (
+            (0, 1, marker(0)),
+            (0, 3, marker(0)),
+            (0, 3, ""),
+            (0, 3, marker(3, "valid")),
+            (3, 0, marker(3, "valid")),
+            (3, 0, ""),
+        ):
+            with self.subTest(scope_rc=scope_rc, gate_exit_rc=gate_exit_rc, out=out):
+                rc, reason = module.resolve_gate_result(
+                    scope_rc, gate_exit_rc, out, HEAD, BASE
+                )
+                self.assertEqual(rc, 2)
+                self.assertTrue(reason)
 
     def test_missing_multiple_or_mismatched_marker_is_error(self):
         cases = (
