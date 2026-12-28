@@ -102,7 +102,7 @@ class NightlyFallbackTests(unittest.TestCase):
 
     def test_dispatcher_targets_both_heavy_gates(self):
         self.assertEqual(
-            ("g0-gate.yml", "mode-verification.yml"),
+            ("g0-gate.yml", "mode-verification.yml", "ledger-sync.yml"),
             fallback.WORKFLOW_FILES,
         )
         self.assertEqual(86400, fallback.DEFAULT_MIN_INTERVAL_SECONDS)

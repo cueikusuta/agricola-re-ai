@@ -21,7 +21,17 @@ concurrency:
 jobs:
   ledger-premerge-gate:
     name: Ledger pre-merge gate
-    if: github.event_name == 'pull_request' || (github.event.issue.pull_request != null && contains(github.event.issue.labels.*.name, 'ledger-sync:override'))
+    if: >-
+      (
+        github.event_name == 'pull_request' &&
+        (github.event.action != 'labeled' && github.event.action != 'unlabeled' || github.event.label.name == 'ledger-sync:override') &&
+        (github.event.action != 'edited' || github.event.changes.body != null)
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        contains(github.event.issue.labels.*.name, 'ledger-sync:override')
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

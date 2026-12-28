@@ -328,6 +328,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
         self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
+        self.assertIn("github.event.label.name == 'ledger-sync:override'", text)
+        self.assertIn("github.event.changes.body != null", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
 
     def _check(self, pr_head=HEAD, current_base=BASE, compare=None, status=None):

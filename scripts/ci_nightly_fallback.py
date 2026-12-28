@@ -1,4 +1,4 @@
-"""Fallback dispatcher for the schedule-dependent heavy gates.
+"""Fallback dispatcher for the schedule-dependent gates (including ledger check).
 
 GitHub Actions `schedule` is not firing for this repository. This script is
 called from a `workflow_run`-triggered workflow and dispatches each heavy gate
@@ -16,7 +16,7 @@ import sys
 import time
 
 
-WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml")
+WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-sync.yml")
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45
