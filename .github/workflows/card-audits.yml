@@ -45,18 +45,27 @@ jobs:
         continue-on-error: true
         run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"
       # pre-merge 同期への移行を測るための report-only チェック（必須にしない）。
-      - name: Report sync_card_ledger drift (pre-merge tracking, non-blocking)
+      - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)
         run: |
-          set -euo pipefail
-          if python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1; then
-            echo "no sync_card_ledger drift" >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "sync_card_ledger --check: clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py --check found drift (report-only, non-blocking)"
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py --check found drift (report-only, non-blocking)"
+            heading="Ledger sync drift (report-only, non-blocking)"
+          else
+            echo "::warning title=Ledger sync check error::scripts/sync_card_ledger.py --check failed with rc=$status (report-only, non-blocking)"
+            heading="Ledger sync check error (report-only, non-blocking)"
+          fi
           {
-            echo "### Ledger sync drift (report-only, non-blocking)"
+            echo "### $heading"
             echo ""
-            echo 'Run `python3 scripts/sync_card_ledger.py` in this PR and include the generated diff.'
+            echo "Exit code: $status"
             echo ""
             echo '```'
             head -n 80 "$RUNNER_TEMP/ledger-sync-check.txt" || true
