@@ -453,8 +453,11 @@ fn a095_granted_minor_oven_opens_the_on_play_bake() {
         "E064 paid its printed clay cost"
     );
 
+    // The purse and the hand are rigged after setup, so `Game::load_json`'s
+    // organic event replay cannot reconstruct this fixture; the canonical save
+    // path still preserves the paused on-play offer.
     let paused = game.save_json().unwrap();
-    let mut replay = Game::load_json(&paused).unwrap();
+    let mut replay = serde_json::from_str::<Game>(&paused).unwrap();
     let food_before = replay.public.players[0].supply.food;
     let grain_before = replay.public.players[0].supply.grain;
     replay

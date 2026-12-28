@@ -370,8 +370,12 @@ mod live_tests {
             .iter()
             .any(|id| id == "E064"));
 
+        // This fixture rigs rooms and clay, so `Game::load_json`'s organic
+        // event replay from the deal-time state cannot reconstruct it (see
+        // `assert_save_roundtrip`); the canonical save path preserves the pause.
         let saved = game.save_json().expect("save the paused bake offer");
-        let mut replay = Game::load_json(&saved).expect("replay the paused bake offer");
+        let mut replay = serde_json::from_str::<crate::model::Game>(&saved)
+            .expect("reload the paused bake offer");
         let food_before = replay.public.players[0].supply.food;
         let grain_before = replay.public.players[0].supply.grain;
         replay
