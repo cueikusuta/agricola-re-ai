@@ -1242,10 +1242,7 @@ fn returning_home_decision_view(
 /// if the deciding player (player 0 in the Web view) were the active
 /// player: `detail_hints` keys its payer off `active_player`, which is
 /// not necessarily the offer owner during the returning-home phase.
-fn copy_round_space_detail_hints(
-    game: &crate::model::Game,
-    space: crate::model::Space,
-) -> Value {
+fn copy_round_space_detail_hints(game: &crate::model::Game, space: crate::model::Space) -> Value {
     let mut projected = game.clone();
     projected.public.active_player = 0;
     let hints = projected.detail_hints(space);

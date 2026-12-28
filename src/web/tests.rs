@@ -733,16 +733,42 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
         .unwrap();
     assert_eq!(session.game.public.players[0].bonus_points, 1);
 
+    // Swap the target round card into `revealed[0]` (exchanging it with
+    // the card already there in the hidden deck) so the revealed+hidden
+    // deck stays a permutation of the 14 round cards after resume
+    // advances into the next round.
+    fn reveal_card(session: &mut Session, card: crate::model::RoundCard) {
+        let original = session.game.public.revealed[0];
+        if let Some(pos) = session
+            .game
+            .hidden_round_deck
+            .iter()
+            .position(|c| *c == card)
+        {
+            session.game.hidden_round_deck[pos] = original;
+        }
+        session.game.public.revealed[0] = card;
+    }
+
     // CopyRoundSpace (Issue #3907): the view names the copied space,
     // exposes it as the single option, and carries the detail hints the
     // play editor needs. Accepting supplies the space's ordinary detail
     // (here a major-improvement purchase); declining changes nothing.
+    // The setup below mutates the game after `session_with_op` inserted
+    // the pending, so refresh its recorded state hash to the mutated
+    // state before resolving (resolution validation pins the hash).
     for accept in [false, true] {
         let (mut session, id) = session_with_op(ReturningHomeOp::CopyRoundSpace {
             space: Space::MajorImprovement,
         });
-        session.game.public.revealed = vec![crate::model::RoundCard::MajorImprovement];
-        session.game.public.players[0].supply.set(crate::model::Good::Clay, 9);
+        reveal_card(&mut session, crate::model::RoundCard::MajorImprovement);
+        session.game.public.players[0]
+            .supply
+            .set(crate::model::Good::Clay, 9);
+        let hash = session.game.state_hash();
+        if let Some(pending) = session.game.pending.as_mut() {
+            pending.state_hash_before = hash;
+        }
         let view = session.view()["decision"].clone();
         assert_eq!(view["type"], "returning_home_decision");
         assert_eq!(view["op"]["op"], "copy_round_space");
@@ -750,9 +776,7 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
         assert_eq!(view["options"], json!(["major_improvement"]));
         assert!(view["detail_hints"]["improvements"].is_array());
         assert!(session
-            .resolve_decision(
-                &json!({"decision_id": id + 1, "returning_home_response": "None"})
-            )
+            .resolve_decision(&json!({"decision_id": id + 1, "returning_home_response": "None"}))
             .is_err());
         let response = if accept {
             json!({"Buy": {"improvement": "fireplace2", "instant_bake": 0}})
@@ -760,9 +784,7 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
             Value::Null
         };
         session
-            .resolve_decision(
-                &json!({"decision_id": id, "returning_home_response": response}),
-            )
+            .resolve_decision(&json!({"decision_id": id, "returning_home_response": response}))
             .unwrap();
         assert_eq!(
             session.game.public.players[0]
@@ -777,7 +799,11 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
     let (mut session, id) = session_with_op(ReturningHomeOp::CopyRoundSpace {
         space: Space::WesternQuarry,
     });
-    session.game.public.revealed = vec![crate::model::RoundCard::WesternQuarry];
+    reveal_card(&mut session, crate::model::RoundCard::WesternQuarry);
+    let hash = session.game.state_hash();
+    if let Some(pending) = session.game.pending.as_mut() {
+        pending.state_hash_before = hash;
+    }
     let view = session.view()["decision"].clone();
     assert_eq!(view["op"]["space"], "western_quarry");
     session
