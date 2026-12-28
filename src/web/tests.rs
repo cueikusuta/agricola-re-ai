@@ -6892,7 +6892,7 @@ fn check_c016_harvest(session: Session, toolbox: bool) {
     }
 }
 
-fn c061_before_baking(owner: usize, last: bool) -> Session {
+fn before_web_baking(owner: usize, last: bool, fences: bool) -> Session {
     use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
     let mut set = verified_basic_card_set(2).unwrap();
     if set.definition("C061").is_none() {
@@ -6903,14 +6903,32 @@ fn c061_before_baking(owner: usize, last: bool) -> Session {
         set.definitions.push(card);
     }
     let mut hands = vec![Vec::new(), Vec::new()];
-    hands[owner].push("C061".to_owned());
+    if fences {
+        if set.definition("B026").is_none() {
+            set.definitions
+                .push(crate::cards::per_card_generated::b026::card_definition());
+        }
+        if set.definition("A030").is_none() {
+            let card = crate::cards::verified_band_a_cards()
+                .into_iter()
+                .find(|card| card.id == "A030")
+                .unwrap();
+            set.definitions.push(card);
+        }
+        hands[owner].extend(["A030".to_owned(), "B026".to_owned()]);
+    } else {
+        hands[owner].push("C061".to_owned());
+    }
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| card.id != "C061" && card.kind == kind);
+        let mut pool = set.definitions.iter().filter(|card| {
+            !["C061", "A030", "B026"].contains(&card.id.as_str()) && card.kind == kind
+        });
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = 7 - usize::from(seat == owner && kind == CardKind::MinorImprovement);
+            let count = if seat == owner && kind == CardKind::MinorImprovement {
+                6 - usize::from(fences)
+            } else {
+                7
+            };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
@@ -6922,20 +6940,28 @@ fn c061_before_baking(owner: usize, last: bool) -> Session {
     let mut game =
         Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, owner).unwrap();
     let mut work = |space, detail| game.apply(Action { space, detail }).unwrap();
-    work(Space::ClayPit, Detail::None);
-    work(Space::Fishing, Detail::None);
-    work(
-        Space::MeetingPlace,
-        Detail::PlayMinor {
-            card_id: "C061".into(),
-        },
-    );
-    work(Space::Forest, Detail::None);
-    work(Space::GrainSeeds, Detail::None);
-    work(Space::Fishing, Detail::None);
-    work(Space::DayLaborer, Detail::None);
-    work(Space::Forest, Detail::None);
-    work(Space::GrainSeeds, Detail::None);
+    let minor = |id: &str| Detail::PlayMinor { card_id: id.into() };
+    if fences {
+        work(Space::MeetingPlace, minor("A030"));
+        work(Space::Fishing, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::MeetingPlace, minor("B026"));
+        work(Space::Fishing, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::Forest, Detail::None);
+    } else {
+        work(Space::ClayPit, Detail::None);
+        work(Space::Fishing, Detail::None);
+        work(Space::MeetingPlace, minor("C061"));
+        work(Space::Forest, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+        work(Space::Fishing, Detail::None);
+        work(Space::DayLaborer, Detail::None);
+        work(Space::Forest, Detail::None);
+        work(Space::GrainSeeds, Detail::None);
+    }
     work(Space::Fishing, Detail::None);
     work(Space::ClayPit, Detail::None);
     if last {
@@ -6959,7 +6985,7 @@ fn c061_before_baking(owner: usize, last: bool) -> Session {
     session
 }
 
-fn c061_bake_action() -> Action {
+fn web_exchange_bake_action() -> Action {
     Action {
         space: Space::GrainUtilization,
         detail: Detail::Sow {
@@ -6971,8 +6997,8 @@ fn c061_bake_action() -> Action {
 
 #[test]
 fn c061_live_exchange_replays_and_rejects_changed_terms() {
-    let mut session = c061_before_baking(0, false);
-    session.play(&json!(c061_bake_action())).unwrap();
+    let mut session = before_web_baking(0, false, false);
+    session.play(&json!(web_exchange_bake_action())).unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["source_card"], "C061");
     let save = session.export_save().unwrap();
@@ -6997,12 +7023,12 @@ fn c061_live_exchange_replays_and_rejects_changed_terms() {
 }
 
 #[test]
-fn c061_final_bake_allows_cancel_and_cpu_declines_before_harvest() {
-    for owner in [0, 1] {
-        let mut session = c061_before_baking(owner, true);
+fn final_bake_allows_cancel_and_cpu_declines_exchange_and_fences_before_harvest() {
+    for (owner, fences) in [(0, false), (1, false), (1, true)] {
+        let mut session = before_web_baking(owner, true, fences);
         let before = session.game.public.clone();
         if owner == 0 {
-            let action = json!(c061_bake_action());
+            let action = json!(web_exchange_bake_action());
             session.play(&action).unwrap();
             let offer = session.view()["decision"].clone();
             assert_eq!(offer["cancellable"], true);
@@ -7017,11 +7043,23 @@ fn c061_final_bake_allows_cancel_and_cpu_declines_before_harvest() {
                 .resolve_decision(&json!({"decision_id":id,"confirmed":true}))
                 .unwrap();
         } else {
-            session.queue_or_apply(c061_bake_action()).unwrap();
+            session.queue_or_apply(web_exchange_bake_action()).unwrap();
         }
         let Some(PendingHarvest::Feeding(work)) = &session.pending else {
             panic!("manual feeding must follow baking");
         };
+        if fences {
+            let HarvestWork::PostWorkSequence { answers, .. } = work else {
+                panic!("expected the CPU baking sequence");
+            };
+            assert_eq!(
+                answers.as_slice(),
+                &[
+                    PendingResolution::AfterBakeBreadOptionalExchange { confirmed: false },
+                    PendingResolution::AfterWorkerBuildFencesReplacement { detail: None },
+                ]
+            );
+        }
         let preview = work.preview(&session.game, None).unwrap();
         assert_eq!(preview.players[owner].supply.grain, owner as u32);
         assert_eq!(session.game.public, before);

@@ -1322,7 +1322,7 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_after_bake_bread_optional_exchange(choice, space);
     }
-    if game.pending().is_some_and(|p| b026_fences(p, 0)) {
+    if game.pending().is_some_and(|p| b026_fences(p, p.player)) {
         return game.preview_resume_b026_fences(choice, space);
     }
     if game
@@ -1475,6 +1475,14 @@ fn cpu_after_bake_bread_exchange_default(pending: &PendingDecision) -> Option<Pe
     .flatten()
 }
 
+// Grain Utilization can still offer B026 after the CPU declines the exchange.
+fn cpu_bake_sequence_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && b026_fences(pending, pending.player) {
+        return pending.headless_default_resolution();
+    }
+    cpu_after_bake_bread_exchange_default(pending)
+}
+
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
     post_work_sequence_offer(game, 0).is_some()
         || game.pending().is_some_and(|pending| {
@@ -1486,7 +1494,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                     && pending.headless_default_resolution().as_ref() == Some(answer))
                 || cpu_c147_work_default(game, pending).as_ref() == Some(answer)
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
-                || cpu_after_bake_bread_exchange_default(pending).as_ref() == Some(answer)
+                || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
         })
 }
@@ -3606,7 +3614,7 @@ impl Session {
                             return self
                                 .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
-                        let answer = cpu_after_bake_bread_exchange_default(offer)
+                        let answer = cpu_bake_sequence_default(offer)
                             .ok_or("CPU A030/C061 continuation needs another choice")?;
                         step = preview_resume_post_work_sequence(
                             &mut projected,
