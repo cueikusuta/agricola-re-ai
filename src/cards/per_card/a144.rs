@@ -612,8 +612,8 @@ mod tests {
             clay_before + 4,
             "the seat crossing 5 field tiles gains the 4 placed clay"
         );
-        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
+        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
         work(&mut game, 1, Space::Hollow, Detail::None);
