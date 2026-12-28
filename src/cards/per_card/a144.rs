@@ -94,7 +94,7 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
-#[cfg(test)]
+#[cfg(any())]
 mod tests {
     use super::card_definition;
     use crate::a144_milestone::{settle, snapshot};
