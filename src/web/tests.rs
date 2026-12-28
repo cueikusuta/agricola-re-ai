@@ -251,6 +251,23 @@ fn c140_web_session(with_c140: bool) -> Session {
     let mut session = Session::new(config).unwrap();
     session.game.public.active_player = 0;
     session.game.public.work_quota[0] = 2;
+    // Move (do not duplicate) the fireplace and C140 into player 0's zones
+    // so the card/improvement partitions stay valid.
+    if let Some(position) = session
+        .game
+        .public
+        .improvement_market
+        .iter()
+        .position(|&improvement| improvement == crate::model::Improvement::Fireplace2)
+    {
+        session.game.public.improvement_market.remove(position);
+    }
+    if with_c140 {
+        session.game.cards.undealt.retain(|id| id != "C140");
+        for hand in &mut session.game.cards.hands {
+            hand.retain(|id| id != "C140");
+        }
+    }
     let player = &mut session.game.public.players[0];
     player
         .improvements
