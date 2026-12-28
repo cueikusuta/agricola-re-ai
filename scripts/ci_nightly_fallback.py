@@ -1,4 +1,4 @@
-"""Fallback dispatcher for the schedule-dependent heavy gates.
+"""Fallback dispatcher for the schedule-dependent gates (including ledger check).
 
 GitHub Actions `schedule` is not firing for this repository. This script is
 called from a `workflow_run`-triggered workflow and dispatches each heavy gate
@@ -16,7 +16,11 @@ import sys
 import time
 
 
-WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml")
+WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml")
+# The daily ledger check file was introduced after the auto-PR stop. Count all
+# its read-only triggers (schedule and workflow_dispatch) so a future schedule
+# recovery does not cause a duplicate dispatch within the same 24h window.
+EVENT_FILTERS = {"ledger-daily-check.yml": ("workflow_dispatch", "schedule")}
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45
@@ -68,6 +72,11 @@ def latest_runs(repo, workflow, limit=20):
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     runs = json.loads(result.stdout)
+    allowed_events = EVENT_FILTERS.get(workflow)
+    if allowed_events:
+        if isinstance(allowed_events, str):
+            allowed_events = (allowed_events,)
+        runs = [run for run in runs if run.get("event") in allowed_events]
     return sorted(
         runs,
         key=lambda run: parse_timestamp(run.get("createdAt")),
