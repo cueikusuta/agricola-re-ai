@@ -589,7 +589,9 @@ fn e146_real_saved_game_use_must_match_logged_replay() {
         );
         assert_eq!(branch.public.card_uses_game.get("E146"), Some(&1));
         assert_eq!(
-            Game::load_json(&branch.save_json().unwrap()).unwrap().public,
+            Game::load_json(&branch.save_json().unwrap())
+                .unwrap()
+                .public,
             branch.public
         );
 
