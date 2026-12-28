@@ -13716,14 +13716,23 @@ fn e148_web_canonical_game() -> Game {
     use crate::cards::{card_set_for_game, CardKind};
 
     let set = card_set_for_game(4, true);
-    let mut hands = vec![vec!["E148".to_owned()], vec!["C138".to_owned()], vec![], vec![]];
+    let mut hands = vec![
+        vec!["E148".to_owned()],
+        vec!["C138".to_owned()],
+        vec![],
+        vec![],
+    ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
             .definitions
             .iter()
             .filter(|card| !["E148", "C138"].contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if kind == CardKind::Occupation && seat < 2 { 6 } else { 7 };
+            let count = if kind == CardKind::Occupation && seat < 2 {
+                6
+            } else {
+                7
+            };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
