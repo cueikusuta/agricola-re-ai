@@ -613,11 +613,11 @@ mod tests {
             "the seat crossing 5 field tiles gains the 4 placed clay"
         );
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
-        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
         work(&mut game, 1, Space::Hollow, Detail::None);
         work(&mut game, 2, Space::Fishing, Detail::None);
+        if game.public.round == 6 { return; } // probe
 
         // The whole game validates and round-trips through a save. (No
         // event replay here: the fixture seeds supplies directly, which a
