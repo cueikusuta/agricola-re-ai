@@ -3543,10 +3543,11 @@ impl Session {
             && self.game.public.players[0]
                 .e148_reserved_spaces
                 .contains(&action.space);
-        if e148_reserved_trigger && self.game.will_harvest_after_work() {
-            if self.stage_e148_final_worker(&action)? {
-                return Ok(());
-            }
+        if e148_reserved_trigger
+            && self.game.will_harvest_after_work()
+            && self.stage_e148_final_worker(&action)?
+        {
+            return Ok(());
         }
         if e148_reserved_trigger {
             if let Ok((step, _)) = self.game.probe_action(&action) {
