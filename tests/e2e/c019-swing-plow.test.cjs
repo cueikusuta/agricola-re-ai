@@ -37,6 +37,9 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
     timeout: 240_000,
   });
   const fixture = path.join(dir, "pending.json");
+  // Preserve 64-bit seeds by embedding the engine save without parsing it in JS.
+  const game = fs.readFileSync(fixture, "utf8");
+  fs.writeFileSync(fixture, `{"format":"agricola-web-save","schema_version":1,"game":${game}}`);
   const browser = await chromium.launch({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
@@ -48,6 +51,7 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
       const page = await browser.newPage({locale: "ja-JP", viewport: {width: 410, height: 760}});
       try {
         await page.goto(base);
+        await page.waitForFunction(() => state !== null && !busy);
         const initial = await postFrom(page, "/api/load", () =>
           page.locator("#loadGame").setInputFiles(fixture));
         assert.equal(initial.decision?.type, "farmland_plow");
@@ -56,10 +60,10 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
         assert.equal(c019Tiles(initial), 4);
         const boxes = page.locator("#actions input[type=checkbox]");
         assert.ok(await boxes.count() >= 2);
-        const accept = page.getByRole("button", {name: "選んだマスを耕す", exact: true});
+        const accept = page.getByRole("button", {name: "驕ｸ繧薙□繝槭せ繧定輔☆", exact: true});
         if (mode === "decline") {
           const after = await postFrom(page, "/api/decision", () =>
-            page.getByRole("button", {name: "辞退する", exact: true}).click());
+            page.getByRole("button", {name: "霎樣縺吶ｋ", exact: true}).click());
           assert.equal(after.decision, null);
         } else {
           if (await boxes.count() >= 3) {
@@ -80,8 +84,8 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
           const after = await postFrom(page, "/api/decision", () => accept.click());
           assert.equal(after.decision, null);
         }
-        const state = await (await page.request.get(new URL("/api/state", base).href)).json();
-        assert.equal(c019Tiles(state), 4 - chosen);
+        const finalView = await (await page.request.get(new URL("/api/state", base).href)).json();
+        assert.equal(c019Tiles(finalView), 4 - chosen);
       } finally {
         await page.close();
       }
