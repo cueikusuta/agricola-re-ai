@@ -343,6 +343,18 @@ fn c140_web_e152_round_space_offers_bake_substitute() {
         .improvements
         .push(crate::model::Improvement::Fireplace2);
     game.public.players[0].supply.grain = 1;
+    let dry_run_err = game
+        .clone()
+        .resolve_pending_and_resume(PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(Detail::SubstituteBakeBread),
+        })
+        .err();
+    let legal = crate::alt_action_access::legal_alternative_actions(
+        &game.public.players[0],
+        crate::alt_action_access::ActionSourceKind::MinorImprovement,
+    );
+    let can_bake = crate::engine::can_bake_bread(&game.public.players[0]);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     let offer = session.view()["decision"].clone();
@@ -351,7 +363,12 @@ fn c140_web_e152_round_space_offers_bake_substitute() {
     let index = options
         .iter()
         .position(|option| option == "パンを焼く（C140）")
-        .expect("E152 offer includes the C140 bake substitute");
+        .unwrap_or_else(|| {
+            panic!(
+                "E152 offer includes the C140 bake substitute; options={options:?} \
+                 dry_run_err={dry_run_err:?} legal={legal:?} can_bake={can_bake}"
+            )
+        });
     let id = offer["decision_id"].as_u64().unwrap();
     session
         .resolve_decision(&json!({"decision_id": id, "e152_minor": index}))
