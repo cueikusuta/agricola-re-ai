@@ -153,6 +153,7 @@ fn resolve(
             animal_accumulations_mut: None,
             space_extra_goods: None,
             player_count: num_players,
+            card_stacks: None,
         },
         FOOD_COST,
         num_players,

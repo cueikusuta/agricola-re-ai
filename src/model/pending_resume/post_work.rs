@@ -500,6 +500,7 @@ impl Game {
                             animal_accumulations_mut: None,
                             space_extra_goods: None,
                             player_count: next.public.players.len(),
+                            card_stacks: None,
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -675,6 +676,7 @@ impl Game {
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
                         player_count: next.public.players.len(),
+                        card_stacks: None,
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -783,6 +785,7 @@ impl Game {
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
                         player_count: next.public.players.len(),
+                        card_stacks: None,
                     };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
@@ -890,6 +893,7 @@ impl Game {
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
                         player_count: next.public.players.len(),
+                        card_stacks: None,
                     };
                     let sow_detail = if matches!(
                         completion.action.space,

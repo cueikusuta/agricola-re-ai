@@ -828,11 +828,68 @@ pub(super) fn resolve_after_worker(
 // if the pending is still open. A missing registry or a foreign stack mode
 // fails closed (takes nothing) rather than guessing.
 fn handle_after_worker_take_card_stack_token(
-    _ctx: &mut DispatchContext<'_>,
-    _card_id: &str,
-    _space: &Space,
-    _token: &crate::card_stack::CardStackToken,
-    _trigger: &PhaseTriggerData,
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: &Space,
+    token: &crate::card_stack::CardStackToken,
+    trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    Ok(EffectResult::Resolved)
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(slot) =
+        crate::action_timing_ops::revealed_round_space_index(&trigger.revealed_round_cards, *space)
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !(8..=11).contains(&slot) {
+        return Ok(EffectResult::Resolved);
+    }
+    let removed = {
+        let Some(registry) = ctx.card_stacks.as_deref_mut() else {
+            return Ok(EffectResult::Resolved);
+        };
+        let key = crate::card_stack::CardStackKey {
+            player: ctx.card_owner,
+            card_id: card_id.to_owned(),
+        };
+        let Some(stack) = registry.get_mut(&key) else {
+            return Ok(EffectResult::Resolved);
+        };
+        if stack.mode() != crate::card_stack::CardStackMode::Multiset {
+            return Ok(EffectResult::Resolved);
+        }
+        let removed = stack.remove(token, 1)?;
+        if stack.is_empty() {
+            let _ = registry.remove(&key);
+        }
+        removed
+    };
+    if removed == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    consume_budget(ctx.event_budget)?;
+    match token {
+        crate::card_stack::CardStackToken::Good(good) => {
+            gain_good(ctx, *good, 1)?;
+            Ok(EffectResult::Resolved)
+        }
+        crate::card_stack::CardStackToken::Animal(animal) => {
+            let plan = auto_animal_plan(ctx.player, *animal, 1);
+            let kind = crate::pending::PendingKind::ChooseAnimalPlacement {
+                source_card: card_id.to_owned(),
+                animal: *animal,
+                amount: 1,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": space, "auto_plan": plan }),
+            );
+            Ok(EffectResult::Pending(Box::new(decision)))
+        }
+        crate::card_stack::CardStackToken::Marker => Ok(EffectResult::Resolved),
+    }
 }

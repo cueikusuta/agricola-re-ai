@@ -656,6 +656,7 @@ impl Game {
             animal_accumulations_mut: None,
             space_extra_goods: None,
             player_count: self.config.players,
+            card_stacks: None,
         };
 
         let previous_family = ctx.player.family;
