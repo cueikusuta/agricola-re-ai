@@ -1984,9 +1984,7 @@ fn farm_and_other_condition_holds(
         // Never routed here: `effect_condition_holds` returns false for the
         // variant so the generic scan skips it. Kept for exhaustiveness.
         CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
-        CardEffect::AfterRenovationRestockCard { .. } => {
-            trigger.site == EventKind::ClayConstruction
-        }
+        CardEffect::AfterRenovationRestockCard { .. } => renovation_qualifies(player, trigger),
         CardEffect::CardEmptyTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::CardThresholdTrigger { .. } => trigger.site == EventKind::WorkerPlaced,
         CardEffect::EndGameScoreFromCard { .. } => false,
