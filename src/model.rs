@@ -3797,6 +3797,9 @@ impl Game {
         if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
             return Err("saved E151 game use differs from logged action replay".into());
         }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
+        }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
