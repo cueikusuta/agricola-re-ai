@@ -3598,8 +3598,7 @@ impl Game {
             return Err("saved B083 stack differs from logged action replay".into());
         }
         if (0..result.public.players.len()).any(|seat| {
-            result.public.card_storage(seat, "D124")
-                != replayed.public.card_storage(seat, "D124")
+            result.public.card_storage(seat, "D124") != replayed.public.card_storage(seat, "D124")
         }) {
             return Err("saved D124 storage differs from logged action replay".into());
         }
