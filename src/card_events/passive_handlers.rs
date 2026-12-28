@@ -81,7 +81,12 @@ pub(super) fn handle_prerequisite(
                         .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
                 })
                 .count();
-            occ_count >= usize::from(*min)
+            // D025 (MultiType) may cover the occupation role when the play
+            // validator accepted it (`play_cost::prerequisites_met_in_context`);
+            // this Replace-phase re-check must not reject an already committed
+            // play the validator allowed.
+            let d025_role = usize::from(p.played_cards.iter().any(|id| id == "D025"));
+            occ_count + d025_role >= usize::from(*min)
         }
         crate::cards::CardRequirement::MaximumOccupations(max) => {
             let occ_count = p

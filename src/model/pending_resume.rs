@@ -70,6 +70,61 @@ impl Game {
         result
     }
 
+    /// Queue the printed on-play bake pause for a minor oven played through a
+    /// granted or discounted improvement action (A095, E130). The child carries
+    /// the parent's post-work continuation with its resume cursor moved onto the
+    /// newly played card, exactly where the direct-purchase path pauses, so the
+    /// typed-grant check and the AfterCardPlay scan agree on the played card.
+    fn open_granted_on_play_bake(
+        &mut self,
+        parent: &crate::pending::PendingDecision,
+        owner: usize,
+        card_id: &str,
+        trigger_space: Space,
+    ) -> Result<(), String> {
+        let Some(card_index) = self.public.players[owner]
+            .played_cards
+            .iter()
+            .rposition(|id| id == card_id)
+        else {
+            return Ok(());
+        };
+        let Some(effect_count) = self
+            .card_set
+            .definition(card_id)
+            .map(|card| card.effects.len())
+        else {
+            return Ok(());
+        };
+        for effect_index in 0..effect_count {
+            let Some(mut decision) = crate::baking_capability::on_play_bake_offer(
+                &self.card_set,
+                &self.public.players[owner],
+                card_id,
+                trigger_space,
+                card_index,
+                effect_index,
+            ) else {
+                continue;
+            };
+            let mut continuation = parent.continuation.clone();
+            let crate::pending::Continuation::PostWork { resume, .. } = &mut continuation else {
+                return Err("on-play bake needs the parent post-work continuation".into());
+            };
+            resume.step = crate::pending::ChainStep::AfterCardPlay;
+            resume.phase = crate::card_events::TriggerPhase::After;
+            resume.after = crate::pending::ChainPosition { card_index, effect_index };
+            resume.space_applied = true;
+            decision.id = self.next_decision_id;
+            self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
+            decision.continuation = continuation;
+            decision.state_hash_before = self.state_hash();
+            self.pending = Some(decision);
+            return Ok(());
+        }
+        Ok(())
+    }
+
     /// Resolve the pending decision AND run its continuation (if any).
     /// This is the primary way to complete a paused action: the resolution
     /// is applied, then the stored continuation (e.g., finishing a work
@@ -4445,6 +4500,7 @@ impl Game {
                 PendingKind::MajorOrMinorImprovementAction {
                     source_card,
                     options,
+                    trigger_space,
                     ..
                 },
                 PendingResolution::MajorOrMinorImprovementAction { option },
@@ -4678,6 +4734,13 @@ impl Game {
                         result?;
                         if is_d096 {
                             self.queue_d096_next_improvement_offer(pending)?;
+                        } else {
+                            self.open_granted_on_play_bake(
+                                pending,
+                                pending.player,
+                                card_id,
+                                *trigger_space,
+                            )?;
                         }
                         Ok(())
                     }
@@ -4685,7 +4748,10 @@ impl Game {
             }
             (
                 PendingKind::DiscountedImprovementAction {
-                    options, discount, ..
+                    options,
+                    discount,
+                    trigger_space,
+                    ..
                 },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {
@@ -4896,7 +4962,14 @@ impl Game {
                             card_id,
                             num_players,
                         )
-                        .map_err(|e| e.to_string())
+                        .map_err(|e| e.to_string())?;
+                        self.open_granted_on_play_bake(
+                            pending,
+                            owner,
+                            card_id,
+                            *trigger_space,
+                        )?;
+                        Ok(())
                     }
                 }
             }

@@ -539,4 +539,257 @@ mod live_tests {
         assert!(matches!(step, Transition::Completed));
         assert_eq!(game.public.players[0].family, 3);
     }
+
+    /// Organic fixture for Issue #4152: E130 is dealt at setup and played at
+    /// Lessons, the extra room, clay and grain come from real board
+    /// placements, and the discounted Family Growth purchase of the dealt E064
+    /// opens the typed on-play bake that a real `Game::load_json` save/replay
+    /// keeps alive.
+    #[test]
+    fn e130_organic_discounted_minor_oven_replays_through_load_json() {
+        use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+        use crate::cards::card_set_for_game;
+        use crate::model::{Config, Game};
+        let set = card_set_for_game(2, true);
+        let mut hands: Vec<Vec<String>> = vec![
+            vec!["E130".to_owned(), "E064".to_owned()],
+            Vec::new(),
+        ];
+        for kind in [
+            crate::cards::CardKind::Occupation,
+            crate::cards::CardKind::MinorImprovement,
+        ] {
+            let mut remaining = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "E130" && card.id != "E064");
+            for hand in hands.iter_mut() {
+                let already = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                for _ in already..7 {
+                    hand.push(
+                        remaining
+                            .next()
+                            .expect("enough cards to deal seven of each kind")
+                            .id
+                            .clone(),
+                    );
+                }
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 130,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("the organic E130 game must set up");
+
+        let mut offer = None;
+        for _ in 0..200 {
+            assert!(
+                game.pending.is_none(),
+                "the scripted placements must not pause"
+            );
+            let seat = game.public.active_player;
+            let available = game.available_spaces();
+            if seat == 0 {
+                let owner = &game.public.players[0];
+                if available.contains(&Space::FamilyGrowthWithRoom)
+                    && owner.rooms() >= 3
+                    && owner.supply.clay >= 1
+                    && owner.supply.grain >= 1
+                    && owner.played_cards.iter().any(|id| id == "E130")
+                {
+                    let step = game
+                        .apply_with_decisions(Action {
+                            space: Space::FamilyGrowthWithRoom,
+                            detail: Detail::None,
+                        })
+                        .expect("the discounted family-growth placement must be legal");
+                    offer = Some(step);
+                    break;
+                }
+                if !game.public.players[0]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "E130")
+                    && available.contains(&Space::Lessons)
+                {
+                    game.apply(Action {
+                        space: Space::Lessons,
+                        detail: Detail::PlayOccupation {
+                            card_id: "E130".into(),
+                        },
+                    })
+                    .expect("E130 must play at Lessons");
+                    continue;
+                }
+                if game.public.players[0].supply.wood < 5 && available.contains(&Space::Forest) {
+                    game.apply(Action {
+                        space: Space::Forest,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+                if game.public.players[0].supply.reed < 2 && available.contains(&Space::ReedBank) {
+                    game.apply(Action {
+                        space: Space::ReedBank,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+                if game.public.players[0].rooms() < 3
+                    && game.public.players[0].supply.wood >= 5
+                    && game.public.players[0].supply.reed >= 2
+                    && available.contains(&Space::FarmExpansion)
+                {
+                    let cell = game.detail_hints(Space::FarmExpansion).room_cells[0];
+                    game.apply(Action {
+                        space: Space::FarmExpansion,
+                        detail: Detail::Build {
+                            rooms: vec![cell],
+                            stables: Vec::new(),
+                        },
+                    })
+                    .expect("the extra room must be buildable");
+                    continue;
+                }
+                if game.public.players[0].supply.grain == 0
+                    && available.contains(&Space::GrainSeeds)
+                {
+                    game.apply(Action {
+                        space: Space::GrainSeeds,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+                if game.public.players[0].supply.clay == 0 && available.contains(&Space::ClayPit) {
+                    game.apply(Action {
+                        space: Space::ClayPit,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+                if game.public.players[0].supply.food < 6
+                    && available.contains(&Space::DayLaborer)
+                {
+                    game.apply(Action {
+                        space: Space::DayLaborer,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                    continue;
+                }
+            }
+            let neutral = [
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::GrainSeeds,
+                Space::ReedBank,
+                Space::ClayPit,
+                Space::Forest,
+            ]
+            .into_iter()
+            .find(|space| available.contains(space))
+            .expect("a neutral placement remains");
+            game.apply(Action {
+                space: neutral,
+                detail: Detail::None,
+            })
+            .expect("the neutral placement must be legal");
+        }
+        let Transition::Paused(pending) = offer.expect("Family Growth with Room must be reached")
+        else {
+            panic!("the family-growth placement must pause for E130's discount");
+        };
+        let PendingKind::DiscountedImprovementAction {
+            source_card,
+            options,
+            ..
+        } = &pending.kind
+        else {
+            panic!(
+                "expected the E130 discounted improvement offer, got {:?}",
+                pending.kind
+            );
+        };
+        assert_eq!(source_card, "E130");
+        let position = options
+            .iter()
+            .position(|option| {
+                matches!(option, MajorOrMinorOption::Minor { card_id, .. } if card_id == "E064")
+            })
+            .expect("the dealt E064 must be offered with the discount");
+        let clay_before = game.public.players[0].supply.clay;
+        let step = game
+            .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+                option: Some(position),
+            })
+            .expect("the discounted minor oven play must resolve");
+        let Transition::Paused(pending) = step else {
+            panic!("E064 must open its on-play bake offer: {step:?}");
+        };
+        assert_eq!(pending.context["minor_oven_on_play"], true);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "E064"));
+        assert_eq!(
+            game.public.players[0].supply.clay,
+            clay_before - 1,
+            "E130's printed one-clay discount"
+        );
+
+        let saved = game.save_json().expect("save the paused bake offer");
+        let mut replay =
+            Game::load_json(&saved).expect("the canonical replay keeps the organic pause");
+        assert_eq!(replay.public, game.public);
+        let food_before = replay.public.players[0].supply.food;
+        let grain_before = replay.public.players[0].supply.grain;
+        replay
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                        grain: 1,
+                    }],
+                }),
+            })
+            .expect("the on-play bake must resolve after the canonical load");
+        assert_eq!(replay.public.players[0].supply.food, food_before + 3);
+        assert_eq!(replay.public.players[0].supply.grain, grain_before - 1);
+
+        let mut declined = Game::load_json(&saved).expect("reload for the decline path");
+        let food = declined.public.players[0].supply.food;
+        declined
+            .resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None })
+            .expect("declining the printed optional bake must resolve");
+        assert_eq!(declined.public.players[0].supply.food, food);
+
+        let mut wrong = Game::load_json(&saved).expect("reload for the forged quote");
+        assert!(
+            wrong
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(Detail::BakeWithSources {
+                        baking: vec![BakingSourceAllocation {
+                            source: BakingSource::Minor(MinorBakingSlot::IronOven),
+                            grain: 1,
+                        }],
+                    }),
+                })
+                .is_err(),
+            "an unowned minor slot cannot bake"
+        );
+    }
 }
