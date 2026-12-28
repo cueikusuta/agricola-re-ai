@@ -224,3 +224,4 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - incremental は CI の cold build では利得がなく、workspace crate キャッシュを有効化しない現行構成では効果がない。
 - 最速の opt-level 0 はテスト実行が支配的になり、CI 全体では不利。codegen-units の拡大もこのコードベースでは逆効果だった。
 - 結論: プロファイル設定の調整では lib compile 104s を実用上短縮できない。残る手段はテスト対象のビルド数削減またはクレート分割などの構造変更であり、単独の設定変更としては採用しない。
+- 2026-12-28 の shard 構成での再測定（#4191 実験、integration 1/2・2/2）: `ci-test` は build 132〜140s + run 34〜37s、`ci-test-unit` は build 60〜65s + run 114〜120s で、合計はほぼ同じ（+3〜10s）かわずかに悪化。統合テストは `ci-test` のままにする。unit ジョブは既に `ci-test-unit`（build 55〜84s + run 82〜97s）で、これ以上のプロファイル変更余地はない。一方 data-specs 経路（`scripts/run_spec_tests.py`）は対象テストが少なく実行時間の増加（60→112s）よりビルド短縮（261→93s）が勝つため `ci-test-unit` を採用した（#4190）。

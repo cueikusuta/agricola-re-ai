@@ -11,7 +11,7 @@
 
 | フェーズ | 秒 | 内容 |
 | --- | ---: | --- |
-| 統合テスト 5 ターゲットのビルド | 173 | `--test a006_storage_barn --test ch02_b_onplay_simple --test ch03_onplay_per_count --test ch07_animal_holding_contracts --test e078_sleight_of_hand_activation` |
+| 統合テスト 5 ターゲットのビルド | 173 | 変更前の実行は `a006_storage_barn`・`ch02_b_onplay_simple`・`ch03_onplay_per_count`・`ch07_animal_holding_contracts`・`e078_sleight_of_hand_activation` の 5 ターゲット。after の実行（#4183 以降）は `b048_forest_stone` が加わり 6 ターゲットになった |
 | 統合テストの実行 | 0.8 | 118 tests |
 | `--lib` ユニットテストのビルド | 270 | `cargo nextest run --lib` |
 | `--lib` ユニットテストの実行 | 81.4 | 4,558 tests |
@@ -31,7 +31,7 @@ Python 側（`scripts/validate_bga_card_specs.py` は Pipeline Gates と `bga-ca
 Rust 側:
 
 - `--lib` 4,558 件（うち spec 名を含むテスト 298 件、`const SPEC = include_str!(…/bga-card-specs/…)` 30 か所）: Rust の `CardDefinition`（cost / prerequisites / points / effects）と spec JSON の一致を assert
-- 統合テスト 5 ターゲット 118 件: ゲームプレイ実行に加え、spec JSON の値（eligibility・printed_points・cost parity など）を直接 assert
+- 統合テスト 5〜6 ターゲット（変更前 118 件、after 実行時 6 ターゲットで 154 件）: ゲームプレイ実行に加え、spec JSON の値（eligibility・printed_points・cost parity など）を直接 assert
 
 重複の切り分け:
 
@@ -45,7 +45,7 @@ Rust 側:
 | Rust の `CardDefinition` vs spec のゲームデータ | − | ○ |
 | ゲームプレイ挙動 | − | ○（統合・lib） |
 
-Python と完全に重複するのは「spec JSON の値をそのまま固定する assert」だけで、それらは 5 ファイルの統合テストと多数の per-card lib テストに散在する。**テスト本数を絞ってもビルド 443 秒は変わらないため、重複削除による費用対効果はほぼない。**
+Python と完全に重複するのは「spec JSON の値をそのまま固定する assert」だけで、それらは 6 ファイルの統合テストと多数の per-card lib テストに散在する。**テスト本数を絞ってもビルド 443 秒は変わらないため、重複削除による費用対効果はほぼない。**
 
 ## 縮小案と実測（2026-12-28）
 
@@ -57,17 +57,17 @@ Python と完全に重複するのは「spec JSON の値をそのまま固定す
 | #4183（1 回呼び出し・`ci-test`） | 261 秒 | 59.8 秒 | 322 秒 |
 | 1 回呼び出し・`ci-test-unit`（本 PR） | 93 秒 | 112.5 秒 | 207 秒 |
 
-- 1 回の呼び出しでは 5 つの統合テストターゲットと `--lib` がまとめてビルドされ、4,712 テスト（7 バイナリ）が 1 回のテスト実行になる。ビルドログの `Compiling agricola-re-ai` は 1 回だけなので、5 ターゲットを 1 バイナリに統合して削れるのはリンク時間だけであり、**ターゲット統合の削減効果はほぼない**。
+- 1 回の呼び出しでは 6 つの統合テストターゲット（`a006_storage_barn`・`b048_forest_stone`・`ch02_b_onplay_simple`・`ch03_onplay_per_count`・`ch07_animal_holding_contracts`・`e078_sleight_of_hand_activation`）と `--lib` がまとめてビルドされ、4,712 テスト（7 バイナリ）が 1 回のテスト実行になる。変更前の 527 秒の実行は 5 ターゲット（`b048_forest_stone` を除く）だったため、after は対象が 1 ターゲット多い。ビルドログの `Compiling agricola-re-ai` は 1 回だけなので、ターゲットを 1 バイナリに統合して削れるのはリンク時間だけであり、**ターゲット統合の削減効果はほぼない**。
 - `[features]`（`perf-count-alloc` はベンチ用）はこの経路のビルド条件に影響しない。
 - 最大の削減はプロファイル: `ci-test-unit`（opt-level 0、codegen-units 64）は実行が 59.8→112.5 秒に伸びるが、ビルドが 261→93 秒になる。`cargo test (unit)` ジョブと同じ狙い（`Cargo.toml` のコメント参照）。
-- 24h 換算（この経路は 48 実行・18,462 job 秒・平均 385 秒/回）: 527→207 秒（比率 0.393）で約 7,250 job 秒/日、**削減は約 11,200 job 秒（3.1 job 時間）/日** 見込み。#4183 分（322 秒、比率 0.611）だけでも約 7,200 job 秒/日。
+- 24h 換算は同一ランナーでの独立反復ではなく、step 実測の比率（527→207 秒、0.393）を 24h の実測合計 18,462 job 秒に当てた試算: 約 7,250 job 秒/日になり、**削減は約 11,200 job 秒（3.1 job 時間）/日** の見込み（日々の所要変動を含まない）。#4183 分（322 秒、比率 0.611）だけでも約 7,200 job 秒/日。
 
 その他の案（採用せず）:
 
 | 案 | 削減/回 | 評価 |
 | --- | ---: | --- |
 | `--lib` を落とす | 351 秒 (66.6%) | Rust 定義 vs spec の一致が PR で走らなくなる。`tests/test_ci_data_specs_unit_tests.py` の回帰契約（#3681→#3690 の main 失敗）に反するため不可 |
-| 統合テスト 5 ターゲットを落とす | 174 秒 (33.0%) | ゲームプレイ・spec parity が PR で走らなくなるため不可 |
+| 統合テスト（5〜6 ターゲット）を落とす | 174 秒 (33.0%) | ゲームプレイ・spec parity が PR で走らなくなるため不可 |
 
 ## 本 PR の変更
 
