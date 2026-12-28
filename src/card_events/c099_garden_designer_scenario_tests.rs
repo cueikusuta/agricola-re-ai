@@ -215,7 +215,6 @@ fn c099_resolution(placements: &BTreeMap<usize, u32>) -> PendingResolution {
     }
 }
 
-
 #[test]
 fn c099_final_harvest_placement_scores_each_field_once() {
     let mut game = c099_dealt_game(0, false);
@@ -247,3 +246,9 @@ fn c099_final_harvest_placement_scores_each_field_once() {
     assert_eq!(again.scores[0], standings.scores[0]);
 }
 
+pub(crate) fn c099_web_final_worker(owner: usize) -> (Game, crate::engine::Action) {
+    let mut game = c099_dealt_game(owner, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    (game, last)
+}
