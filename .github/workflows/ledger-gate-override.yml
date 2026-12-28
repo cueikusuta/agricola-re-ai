@@ -21,17 +21,18 @@ permissions:
   checks: write
 
 concurrency:
-  group: ledger-gate-override-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: ledger-premerge-gate-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: true
 
 jobs:
   ledger-gate-override:
     name: Ledger override check
     if: >-
-      (github.event_name == 'pull_request' && github.event.label.name == 'ledger-sync:override')
-      || (github.event_name == 'issue_comment'
-          && github.event.issue.pull_request != null
-          && contains(github.event.issue.labels.*.name, 'ledger-sync:override'))
+      vars.LEDGER_PRE_MERGE_REQUIRED == 'true'
+      && ((github.event_name == 'pull_request' && github.event.label.name == 'ledger-sync:override')
+          || (github.event_name == 'issue_comment'
+              && github.event.issue.pull_request != null
+              && contains(github.event.issue.labels.*.name, 'ledger-sync:override')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -74,7 +75,7 @@ jobs:
           BASE_SHA: ${{ steps.identity.outputs.base_sha }}
           BASE_REF: ${{ steps.identity.outputs.base_ref }}
           LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
-          LEDGER_GATE_MODE: ${{ vars.LEDGER_PRE_MERGE_REQUIRED == 'true' && 'required' || 'report' }}
+          LEDGER_GATE_MODE: required
         run: |
           set -uo pipefail
           : > "$RUNNER_TEMP/ledger-pr-body.md"
@@ -104,4 +105,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
             --rc "$rc" \
+            --head-sha "$HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --base-ref "$BASE_REF" \
             --summary "$GITHUB_STEP_SUMMARY"

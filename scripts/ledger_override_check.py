@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Publish an override-triggered gate evaluation as the required check run.
 
-`ledger-gate-override.yml` runs the same scope and gate evaluation as the
-required `Ledger pre-merge gate` workflow on override label/comment events.
-This helper publishes the real gate exit code to the PR head SHA through the
-Checks API under the required check name. Only clean (rc=0) or valid-override
-(rc=3) gate results become success; any error, stale base, or drift result
-becomes failure.
+`ledger-gate-override.yml` runs the same scope and required-mode gate
+evaluation as the required `Ledger pre-merge gate` workflow on override
+label/comment events. This helper verifies that the PR head, base SHA, and
+current base ref still match the evaluated identity, then publishes the real
+gate exit code to that exact head SHA through the Checks API under the
+required check name. Only clean (rc=0) or valid-override (rc=3) gate results
+become success; errors, stale bases, and drift become failure. A head/base
+mismatch or unknown identity aborts without publishing a success to another
+SHA.
 """
 
 from __future__ import annotations
@@ -14,7 +17,6 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-import sys
 
 CHECK_NAME = "Ledger pre-merge gate"
 
@@ -57,13 +59,49 @@ def create_check_run(repo: str, head_sha: str, rc: int, summary: str) -> None:
     )
 
 
-def publish(repo: str, pr: int, rc: int, summary: str) -> dict:
-    pr_view = _gh_json("pr", "view", str(pr), "--repo", repo, "--json", "headRefOid")
-    head_sha = pr_view.get("headRefOid")
-    if not isinstance(head_sha, str) or not head_sha:
-        raise SystemExit("missing PR head sha")
+def verify_identity(
+    repo: str, pr: int, head_sha: str, base_sha: str, base_ref: str
+) -> None:
+    if not head_sha or not base_sha or not base_ref:
+        raise SystemExit("missing evaluated PR identity")
+    pr_view = _gh_json(
+        "pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,baseRefOid,baseRefName"
+    )
+    if not isinstance(pr_view, dict):
+        raise SystemExit("unexpected PR view payload")
+    if (
+        pr_view.get("headRefOid") != head_sha
+        or pr_view.get("baseRefOid") != base_sha
+        or pr_view.get("baseRefName") != base_ref
+    ):
+        raise SystemExit(
+            "PR head/base changed since evaluation; refusing to publish a stale check"
+        )
+    current_base = _gh_json("api", f"repos/{repo}/git/ref/heads/{base_ref}")
+    object_info = current_base.get("object") if isinstance(current_base, dict) else None
+    if not isinstance(object_info, dict) or object_info.get("sha") != base_sha:
+        raise SystemExit(
+            "base branch advanced since evaluation; refusing to publish a stale check"
+        )
+
+
+def publish(
+    repo: str,
+    pr: int,
+    rc: int,
+    summary: str,
+    head_sha: str,
+    base_sha: str,
+    base_ref: str,
+) -> dict:
+    verify_identity(repo, pr, head_sha, base_sha, base_ref)
     create_check_run(repo, head_sha, rc, summary)
-    return {"action": conclusion_for_rc(rc), "head_sha": head_sha, "rc": rc}
+    return {
+        "action": conclusion_for_rc(rc),
+        "head_sha": head_sha,
+        "base_sha": base_sha,
+        "rc": rc,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,6 +109,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", type=int, required=True)
     parser.add_argument("--rc", type=int, required=True)
+    parser.add_argument("--head-sha", required=True)
+    parser.add_argument("--base-sha", required=True)
+    parser.add_argument("--base-ref", required=True)
     parser.add_argument("--summary", required=True)
     args = parser.parse_args(argv)
     summary = ""
@@ -79,9 +120,18 @@ def main(argv: list[str] | None = None) -> int:
             summary = handle.read()[-4000:]
     except OSError:
         summary = f"Ledger gate rc={args.rc}"
-    result = publish(args.repo, args.pr, args.rc, summary)
+    result = publish(
+        args.repo,
+        args.pr,
+        args.rc,
+        summary,
+        args.head_sha,
+        args.base_sha,
+        args.base_ref,
+    )
     print(
-        f"LEDGER_OVERRIDE_CHECK action={result['action']} rc={args.rc} head_sha={result['head_sha']}"
+        f"LEDGER_OVERRIDE_CHECK action={result['action']} rc={args.rc} "
+        f"head_sha={result['head_sha']} base_sha={result['base_sha']}"
     )
     return 0
 
