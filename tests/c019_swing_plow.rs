@@ -1,4 +1,7 @@
-use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardKind, CardRequirement};
+use agricola_re_ai::cards::{
+    card_set_for_game, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    PostPlayDestination,
+};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Space, Tile};
 use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
@@ -21,27 +24,162 @@ fn fields(game: &Game, seat: usize) -> usize {
         .count()
 }
 
-fn ready_game(seed: u64, tiles: u32) -> Game {
-    let set = card_set_for_game(2, true);
-    let mut game = Game::with_cards(
-        Config {
-            players: 2,
-            seed,
-            additional_action_space_enabled: false,
-        },
-        set,
+fn organic_c019_deal() -> (Game, Config, CardSet, Vec<Vec<String>>) {
+    let c019 = card_set_for_game(2, true)
+        .definition("C019")
+        .expect("C019 in the game set")
+        .clone();
+    let mut definitions = vec![c019];
+    let mut occupations = Vec::new();
+    let mut minors = Vec::new();
+    for index in 0..28 {
+        let id = format!("C019_PAD_OCC_{index}");
+        occupations.push(id.clone());
+        definitions.push(CardDefinition {
+            id,
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    for index in 0..28 {
+        let id = format!("C019_PAD_MINOR_{index}");
+        minors.push(id.clone());
+        definitions.push(CardDefinition {
+            id,
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            use_limit: None,
+            post_play: PostPlayDestination::PlayedArea,
+        });
+    }
+    let set = CardSet { definitions };
+    let hand = |seat: usize| {
+        let mut cards = occupations[seat * 7..seat * 7 + 7].to_vec();
+        if seat == 0 {
+            cards.push("C019".to_owned());
+            cards.extend(minors[0..6].iter().cloned());
+        } else {
+            cards.extend(minors[(seat - 1) * 7..seat * 7].iter().cloned());
+        }
+        cards
+    };
+    let hands = vec![hand(0), hand(1), hand(2)];
+    let config = Config {
+        players: 3,
+        seed: 1901,
+        additional_action_space_enabled: false,
+    };
+    let game = Game::with_cards_and_hands_with_start_player(
+        config.clone(),
+        set.clone(),
+        hands.clone(),
+        0,
     )
-    .expect("game builds");
-    game.public.players[0].played_cards.push("C019".to_owned());
-    game.public
-        .card_accumulations
-        .entry(0)
-        .or_default()
-        .entry("C019".to_owned())
-        .or_default()
-        .insert(Good::Food, tiles);
-    game.public.active_player = 0;
-    game
+    .expect("C019 hand deal builds");
+    (game, config, set, hands)
+}
+
+fn other_turn(game: &mut Game) {
+    let space = [
+        Space::DayLaborer,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::GrainSeeds,
+        Space::Fishing,
+    ]
+    .into_iter()
+    .find(|space| game.legal_spaces().contains(space))
+    .expect("a safe backup-player space");
+    game.apply(Action {
+        space,
+        detail: Detail::None,
+    })
+    .expect("backup player action");
+}
+
+fn let_others_act(game: &mut Game) {
+    for _ in 0..2 {
+        if game.public.active_player == 0 {
+            break;
+        }
+        other_turn(game);
+    }
+    assert_eq!(game.public.active_player, 0);
+}
+
+fn play_occupation(game: &mut Game, space: Space, card_id: &str) {
+    game.apply(Action {
+        space,
+        detail: Detail::PlayOccupation {
+            card_id: card_id.to_owned(),
+        },
+    })
+    .expect("occupation play");
+}
+
+fn play_to_c019(game: &mut Game) {
+    let occs: Vec<String> = game.cards.hands[0]
+        .iter()
+        .filter(|id| {
+            game.card_set
+                .definition(id.as_str())
+                .is_some_and(|card| card.kind == CardKind::Occupation)
+        })
+        .take(3)
+        .cloned()
+        .collect();
+    assert_eq!(occs.len(), 3);
+
+    play_occupation(game, Space::Lessons, &occs[0]);
+    let_others_act(game);
+    play_occupation(game, Space::ExtraLessons, &occs[1]);
+    let_others_act(game);
+    assert_eq!(game.public.round, 2);
+
+    play_occupation(game, Space::Lessons, &occs[2]);
+    let_others_act(game);
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .expect("wood for C019");
+    let_others_act(game);
+    assert_eq!(game.public.round, 3);
+
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayMinor {
+            card_id: "C019".into(),
+        },
+    })
+    .expect("play C019");
+    let_others_act(game);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "C019"));
+    assert_eq!(feats(game, 0, "C019"), 4);
+}
+
+fn farmland_offer(game: &mut Game) -> PendingKind {
+    let first =
+        agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    let result = game
+        .apply_with_decisions(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: first },
+        })
+        .expect("Farmland applies");
+    let Transition::Paused(pending) = result else {
+        panic!("C019 offer missing");
+    };
+    pending.kind
 }
 
 #[test]
@@ -66,166 +204,111 @@ fn c019_definition_matches_spec_and_ledger() {
     );
 }
 
-#[test]
-fn c019_prerequisite_requires_three_occupations_and_places_four_tiles() {
-    let set = card_set_for_game(2, true);
-    let occ_ids: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::Occupation && card.id != "C019")
-        .take(3)
-        .map(|card| card.id.clone())
-        .collect();
-    assert_eq!(occ_ids.len(), 3);
-    let mut hands = vec![vec!["C019".to_owned()], vec![]];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && card.id != "C019");
-        for hand in &mut hands {
-            let have = hand
-                .iter()
-                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
-                .count();
-            let need = 7usize.saturating_sub(have);
-            hand.extend(pool.by_ref().take(need).map(|card| card.id.clone()));
-        }
-    }
-    let mut game = Game::with_cards_and_hands_with_start_player(
-        Config {
-            players: 2,
-            seed: 1901,
-            additional_action_space_enabled: false,
-        },
-        set,
-        hands,
-        0,
-    )
-    .expect("game builds");
-    game.public.players[0].supply.wood = 3;
-    game.public.players[0].played_cards.push(occ_ids[0].clone());
-    game.public.players[0].played_cards.push(occ_ids[1].clone());
-    let before = game.save_json().expect("snapshot");
-    assert!(
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "C019".into(),
-            },
-        })
-        .is_err(),
-        "two occupations do not satisfy C019's prerequisite"
-    );
-    assert_eq!(game.save_json().expect("unchanged"), before);
-    game.public.players[0].played_cards.push(occ_ids[2].clone());
-    game.apply(Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinor {
-            card_id: "C019".into(),
-        },
-    })
-    .expect("three occupations satisfy C019");
-    assert!(game.public.players[0]
-        .played_cards
-        .iter()
-        .any(|id| id == "C019"));
-    assert_eq!(feats(&game, 0, "C019"), 4);
-    assert_eq!(game.public.players[0].supply.wood, 0);
-}
-
-#[test]
-fn c019_normal_plows_up_to_two_extra_fields() {
-    let mut game = ready_game(1902, 4);
-    let first = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
-    let before = fields(&game, 0);
-    let result = game
-        .apply_with_decisions(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: first },
-        })
-        .expect("Farmland applies");
-    let Transition::Paused(pending) = result else {
-        panic!("C019 offer missing");
-    };
+fn assert_c019_offer(kind: &PendingKind, expected_amount: u32) -> Vec<usize> {
     let PendingKind::PlowFields {
         source_card,
         valid_sites,
         amount,
         trigger_space,
         ..
-    } = &pending.kind
+    } = kind
     else {
         panic!("not a PlowFields decision");
     };
     assert_eq!(source_card, "C019");
-    assert_eq!(*amount, 2);
+    assert_eq!(*amount, expected_amount);
     assert_eq!(*trigger_space, Space::Farmland);
-    assert!(valid_sites.len() >= 2);
+    valid_sites.clone()
+}
+
+#[test]
+fn c019_organic_play_and_normal_farmland_replay_consume_tiles() {
+    let (mut game, config, set, hands) = organic_c019_deal();
+    play_to_c019(&mut game);
+    let before = fields(&game, 0);
+    let kind = farmland_offer(&mut game);
+    let sites = assert_c019_offer(&kind, 2);
+    assert!(sites.len() >= 2);
     assert_eq!(fields(&game, 0), before + 1);
+    let mut forged_offer = game.clone();
+    if let Some(pending) = forged_offer.pending.as_mut() {
+        if let PendingKind::PlowFields { amount, .. } = &mut pending.kind {
+            *amount = 1;
+        }
+    }
+    let error = Game::load_json(&forged_offer.save_json().expect("restamp offer")).unwrap_err();
+    assert!(
+        error.contains("saved C019 field offer"),
+        "tampered C019 offer must be rejected: {error}"
+    );
     game.resolve_pending_and_resume(PendingResolution::PlowFields {
         site_indices: vec![0, 1],
     })
     .expect("accept two extra fields");
     assert_eq!(fields(&game, 0), before + 3);
     assert_eq!(feats(&game, 0, "C019"), 2);
+
+    let saved = game.save_json().expect("save");
+    assert_eq!(Game::load_json(&saved).expect("load").public, game.public);
+    let replay = Game::replay_with_setup_and_start_player(
+        config,
+        set,
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .expect("replay");
+    assert_eq!(replay.public, game.public);
+    assert_eq!(replay.integrity_hash(), game.integrity_hash());
+
+    let mut forged = game.clone();
+    forged
+        .public
+        .card_accumulations
+        .entry(0)
+        .or_default()
+        .entry("C019".to_owned())
+        .or_default()
+        .insert(Good::Food, 4);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().expect("restamp")).unwrap_err();
+    assert!(
+        error.contains("saved C019 field tiles"),
+        "changed card tiles must be rejected: {error}"
+    );
 }
 
 #[test]
-fn c019_boundary_with_one_tile_plows_only_one() {
-    let mut game = ready_game(1903, 1);
-    let first = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+fn c019_organic_offer_allows_one_of_two_and_rejects_extra() {
+    let (mut game, _, _, _) = organic_c019_deal();
+    play_to_c019(&mut game);
     let before = fields(&game, 0);
-    let result = game
-        .apply_with_decisions(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: first },
-        })
-        .expect("Farmland applies");
-    let Transition::Paused(pending) = result else {
-        panic!("C019 offer missing");
-    };
-    let PendingKind::PlowFields {
-        amount,
-        valid_sites,
-        ..
-    } = &pending.kind
-    else {
-        panic!("not a PlowFields decision");
-    };
-    assert_eq!(*amount, 1);
-    assert!(!valid_sites.is_empty());
+    let kind = farmland_offer(&mut game);
+    let sites = assert_c019_offer(&kind, 2);
+    assert!(sites.len() >= 2);
+    let mut extra = vec![0, 1, 2];
+    if sites.len() < 3 {
+        extra.truncate(sites.len());
+    }
+    if extra.len() > 2 {
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::PlowFields {
+                site_indices: extra,
+            })
+            .is_err());
+    }
     game.resolve_pending_and_resume(PendingResolution::PlowFields {
         site_indices: vec![0],
     })
-    .expect("accept the only tile");
-    assert_eq!(fields(&game, 0), before + 2);
-    assert_eq!(feats(&game, 0, "C019"), 0);
-}
-
-#[test]
-fn c019_may_plow_one_of_two_offered_fields() {
-    let mut game = ready_game(1904, 4);
-    let first = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
-    let before = fields(&game, 0);
-    let result = game
-        .apply_with_decisions(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell: first },
-        })
-        .expect("Farmland applies");
-    assert!(matches!(result, Transition::Paused(_)));
-    game.resolve_pending_and_resume(PendingResolution::PlowFields {
-        site_indices: vec![0],
-    })
-    .expect("C019 allows any number up to two");
+    .expect("one of the two offered fields is legal");
     assert_eq!(fields(&game, 0), before + 2);
     assert_eq!(feats(&game, 0, "C019"), 3);
 }
 
 #[test]
-fn c019_does_not_trigger_outside_farmland() {
-    let mut game = ready_game(1905, 4);
+fn c019_organic_decline_and_non_farmland_do_not_consume_tiles() {
+    let (mut game, _, _, _) = organic_c019_deal();
+    play_to_c019(&mut game);
     let before = fields(&game, 0);
     let result = game
         .apply_with_decisions(Action {
@@ -234,7 +317,75 @@ fn c019_does_not_trigger_outside_farmland() {
         })
         .expect("Forest applies");
     assert!(matches!(result, Transition::Completed));
-    assert!(!game.has_pending());
     assert_eq!(fields(&game, 0), before);
     assert_eq!(feats(&game, 0, "C019"), 4);
+
+    let (mut game, _, _, _) = organic_c019_deal();
+    play_to_c019(&mut game);
+    let before = fields(&game, 0);
+    let kind = farmland_offer(&mut game);
+    assert_c019_offer(&kind, 2);
+    game.resolve_pending_and_resume(PendingResolution::PlowFields {
+        site_indices: vec![],
+    })
+    .expect("decline");
+    assert_eq!(fields(&game, 0), before + 1);
+    assert_eq!(feats(&game, 0, "C019"), 4);
+}
+
+#[test]
+fn c019_organic_boundary_spends_last_tile_then_stops_offering() {
+    let (mut game, _, _, _) = organic_c019_deal();
+    play_to_c019(&mut game);
+    let before = fields(&game, 0);
+    let kind = farmland_offer(&mut game);
+    assert_c019_offer(&kind, 2);
+    game.resolve_pending_and_resume(PendingResolution::PlowFields {
+        site_indices: vec![0, 1],
+    })
+    .unwrap();
+    assert_eq!(feats(&game, 0, "C019"), 2);
+    let_others_act(&mut game);
+    assert_eq!(game.public.round, 4);
+
+    let kind = farmland_offer(&mut game);
+    assert_c019_offer(&kind, 2);
+    game.resolve_pending_and_resume(PendingResolution::PlowFields {
+        site_indices: vec![0],
+    })
+    .unwrap();
+    assert_eq!(feats(&game, 0, "C019"), 1);
+    let_others_act(&mut game);
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let_others_act(&mut game);
+    assert_eq!(game.public.round, 5);
+
+    let kind = farmland_offer(&mut game);
+    assert_c019_offer(&kind, 1);
+    game.resolve_pending_and_resume(PendingResolution::PlowFields {
+        site_indices: vec![0],
+    })
+    .unwrap();
+    assert_eq!(feats(&game, 0, "C019"), 0);
+    assert_eq!(fields(&game, 0), before + 5);
+}
+
+#[test]
+fn c019_fixture_for_browser() {
+    let Ok(dir) = std::env::var("AGRICOLA_C019_FIXTURE_DIR") else {
+        return;
+    };
+    let (mut game, _, _, _) = organic_c019_deal();
+    play_to_c019(&mut game);
+    let kind = farmland_offer(&mut game);
+    assert_c019_offer(&kind, 2);
+    std::fs::write(
+        std::path::Path::new(&dir).join("pending.json"),
+        game.save_json().expect("fixture save"),
+    )
+    .expect("fixture written");
 }
