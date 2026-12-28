@@ -606,8 +606,8 @@ mod tests {
         let clay_before = game.public.players[1].supply.clay;
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 14 });
-        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         assert_eq!(game.public.players[1].farm_fields(), 5);
+        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         assert_eq!(
             game.public.players[1].supply.clay,
             clay_before + 4,
