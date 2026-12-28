@@ -3606,6 +3606,9 @@ impl Game {
         if counters_differ("E027") {
             return Err("saved E027 food reserve differs from logged action replay".into());
         }
+        if result.public.card_uses.get("E022") != replayed.public.card_uses.get("E022") {
+            return Err("saved E022 round use differs from logged action replay".into());
+        }
         if counters_differ("E022") {
             return Err("saved E022 food reserve differs from logged action replay".into());
         }
