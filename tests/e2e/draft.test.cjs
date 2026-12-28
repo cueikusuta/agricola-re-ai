@@ -86,7 +86,7 @@ async function playToCompletion(page, guard = 40) {
   for (let step = 0; step < guard; step += 1) {
     const complete = await page.evaluate(() => Boolean(state && state.draft && state.draft.complete));
     if (complete) return;
-    const choosing = await page.evaluate(() => state.draft.phase === "choosing");
+    const choosing = await page.evaluate(() => state?.draft?.phase === "choosing");
     if (choosing) {
       const occ = page.locator('#draftOffered button[data-kind="occupation"]:not([disabled])');
       const minor = page.locator('#draftOffered button[data-kind="minor"]:not([disabled])');
