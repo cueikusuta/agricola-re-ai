@@ -4315,6 +4315,16 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// E105 開拓者 (Pioneer): on play, gain `bonus_amount` of `bonus_good`
+    /// from the general supply, then the owner chooses one of `options`
+    /// (a building resource in the printed text). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayChoiceAndBonusGain {
+        options: Vec<ChoiceGainOption>,
+        bonus_good: Good,
+        bonus_amount: u32,
+    },
 }
 
 impl CardEffect {
