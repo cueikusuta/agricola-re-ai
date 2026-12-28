@@ -13680,9 +13680,10 @@ fn e148_web_game() -> Game {
         vec!["C138".to_owned()],
     ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|card| {
-            !["E148", "C138"].contains(&card.id.as_str())
-        });
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| !["E148", "C138"].contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if kind == CardKind::Occupation && (seat == 0 || seat == 3) {
                 6
