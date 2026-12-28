@@ -39,6 +39,7 @@ jobs:
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
+      stale: ${{ steps.pr_head_stability.outputs.stale || 'false' }}
     steps:
       # main の 30 分バッチ: main は schedule だけで起動する。直近の「完了した」
       # schedule run が同じ HEAD で success のときだけ重いジョブを省略する。
@@ -165,12 +166,13 @@ jobs:
       # 2-3 runners (split/split3) or fall back to 1 runner (single; only when
       # fewer than 2 slots are free, because single compiles lib(test) at
       # opt-level 1 and takes 430-500s vs ~240s for split).
-      - name: Checkout adaptive planner script
-        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
+      - name: Checkout CI helper scripts
+        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' || steps.special.outputs.data_specs == 'true') }}
         uses: actions/checkout@v6
         with:
           sparse-checkout: |
             scripts/ci_adaptive_shards.py
+            scripts/ci_pr_head_stability.py
           sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
@@ -181,11 +183,22 @@ jobs:
           CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
           CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
         run: python3 scripts/ci_adaptive_shards.py plan-build
+      - name: Wait for a stable PR head before starting heavy jobs
+        id: pr_head_stability
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' && (steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' || steps.special.outputs.data_specs == 'true') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/ci_pr_head_stability.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr-number "${{ github.event.pull_request.number }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --delay 30
 
   lint:
     name: rustfmt & clippy
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.stale != 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -241,7 +254,7 @@ jobs:
   test:
     name: cargo test
     needs: [changes, lint]
-    if: ${{ always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
+    if: ${{ always() && needs.changes.outputs.stale != 'true' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ((needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -305,7 +318,7 @@ jobs:
   test-unit:
     name: cargo test (unit)
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.stale != 'true' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -351,7 +364,7 @@ jobs:
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.stale != 'true' && needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -416,7 +429,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: [changes, lint]
-    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.runtime == 'true' }}
+    if: ${{ needs.lint.result == 'success' && needs.changes.outputs.stale != 'true' && needs.changes.outputs.runtime == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -490,7 +503,7 @@ jobs:
 
   gate:
     name: CI required
-    if: ${{ always() }}
+    if: ${{ always() && needs.changes.outputs.stale != 'true' }}
     needs: [changes, lint, test, test-unit, test-integration, benchmark]
     runs-on: ubuntu-24.04
     env:
