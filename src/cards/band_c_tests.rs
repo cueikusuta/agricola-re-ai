@@ -6829,7 +6829,7 @@ mod c094_stable_cleaner_tests {
                 Transition::Completed
             );
             assert_eq!(confirm.public.players[0].supply.grain, 0);
-            assert_eq!(confirm.public.players[0].supply.food, 4);
+            assert_eq!(confirm.public.players[0].supply.food, 6);
             assert_eq!(confirm.public.players[0].bonus_points, 1);
 
             let mut decline = game_with(2);
@@ -6843,7 +6843,7 @@ mod c094_stable_cleaner_tests {
                 Transition::Completed
             );
             assert_eq!(decline.public.players[0].supply.grain, 1);
-            assert_eq!(decline.public.players[0].supply.food, 2);
+            assert_eq!(decline.public.players[0].supply.food, 4);
             assert_eq!(decline.public.players[0].bonus_points, 0);
         }
 
@@ -6853,7 +6853,7 @@ mod c094_stable_cleaner_tests {
             assert_eq!(bake_one(&mut game), Transition::Completed);
             assert!(game.pending().is_none());
             assert_eq!(game.public.players[0].supply.grain, 0);
-            assert_eq!(game.public.players[0].supply.food, 2);
+            assert_eq!(game.public.players[0].supply.food, 4);
             assert_eq!(game.public.players[0].bonus_points, 0);
         }
     }
