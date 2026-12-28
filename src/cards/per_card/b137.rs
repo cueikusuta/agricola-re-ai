@@ -124,8 +124,8 @@ mod tests {
         all_per_card_definitions, card_set_for_game, default_registry, CardEffect, CardKind,
         CardRequirement, CardSet, PostPlayDestination,
     };
-    use crate::engine::{Action, AnimalPlan};
-    use crate::model::{Animal, Config, Detail, Game, Good, Player, Space};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, Good, Player, Space};
     use crate::pending::{PendingKind, PendingResolution};
 
     /// Build a three-player game whose seat 0 hand contains B137 as the first
@@ -141,9 +141,14 @@ mod tests {
             .collect();
         let mut hands = vec![vec![CARD_ID.to_owned()], vec![], vec![]];
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let mut pool = occupations.iter().filter(|id| !hand.contains(id));
             let take = if seat == 0 { 6 } else { 7 };
-            hand.extend(pool.by_ref().take(take).cloned());
+            let dealt: Vec<String> = occupations
+                .iter()
+                .filter(|id| !hand.contains(*id))
+                .take(take)
+                .cloned()
+                .collect();
+            hand.extend(dealt);
         }
         Game::with_cards_and_hands_with_start_player(
             Config {
@@ -180,7 +185,7 @@ mod tests {
     fn play_b137(game: &mut Game) {
         advance_to(game, 1);
         assert_eq!(game.public.active_player, 0);
-        assert!(game.cards.hands[0].iter().any(|id| id == CARD_ID));
+        assert!(game.cards.hands[0].iter().any(|id| id.as_str() == CARD_ID));
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -268,7 +273,7 @@ mod tests {
         assert!(game.public.players[0]
             .played_cards
             .iter()
-            .any(|id| id == CARD_ID));
+            .any(|id| id.as_str() == CARD_ID));
         assert_eq!(tokens_on_card(&game, CARD_ID).len(), 4);
 
         // A non-matching space never touches the card.

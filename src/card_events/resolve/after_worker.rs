@@ -861,7 +861,7 @@ fn handle_after_worker_take_card_stack_token(
         }
         let removed = stack.remove(token, 1)?;
         if stack.is_empty() {
-            registry.remove(&key);
+            let _ = registry.remove(&key);
         }
         removed
     };
