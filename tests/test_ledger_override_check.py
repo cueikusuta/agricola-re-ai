@@ -34,33 +34,36 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(result["head_sha"], HEAD)
         create.assert_called_once_with("o/r", HEAD, 3, "summary")
 
-    def test_publish_refuses_to_copy_success_to_a_new_head(self):
+    def test_publish_records_failure_on_evaluated_head_when_head_changed(self):
         view, ref = self._identity(headRefOid=NEW_HEAD)
         with mock.patch.object(
             module, "_gh_json", side_effect=[view, ref]
         ), mock.patch.object(module, "create_check_run") as create:
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(module.IdentityError):
                 module.publish("o/r", 7, 0, "summary", HEAD, BASE, "main")
-        create.assert_not_called()
+        create.assert_called_once()
+        self.assertEqual(create.call_args.args[1], HEAD)
+        self.assertEqual(create.call_args.args[2], 2)
 
-    def test_publish_refuses_when_base_advanced(self):
+    def test_publish_records_failure_when_base_advanced(self):
         view, ref = self._identity()
         ref = {"object": {"sha": NEW_HEAD}}
         with mock.patch.object(
             module, "_gh_json", side_effect=[view, ref]
         ), mock.patch.object(module, "create_check_run") as create:
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(module.IdentityError):
                 module.publish("o/r", 7, 0, "summary", HEAD, BASE, "main")
-        create.assert_not_called()
+        create.assert_called_once()
+        self.assertEqual(create.call_args.args[2], 2)
 
-    def test_publish_refuses_unknown_identity_or_api_error(self):
-        for side_effect in ([{}, RuntimeError("api")],):
-            with self.subTest(side_effect=side_effect):
-                with mock.patch.object(module, "_gh_json", side_effect=side_effect):
-                    with mock.patch.object(module, "create_check_run") as create:
-                        with self.assertRaises((SystemExit, RuntimeError)):
-                            module.publish("o/r", 7, 0, "summary", HEAD, BASE, "main")
-                    create.assert_not_called()
+    def test_publish_fails_closed_on_api_error_without_success(self):
+        with mock.patch.object(module, "_gh_json", side_effect=RuntimeError("api")), mock.patch.object(
+            module, "create_check_run"
+        ) as create:
+            with self.assertRaises(RuntimeError):
+                module.publish("o/r", 7, 0, "summary", HEAD, BASE, "main")
+        create.assert_called_once()
+        self.assertEqual(create.call_args.args[2], 2)
 
     def test_workflow_runs_real_gate_and_publishes_rc(self):
         root = Path(__file__).resolve().parents[1]
@@ -76,8 +79,11 @@ class PublishTests(unittest.TestCase):
         self.assertIn("rc=0\n          python3 scripts/ledger_pr_scope.py", text)
         self.assertIn("LEDGER_GATE_MODE: required", text)
         self.assertIn("vars.LEDGER_PRE_MERGE_REQUIRED == 'true'", text)
+        self.assertIn("marker_rc", text)
         self.assertIn("checks: write", text)
         self.assertIn("types: [labeled, unlabeled]", text)
+        self.assertIn("    concurrency:", text)
+        self.assertNotIn("\nconcurrency:", text)
         self.assertIn(
             "group: ledger-premerge-gate-${{ github.event.pull_request.number || github.event.issue.number }}",
             text,

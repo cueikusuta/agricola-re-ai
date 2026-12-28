@@ -21,6 +21,10 @@ import subprocess
 CHECK_NAME = "Ledger pre-merge gate"
 
 
+class IdentityError(RuntimeError):
+    pass
+
+
 def conclusion_for_rc(rc: int) -> str:
     return "success" if rc in (0, 3) else "failure"
 
@@ -48,7 +52,7 @@ def create_check_run(repo: str, head_sha: str, rc: int, summary: str) -> None:
         "conclusion": conclusion_for_rc(rc),
         "output": {
             "title": title_for_rc(rc),
-            "summary": summary or f"Ledger gate rc={rc}",
+            "summary": (summary or f"Ledger gate rc={rc}") + f"\n\ngate_rc={rc}",
         },
     }
     subprocess.run(
@@ -63,24 +67,24 @@ def verify_identity(
     repo: str, pr: int, head_sha: str, base_sha: str, base_ref: str
 ) -> None:
     if not head_sha or not base_sha or not base_ref:
-        raise SystemExit("missing evaluated PR identity")
+        raise IdentityError("missing evaluated PR identity")
     pr_view = _gh_json(
         "pr", "view", str(pr), "--repo", repo, "--json", "headRefOid,baseRefOid,baseRefName"
     )
     if not isinstance(pr_view, dict):
-        raise SystemExit("unexpected PR view payload")
+        raise IdentityError("unexpected PR view payload")
     if (
         pr_view.get("headRefOid") != head_sha
         or pr_view.get("baseRefOid") != base_sha
         or pr_view.get("baseRefName") != base_ref
     ):
-        raise SystemExit(
+        raise IdentityError(
             "PR head/base changed since evaluation; refusing to publish a stale check"
         )
     current_base = _gh_json("api", f"repos/{repo}/git/ref/heads/{base_ref}")
     object_info = current_base.get("object") if isinstance(current_base, dict) else None
     if not isinstance(object_info, dict) or object_info.get("sha") != base_sha:
-        raise SystemExit(
+        raise IdentityError(
             "base branch advanced since evaluation; refusing to publish a stale check"
         )
 
@@ -94,7 +98,20 @@ def publish(
     base_sha: str,
     base_ref: str,
 ) -> dict:
-    verify_identity(repo, pr, head_sha, base_sha, base_ref)
+    try:
+        verify_identity(repo, pr, head_sha, base_sha, base_ref)
+    except Exception as exc:
+        if head_sha:
+            try:
+                create_check_run(
+                    repo,
+                    head_sha,
+                    2,
+                    f"Identity verification failed; failing closed on evaluated head.\n{exc}",
+                )
+            except Exception:
+                pass
+        raise
     create_check_run(repo, head_sha, rc, summary)
     return {
         "action": conclusion_for_rc(rc),
