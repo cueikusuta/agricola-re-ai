@@ -1,11 +1,13 @@
 name: Ledger gate override
 
-# Isolates the override path from the required gate workflow so ordinary
-# label changes do not start the required check. This workflow validates an
-# override comment plus label and mirrors the result into the required
+# Isolates override-triggered re-evaluation from the required gate workflow so
+# ordinary label changes do not start the required check. This workflow runs
+# the same scope and gate scripts as `ledger-premerge-gate.yml` on override
+# label/comment events and publishes the actual gate result as the required
 # `Ledger pre-merge gate` check run on the PR head through the Checks API.
-# Invalid or removed overrides fail closed only when this workflow previously
-# wrote a successful override check on that head.
+# A success is written only when the real gate exits 0 (clean) or 3 (valid
+# override for rc=1 drift); checker errors, stale bases, and failed gates are
+# written as failure.
 
 on:
   pull_request:
@@ -31,19 +33,75 @@ jobs:
           && github.event.issue.pull_request != null
           && contains(github.event.issue.labels.*.name, 'ledger-sync:override'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - name: Resolve PR identity
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.head.sha, .base.sha, .base.ref] | @tsv')"
+            IFS=$'\t' read -r HEAD_SHA BASE_SHA BASE_REF <<< "$data"
+          fi
+          for value in "$PR_NUMBER" "$HEAD_SHA" "$BASE_SHA" "$BASE_REF"; do
+            if [ -z "$value" ]; then
+              echo "::error::missing PR identity field"
+              exit 1
+            fi
+          done
+          {
+            echo "pr_number=$PR_NUMBER"
+            echo "head_sha=$HEAD_SHA"
+            echo "base_sha=$BASE_SHA"
+            echo "base_ref=$BASE_REF"
+          } >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
-      - name: Reconcile override check run
+      - name: Re-evaluate gate and publish required check
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ steps.identity.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.identity.outputs.head_sha }}
+          BASE_SHA: ${{ steps.identity.outputs.base_sha }}
+          BASE_REF: ${{ steps.identity.outputs.base_ref }}
           LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
+          LEDGER_GATE_MODE: ${{ vars.LEDGER_PRE_MERGE_REQUIRED == 'true' && 'required' || 'report' }}
         run: |
+          set -uo pipefail
+          : > "$RUNNER_TEMP/ledger-pr-body.md"
+          rc=2
+          python3 scripts/ledger_pr_scope.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR_NUMBER" \
+            --expected-head "$HEAD_SHA" \
+            --expected-base-sha "$BASE_SHA" \
+            --expected-base-ref "$BASE_REF" \
+            --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
+            --scope-json "$RUNNER_TEMP/ledger-scope.json" \
+            --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            python3 scripts/ledger_premerge_gate.py \
+              --mode "$LEDGER_GATE_MODE" \
+              --scope-json "$RUNNER_TEMP/ledger-scope.json" \
+              --base-sha "$BASE_SHA" \
+              --head-sha "$HEAD_SHA" \
+              --evaluate-head-worktree \
+              --require-up-to-date \
+              --repo "$GITHUB_REPOSITORY" \
+              --pr "$PR_NUMBER" \
+              --summary "$GITHUB_STEP_SUMMARY" || rc=$?
+          fi
           python3 scripts/ledger_override_check.py \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
-            --override-actors "$LEDGER_OVERRIDE_ACTORS"
+            --rc "$rc" \
+            --summary "$GITHUB_STEP_SUMMARY"
