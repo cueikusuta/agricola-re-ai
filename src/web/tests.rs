@@ -13826,9 +13826,7 @@ fn e148_web_canonical_c138_choice_then_stable_answer() {
     let cell = valid_sites[site_index];
     session
         .game
-        .resolve_pending_and_resume(
-            PendingResolution::PlaceTriggeredReservedStable { site_index },
-        )
+        .resolve_pending_and_resume(PendingResolution::PlaceTriggeredReservedStable { site_index })
         .unwrap();
     assert!(session.game.public.players[0].farm[cell].stable);
 }
