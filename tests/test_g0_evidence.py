@@ -183,9 +183,20 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("  schedule:", content)
                 self.assertIn("  workflow_dispatch:", content)
 
-    def test_browser_workflow_has_no_pull_request_trigger(self):
+    def test_browser_workflow_runs_automatically_for_web_paths_only(self):
         content = self.workflow("web-e2e.yml")
-        self.assertNotIn("  pull_request:", content)
+        lines = content.splitlines()
+        start = lines.index("  pull_request:")
+        block = []
+        for line in lines[start + 1:]:
+            if line and not line.startswith("    "):
+                break
+            block.append(line)
+        trigger = "\n".join(block)
+        self.assertIn("    paths:", trigger)
+        for path in ("web/**", "src/web.rs", "src/web/**", "tests/e2e/**", "package.json"):
+            self.assertIn(f"      - '{path}'", trigger)
+        self.assertNotIn("types: [labeled]", trigger)
         self.assertNotIn("labels.*.name", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertIn("gh workflow run web-e2e.yml --ref <branch>", content)
