@@ -160,16 +160,16 @@ dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --c
 
 1. 本設計の実装PR（gate スクリプト、scope v2、`--report --json`、テスト、workflow への report モード追加）をマージする。実装PRでは required モードを有効にしない。
 2. report モードで最低3日（可能なら5営業日）観測し、checker/scope error が 0、override が 0、scoped チェックの clean 率が十分であることを確認する。観測表へ追記する。
-3. ユーザー承認を得て、リポジトリ変数 `LEDGER_PRE_MERGE_REQUIRED=true` を設定し、branch protection の必須チェックに gate の job を追加する。設定後の PR で required モードが drift を正しく落とすことを1件試験する。
+3. ユーザー承認を得て、リポジトリ変数 `LEDGER_PRE_MERGE_REQUIRED=true` を設定し、branch protection の必須チェックに `Ledger pre-merge gate` を追加する。同時に「Require branches to be up to date before merging」を有効にし、base が進んだ PR は最新 base を取り込んで再実行させる。設定後の PR で required モードが drift を正しく落とし、override 付き PR が記録付きで通ることを1件ずつ試験する。
 4. 必須化後、main の `Ledger Sync` が一定期間 no-op（生成差分なし）であることを確認し、`ledger-sync.yml` の `sync` ジョブの自動PR作成を停止する。保険として日次の `--check --report` は残す。
-5. ロールバック: 変数を false に戻し、branch protection の必須チェックから gate を外す。自動PR停止は `ledger-sync.yml` の切り戻しPRで復旧する。
+5. ロールバック: 変数を false に戻し、branch protection の必須チェックから `Ledger pre-merge gate` を外す（または「up to date」条件を解除する）。workflow 自体は report モードで残るため観測は継続できる。自動PR停止は `ledger-sync.yml` の切り戻しPRで復旧する。
 
 ### 2.1.6 テスト・受入条件
 
 - `tests/test_ledger_premerge_gate.py`: scope error / cards clean / cards drift / rc>=2 / shared 変更で `new_drift` が空・スコープ内・スコープ外 / 同一カードIDで before/after が悪化・変化した場合 / 台帳と仕様JSONのfield drift / base 取得失敗 / base 側 JSON 異常 / override の検証（発行者権限、Head/Base/理由/Tracking の一致、旧 head コメントの拒否、文字列だけの偽コメント拒否、ラベルなし）/ override なし / `--mode report` は常に 0、を単体テストで固定する。
 - `tests/test_ledger_pr_scope.py` に scope v2 の2軸出力と台帳行 ID 照合のテストを追加する。
 - `tests/test_sync_card_ledger_scope.py` に `--report --json` の出力契約と異常時の rc=2 を追加する。
-- CI: 専用の `Ledger pre-merge gate` workflow を `paths` フィルタなしで全 PR に起動し、report モードの判定結果を marker と summary に出す。`Card and player audits` は paths フィルタ付きなので必須チェックの器には使わない。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ有効化する。workflow は PR head SHA を明示 checkout して `--verify-checkout` で実 tree HEAD と marker の head_sha を照合し、base は event の base SHA の一時 worktree を使う。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
+- CI: 専用の `Ledger pre-merge gate` workflow を `paths` フィルタなしで全 PR に起動し、report モードの判定結果を marker と summary に出す。`Card and player audits` は paths フィルタ付きなので必須チェックの器には使わない。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ有効化する。workflow は event の固定 commit（`github.sha`）を checkout して検査スクリプトだけを取り出し、gate が immutable な base/head SHA から head 用の一時 worktree を作って scoped check と `--report --json` を実行する（`--evaluate-head-worktree`）。base はさらに別の一時 worktree で評価する。`--require-up-to-date` は PR API の head 一致と `base.ref` の現在 SHA を確認し（event の base SHA が古くても現在の main と一致しなければ更新必要として fail closed）、GitHub compare API で head が base を含むことを確認する。マージ直前にも同じ base/head SHA の再照合を行う。これにより「最新 base と head の結合で新たに生じる drift」は、ブランチを最新化して head に base を含めた状態でしか通過しない。`edited` / `labeled` / `unlabeled` に加え、override ラベル付き PR の `issue_comment`（created/edited/deleted）でも再実行し、PR 本文・ラベル・override コメントの更新や撤回後に古い評価を再利用しない。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
 - override が有効な場合は marker を `rc=3 override=valid` とし、required モードの step 終了値は 0（記録付きの通過）にする。scope/checker error の rc=2 は override の対象外で fail のまま。
 - 受入条件: (a) 既存 drift（A081 など）と完全一致するエントリだけの PR が落ちない、(b) スコープ内 drift と同一カードIDの悪化/変更の PR は必ず落ちる、(c) checker error と scope error は必ず落ちる、(d) 権限のない発行者・旧 head のコメント・文字列だけの override は効かず、exact head/base に束縛された権限確認済み override のみ rc=3 で通る、(e) 常設スキップの設定が存在せず、ラベルはマージまで保持される。
 
