@@ -173,8 +173,27 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
         })
 }
 
+pub(crate) fn stone_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
+    p.card_fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| {
+            // E080 石の庭: the stone-only card field sown like vegetables
+            // keeps Sow available while the owner holds stone.
+            field.spec.card_id == "E080" && p.supply.stone > 0
+        })
+        .flat_map(|(index, field)| {
+            field
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| slot.is_none())
+                .map(move |(slot, _)| card_field_sow_cell(index, slot))
+        })
+}
+
 pub(crate) fn can_sow(p: &Player) -> bool {
-    if wood_sow_cells(p).next().is_some() {
+    if wood_sow_cells(p).next().is_some() || stone_sow_cells(p).next().is_some() {
         return true;
     }
     if (p.supply.grain > 0 || p.supply.vegetable > 0)
@@ -3270,6 +3289,7 @@ impl Game {
                 })
                 .chain(wood_sow_cells(me))
                 .collect();
+            hints.sow_stone_fields = stone_sow_cells(me).collect();
         }
         let occupations = me
             .played_cards
@@ -5359,15 +5379,32 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         // (3 grain / 2 vegetables) — through the shared `card_field` stack
         // rules, including the B115 extra crop.
         if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
-            let slot = if a.is_wood() { slot - WOOD_SLOT } else { slot };
+            let slot = if a.is_wood() {
+                slot - WOOD_SLOT
+            } else if a.is_stone() {
+                slot - STONE_SLOT
+            } else {
+                slot
+            };
             if !card_field_visited.insert((field_index, slot)) {
                 return Err("invalid empty field".into());
             }
-            let good = match a.crop {
-                Crop::Grain if a.is_wood() => Good::Wood,
-                Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
-                Crop::Grain => Good::Grain,
-                Crop::Vegetable => Good::Vegetable,
+            // E080 石の庭: stone plantings decode to `Good::Stone` here (the
+            // vegetable `Crop` is only the internal stack-rule carrier,
+            // mirroring wood's grain carrier); `sow_card_field` then
+            // rejects every non-stone crop on the stone-only field.
+            let good = if a.is_stone() {
+                if a.crop != Crop::Vegetable {
+                    return Err("invalid stone planting".into());
+                }
+                Good::Stone
+            } else {
+                match a.crop {
+                    Crop::Grain if a.is_wood() => Good::Wood,
+                    Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
+                    Crop::Grain => Good::Grain,
+                    Crop::Vegetable => Good::Vegetable,
+                }
             };
             let crop = crate::card_field::CardFieldCrop::from_good(good)
                 .ok_or("crop is not plantable on a card field")?;
