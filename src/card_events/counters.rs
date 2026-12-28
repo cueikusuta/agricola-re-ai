@@ -85,6 +85,29 @@ pub(crate) fn settle_grain_receipt(
     amount: u32,
     source: crate::trigger_phase::GainSource,
 ) -> Result<(), String> {
+    // C120 pays one clay for EACH grain credited into the owner's supply,
+    // not each receipt event or each sow action. Keep B021's per-receipt
+    // semantics independent.
+    if amount > 0 && player.played_cards.iter().any(|card| card == "C120") {
+        let seat = player.id;
+        let current = get_card_counter(card_accumulations, seat, "C120", Good::Clay);
+        let received = current.min(amount);
+        if received > 0 {
+            let clay = player
+                .supply
+                .clay
+                .checked_add(received)
+                .ok_or("resource overflow")?;
+            set_card_counter(
+                card_accumulations,
+                seat,
+                "C120",
+                Good::Clay,
+                current - received,
+            );
+            player.supply.set(Good::Clay, clay);
+        }
+    }
     if react_to_stock_receipt(
         player,
         card_accumulations,
