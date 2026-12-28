@@ -112,6 +112,28 @@ fn assert_only_seat_holds(game: &Game, card_id: &str, expected_seat: usize) {
     }
 }
 
+/// Canonical save-path round-trip for the B003 fixture, whose direct
+/// `supply.set(Good::Food, 0)` edit after construction is not part of the
+/// recorded events, so organic replay from the deal-time initial state
+/// cannot reconstruct it (`replay prestate hash mismatch` on load). This
+/// follows the established hand-rigged-fixture precedent (E023/E130):
+/// assert `save_json` + deserialize preserves both hashes instead.
+fn assert_canonical_save_round_trips(game: &Game) {
+    game.validate().expect("pass-left state must stay valid");
+    let saved = game.save_json().expect("save");
+    let restored: Game = serde_json::from_str(&saved).expect("deserialize the save");
+    assert_eq!(
+        restored.state_hash(),
+        game.state_hash(),
+        "save/reload preserves state hash"
+    );
+    assert_eq!(
+        restored.integrity_hash(),
+        game.integrity_hash(),
+        "save/reload preserves integrity hash"
+    );
+}
+
 fn assert_save_round_trips(game: &Game) {
     game.validate().expect("pass-left state must stay valid");
     let save = game.save_json().expect("state must serialize");
