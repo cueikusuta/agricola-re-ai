@@ -1756,6 +1756,7 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        let a144_before = crate::a144_milestone::snapshot(self);
         if self.e155_family_growth_blocked(before.id)
             && matches!(
                 action.space,
@@ -1776,14 +1777,17 @@ impl Game {
                     self.public.card_uses_game.insert("E092".into(), 1);
                 } else if self.delivery_nurse_growth_available(p, action.space) {
                     self.public.card_uses_game.insert("E151".into(), 1);
-                    return self
-                        .execute_worker_with_field_gains_with_delivery_nurse(before, action);
+                    self.execute_worker_with_field_gains_with_delivery_nurse(before, action)?;
+                    crate::a144_milestone::settle(self, &a144_before);
+                    return Ok(());
                 } else if !self.can_grow_on_room_space(p, action.space) {
                     return Err("family growth not permitted".into());
                 }
             }
         }
-        self.execute_worker_with_field_gains(before, action)
+        self.execute_worker_with_field_gains(before, action)?;
+        crate::a144_milestone::settle(self, &a144_before);
+        Ok(())
     }
 
     /// A094 怠惰な種まき (Lazy Sowman) follow-up placement stage for `player`.
@@ -3735,8 +3739,6 @@ impl Game {
             }
         }
         next.execute_growth_checked_worker(&self.public.players[player], &action)?;
-        // Claim the milestone before immediate downstream effects inspect supplies.
-        crate::a144_milestone::settle(&mut next, &a144_before);
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
                 Transition::Paused(Box::new(play_pending)),
@@ -4427,6 +4429,7 @@ impl Game {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
         }
+        let a144_before = crate::a144_milestone::snapshot(self);
         let mut next = self.clone();
         if next.card_set.enabled() {
             if let Some((mut decision, next_stage, next_idx, next_next_owner)) =
@@ -4475,6 +4478,8 @@ impl Game {
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
+        // Preserve the actual post-work claim before any new decision is stamped.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         let (card_transition, pause_step) =
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         if let Transition::Paused(mut pending) = card_transition {
@@ -4705,6 +4710,7 @@ impl Game {
         {
             return Err("not a legal last placement before harvest".into());
         }
+        let a144_before = crate::a144_milestone::snapshot(self);
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
@@ -4820,6 +4826,8 @@ impl Game {
             &self.public.accumulations,
             &self.public.animal_accumulations,
         )?;
+        // The discarded projection must expose the same milestone reward before feeding.
+        crate::a144_milestone::settle(&mut next, &a144_before);
         // PR #392 headless contract inside the read-only preview: a decision
         // with a deterministic, legal default (the A-deck after_worker_space
         // cards) is resolved with that default on the discarded clone, so the
@@ -4886,6 +4894,7 @@ impl Game {
                 next.record_work_phase_commit(id, action.space, &self.public.players[id]);
             }
         }
+        crate::a144_milestone::settle(&mut next, &a144_before);
         Ok(next)
     }
 

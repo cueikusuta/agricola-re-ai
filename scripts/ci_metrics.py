@@ -16,6 +16,7 @@ Metric definitions and the measurement procedure live in
 Usage::
 
     python scripts/ci_metrics.py                      # last 24 hours
+    python scripts/ci_metrics.py --include-skipped-in-critical-path
     python scripts/ci_metrics.py --hours 48
     python scripts/ci_metrics.py --since 2026-12-27T00:00:00Z --until 2026-12-28T00:00:00Z
     python scripts/ci_metrics.py --json
@@ -212,7 +213,7 @@ def bot_breakdown(runs: list[dict]) -> list[dict]:
     return rows
 
 
-def pr_critical_path(runs: list[dict], top: int = 10) -> dict:
+def pr_critical_path(runs: list[dict], top: int = 10, include_skipped: bool = False) -> dict:
     """Measure the span of Actions runs on each PR's last-observed head.
 
     Runs are grouped by ``(pr, head sha)``; a head's span is the earliest
@@ -221,9 +222,16 @@ def pr_critical_path(runs: list[dict], top: int = 10) -> dict:
     observed last inside the window).  ``complete`` only means every observed
     run on that head reached a conclusion; it does not mean the PR's current
     head, a required check, or the CI outcome succeeded.
+
+    Skipped workflow runs are excluded by default: label and comment triggers
+    create runs that finish without consuming runners and would otherwise
+    extend the wall-clock span of a head.  Pass ``include_skipped=True`` to
+    reproduce the previous measurement.
     """
     groups: dict[tuple[int, str], list[dict]] = defaultdict(list)
     for run in runs:
+        if not include_skipped and run.get("conclusion") == "skipped":
+            continue
         sha = run.get("head_sha") or ""
         for number in run.get("pr_numbers") or []:
             groups[(int(number), sha)].append(run)
@@ -270,10 +278,17 @@ def pr_critical_path(runs: list[dict], top: int = 10) -> dict:
         "max_minutes": max(values) if values else None,
         "total_minutes": sum(values),
         "slowest": final[:top],
+        "includes_skipped": include_skipped,
     }
 
 
-def summarize_runs(runs: list[dict], since: datetime, until: datetime, top: int = 10) -> dict:
+def summarize_runs(
+    runs: list[dict],
+    since: datetime,
+    until: datetime,
+    top: int = 10,
+    include_skipped_in_critical_path: bool = False,
+) -> dict:
     workflows = workflow_summary(runs)
     completed = [run for run in runs if is_completed(run)]
     durations = [minutes for run in completed if (minutes := run_minutes(run)) is not None]
@@ -299,7 +314,9 @@ def summarize_runs(runs: list[dict], since: datetime, until: datetime, top: int 
         "workflows": workflows,
         "events": event_breakdown(runs),
         "bots": bot_breakdown(runs),
-        "pr_critical_path": pr_critical_path(runs, top=top),
+        "pr_critical_path": pr_critical_path(
+            runs, top=top, include_skipped=include_skipped_in_critical_path
+        ),
     }
 
 
@@ -441,6 +458,12 @@ def render_markdown(report: dict, top: int = 10) -> str:
         "PR の現在の head、必要チェックの合格、マージ可否は示さない。"
     )
     lines.append("")
+    if not path.get("includes_skipped", False):
+        lines.append(
+            "`skipped` run は critical path から除外している"
+            "（含める版は `--include-skipped-in-critical-path`）。"
+        )
+        lines.append("")
     lines.append(
         f"- PR 数: {path['prs']}（完了 {path['complete_prs']} / 実行中 {path['incomplete_prs']}）"
     )
@@ -499,6 +522,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", help="write the Markdown report to this file")
     parser.add_argument("--save-input", help="save the normalized runs snapshot to this JSON file")
     parser.add_argument("--input", help="read a saved snapshot instead of calling the Actions API")
+    parser.add_argument(
+        "--include-skipped-in-critical-path",
+        action="store_true",
+        help="include skipped workflow runs in the PR critical path span (default: exclude)",
+    )
     args = parser.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -524,7 +552,13 @@ def main(argv: list[str] | None = None) -> int:
         }
         Path(args.save_input).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    report = summarize_runs(runs, since, until, top=args.top)
+    report = summarize_runs(
+        runs,
+        since,
+        until,
+        top=args.top,
+        include_skipped_in_critical_path=args.include_skipped_in_critical_path,
+    )
     report["collected_at"] = iso(datetime.now(timezone.utc))
     if args.min_runs > 1:
         report["workflows"] = [row for row in report["workflows"] if row["runs"] >= args.min_runs]

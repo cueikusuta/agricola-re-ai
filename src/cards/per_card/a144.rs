@@ -934,4 +934,72 @@ mod tests {
             assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public, branch.public);
         }
     }
+
+    #[test]
+    fn a144_real_last_harvest_worker_preview_has_the_same_milestone_receipt() {
+        use Space::*;
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![vec![ID.to_owned()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|d| d.kind == kind && d.id != ID);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let fixed = seat == 0 && kind == CardKind::Occupation;
+                hand.extend(pool.by_ref().take(if fixed { 6 } else { 7 }).map(|d| d.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 3, seed: 144, ..Config::default() },
+            set, hands, 0,
+        ).unwrap();
+        let take = |game: &mut Game, seat, space| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail: Detail::None }).unwrap();
+        };
+        for round in 1..=7 {
+            if round == 1 {
+                game.apply(Action {
+                    space: Lessons,
+                    detail: Detail::PlayOccupation { card_id: ID.into() },
+                }).unwrap();
+            } else {
+                take(&mut game, 0, ReedBank);
+            }
+            for (seat, space) in [(1, Forest), (2, Fishing), (0, ClayPit), (1, Grove)] {
+                take(&mut game, seat, space);
+            }
+            if round == 7 {
+                break;
+            }
+            if round <= 4 {
+                assert_eq!(game.public.active_player, 2);
+                game.apply(Action {
+                    space: Farmland,
+                    detail: Detail::Plow { cell: 9 + round as usize },
+                }).unwrap();
+            } else {
+                take(&mut game, 2, DayLaborer);
+            }
+        }
+        assert_eq!(game.public.round, 7);
+        assert_eq!(game.public.active_player, 2);
+        assert!(game.will_harvest_after_work());
+        assert_eq!(game.public.players[2].farm_fields(), 4);
+        assert_eq!(pool_of(&game, 0), (3, 4));
+        let action = Action { space: Farmland, detail: Detail::Plow { cell: 14 } };
+        let saved = game.save_json().unwrap();
+        let clay = game.public.players[2].supply.clay;
+        let projection = game.preview_harvest(&action, None).unwrap();
+        assert_eq!(projection.players[2].farm_fields(), 5);
+        assert_eq!(projection.players[2].supply.clay, clay + 4);
+        assert_eq!(
+            projection.card_accumulations.get(&0).unwrap().get(ID).unwrap().get(&Good::Clay),
+            None
+        );
+        assert_eq!(game.save_json().unwrap(), saved);
+        game.apply(action).unwrap();
+        assert_eq!(game.public.round, 8);
+        assert_eq!(game.public.players[2].supply.clay, clay + 4);
+        assert_eq!(pool_of(&game, 0), (3, 0));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
 }
