@@ -179,7 +179,7 @@ fn e146_web_final_worker_stages_choice_before_manual_harvest() {
     session
         .play(&json!({
             "space": Space::MeetingPlace,
-            "detail": Detail::PlayMinor { card_id: "B010" },
+            "detail": Detail::PlayMinor { card_id: "B010".into() },
         }))
         .unwrap();
     let offer = session.view()["decision"].clone();
