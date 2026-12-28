@@ -117,7 +117,6 @@ impl Game {
                 card_index,
                 effect_index,
             };
-            resume.space_applied = true;
             decision.id = self.next_decision_id;
             self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
             decision.continuation = continuation;
