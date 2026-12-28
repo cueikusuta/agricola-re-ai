@@ -35,7 +35,7 @@
 
 ## 5. 提出と検証
 
-ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを各ワーカーが push し、PR を作成・更新する（旧 Atelier の監督プロセスによる代行 push は行わない）。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
 必要なら scripts/pre_pr_gate.py にカード名を渡して Python 検査のみ実行できる。Rust の検証結果は Actions のログで確認する。
 

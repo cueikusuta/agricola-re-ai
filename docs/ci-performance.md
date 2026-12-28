@@ -20,15 +20,15 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
 | Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は changes → lint → unit のみ。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
-| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit。PR の Python validator の単一所有者 |
+| Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit、report-only の docs リンク検査（非ブロッキング）。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
-| Browser UI E2E + Full Game（`web-e2e.yml`） | PR は `ci:heavy` ラベル付与（`labeled`）・`synchronize`・`reopened`。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR では `ci:heavy` があるときだけ実行 | PR トリガーは `labeled`/`synchronize`/`reopened` のみ。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
+| Browser UI E2E + Full Game（`web-e2e.yml`） | PR はラベル付与（`labeled`）時のみ（`ci:heavy` があるとき実行）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR では `ci:heavy` があるときだけ実行 | PR トリガーは `labeled` のみ。追加 push 後に再実行するにはラベルを付け直すか `workflow_dispatch`。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
 | G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
 | Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
-| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の前回完了から24時間経過しているものだけを `workflow_dispatch` | 実行しない | `schedule` 不発の代替。`actions: write` を使用 |
+| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の前回完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch` | 実行しない | `schedule` 不発の代替。`actions: write` を使用 |
 | Ledger Sync（`ledger-sync.yml`） | main push（限定パス）、6 時間ごと（cron `0 */6 * * *`）、`workflow_run`（Rust CI `ledger-sync/auto`）、`workflow_dispatch` | 実行しない | GitHub App トークンで同期 PR を更新 |
 | Rustfmt autofix（`rustfmt-autofix.yml`） | `workflow_run`（Rust CI の completed）、`workflow_dispatch` | PR イベントでは起動しない | Rust CI 失敗後、同じ HEAD のときだけ整形コミットを作る |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
@@ -45,13 +45,6 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 - `CI required` の gate は `validation_scope=main-unit-only|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
 - **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
 - 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
-
-## 目的
-- 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
-- 60秒は達成目標であり、現状値ではない。2026-12-26 の計測では `split` 約240秒・`split3` 約208秒・`single` 432〜508秒で、通常のRust変更PRは目標を定常的に超えている（下記「テストトポロジの自動選択」）。
-- 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
-- CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
-
 
 ## 開発支援スクリプトの検証
 リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
@@ -109,7 +102,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
 
 - PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく E2E スモークと Full Game が同じビルド済みサーバーで起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
-- `web-e2e.yml`のPRトリガーは`labeled`・`synchronize`・`reopened`だけにした（2026-12-28）。PR作成時の`opened`と`ready_for_review`では常にskippedになるrunだけが増えていたため外した。`ci:heavy`は後からラベルで付けるので、ラベル付与の`labeled`で起動する。
+- `web-e2e.yml`のPRトリガーは`labeled`のみにした（2026-12-28）。`opened`・`ready_for_review`に加え、`synchronize`・`reopened`も外した（通常の push ごとに skipped run が作られていたため）。`ci:heavy`はラベル付与の`labeled`で起動する。ラベル付きPRに追加 push した後に重い検証を再実行するには、ラベルを付け直すか `workflow_dispatch` を使う。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。`ci:heavy`を付ける前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
 - main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、前回完了から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される（最後の完了から最大24時間で再実行）。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
@@ -149,7 +142,7 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - Ubuntu runnerにはRustツールチェーン・rustfmt・clippyが最初からあるため、各ジョブの追加rustupセットアップを外す。Ubuntu 26への移行中にランナーの差による結果の不安定化を抑えるため、現段階では `ubuntu-24.04` に固定している。
 
 ## PR 検証の Actions 逃がし（2026-11-17）
-ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを各ワーカーが push し、PR を作成・更新する（旧 Atelier の監督プロセスによる代行 push は行わない）。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
 - Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
 - scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
@@ -230,7 +223,7 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 この案は #4175 で導入され、#4202（2026-12-28T02:38Z マージ）で revert された。現在は `ci.yml` の `push` が `[main, develop]` に戻り、main への push で Rust CI が起動する。以下は当時の設計と計測の記録。
 - main へのマージごとに起動していた Rust CI を、`schedule`（毎時 7 分・37 分の 30 分間隔）に移した。`ci.yml` の `push` は `develop` のみに限定し、main push では起動しない。
 - 起動した schedule run でも、`changes` ジョブの `main_batch` ステップが、このワークフローの直近の**完了した** schedule run（`event=schedule&branch=main&status=completed`）の `head_sha` と `conclusion` を確認し、同じ HEAD で `success` のときだけ `rust` / `runtime` を `false` にして重いジョブを省略する（HEAD 変化時のみ実行）。直前 run が failure / cancelled、HEAD が異なる、履歴がない、Actions API の呼び出しが失敗した場合は `needed=true` として通常の検証を実行する（fail open）。
-- no-op で重いジョブを省略した schedule run も workflow としては success で記録される。ただし省略は「直前の同一 HEAD の完了 run が success」かつ「その前に同一 HEAD の実検証が成功している」経路でしか起きない。手動実行や失敗 run しかない HEAD では省略しない（`tests/test_ci_main_batch.py` の対照テスト）。
+- no-op で重いジョブを省略した schedule run も workflow としては success で記録される。ただし省略は「直前の同一 HEAD の完了 run が success」かつ「その前に同一 HEAD の実検証が成功している」経路でしか起きない。手動実行や失敗 run しかない HEAD では省略しない（当時の対照テストは #4202 の revert で削除済み）。
 - 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が `ci.yml` の concurrency（`cancel-in-progress: true`、group `rust-ci-${{ github.event.pull_request.number || github.ref }}`）によるキャンセルだった。連続する main push の間隔は中央値 2.5 分で、5 分以内が 151/239 組。30 分バケットでまとめると 45 run / 約 300 分（約 720 分/24 時間の削減）を見込む。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
 - PR、`merge_group`、`workflow_dispatch`、`develop` への push の挙動と、`CI required` の判定条件は変更しない。`main: CI required` ルールセットの required status check は PR 向けで、main push の CI はもともとマージを止めるチェックではない。
 - **保証の範囲**: 30 分間隔は `schedule` トリガーの起動間隔であり、GitHub Actions の scheduled workflow は混雑時に遅延・欠落することがある。加えて run のキュー待ちと実行時間（main の完了 run は平均 6.6 分）も加わるため、「統合不具合を最大 30 分以内に検出する」ことの保証ではない。検出までの目安は schedule 遅延 + キュー待ち + 実行時間で、遅延・欠落した場合は次の起動または手動 `workflow_dispatch` まで延びる。

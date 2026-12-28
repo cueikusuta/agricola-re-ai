@@ -65,7 +65,7 @@
 - 判定: `python3 scripts/check_bga_card_status_consistency.py`（`errors: []` が合格）。`--json` で台帳・仕様それぞれの分布、`--plan` で必要な編集、`--self-test` で判定規則の回帰確認を出す。
 - CI: 既存の [Pipeline Gates](../.github/workflows/pipeline-gates.yml) と [BGA Card Spec Contract](../.github/workflows/bga-card-contract.yml) が実行する `scripts/validate_bga_card_specs.py` から呼ばれる。workflow ファイル自体の変更は不要で、新しい必須チェック名も増えない。
 - ローカル: `scripts/pre_pr_gate.sh <test>` / `.ps1` の3本目のゲート（`validate_bga_card_specs.py`）に含まれる。
-- 回帰テスト: `python3 scripts/check_bga_card_status_consistency.py --self-test`。判定規則のフィクスチャはスクリプト内に置く（`tests/` は保護パスのため本変更では触らない）。`tests/` を触れる作業で `tests/test_bga_card_status_consistency.py` へ移すか、`--self-test` を CI に残すかを判断する。既存の `tests/test_bga_card_specs_builder.py` / `tests/test_bga_card_spec_cost_gate.py` は `validate_bga_card_specs.py` の終了コードを見ているため、本突合の失敗も同じテストで検出される。
+- 回帰テスト: `python3 scripts/check_bga_card_status_consistency.py --self-test`。判定規則のフィクスチャはスクリプト内に置く（`tests/` は保護パスのため本変更では触らない）。`tests/` を触れる作業でテストモジュールへ移すか、`--self-test` を CI に残すかを判断する。既存の `tests/test_bga_card_specs_builder.py` / `tests/test_bga_card_spec_cost_gate.py` は `validate_bga_card_specs.py` の終了コードを見ているため、本突合の失敗も同じテストで検出される。
 - カード実装PRでは、実装と同じPRで `data/bga-card-specs/<ID>.json` と台帳の該当行を更新する。片側だけの更新はこのゲートで落ちる。
 - 定義だけなら `implemented`、印刷効果の一部が未接続なら理由を仕様の `notes` / `unresolved_fields` に書いて `in_progress` とする。`tested` への昇格は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) の受入条件（Web 本人選択の正準経路の検証を含む）を満たし、独立レビューで実行証拠を確認してから行う。専用テストの存在や本数だけでは昇格しない。`in_progress` の乱用は防げないため、レビューでは `notes` と実装の差を読む。
 - 状態の判定に台帳・仕様JSON・専用テスト以外（BGA Wikiの記述、カード画像、Issueのコメント）を使わない。それらは効果の内容を確認する材料であり、実装状態の根拠ではない。

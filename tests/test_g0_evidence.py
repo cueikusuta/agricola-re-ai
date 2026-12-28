@@ -195,7 +195,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
                         break
                     block.append(line)
                 trigger = "\n".join(block)
-                self.assertIn("    types: [labeled, synchronize, reopened]", trigger)
+                self.assertIn("    types: [labeled]", trigger)
                 self.assertNotIn("    paths:", trigger)
                 self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:heavy')", content)
 
