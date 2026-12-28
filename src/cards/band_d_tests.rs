@@ -5255,11 +5255,21 @@ mod verified_band_d_tests {
             assert_eq!(supply.grain, before.grain + received);
             assert_eq!(supply.clay, before.clay + received);
             assert_eq!(supply.food, before.food + 4 * received);
-            assert_eq!(g.public.card_accumulations[&0]["C120"][&Good::Clay], 8 - received);
-            assert_eq!(g.public.card_accumulations[&0]["B021"][&Good::Food], 4 - received);
+            assert_eq!(
+                g.public.card_accumulations[&0]["C120"][&Good::Clay],
+                8 - received
+            );
+            assert_eq!(
+                g.public.card_accumulations[&0]["B021"][&Good::Food],
+                4 - received
+            );
             assert_eq!(g.public.players[0].animal_count(Animal::Sheep), 1);
             assert_eq!(
-                g.public.animal_accumulations.get(&Space::SheepMarket).copied().unwrap_or(0),
+                g.public
+                    .animal_accumulations
+                    .get(&Space::SheepMarket)
+                    .copied()
+                    .unwrap_or(0),
                 received
             );
             assert_eq!(
