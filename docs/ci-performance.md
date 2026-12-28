@@ -245,3 +245,17 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - テストターゲットは `[[test]]` 27 件（standalone + bundle 4）で、shard 1/2 と 2/2 の合計と一致し、未使用ターゲットはない。bins のテスト（`eval_harness`・`perf_baseline`・`paired_eval`）も実行されている。
 - wall の 76% は lib 単体のコンパイル（105.1s）で、ターゲット・依存・フィーチャの整理では変わらない。lib 完了後の tail は約 27s（tests_bundle のコンパイル）。
 - 結論: テスト範囲を変えずにターゲット・依存・フィーチャの整理で削れるビルド時間はほぼない。削るにはプロファイル（前節で不採用）かクレート構成の変更が必要。
+
+## cache-workspace-crates の実測（2026-12-28）
+
+実験（#4199、クローズ済み）: unit / integration ジョブの `Swatinem/rust-cache@v2` を `cache-workspace-crates: 'true'`・`shared-key` を v2 に変更し、キャッシュ未作成（cold）とヒット（warm）を比較した。
+
+| 実行 | 状態 | unit build | integration build | キャッシュ |
+| --- | --- | ---: | ---: | --- |
+| run 52207182349 | 新規キー（cold） | 90s | 152s / 145s（1/2・2/2） | unit ジョブが 61.6MB を保存。integration の 2 shard は同一 shared-key のため “Failed to save: Unable to reserve cache with key … another job may be creating this cache” で保存できず |
+| run 52207912521 | ヒット（src/lib.rs 変更） | 92s | 140s / 142s | 59MB を約 4 秒で復元したが `Compiling agricola-re-ai` が実行される |
+
+- 単一クレート構成では Rust ソース変更時に唯一の workspace クレートが必ず再コンパイルされるため、ヒットしてもビルドは短縮されない（cold と同等）。
+- 転送は約 60MB/PR、キャッシュステップに 4〜8 秒。見返りがないため `cache-workspace-crates: 'false'` のまま維持する。
+- integration の 2 shard は同一 `shared-key` のため同時保存が失敗する。将来キャッシュを使う場合も `add-job-id-key` などで shard ごとに分ける必要がある。
+- 効果が出るのはクレート分割で未変更側を再利用できる場合に限るが、分割自体は [ci-crate-split-estimate.md](ci-crate-split-estimate.md) のとおり非推奨。
