@@ -6,7 +6,10 @@
 
 ### 対象
 
-`.github/workflows/card-audits.yml` の `Report sync_card_ledger status (pre-merge tracking, non-blocking)` step。`sync_card_ledger.py --check` を実行し、結果を次の3つに分類して job summary と annotation に出す。
+`.github/workflows/card-audits.yml` の `Resolve PR card scope` と `Report sync_card_ledger status` の2 step。PR の `Card:` 行と changed files からカードIDを抽出し、`sync_card_ledger.py --check --cards <ids>` を実行する。スコープが空の PR では check を実行せず `ledger scope: none` を記録する。結果を次の3つに分類して job summary と annotation に出す。
+
+- 抽出処理: `scripts/ledger_pr_scope.py`（Card: 行 + 変更パス中の `[A-E][0-9]{3}`）
+- PR 本文と changed files の取得には `pull-requests: read` 権限を使用
 
 - `clean`: rc=0（drift なし）
 - `Ledger sync drift`: rc=1（台帳・仕様の生成差分あり）

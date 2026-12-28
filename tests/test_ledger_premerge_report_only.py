@@ -59,7 +59,7 @@ def _step_script() -> str:
 class LedgerPremergeReportOnlyTests(unittest.TestCase):
     def test_card_audits_classifies_clean_drift_and_checker_error(self):
         script = _step_script()
-        self.assertIn("python3 scripts/sync_card_ledger.py --check", script)
+        self.assertIn("python3 scripts/sync_card_ledger.py --check --cards \"$LEDGER_SCOPE\"", script)
         for rc, expected, forbidden in [
             (0, None, "::warning"),
             (1, "Ledger sync drift", "Ledger sync check error"),
@@ -77,6 +77,7 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                         os.environ,
                         RUNNER_TEMP=temp,
                         GITHUB_STEP_SUMMARY=summary.as_posix(),
+                        LEDGER_SCOPE="A001",
                     ),
                     check=False,
                 )
@@ -105,6 +106,13 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                 self.assertEqual(module.main(["--check"]), 2)
         with mock.patch.object(module, "collect_sources", side_effect=RuntimeError("boom")):
             self.assertEqual(module.main(["--check"]), 2)
+
+    def test_workflow_extracts_pr_scope_before_scoped_check(self):
+        self.assertIn("id: ledger-scope", WORKFLOW)
+        self.assertIn("scripts/ledger_pr_scope.py", WORKFLOW)
+        self.assertIn('outputs.cards !=', WORKFLOW)
+        self.assertIn('--cards "$LEDGER_SCOPE"', WORKFLOW)
+        self.assertIn("pull-requests: read", WORKFLOW)
 
     def test_docs_describe_read_only_measurement_and_ownership_gate(self):
         for text in ("--report", "report-only", "無関係", "必須化", "自動PR停止"):

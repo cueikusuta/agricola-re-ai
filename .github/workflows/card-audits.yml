@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: player-field-audit-${{ github.event.pull_request.number || github.ref }}
@@ -44,27 +45,52 @@ jobs:
       - name: Report ledger vs code-evidence drift (non-blocking)
         continue-on-error: true
         run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"
+      # PR の Card: 行と changed files から対象カードを抽出する（report-only）。
+      - name: Resolve PR card scope (pre-merge tracking, non-blocking)
+        id: ledger-scope
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          body_file="$RUNNER_TEMP/ledger-pr-body.md"
+          files_file="$RUNNER_TEMP/ledger-pr-files.txt"
+          gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json body --jq '.body' > "$body_file"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --jq '.[].filename' > "$files_file"
+          cards="$(python3 scripts/ledger_pr_scope.py --body-file "$body_file" --changed-files-file "$files_file")"
+          echo "cards=$cards" >> "$GITHUB_OUTPUT"
+          if [ -z "$cards" ]; then
+            echo "ledger scope: none" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ledger scope: $cards" >> "$GITHUB_STEP_SUMMARY"
+          fi
       # pre-merge 同期への移行を測るための report-only チェック（必須にしない）。
       - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)
+        if: github.event_name == 'pull_request' && steps.ledger-scope.outputs.cards != ''
+        env:
+          LEDGER_SCOPE: ${{ steps.ledger-scope.outputs.cards }}
         run: |
           set +e
-          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
+          python3 scripts/sync_card_ledger.py --check --cards "$LEDGER_SCOPE" > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
           status=$?
           set -e
           if [ "$status" -eq 0 ]; then
-            echo "sync_card_ledger --check: clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
+            echo "sync_card_ledger --check --cards $LEDGER_SCOPE: clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$status" -eq 1 ]; then
-            echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py --check found drift (report-only, non-blocking)"
+            echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py --check --cards $LEDGER_SCOPE found drift (report-only, non-blocking)"
             heading="Ledger sync drift (report-only, non-blocking)"
           else
-            echo "::warning title=Ledger sync check error::scripts/sync_card_ledger.py --check failed with rc=$status (report-only, non-blocking)"
+            echo "::warning title=Ledger sync check error::scripts/sync_card_ledger.py --check --cards $LEDGER_SCOPE failed with rc=$status (report-only, non-blocking)"
             heading="Ledger sync check error (report-only, non-blocking)"
           fi
           {
             echo "### $heading"
             echo ""
+            echo "Scope: $LEDGER_SCOPE"
             echo "Exit code: $status"
             echo ""
             echo '```'
