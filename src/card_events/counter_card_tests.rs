@@ -3078,3 +3078,102 @@ fn c102_real_wood_return_receipt_notifies_c120_and_b021() {
         game.public
     );
 }
+
+#[test]
+fn d158_real_saved_food_reserve_must_match_logged_replay() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("D158").is_some());
+    let mut hands = vec![vec!["D158".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D158");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 158,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let reserve = |game: &Game| {
+        game.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("D158"))
+            .and_then(|goods| goods.get(&Good::Food))
+            .copied()
+            .unwrap_or(0)
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "D158".into(),
+        },
+    );
+    let initial = reserve(&game);
+    assert!(initial <= 1);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(reserve(&game), initial);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    let stored = reserve(&game);
+    assert_eq!(stored, initial + 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    let forged_amount = if stored == 1 { 2 } else { 1 };
+    *forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("D158")
+        .unwrap()
+        .get_mut(&Good::Food)
+        .unwrap() = forged_amount;
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved D158 food reserve"), "{error}");
+
+    work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    let food = game.public.players[0].supply.food;
+    work(&mut game, 0, Space::Forest, Detail::None);
+    if stored == 1 {
+        assert_eq!(reserve(&game), 2);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+    }
+    assert_eq!(reserve(&game), 0);
+    assert_eq!(game.public.players[0].supply.food, food + 3);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}

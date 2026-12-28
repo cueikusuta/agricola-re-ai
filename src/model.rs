@@ -3570,6 +3570,9 @@ impl Game {
         if counters_differ("D156") {
             return Err("saved D156 reserve differs from logged action replay".into());
         }
+        if counters_differ("D158") {
+            return Err("saved D158 food reserve differs from logged action replay".into());
+        }
         if counters_differ("D118") {
             return Err("saved D118 wood reserve differs from logged action replay".into());
         }
