@@ -982,7 +982,10 @@ impl Game {
                 }),
             _ => false,
         };
+        let a144_before = crate::a144_milestone::snapshot(self);
         next.execute_free(player, &free)?;
+        // Free actions can cross the physical-field threshold (C018).
+        crate::a144_milestone::settle(&mut next, &a144_before);
         if is_card_anytime {
             crate::card_events::settle_family_growth(
                 &mut next,

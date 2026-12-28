@@ -568,7 +568,8 @@ pub fn apply_on_play_effects_legacy(
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
             // A081 releases stored goods only through the round-start dispatcher.
-            CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {}
+            CardEffect::StartRoundMoveAllFromCardInRounds { .. }
+            | CardEffect::BeforeWorkerSpaceBuildFences { .. } => {}
             // B137 卸売業者: the token take belongs to the after-worker
             // dispatch, never to the on-play projection. Listed explicitly
             // so the legacy coverage guard sees the variant's disposition.

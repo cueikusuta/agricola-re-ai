@@ -4337,6 +4337,12 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// C015 Trellis: before the owner uses Pig Market, optionally take one
+    /// ordinary Build Fences action. The before-work continuation guarantees
+    /// that payment and fence placement resolve before the boars are taken.
+    BeforeWorkerSpaceBuildFences {
+        space: Space,
+    },
     /// B137 卸売業者 (Wholesaler): after the owner uses `space` — one of the
     /// four action-space cards revealed on round spaces 8-11 (Vegetable
     /// Seeds, Pig Market, Eastern Quarry, Cattle Market) — take the matching
