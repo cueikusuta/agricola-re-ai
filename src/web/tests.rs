@@ -13186,3 +13186,117 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+/// E015 釘入れかご (Nail Basket) Web path: a 2-player game where seat 0 has
+/// played E015 and is about to use the Forest wood space (the E015 fixture of
+/// `cards::band_e_tests`, reproduced here because that module is private).
+fn e015_web_fixture() -> Game {
+    let cards = crate::cards::card_set_for_game(2, true);
+    let mut occupations: Vec<String> = cards
+        .definitions
+        .iter()
+        .filter(|card| card.kind == crate::cards::CardKind::Occupation)
+        .map(|card| card.id.clone())
+        .collect();
+    occupations.sort();
+    occupations.dedup();
+    let mut minors: Vec<String> = cards
+        .definitions
+        .iter()
+        .filter(|card| card.kind == crate::cards::CardKind::MinorImprovement && card.id != "E015")
+        .map(|card| card.id.clone())
+        .collect();
+    minors.sort();
+    minors.dedup();
+    let mut seat0_hand = vec!["E015".to_string()];
+    seat0_hand.extend(occupations.iter().take(7).cloned());
+    seat0_hand.extend(minors.iter().take(6).cloned());
+    let mut seat1_hand: Vec<String> = occupations.iter().skip(7).take(7).cloned().collect();
+    seat1_hand.extend(minors.iter().skip(6).take(7).cloned());
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 2263,
+            additional_action_space_enabled: false,
+        },
+        cards,
+        vec![seat0_hand, seat1_hand],
+        0,
+    )
+    .unwrap();
+    game.public.players[0].supply.reed = 1;
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "E015".to_string(),
+        },
+    })
+    .expect("E015 must be playable at the Meeting Place");
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 0, "seat 0 acts again");
+    game
+}
+
+/// E015 釘入れかご: the owner's Forest use opens the nail-basket offer in the
+/// Web layer (`e015_stone_fences`) instead of falling through to `unsupported`.
+/// Declining pays nothing; accepting pays exactly 1 stone onto the used space
+/// and builds the fences at their normal wood cost.
+#[test]
+fn e015_web_offer_presents_fencing_and_accepts_or_declines() {
+    let mut game = e015_web_fixture();
+    game.public.players[0].supply.stone = 2;
+    game.public.players[0].supply.wood = 4;
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    let id = game.pending().expect("E015 pauses").id;
+    let wood_after_collect = game.public.players[0].supply.wood;
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game.clone();
+    let offer = &session.view()["decision"];
+    assert_eq!(offer["type"], "e015_stone_fences");
+    assert_eq!(offer["source_card"], "E015");
+    assert_eq!(offer["decision_id"], id);
+    assert!(offer["hints"]["remaining_segments"].is_number());
+
+    // Only the current decision and a fencing detail are accepted.
+    assert!(e015_answer(&json!({"decision_id": id + 1, "detail": null}), id).is_err());
+    assert!(e015_answer(&json!({"decision_id": id, "detail": "None"}), id).is_err());
+
+    // Declining keeps the printed "may": no stone, no fence.
+    let declined = e015_answer(&json!({"decision_id": id, "detail": null}), id).unwrap();
+    let mut declined_game = game.clone();
+    declined_game.resolve_pending_and_resume(declined).unwrap();
+    let owner = &declined_game.public.players[0];
+    assert_eq!(owner.supply.stone, 2, "declining pays no stone");
+    assert!(matches!(owner.farm[4].tile, crate::model::Tile::Empty));
+
+    // Accepting through the Web session pays 1 stone onto Forest and builds.
+    session
+        .resolve_decision(&json!({
+            "decision_id": id,
+            "detail": {"Fence": {"pastures": [[4]]}}
+        }))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.supply.stone, 1, "exactly 1 stone is paid");
+    assert_eq!(owner.supply.wood, wood_after_collect - 4);
+    assert!(matches!(
+        owner.farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
+    assert_eq!(
+        session.game.public.space_extra_goods[&Space::Forest],
+        std::collections::BTreeMap::from([(crate::model::Good::Stone, 1)]),
+    );
+    assert!(!session.game.has_pending());
+}
