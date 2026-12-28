@@ -314,7 +314,10 @@ impl Game {
                 match room_source {
                     RoomEventSource::PostWorkBeforeHarvest(space)
                         if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                            if source_card == "C015") => Some(space),
+                            if source_card == "C015") =>
+                    {
+                        Some(space)
+                    }
                     _ => None,
                 },
             ) {

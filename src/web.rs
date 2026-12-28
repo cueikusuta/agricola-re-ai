@@ -3206,7 +3206,9 @@ fn c015_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     {
         return Err("現在の猟師の囲いの選択ではありません".into());
     }
-    let value = input.get("detail").ok_or("牧場を選ぶか、辞退してください")?;
+    let value = input
+        .get("detail")
+        .ok_or("牧場を選ぶか、辞退してください")?;
     let detail = if value.is_null() {
         None
     } else {

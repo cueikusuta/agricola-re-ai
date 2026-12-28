@@ -4851,7 +4851,12 @@ impl Game {
                 )
             }
             (
-                PendingKind::GrantedAction { source_card, action, trigger_space, optional },
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    trigger_space,
+                    optional,
+                },
                 PendingResolution::GrantedAction { detail },
             ) if source_card == "C015" => {
                 if *action != crate::turn_flow_ops::GrantedActionKind::BuildFences

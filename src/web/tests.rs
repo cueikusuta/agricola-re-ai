@@ -13866,37 +13866,55 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
     assert_eq!(offer["cancellable"], true);
     assert!(session.export_save().is_err());
     let stale_id = offer["decision_id"].clone();
-    session.resolve_decision(&json!({"decision_id":stale_id,"cancel":true})).unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":stale_id,"cancel":true}))
+        .unwrap();
     assert_eq!(session.game.save_json().unwrap(), before);
     session.play(&action).unwrap();
     let offer = session.view()["decision"].clone();
     assert_ne!(offer["decision_id"], stale_id);
     let mut rejected = session.clone();
-    assert!(rejected.resolve_decision(&json!({"decision_id":stale_id,"detail":null})).is_err());
+    assert!(rejected
+        .resolve_decision(&json!({"decision_id":stale_id,"detail":null}))
+        .is_err());
     assert_eq!(rejected.view()["decision"], offer);
     for confirmed in [false, true] {
         let mut branch = session.clone();
-        let detail = confirmed.then(|| Detail::Fence { pastures: vec![vec![1]] });
-        branch.resolve_decision(&json!({
-            "decision_id": offer["decision_id"], "detail": detail,
-        })).unwrap();
+        let detail = confirmed.then(|| Detail::Fence {
+            pastures: vec![vec![1]],
+        });
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"], "detail": detail,
+            }))
+            .unwrap();
         let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
             panic!("C015 must finish the original final worker before manual feeding");
         };
         let preview = work.preview(&branch.game, None).unwrap();
-        assert_eq!(preview.players[0].supply.wood, wood - if confirmed { 4 } else { 0 });
+        assert_eq!(
+            preview.players[0].supply.wood,
+            wood - if confirmed { 4 } else { 0 }
+        );
         assert_eq!(preview.players[0].pastures.len(), usize::from(confirmed));
         assert_eq!(preview.players[0].animal_count(Animal::Boar), 1);
         assert_eq!(branch.game.save_json().unwrap(), before);
         assert!(branch.export_save().is_err());
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
         let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
             panic!("manual breeding must follow feeding");
         };
         let fed = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
         assert_eq!(branch.game.public.round, 10);
-        assert_eq!(branch.game.public.players[0].pastures.len(), usize::from(confirmed));
+        assert_eq!(
+            branch.game.public.players[0].pastures.len(),
+            usize::from(confirmed)
+        );
         let save = branch.export_save().unwrap();
         let mut restored = Session::new(branch.game.config.clone()).unwrap();
         restored.import_save(&save).unwrap();
