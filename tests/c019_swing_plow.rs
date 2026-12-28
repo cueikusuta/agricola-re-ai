@@ -175,7 +175,7 @@ fn play_to_c019(game: &mut Game) {
     assert_eq!(game.public.round, 4);
 
     game.apply(Action {
-        space: Space::Lessons,
+        space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
             card_id: "C019".into(),
         },
