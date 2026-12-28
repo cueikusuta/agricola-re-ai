@@ -130,7 +130,8 @@ fn c099_up_to_last_worker(game: &mut Game, with_c033: bool, plows: bool) -> crat
     .into_iter()
     .filter(|space| !taken.contains(space))
     .collect();
-    candidates.rotate_left((round as usize) % candidates.len());
+    let rotate_by = (round as usize) % candidates.len();
+    candidates.rotate_left(rotate_by);
     let mut fills = candidates
         .into_iter()
         .take(4)
