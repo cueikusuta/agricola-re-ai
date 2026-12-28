@@ -13304,22 +13304,34 @@ fn e138_web_mandatory_species_choice_before_harvest_and_replay() {
         session
             .resolve_decision(&json!({"decision_id":id,"e138_option":0}))
             .unwrap();
-        // E138 doubles the kept species: one sheep kept, one gained.
-        assert_eq!(
-            session.game.public.players[0].animal_count(Animal::Sheep),
-            2
-        );
         if last {
             let Some(PendingHarvest::Feeding(work)) = &session.pending else {
                 panic!("E138 must precede manual feeding");
             };
-            // The harvest preview already includes the gained sheep (and any
-            // later phase that uses them), so only the lower bound is fixed.
+            let HarvestWork::PostWorkSequence { answers, .. } = work else {
+                panic!("the E138 choice must be staged before the harvest");
+            };
+            // The mandatory species choice is answered, not declined.
+            assert!(answers.iter().any(|answer| matches!(
+                answer,
+                PendingResolution::ChooseAnimalDouble {
+                    animal: Animal::Sheep,
+                    ..
+                }
+            )));
+            // The harvest preview already includes the gained sheep and any
+            // later phase that uses them, so only the lower bound is fixed.
             let preview = work.preview(&session.game, None).unwrap();
             assert!(preview.players[0].animal_count(Animal::Sheep) >= 2);
             e132_finish_web_harvest(&mut session, false);
             assert!(session.game.public.players[0].animal_count(Animal::Sheep) >= 2);
+        } else {
+            // The non-final play commits the gain on the game itself.
+            assert_eq!(
+                session.game.public.players[0].animal_count(Animal::Sheep),
+                2
+            );
+            assert_eq!(session.view()["decision"], Value::Null);
         }
-        assert_eq!(session.view()["decision"], Value::Null);
     }
 }
