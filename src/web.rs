@@ -1460,9 +1460,7 @@ fn cpu_c080_default(game: &Game, pending: &PendingDecision) -> Option<PendingRes
 
 // A CPU D066 answer is the engine's decline default: the optional
 // before-bake exchange is never taken automatically for a CPU seat.
-fn cpu_before_bake_bread_exchange_default(
-    pending: &PendingDecision,
-) -> Option<PendingResolution> {
+fn cpu_before_bake_bread_exchange_default(pending: &PendingDecision) -> Option<PendingResolution> {
     (pending.player != 0
         && matches!(
             &pending.kind,
@@ -3194,10 +3192,7 @@ fn before_bake_bread_exchange_view(
     )
 }
 
-fn before_bake_bread_exchange_answer(
-    input: &Value,
-    id: u64,
-) -> Result<PendingResolution, String> {
+fn before_bake_bread_exchange_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     if !input.as_object().is_some_and(|v| v.len() == 2) {
         return Err("交換するか辞退してください。".into());
