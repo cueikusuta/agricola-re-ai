@@ -1213,7 +1213,6 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
         player_count,
-        card_stacks: Some(&mut *card_stacks),
     };
     if let Transition::Paused(p) = resolve_phase(
         &mut ctx,
@@ -1299,7 +1298,6 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         animal_accumulations_mut: Some(animal_accumulations),
         space_extra_goods: Some(space_extra_goods),
         player_count,
-        card_stacks: Some(&mut *card_stacks),
     };
 
     let trigger = PhaseTriggerData {

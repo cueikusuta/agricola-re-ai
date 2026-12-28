@@ -354,13 +354,6 @@ pub struct DispatchContext<'a> {
     // 0 means the dispatch path does not know the ordinal, and ordinal
     // effects grant nothing rather than guessing.
     pub worker_ordinal: u8,
-    // On-card token registry (`PublicState::card_stacks`). Provided by the
-    // after-worker dispatcher so card effects that take a token from their
-    // own stack/multiset (B137 卸売業者) can read and consume it. `None` on
-    // every other dispatch path; a handler that needs the registry fails
-    // closed (takes nothing) instead of guessing. Runtime-only borrow: the
-    // struct is never serialized, so saves and observations are untouched.
-    pub card_stacks: Option<&'a mut crate::card_stack::CardStackRegistry>,
 }
 
 // Result of resolving a single effect.
@@ -953,7 +946,6 @@ fn resolve_phase_scan(
                 previous_accumulations: ctx.previous_accumulations,
                 previous_animal_accumulations: ctx.previous_animal_accumulations,
                 worker_ordinal: ctx.worker_ordinal,
-                card_stacks: None,
             };
             for &idx in &chosen_order {
                 if let Some((_, child)) = execute_ordered_effects_with_card_play(
