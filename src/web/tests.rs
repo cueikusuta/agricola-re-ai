@@ -250,8 +250,8 @@ fn c140_web_session(with_c140: bool) -> Session {
     };
     // Session::new builds a cardless game; C140 needs a real card set so
     // the played-area partition validates (same pattern as c042_web_session).
-    let mut game = Game::with_cards(config.clone(), crate::cards::card_set_for_game(3, true))
-        .unwrap();
+    let mut game =
+        Game::with_cards(config.clone(), crate::cards::card_set_for_game(3, true)).unwrap();
     game.public.active_player = 0;
     game.public.work_quota[0] = 2;
     // Move (do not duplicate) the fireplace and C140 into player 0's zones
