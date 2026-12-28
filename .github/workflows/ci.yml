@@ -114,14 +114,11 @@ jobs:
               - '!tests/**'
               - '!scripts/**'
               - '!src/cards/band_*.rs'
-              # Test-only, Web UI, and workflow-only changes cannot alter the
-              # release benchmark or the runtime card-pool report.
+              # Test-only Rust modules are not linked into release binaries.
               - '!src/**/tests.rs'
               - '!src/**/*_tests.rs'
-              - '!src/web.rs'
-              - '!src/web/**'
-              - '!web/**'
-              - '!.github/**'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/pull_request_template.md'
       - uses: dorny/paths-filter@v4
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         id: special
