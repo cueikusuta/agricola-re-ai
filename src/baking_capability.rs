@@ -1684,7 +1684,7 @@ pub(crate) mod tests {
                 ],
                 vec![
                     (Space::Fishing, Detail::None),
-                    (Space::MeetingPlace, Detail::None),
+                    (Space::DayLaborer, Detail::None),
                 ],
             ),
         ] {
