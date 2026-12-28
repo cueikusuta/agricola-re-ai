@@ -297,6 +297,7 @@ fn c140_web_meeting_place_substitute_bakes_and_decline_does_not() {
 #[test]
 fn c140_web_major_improvement_substitute_bakes() {
     let mut session = c140_web_session(true);
+    session.game.public.revealed = vec![crate::model::RoundCard::MajorImprovement];
     let food_before = session.game.public.players[0].supply.food;
     session
         .play(&json!({"space": Space::MajorImprovement, "detail": "substitute_bake_bread"}))
@@ -346,18 +347,6 @@ fn c140_web_e152_round_space_offers_bake_substitute() {
         .push(crate::model::Improvement::Fireplace2);
     game.public.players[0].supply.grain = 1;
     game.start_round().unwrap();
-    let dry_run_err = game
-        .clone()
-        .resolve_pending_and_resume(PendingResolution::RoundSpace {
-            entry: 0,
-            detail: Some(Detail::SubstituteBakeBread),
-        })
-        .err();
-    let legal = crate::alt_action_access::legal_alternative_actions(
-        &game.public.players[0],
-        crate::alt_action_access::ActionSourceKind::MinorImprovement,
-    );
-    let can_bake = crate::engine::can_bake_bread(&game.public.players[0]);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
     let offer = session.view()["decision"].clone();
@@ -366,12 +355,14 @@ fn c140_web_e152_round_space_offers_bake_substitute() {
     let index = options
         .iter()
         .position(|option| option == "パンを焼く（C140）")
-        .unwrap_or_else(|| {
-            panic!(
-                "E152 offer includes the C140 bake substitute; options={options:?} \
-                 dry_run_err={dry_run_err:?} legal={legal:?} can_bake={can_bake}"
-            )
-        });
+        .expect("E152 offer includes the C140 bake substitute");
+    let travelers_before = session
+        .game
+        .public
+        .accumulations
+        .get(&Space::TravelingPlayers)
+        .copied()
+        .unwrap_or(0);
     let id = offer["decision_id"].as_u64().unwrap();
     session
         .resolve_decision(&json!({"decision_id": id, "e152_minor": index}))
@@ -2617,7 +2608,25 @@ fn a095_paper_knife_and_harpooner_complete_in_both_fishing_trigger_orders() {
         let choose = session.view()["decision"].clone();
         assert_eq!(choose["type"], "a003_granted_purchase");
         let index = choose["options"]
-            .as_ar({"decision_id":select["decision_id"],
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|option| option["card_id"] == "A003")
+            .unwrap();
+        session
+            .resolve_decision(&json!({"decision_id":choose["decision_id"],"option":index}))
+            .unwrap();
+        let select = session.view()["decision"].clone();
+        assert_eq!(select["type"], "a003_select");
+        let selected: Vec<_> = select["eligible"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(3)
+            .cloned()
+            .collect();
+        session
+            .resolve_decision(&json!({"decision_id":select["decision_id"],
             "paper_knife":{"answer":"select","cards":selected}}))
             .unwrap();
         let saved = session.export_save().unwrap();
@@ -13534,22 +13543,6 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
     assert_eq!(decision["type"], "build_stable_before_space");
     let id = decision["decision_id"].as_u64().unwrap();
     let site = decision["valid_sites"][0].as_u64().unwrap();
-
-    let mut accept = session.clone();
-    accept
-        .resolve_decision(&json!({"decision_id": id, "build_stable_site": site}))
-        .unwrap();
-    assert_eq!(accept.game.public.players[0].supply.wood, 0);
-    assert_eq!(accept.game.public.players[0].occupied_stables(), 1);
-
-    let mut decline = session.clone();
-    decline
-        .resolve_decision(&json!({"decision_id": id, "build_stable_site": null}))
-        .unwrap();
-    assert_eq!(decline.game.public.players[0].supply.wood, 1);
-    assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
-}
-alid_sites"][0].as_u64().unwrap();
 
     let mut accept = session.clone();
     accept
