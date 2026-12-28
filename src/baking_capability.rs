@@ -1587,9 +1587,10 @@ pub(crate) mod tests {
     /// pause with the C025 Bake Bread decision before the round-7
     /// harvest. `registered` picks the owned oven: E064's minor slot
     /// (1 grain -> 3 food) or a bought Fireplace2 (2 grain -> 4 food).
-    /// Every round is driven by per-seat move queues with the opponent
-    /// as start player, so the fixture does not depend on engine turn
-    /// rotation beyond the fixed start seat.
+    /// Every round is driven by per-seat move queues. The opponent
+    /// starts round 1 and takes MeetingPlace in round 6, so round 7
+    /// also starts with the opponent (MeetingPlace user becomes the
+    /// next round's start player) and the scripted order above holds.
     pub(crate) fn final_c025_game(owner: usize, registered: bool) -> crate::model::Game {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Improvement, Space};
@@ -1732,17 +1733,30 @@ pub(crate) mod tests {
             .iter()
             .any(|id| id == "C025"));
 
-        for _ in 0..2 {
-            owner_q.extend([
-                (Space::DayLaborer, Detail::None),
-                (Space::MeetingPlace, Detail::None),
-            ]);
-            opponent_q.extend([
-                (Space::Fishing, Detail::None),
-                (Space::ReedBank, Detail::None),
-            ]);
-            drive(&mut game, &mut owner_q, &mut opponent_q);
-        }
+        // Round 5: the owner takes MeetingPlace, so round 6 starts with
+        // the owner.
+        owner_q.extend([
+            (Space::DayLaborer, Detail::None),
+            (Space::MeetingPlace, Detail::None),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
+        assert_eq!(game.public.round, 6);
+        // Round 6: the opponent takes MeetingPlace as the round's last
+        // placement, so round 7 starts with the opponent and the R7
+        // scripted order below (opponent, owner, opponent) holds.
+        owner_q.extend([
+            (Space::DayLaborer, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ]);
+        opponent_q.extend([
+            (Space::Fishing, Detail::None),
+            (Space::MeetingPlace, Detail::None),
+        ]);
+        drive(&mut game, &mut owner_q, &mut opponent_q);
         assert_eq!(game.public.round, 7);
         // Round 7: with the opponent starting, the scripted order is
         // opponent, owner, opponent — the owner's first worker takes the
