@@ -372,6 +372,7 @@ fn c019_organic_boundary_spends_last_tile_then_stops_offering() {
         Space::ReedBank,
         Space::GrainSeeds,
         Space::Forest,
+        Space::DayLaborer,
     ];
     let_others_act(&mut game, &round2);
     assert_eq!(game.public.round, 5);
@@ -399,7 +400,7 @@ fn c019_organic_boundary_spends_last_tile_then_stops_offering() {
     })
     .unwrap();
     assert_eq!(feats(&game, 0, "C019"), 0);
-    assert_eq!(fields(&game, 0), before + 5);
+    assert_eq!(fields(&game, 0), before + 3 + 4);
 }
 
 #[test]
