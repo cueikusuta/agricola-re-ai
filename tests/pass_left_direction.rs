@@ -194,7 +194,7 @@ fn pass_to_left_b003_drawn_occupation_reaches_clockwise_next_seat() {
             );
             assert_only_seat_holds(&game, "B003", left);
             assert_only_seat_holds(&game, &drawn, left);
-            assert_save_round_trips(&game);
+            assert_canonical_save_round_trips(&game);
         }
     }
 }
