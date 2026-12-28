@@ -129,7 +129,7 @@ pub struct D102ReturnStableOutcome {
 /// recorded in the spec.
 pub fn d102_return_stable_for_bundle(player: &mut Player) -> Option<D102ReturnStableOutcome> {
     for cell in &mut player.farm {
-        if cell.stable {
+        if cell.stable && cell.stable_animal.is_none() {
             cell.stable = false;
             player
                 .supply
@@ -152,8 +152,10 @@ pub fn d102_return_stable_for_bundle(player: &mut Player) -> Option<D102ReturnSt
 }
 
 /// D107 Bellfounder (釣鐘鋳造師):
-/// At returning-home phase, if owner has at least 1 clay, may discard all clay for either
-/// +3 food or +1 bonus VP.
+/// Supply-only standalone helper for the returning-home choice. The live
+/// engine path also counts and discards clay stored on the owner's cards
+/// through PublicState::count_owned_good_including_card_storage and
+/// PublicState::discard_all_owned_good_including_card_storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum D107Choice {
     GainThreeFood,

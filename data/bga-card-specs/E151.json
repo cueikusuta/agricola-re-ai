@@ -49,12 +49,18 @@
       "conditions": [
         {
           "predicate": "all_animal_types",
-          "params": {}
+          "params": {
+            "animals": ["sheep", "boar", "cattle"]
+          }
         },
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "Basic Wish for Children"
+            "spaces": [
+              "basic_wish_for_children",
+              "modest_wish_for_children",
+              "urgent_wish_for_children"
+            ]
           }
         }
       ],
@@ -63,9 +69,11 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "allow_family_growth_without_room"
+            "kind": "allow_family_growth_without_room",
+            "when": "ordinary_growth_unavailable_because_effective_housing_is_full",
+            "consumption": "only_when_needed"
           },
-          "notes": "Once per game, if owner has all three animal types (sheep, wild boar, cattle), may use a Wish for Children action space even without an empty room."
+          "notes": "Once per game, if owner has all three animal types (sheep, wild boar, cattle), may use a Wish for Children action space even without an empty room. Ordinary growth with effective housing and already-legal Urgent Wish growth do not consume the opportunity."
         }
       ],
       "optional": true,
@@ -83,11 +91,18 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "E151-play"
+      "E151-play",
+      "E151-basic-no-room",
+      "E151-missing-animal",
+      "E151-used-once",
+      "E151-extra-room-capacity",
+      "E151-modest-round-gate",
+      "E151-modest-no-room",
+      "E151-urgent-ordinary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. Once per game, if owner has sheep, wild boar, and cattle, may use any Wish for Children (printed as 'Family Growth') action space without an empty room. Stays in played area."
+    "implementation_status": "tested",
+    "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. Once per game, if owner has sheep, wild boar, and cattle, may use any Wish for Children (printed as 'Family Growth') action space without an empty room. Stays in played area. Implementation scope covers Basic, Modest, and Urgent Wish spaces; E151 is consumed only when ordinary growth is unavailable because effective housing is full, so ordinary Basic/Modest growth and already-legal Urgent Wish growth retain their normal path."
   }
 }

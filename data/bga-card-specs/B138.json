@@ -109,10 +109,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.tax: mandatory pre-use 1-food tax paid by another player to owner (blocking use if 0 food) has no established vocabulary (same gap as C051; interpretation documented in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B138-on-play",
       "B138-tax",
@@ -121,7 +119,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Interpretation confirmed (Compendium v4.1): mandatory pre-use 1-food payment blocks 0-food opponents from using a wood accumulation space with >=5 wood. Kept needs_resolution due to missing inter-player tax vocabulary."
+    "implementation_status": "tested",
+    "notes": "Interpretation confirmed (Compendium v4.1): mandatory pre-use 1-food payment blocks 0-food opponents from using a wood accumulation space with >=5 wood. 2026-12-27 (Issue #3984): the tax vocabulary (tax_space_use with payer: acting_player, recipient: owner, if_cannot_pay: illegal) is registered in docs/bga-card-effect-vocabulary.md and implemented in src/cards/per_card/b138.rs (required_food_tax_for_space / can_use_space / collect_pre_use_food_tax, TaxFailurePolicy::Illegal); unresolved_fields cleared and implementation_status set to tested."
   }
 }

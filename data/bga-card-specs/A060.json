@@ -51,7 +51,7 @@
   },
   "play": {
     "action": "special",
-    "cost": null,
+    "cost": [],
     "cost_expr": {
       "type": "item",
       "item": {
@@ -66,20 +66,158 @@
     },
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "Return 1 Fireplace or Cooking Hearth to its designated space on the major improvement supply board"
+    "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "vegetable",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 4
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 vegetable into 4 food; repeatable."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "sheep",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 3
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 sheep into 3 food; repeatable."
+    },
+    {
+      "trigger": "anytime",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "exchange",
+          "target": "owner",
+          "params": {
+            "give": [
+              {
+                "good": "cattle",
+                "amount": 1
+              }
+            ],
+            "receive": [
+              {
+                "good": "food",
+                "amount": 5
+              }
+            ]
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "unlimited",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 2,
+      "decision_owner": "owner",
+      "notes": "At any time on the owner's own turn, convert 1 cattle into 5 food; repeatable. Wild boar is excluded and cannot be converted."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "minor_baking_slot",
+            "name": "oriental_fireplace",
+            "grain_to_food": 2,
+            "batch": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 3,
+      "decision_owner": "none",
+      "notes": "During a Bake Bread action, any number of grain may be converted at 2 food each (MinorBakingSlot::OrientalFireplace)."
+    },
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "card_roles",
+            "roles": [
+              "minor_improvement",
+              "major_improvement"
+            ],
+            "one_role_per_check": true
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 4,
+      "decision_owner": "none",
+      "notes": "Counts as either 1 minor improvement or 1 major improvement for a single check, whichever is more convenient; never as 2 improvements at once."
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Stays in play area as a conversion facility; counts as either 1 minor improvement or 1 major improvement (whichever is most convenient), never 2 improvements at once."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost_expr: V08 return_improvement (fireplace_2/fireplace_3/hearth_4/hearth_5) を構造化記録済みだが、エンジン側の返却実行・市場ボード復帰処理が未実装",
-      "identity.kind: 公式出典（Farmers of the Moor RE Rules / Compendium v4.1 / BGG 1993849）で「小進歩デッキから配布・ドラフトし、小進歩または大進歩アクションでプレイ可、場では小進歩1枚または大進歩1枚として有利な方1つに数える（2枚同時カウント不可）」と確定済みだが、multi_type のエンジン表現・配布プール計上規則が未実装",
-      "effects: 語彙・基盤不足（V04+V10） — いつでも変換（野菜1→食料4、羊1→食料3、牛1→食料5、猪不可）およびパン焼き変換（小麦1→食料2）の施設フックが未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A060-conversion",
       "A060-bread",
@@ -88,7 +226,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、PlayAgricola (id=8237 / Grzegorz Kobiela BGG #1993849) によりルール意味論を確定。Artifex デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど/調理場を供給ボードへ返却してプレイ（1VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時は不可）。残課題は multi_type・V08返却・V04/V10変換施設のエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
+    "implementation_status": "tested",
+    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF、Compendium v4.1、PlayAgricola (id=8237 / Grzegorz Kobiela BGG #1993849) によりルール意味論を確定。Artifex デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど/調理場を供給ボードへ返却してプレイ（1VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時は不可）。残課題は multi_type・V08返却・V04/V10変換施設のエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。 2026-12-28: V08返却（4種のかまど/調理場の供給ボード復帰）、multi_type配布・小進歩/大進歩アクションからのプレイ・役割カウント、V04パン焼き施設（MinorBakingSlot::OrientalFireplace、1小麦→食料2、複数小麦可）を実装し、A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor をエンジン経由テストで固定した。unresolved_fields を空にし、exact head 0d444a2f6 の GitHub Actions 全チェック成功後に implementation_status を tested へ同期。公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）は別途。 2026-12-28 (Issue #3984): effects を実装どおりに記入（anytime の野菜1→食料4・羊1→食料3・牛1→食料5（猪は対象外）の exchange、Bake Bread 用の minor_baking_slot（小麦1→食料2、複数可）、multi_type の card_roles（1回の判定につき小進歩1枚または大進歩1枚））。play.cost は資源費用なしの [] とし、返還コストは play.cost_expr の return_improvement（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す（alternative_cost_notes は不要のため null）。unresolved_fields を空、review.status を bga_checked に更新。"
   }
 }

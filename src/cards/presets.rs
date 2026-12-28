@@ -830,20 +830,25 @@ pub fn verified_immediate_resource_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // D004 Cross-Cut Wood (横挽きの木材): OnPlayGainPerStored wood per stone
-        // in supply, cost 1 food; then pass the card to the left neighbour's
-        // hand (spec post_play.destination = left_neighbor_hand).
+        // in supply, cost 1 food, requires 3 played occupations; then pass the
+        // card to the left neighbour (spec post_play.destination = left_neighbor_hand).
         CardDefinition {
             use_limit: None,
             id: "D004".into(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Food, 1)],
             points: 0,
-            effects: vec![CardEffect::OnPlayGainPerStored {
-                stored: Good::Stone,
-                divisor: 1,
-                good: Good::Wood,
-                amount: 1,
-            }],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayGainPerStored {
+                    stored: Good::Stone,
+                    divisor: 1,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
     ]
@@ -854,7 +859,10 @@ mod verified_immediate_resource_tests {
     use super::super::*;
     fn play_card(id: &str, player: &mut Player) -> Result<(), String> {
         let set = CardSet {
-            definitions: verified_immediate_resource_cards(),
+            definitions: verified_immediate_resource_cards()
+                .into_iter()
+                .chain(verified_band_d_cards())
+                .collect(),
         };
         let mut hand = vec![id.to_string()];
         let kind = set.definition(id).unwrap().kind;
@@ -948,21 +956,41 @@ mod verified_immediate_resource_tests {
         assert_eq!(player, old);
     }
 
+    fn add_occupations(player: &mut Player) {
+        player
+            .played_cards
+            .extend(["D100".into(), "D105".into(), "D109".into()]);
+    }
+
+    #[test]
+    fn d004_requires_three_played_occupations() {
+        let mut player = Player::new(0, 1);
+        player.supply.stone = 3;
+        player
+            .played_cards
+            .extend(["D100".into(), "D105".into(), "A005".into()]);
+        let old = player.clone();
+        assert!(play_card("D004", &mut player).is_err());
+        assert_eq!(player, old);
+    }
+
     #[test]
     fn d004_on_play_gains_wood_per_stone() {
         let mut player = Player::new(0, 0);
+        add_occupations(&mut player);
         player.supply.food = 1;
         player.supply.stone = 3;
         play_card("D004", &mut player).unwrap();
         assert_eq!(player.supply.wood, 3);
         assert_eq!(player.supply.food, 0);
         assert_eq!(player.supply.stone, 3);
-        assert_eq!(player.played_cards, vec!["D004"]);
+        assert_eq!(player.played_cards, vec!["D100", "D105", "D109", "D004"]);
     }
 
     #[test]
     fn d004_cannot_play_without_food() {
         let mut player = Player::new(0, 0);
+        add_occupations(&mut player);
         player.supply.stone = 2;
         let old = player.clone();
         assert!(play_card("D004", &mut player).is_err());
@@ -1000,7 +1028,7 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             amount,
         }
     }
-    let cards = vec![
+    let mut cards = vec![
         occupation(
             "A116",
             [Space::Forest, Space::Copse, Space::Grove]
@@ -1020,14 +1048,21 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             .map(|space| gain(space, Good::Wood, 1))
             .collect(),
         ),
-        // A122 鍋パン作り: after_worker_space grain_utilization -> gain clay 2 + wood 1
-        occupation(
-            "A122",
-            vec![
-                gain(Space::GrainUtilization, Good::Clay, 2),
-                gain(Space::GrainUtilization, Good::Wood, 1),
-            ],
-        ),
+        // A122 鍋パン作り moved to src/cards/per_card/a122.rs (Issue #3223):
+        // build.rs auto-collects the file into all_per_card_definitions(),
+        // the lookup below reuses that same definition here (verified_band_a
+        // excludes A122, as noted there), so
+        // this pool keeps NO second `id:` literal (a duplicate definition
+        // site fails scripts/audit_card_reachability.py --check). The pool
+        // must keep carrying A122 because verified_basic_card_set (the
+        // built-in A/B regression preset, pinned at 58 definitions by
+        // protected fixtures) extends this pool verbatim; dropping A122
+        // would reshuffle every seeded A/B deal. The registry merge
+        // (registry.rs merge_card_variants) folds the two identical
+        // per-player-count variants, so the double collection is inert.
+        // The printed レンガ2と木材1 payout is one AfterWorkerGainBundle
+        // effect in a122.rs (B040 醸造所の池 shape), the same mandatory
+        // per-use grant the two gains modelled here.
         // B064 水車の輪: after_worker_space grain_utilization if fishing used -> gain food 2
         CardDefinition {
             use_limit: None,
@@ -1044,6 +1079,16 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ];
+    // A122 at the literal's former position (between A119 and B064), so this
+    // pool's definition order — and with it the built-in A/B preset's seeded
+    // deals — stays byte-identical to the pre-move pool.
+    cards.insert(
+        2,
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A122")
+            .expect("A122 per-card definition collected by build.rs"),
+    );
     cards
 }
 
@@ -1523,21 +1568,22 @@ pub fn verified_round_and_harvest_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A037 大枠のこぎり (Bucksaw): the printed effect is an OPTIONAL
-        // exchange after each renovation (pay 1 wood to gain 1 grain and 1
-        // point). That combination has no slot in the current effect
-        // vocabulary (no "pay X to gain Y + points" effect exists), so the
-        // effect part is recorded as needs_resolution in the PR body and the
-        // card is registered with its printed cost and no effects. Nothing is
-        // silently dropped from the spec: data/bga-card-specs/A037.json stays
-        // the source of record until the vocabulary gains the exchange.
+        // A037 Bucksaw: optional exchange after each renovation (pay 1 wood
+        // to gain 1 grain and 1 point), via AfterRenovationOptionalExchange.
+        // Spec of record: data/bga-card-specs/A037.json.
         CardDefinition {
             use_limit: None,
             id: "A037".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1)],
             points: 0,
-            effects: vec![],
+            effects: vec![crate::cards::CardEffect::AfterRenovationOptionalExchange {
+                give: Good::Wood,
+                give_amount: 1,
+                receive: Good::Grain,
+                receive_amount: 1,
+                bonus_points: 1,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

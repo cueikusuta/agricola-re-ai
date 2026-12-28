@@ -26,22 +26,27 @@ fn c028_teachers_desk_triggers_on_major_improvement_and_renovation() {
     assert!(!none.triggered);
     assert_eq!(none.food_spent, 0);
 
-    for space in [
-        Space::MajorImprovement,
-        Space::HouseRedevelopment,
-        Space::FarmRedevelopment,
-    ] {
+    // The ledger card_text names only 「大きい進歩」 and 「家の建て直し」;
+    // 農場の再開発 (FarmRedevelopment) is a different space.
+    for space in [Space::MajorImprovement, Space::HouseRedevelopment] {
         let accepted = evaluate_c028_teachers_desk(space, 2, true).unwrap();
         assert!(accepted.triggered);
         assert_eq!(accepted.food_spent, 1);
         assert_eq!(accepted.remaining_food, 1);
         assert!(accepted.extra_occupation_granted);
+        assert!(!accepted.trigger_played_occ_on_current_space);
 
         let declined = evaluate_c028_teachers_desk(space, 2, false).unwrap();
         assert!(declined.triggered);
         assert_eq!(declined.food_spent, 0);
+        assert_eq!(declined.remaining_food, 2);
         assert!(!declined.extra_occupation_granted);
     }
+
+    let farm = evaluate_c028_teachers_desk(Space::FarmRedevelopment, 2, true).unwrap();
+    assert!(!farm.triggered);
+    assert_eq!(farm.food_spent, 0);
+    assert_eq!(farm.remaining_food, 2);
 
     assert!(evaluate_c028_teachers_desk(Space::MajorImprovement, 0, true).is_err());
 }

@@ -199,6 +199,9 @@ mod tests {
         for players in ["2", "3", "4"] {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         let test_case_ids: Vec<&str> = spec["review"]["test_case_ids"]
             .as_array()
             .expect("spec test case ids")

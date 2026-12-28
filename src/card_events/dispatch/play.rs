@@ -223,7 +223,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         );
     }
     let placements = used_spaces.into();
-    let used_spaces = placements.spaces;
+    let used_spaces = placements.spaces.as_ref();
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     let improvement_count_before = players[player].improvements.len();
@@ -483,6 +483,58 @@ pub fn dispatch_play_with_board_spaces<'a>(
             ));
         }
     }
+    // E025 Bumper Crop: on play, immediately run the owner-only field phase
+    // (no feeding/breeding, no granted improvement action; C072 sibling
+    // above runs the same field phase plus the grant). Dedicated scan like
+    // C072: the generic Before scan stays dormant for this variant.
+    if pending.is_none()
+        && card_set.definition(new_card_id).is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::OnPlayRunFieldPhaseOnlyOwner)
+        })
+    {
+        let mut field_pending = None;
+        dispatch_harvest_field_with_accumulations(
+            card_set,
+            player,
+            cards,
+            players,
+            card_accumulations,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            &mut field_pending,
+        )?;
+        let (grain, stack_grain) = crate::harvest::yield_field_phase_for_player(
+            &mut players[player],
+            player,
+            card_set,
+            Some(card_stacks),
+        )?;
+        settle_grain_receipt(
+            &mut players[player],
+            card_accumulations,
+            card_uses_game,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::HarvestField,
+        )?;
+        for _ in 0..stack_grain {
+            settle_grain_receipt(
+                &mut players[player],
+                card_accumulations,
+                card_uses_game,
+                round,
+                1,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
+    }
     // E095 restricts the normal purchase action to baking majors.
     use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
     if pending.is_none()
@@ -617,6 +669,63 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ctx.improvement_market.push(owned.remove(index));
     }
 
+    // D059 掘り土窯 (Earth Oven) returns the Fireplace it upgraded from to the
+    // supply board, after the Replace prerequisite (HasImprovementAnyOf over
+    // the two Fireplaces) has seen it. The printed cost_expr option list is
+    // fireplace_2 / fireplace_3 only, never a Cooking Hearth.
+    if new_card_id == "D059" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                )
+            })
+            .ok_or("D059 requires a Fireplace to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
+    // A060 東洋かまど (Oriental Fireplace) returns one Fireplace or Cooking
+    // Hearth to its designated major-improvement supply board space after the
+    // Replace prerequisite has seen it. The spec `play.cost_expr` lists all
+    // four hearths; the first matching improvement in the owner's list is
+    // returned when several are owned (player selection is still a known gap).
+    if new_card_id == "A060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::Fireplace2
+                        | crate::model::Improvement::Fireplace3
+                        | crate::model::Improvement::Hearth4
+                        | crate::model::Improvement::Hearth5
+                )
+            })
+            .ok_or("A060 requires a Fireplace or Cooking Hearth to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
+    // C060 陶工の小窯 (Small Potter's Oven) returns the Clay Oven or Stone
+    // Oven it upgraded from to the major-improvement supply board, after the
+    // HasImprovementAnyOf prerequisite has seen it.
+    if new_card_id == "C060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|major| {
+                matches!(
+                    major,
+                    crate::model::Improvement::ClayOven | crate::model::Improvement::StoneOven
+                )
+            })
+            .ok_or("C060 requires an Oven to return")?;
+        ctx.improvement_market.push(owned.remove(index));
+    }
+
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
     if let Transition::Paused(_) = resolve_phase_for_card(
         &mut ctx,
@@ -656,6 +765,159 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 String::new(),
                 serde_json::json!({ "card": new_card_id }),
             ));
+        }
+    }
+
+    // E106 急ぎの売り手 (Emergency Seller): the printed 「このカードを出したとき、
+    // すぐに家族1人につき建築資材1つを食料に替えられる」 optional exchange.
+    // The owner picks the material split, so the play pauses on a Custom
+    // decision naming the shared family-size cap and the sellable stock; the
+    // resolution (`model::pending_resume::apply_e106_emergency_seller`) pays
+    // wood/clay at 2 food each and reed/stone at 3 food each through
+    // `on_play_immediate_ops::apply_emergency_seller_exchange`. With no
+    // building resource in stock there is nothing to offer. The one-shot
+    // headless path declines through `PendingDecision::default_resolution`.
+    if new_card_id == "E106" && ctx.pending.is_none() {
+        let cap = ctx.player.family;
+        let available: Vec<serde_json::Value> = [
+            crate::model::Good::Wood,
+            crate::model::Good::Clay,
+            crate::model::Good::Reed,
+            crate::model::Good::Stone,
+        ]
+        .into_iter()
+        .filter(|good| ctx.player.supply.get(*good) > 0)
+        .map(|good| {
+            serde_json::json!({
+                "good": good,
+                "count": ctx.player.supply.get(good),
+                "food_each": crate::on_play_immediate_ops::emergency_seller_food_rate(good)
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
+        if cap >= 1 && !available.is_empty() {
+            *ctx.pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::Custom {
+                    source_card: "E106".to_owned(),
+                    payload: serde_json::json!({ "type": "e106_emergency_seller" }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "type": "e106_emergency_seller",
+                    "cap": cap,
+                    "available": available,
+                }),
+            ));
+        }
+    }
+
+    // E097 受益者 (Beneficiary): the Before-phase scan no-ops this effect
+    // (the play executor cannot pause inside Before — Issue #268 R2-P0-2).
+    // Here, after the Before phase and after the caller's hand→played zone
+    // move, E097 itself counts toward the occupation total: exactly 3
+    // occupations in front means the printed follow-up offer opens. The two
+    // halves are independent and optional — play another occupation for an
+    // occupation cost of 1 food (PLUS the selected card's printed individual
+    // cost, which a card effect cannot remove), and/or play a minor at its
+    // normal cost. The offer only opens when at least one follow-up is legal.
+    // The one-shot headless path auto-declines through
+    // `PendingDecision::default_resolution` (the B028/E115 precedent); the
+    // apply flow pauses the decision with the normal PostWork continuation
+    // (`space_applied: false`), so the Lessons worker is committed only after
+    // the follow-up plays resolve. Resolution runs the chosen plays through
+    // the canonical helpers in `model::pending_resume` with snapshot rollback
+    // on any nested decision or error.
+    if new_card_id == "E097" {
+        let occupation_count = ctx
+            .player
+            .played_cards
+            .iter()
+            .filter(|id| {
+                ctx.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occupation_count == 3 {
+            let play_context =
+                crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+                    .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+            let player_ref: &crate::model::Player = ctx.player;
+            let card_set: &crate::cards::CardSet = ctx.card_set;
+            let hand = ctx.cards.hands.get(ctx.card_owner);
+            // Occupation candidates: playable with the extra 1 food
+            // occupation cost on top of the printed individual cost.
+            let occupation_candidates: Vec<String> = hand
+                .map(|hand| {
+                    hand.iter()
+                        .filter(|held| {
+                            card_set.definition(held).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::Occupation
+                                    && crate::cards::can_play_in_context(
+                                        card_set,
+                                        card,
+                                        player_ref,
+                                        play_context,
+                                        1,
+                                    )
+                            })
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Quote immediate minors for a decline of the occupation. Keep
+            // the actual hand's other minor channels for re-quotation after
+            // an accepted occupation; the second play validates live costs.
+            let minor_hand_candidates: Vec<String> = hand
+                .into_iter()
+                .flatten()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        matches!(
+                            card.kind,
+                            crate::cards::CardKind::MinorImprovement
+                                | crate::cards::CardKind::MultiType
+                        )
+                    })
+                })
+                .cloned()
+                .collect();
+            let minor_candidates: Vec<String> = minor_hand_candidates
+                .iter()
+                .filter(|held| {
+                    card_set.definition(held).is_some_and(|card| {
+                        crate::cards::can_play_in_context(
+                            card_set,
+                            card,
+                            player_ref,
+                            play_context,
+                            0,
+                        )
+                    })
+                })
+                .cloned()
+                .collect();
+            if !occupation_candidates.is_empty() || !minor_candidates.is_empty() {
+                *ctx.pending = Some(PendingDecision::new(
+                    0,
+                    player,
+                    crate::pending::PendingKind::Custom {
+                        source_card: "E097".to_owned(),
+                        payload: serde_json::json!({ "type": "e097_beneficiary_play" }),
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "type": "e097_beneficiary_play",
+                        "occupation_candidates": occupation_candidates,
+                        "minor_candidates": minor_candidates,
+                        "minor_hand_candidates": minor_hand_candidates,
+                    }),
+                ));
+            }
         }
     }
 
@@ -834,6 +1096,45 @@ pub fn dispatch_play_with_board_spaces<'a>(
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
                     }
+                    // E163 女パトロン (Patroness): each time the owner plays an
+                    // occupation AFTER this card, the owner gains one building
+                    // resource (wood / clay / reed / stone) of choice. The
+                    // printed effect is mandatory (`optional: false`,
+                    // data/bga-card-specs/E163.json), so the scan opens the
+                    // shared `PendingKind::ChooseGain` decision for the acting
+                    // player — the owner — and the ordinary resolution path
+                    // credits the chosen good. The scan walks the cards played
+                    // BEFORE the new occupation, so E163 itself, occupations
+                    // played before it and other players' occupations never
+                    // fire it. The mandatory choice keeps the single pending
+                    // slot ahead of the optional B025 bake offer.
+                    if let CardEffect::AfterOccupationChooseGain { options } = effect {
+                        if ctx.pending.is_none() {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            *ctx.pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::ChooseGain {
+                                    source_card: id.clone(),
+                                    options: options
+                                        .iter()
+                                        .map(|&(good, amount)| crate::pending::GainOption {
+                                            good,
+                                            amount,
+                                        })
+                                        .collect(),
+                                },
+                                String::new(),
+                                serde_json::json!({ "card": id, "occupation": new_card_id }),
+                            ));
+                        }
+                    }
                     // B049 天秤: after this occupation's zone move, if the
                     // improvements in front and the occupations are equal
                     // (both counts include the new occupation), gain food.
@@ -913,6 +1214,37 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     }
                 }
             }
+            // C107 (Baker): dedicated scan of the newly played card for OnPlayBakeBread, sharing the PendingKind::BakeBread machinery and registered bake gate.
+            if ctx.pending.is_none()
+                && (crate::engine::can_bake_bread(ctx.player)
+                    || crate::baking_capability::can_open_typed_bake_grant(card_set, ctx.player))
+            {
+                let carries = card_set.definition(new_card_id).is_some_and(|card| {
+                    card.effects
+                        .iter()
+                        .any(|e| matches!(e, CardEffect::OnPlayBakeBread))
+                });
+                if carries {
+                    consume_budget(ctx.event_budget)?;
+                    let limit = ctx
+                        .card_use_limits
+                        .get(new_card_id)
+                        .copied()
+                        .unwrap_or(u32::MAX);
+                    check_card_use(ctx.card_uses, new_card_id, trigger.event_kind, limit)?;
+                    let trigger_space = played_on_space.unwrap_or(crate::model::Space::Lessons);
+                    *ctx.pending = Some(PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::BakeBread {
+                            source_card: new_card_id.to_owned(),
+                            trigger_space,
+                        },
+                        String::new(),
+                        serde_json::json!({ "card": new_card_id }),
+                    ));
+                }
+            }
             // B025 パン焼き棒 (Bread Paddle): after the owner plays an
             // occupation, the owner may immediately take 1 Bake Bread action.
             // B025 is a minor improvement, so the scan covers the EARLIER
@@ -922,7 +1254,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             // decision is only meaningful when the owner can actually bake,
             // and declining stays the printed "may" via
             // `PendingResolution::BakeBread { confirmed: false }`.
-            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+            if ctx.pending.is_none()
+                && (crate::engine::can_bake_bread(ctx.player)
+                    || crate::baking_capability::can_open_typed_bake_grant(card_set, ctx.player))
+            {
                 'b025_scan: for id in &played[..owned] {
                     let Some(card) = card_set.definition(id) else {
                         continue;
@@ -1097,20 +1432,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             &mut players[player],
             new_card_id,
         );
-        // C140 包装の達人 (Packaging Artist): on play, register the persistent
-        // alternative-action rule letting the owner take a Bake Bread action
-        // instead of a Minor Improvement action (optional; may decline). The
-        // legacy `cards::play` projection registers the same idempotent rule
-        // via `cards::apply_on_play_effects_at_round`; this engine-path hook
-        // keeps every dispatch play route (Lessons, granted plays, ...) on par.
-        // The rule lives in the hash-invisible `alternative_action_rules`
-        // field, so the LOG_VERSION=5 state hash never moves.
-        if new_card_id == "C140" {
-            crate::alt_action_access::register_alternative_action_rule(
-                &mut players[player],
-                crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
-            );
-        }
+        crate::alt_action_access::register_played_card_alternative(
+            &mut players[player],
+            new_card_id,
+        );
         let converted = building_resources_converted_to_food_by_card(card);
         if !converted.is_empty()
             && (converted.len() == 1 || !wares_salesman_direct_minor(played_on_space, new_card_id))
@@ -1193,6 +1518,9 @@ pub fn dispatch_play_with_board_spaces<'a>(
             // E156 粘土坑所有者: an on-play major build (A027 窯置き場,
             // C095 雑貨屋) is a 「建設」 for other players' Claypit Owner.
             trigger_claypit_owner_improvement(player, players, &improvement.cost())?;
+            // C137 炭焼き: the same on-play build is a 「建設」 event for every
+            // seat holding C137, including the builder's own seat.
+            trigger_charcoal_burner_for_major(players, improvement)?;
         }
     }
     // E156 粘土坑所有者 (Claypit Owner): playing a minor (or multi-type)
@@ -1208,6 +1536,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
         ) {
             let printed_cost = crate::cards::printed_minor_improvement_cost(new_card, round);
             trigger_claypit_owner_improvement(player, players, &printed_cost)?;
+            // C137 炭焼き: a played minor/multi-type improvement with the Bake
+            // Bread symbol is a 「進歩を出す」 event for every seat holding C137,
+            // the actor's own seat included (printed 「あなたも含む」).
+            trigger_charcoal_burner_for_minor(players, new_card_id)?;
         }
     }
     Ok(())

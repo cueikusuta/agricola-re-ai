@@ -38,13 +38,15 @@ class Batch2TimingRegression(unittest.TestCase):
         self.assertEqual(overlapping["expected"]["owner_food_delta"], 2)
         self.assertEqual(overlapping["expected"]["food_round_markers_by_card_after"]["A111"], 0)
 
-    def test_unresolved_effects_are_blocked(self) -> None:
-        for card in ("A092",):
-            with self.subTest(card=card):
-                spec = get(card)
-                self.assertEqual(spec["review"]["status"], "needs_resolution")
-                self.assertTrue(spec["review"]["unresolved_fields"])
-                self.assertIsNone(spec["effects"])
+    def test_adoptive_parents_a092_is_implemented(self) -> None:
+        # Issue #3339 implemented A092 through the engine post-work offer, so
+        # the former timing blocker is resolved: the spec is bga_checked with
+        # no unresolved fields and a populated effects list.
+        spec = get("A092")
+        self.assertEqual(spec["review"]["status"], "bga_checked")
+        self.assertEqual(spec["review"]["unresolved_fields"], [])
+        self.assertIsNotNone(spec["effects"])
+        self.assertEqual(spec["review"]["implementation_status"], "tested")
 
     def test_portmonger_a103_resolved_to_bga_checked(self) -> None:
         spec = get("A103")

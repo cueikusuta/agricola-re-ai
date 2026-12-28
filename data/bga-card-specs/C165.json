@@ -50,15 +50,59 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "spend_resource",
+          "target": "owner",
+          "params": {
+            "good": "food",
+            "amount": {
+              "op": "custom",
+              "args": [
+                "count",
+                "remaining_harvests"
+              ]
+            }
+          },
+          "notes": "Mandatory payment of 1 food per remaining harvest (R4/7/9/11/13/14 at or after the current round), in addition to the normal occupation cost."
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "cattle",
+            "amount": 1
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "boar",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "When you play this card, pay 1 food per remaining harvest and immediately gain 1 cattle and 1 wild boar. The payment is mandatory and comes on top of the normal occupation cost (BGA bug #200695)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: dynamic remaining_harvests count source (V02 proposal; harvest rounds R4/7/9/11/13/14) is not registered in the core effects expression vocabulary",
-      "effects: mandatory on-play food payment in addition to normal occupation cost (confirmed via BGA bug #200695) and unplayability/removal when forced to play without enough food (e.g. via A003 Paper Knife per Compendium v4.1) lack an engine play-legality/cost gate; V08 defers play.cost_expr because ledger cost is none"
+      "effects: a forced play without enough food (e.g. A003 Paper Knife's automatic occupation play) currently passes the card to the neighbour instead of removing it from the game as Compendium v4.1 states; the engine has no removal-from-game zone for this path"
     ],
     "test_case_ids": [
       "C165-normal",
@@ -68,7 +112,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki / BGA bug #200695)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2924), and BGA bug #200695: on play, in addition to the normal occupation cost, pay 1 food per remaining harvest (R4/7/9/11/13/14; 6 in R1..4 work phase down to 1 in R14 work phase) to immediately gain 1 cattle and 1 wild boar; if forced to play (e.g. via A003 Paper Knife) and unable to pay, it may not be played and is removed from the game. Kept effects:null and needs_resolution pending V02 remaining_harvests and mandatory on-play cost-gate vocabulary."
+    "implementation_status": "tested",
+    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2924), and BGA bug #200695: on play, in addition to the normal occupation cost, pay 1 food per remaining harvest (R4/7/9/11/13/14; 6 in R1..4 work phase down to 1 in R14 work phase) to immediately gain 1 cattle and 1 wild boar; if forced to play (e.g. via A003 Paper Knife) and unable to pay, it may not be played and is removed from the game. 2026-12-27 (Issue #3984): effects filled with the already-registered remaining_harvests count source; the play-legality gate (cards/play_cost.rs projected_card_supply) and ImmediateOnPlayKind::C165GameCatcher are tested, so implementation_status is tested. The forced-play removal consequence stays unresolved in unresolved_fields."
   }
 }

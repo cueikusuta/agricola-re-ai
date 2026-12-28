@@ -1,31 +1,20 @@
-use super::{CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundStartCardCondition};
+use super::{
+    CardDefinition, CardEffect, CardKind, CardRequirement, PlayCostAtom, PlayCostExpr,
+    PostPlayDestination, RoundStartCardCondition,
+};
 use crate::model::{Good, Space};
 
 /// B-deck counter cards (B019, B021, B048, B055)
 pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     vec![
-        // B019 突き鋤 (Moldboard Plow): place 2 field tiles on card; twice per game
-        // when using Farmland action, may plow 1 additional field from here.
-        CardDefinition {
-            post_play: PostPlayDestination::PlayedArea,
-            // The two field tiles are the lifetime limit, spent on placement only.
-            use_limit: None,
-            id: "B019".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Wood, 2)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: super::CardRequirement::MinimumOccupations(1),
-                },
-                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Farmland,
-                    max: 1,
-                },
-            ],
-        },
+        // B019 突き鋤 (Moldboard Plow) moved to src/cards/per_card/b019.rs
+        // (Issue #2760): a second `id: "B019"` literal here would be a
+        // duplicate definition site. build.rs collects the per-card file
+        // into all_per_card_definitions(), which verified_band_a_cards()
+        // chains for non-C ids, so the default registry keeps registering
+        // B019 exactly once. The extra-plow handler and pending-resume
+        // vocabulary stay in card_events / model for the same behaviour.
         // B021 干し草小屋 (Hayloft Barn): place 4 food on card; each time you store
         // 1+ grain, gain 1 food from card; when food reaches 0, gain
         // "Family Growth without room" action (CardEmptyTrigger).
@@ -52,17 +41,40 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
                 // through card_events::react_to_stock_receipt, not a space-use proxy.
             ],
         },
-        // B048 森の石 (Forest Stone): place 2 food on card; each use of wood
-        // accumulation space moves 1 food from card to supply; each use of
-        // stone accumulation space places 2 food on card.
+        // B048 森の石 (Forest Stone): 1 printed point, prerequisite 1 occupation,
+        // OR play cost 2 wood / 1 stone (spec `play.cost_expr` V08 one_of, so
+        // no separate base cost). On play place 2 food on card; each use of a
+        // wood accumulation space moves 1 food from card to supply; each use
+        // of a stone accumulation space places 2 food on card.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
             id: "B048".to_owned(),
             kind: minor,
-            cost: vec![(Good::Stone, 1)],
-            points: 0,
+            cost: vec![],
+            points: 1,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::PlayCost {
+                    expr: PlayCostExpr::OneOf {
+                        options: vec![
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Wood,
+                                    amount: 2,
+                                },
+                            },
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Stone,
+                                    amount: 1,
+                                },
+                            },
+                        ],
+                    },
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 2,
@@ -102,9 +114,12 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B055".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
+            cost: vec![],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(2),
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 3,
@@ -148,6 +163,9 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(3),
+                },
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 4 },
                 CardEffect::AfterWorkerPlowExtraFromCard {
                     space: Space::Farmland,
@@ -204,17 +222,12 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![(Good::Food, 1)],
             points: 0,
-            effects: vec![
-                CardEffect::OnPlayPlaceOnCard {
-                    good: Good::Clay,
-                    amount: 8,
-                },
-                CardEffect::AfterWorkerGainFromCard {
-                    space: Space::GrainUtilization,
-                    good: Good::Clay,
-                    amount: 1,
-                },
-            ],
+            // The receipt hook in card_events::counters settles each grain
+            // credited to supply, not the act of sowing.
+            effects: vec![CardEffect::OnPlayPlaceOnCard {
+                good: Good::Clay,
+                amount: 8,
+            }],
         },
         // C148 泥だらけの入居者 (Mud Wallower): each use of accumulation space,
         // place 1 clay on card from supply; when clay on card reaches 4,

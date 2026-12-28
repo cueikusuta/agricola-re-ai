@@ -19,6 +19,18 @@
 // Sources recorded in docs/rule-decisions.md (Lookout Farmers of the Moor RE
 // rules PDF, Compendium v4.1, BGA Bug #126647, BGA wiki `?p=2861`), and the
 // structured contract in data/bga-card-tests/D060.json.
+//
+// Engine-play coverage (Issue #3547): the `d060_engine_play_*` tests below
+// drive the real MeetingPlace/PlayMinor path from the default 2-player deal
+// pool, proving the printed cost is paid and Pottery is returned to the
+// supply board by the play dispatcher (`src/card_events/dispatch/play.rs`),
+// not only that the prerequisite predicate holds. Issue #3983 closes the
+// multi-type foundation gap: `d060_engine_play_via_major_improvement_action_space`
+// plays the card from the Major Improvement action space, and the
+// multi-role table in `crate::multi_role_card_ops` makes the played card
+// count as one major improvement (`major_improvement_count`) while a single
+// condition check still assigns it to at most one role. The registry deals
+// D060 through its minor card back (`deal_kind`).
 use crate::cards::*;
 
 pub fn card_definition() -> CardDefinition {
@@ -86,12 +98,13 @@ mod tests {
     use super::{allocate, card_definition};
     use crate::anytime_free_action_ops::large_pottery_endgame_bonus_vp;
     use crate::cards::{
-        all_per_card_definitions, can_play, default_registry, verified_band_a_cards,
-        AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeWindowKind, CardDefinition,
-        CardEffect, CardKind, CardRequirement, CardSet, CommitBoundary, PostPlayDestination,
+        all_per_card_definitions, can_play, card_set_for_game, default_registry,
+        verified_band_a_cards, AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency,
+        AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+        CommitBoundary, PostPlayDestination,
     };
-    use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
-    use crate::model::{Config, Game, Good, Improvement, Player};
+    use crate::engine::{Action, ActionWindow, AnytimePayload, Detail, FreeAction};
+    use crate::model::{Config, Game, Good, Improvement, Player, RoundCard, Space};
     use crate::score::score;
 
     const CARD: &str = "D060";
@@ -179,6 +192,77 @@ mod tests {
         player.played_cards.push(CARD.to_owned());
         player.supply.set(Good::Clay, clay);
         player
+    }
+
+    /// Two-player game from the default deal pool with D060 in seat 0's
+    /// hand, mirroring the E030 scenario setup: `CardState::from_hands`
+    /// requires exactly seven occupations and seven minor improvements per
+    /// seat. In the pool set D060 carries its minor card back
+    /// (`registry::deal_kind`), so it counts toward the seven minors.
+    fn d060_play_game() -> Game {
+        let set = card_set_for_game(2, true);
+        assert!(
+            set.definition(CARD).is_some(),
+            "D060 must be registered in the default 2-player deal pool"
+        );
+        let mut hands: Vec<Vec<String>> = vec![vec![CARD.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(
+                    available
+                        .by_ref()
+                        .take(7 - count)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 3547,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("D060 play scenario game setup")
+    }
+
+    /// Move the supply-board Pottery to seat 0, as after buying it via the
+    /// Major Improvement action earlier in the game.
+    fn give_pottery(game: &mut Game) {
+        let market = &mut game.public.improvement_market;
+        let position = market
+            .iter()
+            .position(|improvement| *improvement == Improvement::Pottery)
+            .expect("Pottery starts on the major-improvement supply board");
+        market.remove(position);
+        game.public.players[0].improvements.push(Improvement::Pottery);
+    }
+
+    fn play_d060(game: &mut Game) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+    }
+
+    fn d060_offered(game: &Game) -> bool {
+        game.detail_hints(Space::MeetingPlace)
+            .minors
+            .iter()
+            .any(|id| id == CARD)
     }
 
     #[test]
@@ -426,5 +510,237 @@ mod tests {
             leftover.tiebreak_resources, 1,
             "only clay not spent on the D060 tier survives for tie-breakers"
         );
+    }
+
+    /// Contract case `D060-cost-prereq` through the real engine play path
+    /// (not only the `can_play` predicate): playing D060 from hand pays
+    /// the printed clay 1 + stone 1, returns Pottery to the supply board
+    /// exactly once, lands the card in the played area with its printed
+    /// 3 points, and leaves a valid game state.
+    #[test]
+    fn d060_engine_play_returns_pottery_pays_cost_and_scores_printed_points() {
+        let mut game = d060_play_game();
+        give_pottery(&mut game);
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Stone, 2);
+        assert!(d060_offered(&game), "D060 is a legal minor play while Pottery is owned");
+
+        play_d060(&mut game).expect("playing D060 with Pottery owned must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 3, "the printed 3 points land at play time");
+        assert_eq!(owner.supply.get(Good::Clay), 1, "printed cost: 1 clay paid");
+        assert_eq!(owner.supply.get(Good::Stone), 1, "printed cost: 1 stone paid");
+        assert!(
+            !owner.improvements.contains(&Improvement::Pottery),
+            "returning Pottery removes it from the owner"
+        );
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Pottery)
+                .count(),
+            1,
+            "the returned Pottery is back on the supply board exactly once"
+        );
+        assert!(
+            !game.cards.hands[0].iter().any(|id| id == CARD),
+            "D060 left the hand when played"
+        );
+        game.validate().expect("valid state after D060 engine play");
+    }
+
+    /// The return prerequisite is enforced by the engine play path itself:
+    /// without owning Pottery (it is still on the supply board) the
+    /// MeetingPlace minor play is rejected, D060 is not offered, and the
+    /// rejected play changes neither supply, hand, market, nor points.
+    #[test]
+    fn d060_engine_play_rejected_without_pottery_and_state_unchanged() {
+        let mut game = d060_play_game();
+        assert!(
+            game.public
+                .improvement_market
+                .contains(&Improvement::Pottery),
+            "setup: Pottery is still on the supply board, not owned"
+        );
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.public.players[0].supply.set(Good::Stone, 1);
+        assert!(!d060_offered(&game), "D060 must not be offered while Pottery is not owned");
+
+        assert!(play_d060(&mut game).is_err(), "playing D060 without Pottery to return must fail");
+
+        let owner = &game.public.players[0];
+        assert!(!owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 0);
+        assert_eq!(owner.supply.get(Good::Clay), 1, "no cost is charged on rejection");
+        assert_eq!(owner.supply.get(Good::Stone), 1);
+        assert!(
+            !owner.improvements.contains(&Improvement::Pottery),
+            "the rejected play does not conjure Pottery into ownership"
+        );
+        assert!(
+            game.cards.hands[0].iter().any(|id| id == CARD),
+            "D060 stays in hand after the rejected play"
+        );
+        game.validate().expect("valid state after rejected D060 play");
+    }
+
+    /// When Pottery has been bought back after the upgrade (the returned
+    /// piece is on the supply board again), `score` must split the clay
+    /// stock between the Large Pottery tiers and the base Pottery tiers
+    /// without counting any clay twice: 10 clay with both buildings scores
+    /// the disjoint optimum 4 (Large, 7 clay) + 1 (base, 3 clay), and
+    /// 7 clay scores the Large tier alone (4) over the base tier (3).
+    #[test]
+    fn d060_scoring_splits_clay_when_pottery_is_owned_again() {
+        let mut both = d060_player(10);
+        both.improvements.push(Improvement::Pottery);
+        let result = score(&both);
+        assert_eq!(result.categories.get("craft_bonus"), Some(&5));
+        assert_eq!(result.tiebreak_resources, 0);
+
+        let mut seven = d060_player(7);
+        seven.improvements.push(Improvement::Pottery);
+        let result = score(&seven);
+        assert_eq!(result.categories.get("craft_bonus"), Some(&4));
+        assert_eq!(result.tiebreak_resources, 0);
+    }
+
+    /// D060 is a dual minor+major improvement: the favourable role is picked
+    /// per condition check, and the one card is never counted in both roles.
+    #[test]
+    fn d060_counts_as_a_major_improvement_in_one_role_per_check() {
+        use crate::multi_role_card_ops::{
+            counts_as_major_improvement, major_improvement_count, roles_satisfy_minimums,
+            CardRole,
+        };
+        let set = card_set_for_game(2, true);
+        let mut player = Player::new(0, 2);
+        player.played_cards.push(CARD.to_owned());
+        assert!(counts_as_major_improvement(&set.definitions, CARD));
+        assert_eq!(major_improvement_count(&set.definitions, &player), 1);
+        assert_eq!(
+            crate::cards::improvement_count_in_front(&set, &player),
+            1,
+            "the same card stays one improvement overall"
+        );
+        assert!(roles_satisfy_minimums(
+            &set.definitions,
+            &player.played_cards,
+            &[(CardRole::MajorImprovement, 1)]
+        ));
+        assert!(roles_satisfy_minimums(
+            &set.definitions,
+            &player.played_cards,
+            &[(CardRole::MinorImprovement, 1)]
+        ));
+        assert!(
+            !roles_satisfy_minimums(
+                &set.definitions,
+                &player.played_cards,
+                &[
+                    (CardRole::MajorImprovement, 1),
+                    (CardRole::MinorImprovement, 1)
+                ]
+            ),
+            "one multi-type card cannot satisfy two role minimums at once"
+        );
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(major_improvement_count(&set.definitions, &player), 2);
+    }
+
+    /// 「小進歩または大進歩アクション」: D060 is also played from the Major
+    /// Improvement action space. It pays the printed cost and returns Pottery
+    /// to the supply board exactly like the minor-improvement channel does.
+    #[test]
+    fn d060_engine_play_via_major_improvement_action_space() {
+        let mut game = d060_play_game();
+        give_pottery(&mut game);
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Stone, 2);
+        // Round 1 reveals the Major Improvement round card; swap it with the
+        // card that was face up so the 14-card round deck stays intact.
+        assert!(!game.public.revealed.contains(&RoundCard::MajorImprovement));
+        let hidden = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::MajorImprovement)
+            .expect("Major Improvement is in the round deck");
+        game.hidden_round_deck.remove(hidden);
+        let swapped = game.public.revealed.remove(0);
+        game.hidden_round_deck.push(swapped);
+        game.public.revealed.push(RoundCard::MajorImprovement);
+        assert!(game.legal_spaces().contains(&Space::MajorImprovement));
+        assert!(
+            game.detail_hints(Space::MajorImprovement)
+                .minors
+                .iter()
+                .any(|id| id == CARD),
+            "D060 is offered from the Major Improvement action space"
+        );
+
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing D060 through the Major Improvement action must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 3);
+        assert_eq!(owner.supply.get(Good::Clay), 1);
+        assert_eq!(owner.supply.get(Good::Stone), 1);
+        assert!(!owner.improvements.contains(&Improvement::Pottery));
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Pottery)
+                .count(),
+            1,
+            "the returned Pottery is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after D060 play via the Major Improvement action");
+    }
+    /// B133 村の農婦 counts majors and minors at once. A played D060 whose
+    /// definition kind is the printed MultiType must not be missing from the
+    /// minor side while it is counted as the dual card on the major side.
+    #[test]
+    fn d060_card_set_scoring_keeps_the_dual_card_on_both_sides_safely() {
+        use crate::cards::{CardEffect, CardSet};
+        let definitions = vec![
+            card_definition(),
+            CardDefinition {
+                use_limit: None,
+                id: "B133".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::EndScoringGainVegetablesByCardSets],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "OCC_TEST".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ];
+        let set = CardSet { definitions };
+        let mut player = Player::new(0, 2);
+        player.played_cards = vec![CARD.to_owned(), "B133".to_owned(), "OCC_TEST".to_owned()];
+        // B133 is itself a minor improvement, so the set counts one minor
+        // (B133) plus the dual D060: the bonus is capped by the one occupation.
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
     }
 }

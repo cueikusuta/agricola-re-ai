@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -77,19 +77,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0] grant_action play_occupation: deferred until the shared grant_action base (occupation-play grant, PR #917) lands in main. This PR implements only the 3rd-occupation eligibility check. Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=2656); project rule decision 2026-12-18 option A (commonization-first).",
-      "effects[0].steps[1] grant_action play_minor_improvement: deferred until the shared grant_action base (occupation-play grant, PR #917) lands in main. This PR implements only the 3rd-occupation eligibility check. Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=2656); project rule decision 2026-12-18 option A (commonization-first)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E097-3rd-occupation",
       "E097-not-3rd",
       "E097-both"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "If this is 3rd occupation, may immediately play another occupation for 1 food, and/or play a minor improvement paying normal cost. Stays in played area. Both grants deferred to PR #917."
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "Implementation written in src/cards/per_card/e097.rs (Issue #3330); status stays not_started until GitHub Actions Rust CI passes (AGENTS.md #18: workers do not run Cargo locally). Cost ruling (2016 Lookout official appendix, 'Playing an Occupation'): the '1 food' on E097's own text is the OCCUPATION COST stated by the card effect for the follow-up play, not a Lessons fee and not a replacement of the selected card's printed cost. The selected occupation's printed/individual cost is paid on top and a food individual cost can never be removed. The follow-up occupation play uses the canonical additive path play_occupation_with_fee(owner, card, option, 1, None, None); the follow-up minor play pays its normal printed cost. Both halves are independent and optional; the offer opens when E097 is the owner's 3rd occupation (counted after its own zone move) and at least one follow-up is legal. The headless one-shot path declines. The two previously deferred grant_action entries (PR #917) are resolved by this card-specific implementation using the canonical play helpers; no shared grant_action foundation was needed. The ledger CSV is intentionally not modified (Issue #3330 scope); update its implementation_status after CI passes. 2026-12-28: 再確認。2〜4人適格は印刷文に人数制限がなく、レジストリ投影も2/3/4人すべてで E097 を配布する（`src/cards/per_card/e097.rs` の配布テスト）。Web は `src/web.rs` の `e097_web_offer` / `e097_web_answer` と `web/index.html` の `e097_beneficiary_play` 分岐で提示・回答でき、`src/web/tests.rs` の E097 Web テストで確認済み。残っていた2件の未解決項目を解消し、exact head の CI 成功を確認し、台帳と仕様を implementation_status: tested に同期した。 2026-12-28 (Issue #3984): unresolved_fields は空で実装・実行テストは main に揃っているため review.status を bga_checked に昇格させた（implementation_status は tested のまま）。"
   }
 }

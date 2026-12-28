@@ -40,6 +40,14 @@ from scripts.card_impl_diff import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
+_SHARED_REPORT = None
+
+
+def shared_report() -> dict:
+    global _SHARED_REPORT
+    if _SHARED_REPORT is None:
+        _SHARED_REPORT = build_report(sample_size=16)
+    return _SHARED_REPORT
 
 
 def fixtures(preliminary: dict, audit: dict, base: dict | None = None, specs: dict | None = None):
@@ -103,7 +111,7 @@ class RealTreeTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.report = build_report(sample_size=16)
+        cls.report = shared_report()
 
     def test_every_code_card_is_in_the_ledger(self):
         self.assertEqual(self.report["consistency"]["code_ids_not_in_ledger"], [])
@@ -191,11 +199,12 @@ class RealTreeTests(unittest.TestCase):
                 self.assertEqual(card["registered_pools"], ["verified_band_a_cards"] if returned else [])
 
     def test_high_risk_cards_are_located_not_merely_missing(self):
-        # D159 has no definition in the code, so it has no row. The report still
-        # has to say where it lives, or an absent card looks "clean".
+        # D159 (Issue #3729) now has a per-card definition, so it is located
+        # in-code instead of ledger-only. The report still has to say where
+        # each high-risk card lives, or an absent card looks "clean".
         high_risk = self.report["consistency"]["high_risk_cards"]
         self.assertEqual(high_risk["A005"], "in-code")
-        self.assertEqual(high_risk["D159"], "in-ledger-only")
+        self.assertEqual(high_risk["D159"], "in-code")
 
 
 class ReportHonestyTests(unittest.TestCase):
@@ -203,7 +212,7 @@ class ReportHonestyTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.report = build_report(sample_size=16)
+        cls.report = shared_report()
 
     def test_every_finding_is_classified_exactly_once(self):
         for card in self.report["cards"]:
@@ -242,6 +251,40 @@ class ReportHonestyTests(unittest.TestCase):
         # in band_d.rs, D056 ships `vec![]` on purpose (effect wired in
         # d_round_and_cooking_ops.rs), and D082's animal payment has no goods
         # equivalent, so all three moved to informational findings.
+        # Updated 2026-12-26 (#3600): E062 発酵生地 now has a per-card definition
+        # whose only code hooks are its two printed prerequisites, while the spec
+        # records a before_worker_placement effect. That gap is deliberate and
+        # fail-closed (V01/V02/V05 in data/bga-card-specs/E062.json), so E062 joins
+        # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3739): E164 山の耕作者 now has a per-card
+        # definition wired through the field-gain settlement (plow-only sheep
+        # grant in field_sow_occ_ops.rs), while the spec records its effect in
+        # the after_field_gained vocabulary plus the unresolved V01
+        # after_field_plowed trigger, which the code does not model as a
+        # CardEffect. That gap is deliberate and fail-closed
+        # (data/bga-card-specs/E164.json), so E164 joins the reviewed list.
+        # Updated 2026-12-26 (#3364): E053 ボアスピア now has a per-card definition
+        # wired through engine hooks (boar-gain counter + FinishPlacement offer),
+        # while the spec records its effect in the AfterGoodGain vocabulary, which
+        # the code does not model as a CardEffect. That gap is deliberate and
+        # fail-closed (V01/V02 in data/bga-card-specs/E053.json), so E053 joins
+        # the reviewed list instead of being quietly dropped.
+        # Updated 2026-12-26 (#3365): C071 Slurry ships `vec![]` on purpose (effect wired in
+        # the harvest breeding-phase offer), while the spec records it in the
+        # harvest_breeding_phase / animal_types_bred_at_least vocabulary, which the
+        # code does not model as a CardEffect. That gap is deliberate and fail-closed
+        # in data/bga-card-specs/C071.json, so C071 joins the reviewed list.
+        # Updated 2026-12-26 (#3606): A094 怠惰な種まき ships `effects: vec![]`
+        # on purpose — the declined-Sow trigger and the follow-up placement are
+        # wired by played-card id in src/engine.rs / src/engine/work.rs, not as a
+        # CardEffect — while the spec records a sow_action_declined effect. That
+        # gap is deliberate and fail-closed in data/bga-card-specs/A094.json, so
+        # A094 joins the reviewed list.
+        # Updated 2026-12-26 (#3461): B023 最終章 now has a per-card definition
+        # whose only code hook is its printed play prerequisite (rounds 1-13), while the
+        # spec records a round-14 early-reveal effect (reveal_round_space_early, operation:
+        # other) that has no engine vocabulary yet. That gap is deliberate and
+        # fail-closed in data/bga-card-specs/B023.json, so B023 joins the reviewed list.
         hard = {
             card["card_id"]: card["finding_class"]["hard"]
             for card in self.report["cards"]
@@ -250,21 +293,54 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
-                "E021", "E031", "E038", "E052", "E056",
+                # A037 left this list in #2732: its optional renovation exchange is now wired.
+                "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
+                # A130 left this list when the 2nd-person space reuse became a
+                # CardEffect::Passive (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound).
+                # B055 left this list in #4149 when its cost and prerequisite were
+                # aligned with the printed card (free cost, two occupations).
+                # B048 left this list when its printed points, prerequisite and
+                # OR cost (PlayCost 2 wood / 1 stone) matched the spec.
+                "B023", "B072", "C071", "C075", "C117", "C120",
+                # C137 炭焼き (#3335): the spec records an after_improvement
+                # reaction, but the card ships with `effects: vec![]` because
+                # the reaction cannot be expressed in the CardEffect
+                # vocabulary; it is wired card-specifically in
+                # src/card_events (charcoal-burner hooks).
+                "C137",
+                # D053 茶屋 (#3982): the spec records the anytime skip-second-
+                # placement effect, while the implementation is wired by
+                # played-card id in src/engine/anytime.rs and src/engine/work.rs
+                # rather than as a CardEffect. This is deliberate and covered
+                # by the D053 scenario tests.
+                "D053",
+                # D129 材木の名手 (#3527): the accepted spec records the
+                # harvest_start discard-down-to-5 build choice effect, while
+                # the implementation is wired by played-card id through the
+                # harvest window in src/harvest.rs and
+                # src/harvest_window_and_adjacency.rs rather than as a
+                # CardEffect. The definition only carries its 3+ player
+                # prerequisite.
+                "D129",
+                # D130 日曜大工 (#3727): the accepted spec records the
+                # after_work_phase Build Rooms effect, while the implementation
+                # is wired by played-card id through src/cards/per_card/d130.rs
+                # and the work-phase-end dispatch rather than as a CardEffect.
+                "D130",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
         self.assertNotIn("C053", hard)  # engine-wired batch bonus, not a missing effect.
+        self.assertNotIn("C051", hard)  # Issue #3718: toll/refill wired in engine, ENGINE_WIRED_EFFECTS.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("kind-differs-from-spec", hard["C117"])
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.
-        # Counter cards B048/B055 and later bands still have cost/points diffs.
-        self.assertIn("points-differ-from-spec", hard["B048"])
-        self.assertIn("points-differ-from-spec", hard["B048"])
-        self.assertIn("cost-differs-from-spec", hard["B055"])
+        # Counter cards B048 and B055 no longer differ from the spec.
+        self.assertNotIn("B048", hard)
+        self.assertNotIn("B055", hard)
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["E021"])
@@ -275,11 +351,31 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("points-differ-from-spec", hard["E052"])
         self.assertIn("cost-differs-from-spec", hard["E056"])
         self.assertIn("points-differ-from-spec", hard["E056"])
+        # E062's prerequisite-only hooks are the reviewed V01/V02/V05 gap, not a
+        # cost/points disagreement: kind, cost and points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["E062"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["E062"])
+        self.assertNotIn("cost-differs-from-spec", hard["E062"])
+        self.assertNotIn("points-differ-from-spec", hard["E062"])
+        # B023's prerequisite-only hooks are the reviewed unwired round-14 reveal gap,
+        # not a cost/points disagreement: kind, cost and points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["B023"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["B023"])
+        self.assertNotIn("cost-differs-from-spec", hard["B023"])
+        self.assertNotIn("points-differ-from-spec", hard["B023"])
+        # E053's boar-conversion trigger is implemented through engine hooks
+        # (boar-gain counter + FinishPlacement offer), not a CardEffect, so the
+        # spec's after_good_gain is the reviewed V01/V02 gap; kind, cost and
+        # points all match the spec.
+        self.assertIn("effect-hook-unresolved-in-code", hard["E053"])
+        self.assertEqual(["effect-hook-unresolved-in-code"], hard["E053"])
+        self.assertNotIn("cost-differs-from-spec", hard["E053"])
+        self.assertNotIn("points-differ-from-spec", hard["E053"])
 
     def test_a_card_with_no_effect_in_code_is_a_hard_gap(self):
         rows = {card["card_id"]: card for card in self.report["cards"]}
-        self.assertEqual(rows["A037"]["effects_state"], ["empty"])
-        self.assertEqual(rows["A037"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
+        self.assertNotIn("A037", {c["card_id"] for c in self.report["cards"] if c["finding_class"]["hard"]})
+        self.assertEqual(rows["E062"]["finding_class"]["hard"], ["effect-hook-unresolved-in-code"])
 
     def test_unparseable_effects_are_declared_as_a_parser_limit(self):
         # B121 builds its effects in a `let mut` vector the parser does not
@@ -307,11 +403,8 @@ class ReportHonestyTests(unittest.TestCase):
             "effect-wired-outside-definition",
             rows["D056"]["finding_class"]["informational"],
         )
-        # A037 ships the same `vec![]` but is genuinely unwired, so it stays hard.
-        self.assertEqual(
-            rows["A037"]["finding_class"]["hard"],
-            ["effect-hook-unresolved-in-code"],
-        )
+        # A037 carries a real definition since #2732, so it is no longer hard.
+        self.assertEqual(rows["A037"]["finding_class"]["hard"], [])
 
     def test_d082_animal_payment_is_not_a_cost_mismatch(self):
         # D082's spec cost is `return_or_cook_animal`, which the engine enforces
@@ -383,16 +476,25 @@ class ReportHonestyTests(unittest.TestCase):
 
 class GeneratedReportTests(unittest.TestCase):
     @classmethod
+    def _run_cli(cls, argv: list[str], *, report: dict | None = None):
+        out, err = StringIO(), StringIO()
+        if report is None:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = main(argv)
+        else:
+            with patch("scripts.card_impl_diff.build_report", return_value=report), redirect_stdout(out), redirect_stderr(err):
+                code = main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    @classmethod
     def setUpClass(cls):
         directory = TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
         cls.output = Path(directory.name) / "audit"
         cls.json_path = cls.output / "report.json"
         cls.md_path = cls.output / "report.md"
-        cls.cli = [
-            sys.executable, "scripts/card_impl_diff.py",
-            "--json", str(cls.json_path), "--markdown", str(cls.md_path),
-        ]
+        cls.cli_args = ["--json", str(cls.json_path), "--markdown", str(cls.md_path)]
+        cls.cli = [sys.executable, "scripts/card_impl_diff.py", *cls.cli_args]
         subprocess.run(cls.cli, cwd=ROOT, check=True)
 
     def test_default_paths_are_under_target(self):
@@ -402,7 +504,7 @@ class GeneratedReportTests(unittest.TestCase):
 
     def test_generated_report_matches_the_tree(self):
         generated = json.loads(self.json_path.read_text(encoding="utf-8"))
-        self.assertEqual(generated, build_report(sample_size=16))
+        self.assertEqual(generated, shared_report())
 
     def test_generated_markdown_matches_the_json(self):
         report = json.loads(self.json_path.read_text(encoding="utf-8"))
@@ -411,26 +513,19 @@ class GeneratedReportTests(unittest.TestCase):
         self.assertIn("verified` へ昇格させない", text)
 
     def test_check_reports_passes_on_generated_reports(self):
-        result = subprocess.run(
-            self.cli + ["--check-reports"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        code, _, err = self._run_cli(self.cli_args + ["--check-reports"], report=shared_report())
+        self.assertEqual(code, 0, err)
 
     def test_check_reports_does_not_create_missing_directory(self):
         missing = self.output / "missing"
-        result = subprocess.run(
-            [sys.executable, "scripts/card_impl_diff.py", "--check-reports",
-             "--json", str(missing / "report.json"), "--markdown", str(missing / "report.md")],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
+        code, _, err = self._run_cli(
+            ["--check-reports", "--json", str(missing / "report.json"),
+             "--markdown", str(missing / "report.md")],
+            report=shared_report(),
         )
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn(f"cannot read generated report {missing / 'report.json'}", result.stderr)
-        self.assertIn(f"cannot read generated report {missing / 'report.md'}", result.stderr)
+        self.assertEqual(code, 1, err)
+        self.assertIn(f"cannot read generated report {missing / 'report.json'}", err)
+        self.assertIn(f"cannot read generated report {missing / 'report.md'}", err)
         self.assertFalse(missing.exists())
 
     def test_check_reports_rejects_each_stale_report_without_overwriting_it(self):
@@ -438,34 +533,47 @@ class GeneratedReportTests(unittest.TestCase):
             json_path = Path(directory) / "report.json"
             md_path = Path(directory) / "report.md"
             outputs = (json_path, md_path)
-            cli = [
-                sys.executable, "scripts/card_impl_diff.py", "--json", str(json_path),
-                "--markdown", str(md_path),
-            ]
-            self.assertEqual(subprocess.run(cli, cwd=ROOT, capture_output=True).returncode, 0)
-            fresh = {path: path.read_bytes() for path in outputs}
+            cli = ["--json", str(json_path), "--markdown", str(md_path)]
+            fresh = {
+                json_path: self.json_path.read_bytes(),
+                md_path: self.md_path.read_bytes(),
+            }
+            for path, content in fresh.items():
+                path.write_bytes(content)
             check = cli + ["--check-reports", "--check"]
-            self.assertEqual(subprocess.run(check, cwd=ROOT, capture_output=True).returncode, 0)
+            code, _, err = self._run_cli(check, report=shared_report())
+            self.assertEqual(code, 0, err)
 
-            for path in outputs:
+            stale_cases = {}
+            modified = json.loads(fresh[json_path])
+            modified["counts"]["default_registry_cards"] -= 1
+            stale_cases[json_path] = (
+                json.dumps(modified, ensure_ascii=False, indent=2) + "\n"
+            ).encode()
+            counts = json.loads(fresh[json_path])["counts"]
+            registered = counts["default_registry_cards"]
+            stale_cases[md_path] = fresh[md_path].replace(
+                f"| 既定レジストリに登録されたID | {registered} |".encode(),
+                f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
+                1,
+            )
+
+            for path, stale in stale_cases.items():
                 with self.subTest(path=path.name):
-                    if path == json_path:
-                        report = json.loads(fresh[path])
-                        report["counts"]["default_registry_cards"] -= 1
-                        stale = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode()
-                    else:
-                        counts = json.loads(fresh[json_path])["counts"]
-                        registered = counts["default_registry_cards"]
-                        stale = fresh[path].replace(
-                            f"| 既定レジストリに登録されたID | {registered} |".encode(),
-                            f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
-                            1,
-                        )
                     self.assertNotEqual(stale, fresh[path])
                     path.write_bytes(stale)
-                    result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertIn(f"stale generated report: {path}", result.stderr)
+                    if path == json_path:
+                        result = subprocess.run(
+                            [sys.executable, "scripts/card_impl_diff.py", *check],
+                            cwd=ROOT,
+                            capture_output=True,
+                            text=True,
+                        )
+                        code, err = result.returncode, result.stderr
+                    else:
+                        code, _, err = self._run_cli(check, report=shared_report())
+                    self.assertEqual(code, 1, err)
+                    self.assertIn(f"stale generated report: {path}", err)
                     self.assertEqual(path.read_bytes(), stale)
                     for other in outputs:
                         if path != other:
@@ -473,9 +581,9 @@ class GeneratedReportTests(unittest.TestCase):
                     path.write_bytes(fresh[path])
 
             md_path.unlink()
-            result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1, result.stderr)
-            self.assertIn(f"cannot read generated report {md_path}", result.stderr)
+            code, _, err = self._run_cli(check, report=shared_report())
+            self.assertEqual(code, 1, err)
+            self.assertIn(f"cannot read generated report {md_path}", err)
             self.assertFalse(md_path.exists())
             self.assertEqual(json_path.read_bytes(), fresh[json_path])
 

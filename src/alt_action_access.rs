@@ -102,7 +102,7 @@ impl AlternativeActionRule {
 /// One candidate substitute action surfaced during legal action resolution.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlternativeActionOption {
-    /// Index of the rule in `player.alternative_action_rules`.
+    /// Index in the effective rules, including any derived rule at the end.
     pub rule_index: usize,
     /// Source card ID granting the option.
     pub card_id: String,
@@ -135,6 +135,24 @@ pub enum AlternativeActionOutcome {
     },
 }
 
+/// Keep the stored rule for normal, projected and B003 plays.
+pub(crate) fn register_played_card_alternative(player: &mut Player, card_id: &str) {
+    if card_id == "C140" {
+        register_alternative_action_rule(player, AlternativeActionRule::c140_packaging_artist());
+    }
+}
+
+// B003 plays did not store a rule in v5. Derive it from the played zone
+// without changing the Player snapshots in saved work continuations.
+fn effective_rules(player: &Player) -> impl Iterator<Item = &AlternativeActionRule> {
+    static C140: std::sync::OnceLock<AlternativeActionRule> = std::sync::OnceLock::new();
+    let stored = &player.alternative_action_rules;
+    let missing = player.played_cards.iter().any(|id| id == "C140")
+        && !stored.iter().any(|rule| rule.card_id == "C140");
+    let derived = missing.then(|| C140.get_or_init(AlternativeActionRule::c140_packaging_artist));
+    stored.iter().chain(derived)
+}
+
 /// Register an [`AlternativeActionRule`] on `player`, deduplicating identical entries.
 pub fn register_alternative_action_rule(player: &mut Player, rule: AlternativeActionRule) {
     if !player.alternative_action_rules.contains(&rule) {
@@ -156,9 +174,7 @@ pub fn matching_alternative_actions(
     player: &Player,
     trigger: ActionSourceKind,
 ) -> Vec<AlternativeActionOption> {
-    player
-        .alternative_action_rules
-        .iter()
+    effective_rules(player)
         .enumerate()
         .filter(|(_, rule)| rule.trigger == trigger)
         .map(|(rule_index, rule)| AlternativeActionOption {
@@ -204,9 +220,8 @@ pub fn execute_alternative_action(
         return Ok(AlternativeActionOutcome::Declined);
     };
 
-    let rule = player
-        .alternative_action_rules
-        .get(idx)
+    let rule = effective_rules(player)
+        .nth(idx)
         .ok_or_else(|| format!("alternative action rule index {idx} out of bounds"))?;
     if rule.trigger != trigger {
         return Err(format!(
@@ -1062,6 +1077,122 @@ mod tests {
             food_offset: 0,
         };
         assert!(validate_occupation_substitution_plan(&player, 0, &zero_bad).is_err());
+    }
+
+    #[test]
+    fn c140_game_apply_replaces_a_minor_improvement_action_with_bake_bread() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        game.public.players[seat]
+            .played_cards
+            .push("C140".to_owned());
+        game.public.players[seat]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[seat].supply.grain = 1;
+        let food_before = game.public.players[seat].supply.food;
+        let meeting_food = game
+            .public
+            .accumulations
+            .get(&Space::MeetingPlace)
+            .copied()
+            .unwrap_or(0);
+        assert_eq!(
+            serde_json::from_value::<Detail>(serde_json::json!("substitute_bake_bread")).unwrap(),
+            Detail::SubstituteBakeBread
+        );
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::SubstituteBakeBread,
+        })
+        .expect("C140 substitution must execute through Game::apply");
+
+        assert_eq!(game.public.players[seat].supply.grain, 0);
+        assert_eq!(
+            game.public.players[seat].supply.food,
+            food_before + meeting_food + 2
+        );
+        assert_eq!(game.public.workers_placed[seat], 1);
+        assert_eq!(game.public.start_player, seat);
+    }
+
+    #[test]
+    fn c140_house_redevelopment_keeps_mandatory_renovation_and_bakes() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        game.public.revealed = vec![crate::model::RoundCard::HouseRedevelopment];
+        let player = &mut game.public.players[seat];
+        player.played_cards.push("C140".to_owned());
+        player.improvements.push(Improvement::Fireplace2);
+        player.supply.grain = 1;
+        player.supply.clay = 2;
+        player.supply.reed = 1;
+        let food_before = player.supply.food;
+
+        game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::SubstituteBakeBread,
+        })
+        .expect("C140 House Redevelopment substitution must renovate and bake");
+
+        let player = &game.public.players[seat];
+        assert_eq!(player.house, crate::model::House::Clay);
+        assert_eq!(player.supply.clay, 0);
+        assert_eq!(player.supply.reed, 0);
+        assert_eq!(player.supply.grain, 0);
+        assert_eq!(player.supply.food, food_before + 2);
+    }
+
+    #[test]
+    fn c140_substitute_rejects_a_stored_rule_without_the_played_card() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        game.public.players[seat].supply.grain = 1;
+        game.public.players[seat]
+            .improvements
+            .push(Improvement::Fireplace2);
+        register_alternative_action_rule(
+            &mut game.public.players[seat],
+            AlternativeActionRule::c140_packaging_artist(),
+        );
+        assert!(game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::SubstituteBakeBread,
+            })
+            .is_err());
+    }
+
+    #[test]
+    fn c140_substitute_is_rejected_without_the_rule() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 1;
+        assert!(game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::SubstituteBakeBread,
+            })
+            .is_err());
     }
 
     // -----------------------------------------------------------------------

@@ -56,22 +56,83 @@
     ],
     "printed_points": 1
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "place_on_round_spaces",
+            "good": "vegetable",
+            "amount": 1,
+            "schedule": {
+              "mode": "offsets",
+              "offsets": [
+                4,
+                7
+              ],
+              "overflow": "discard"
+            }
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "プレイ時、現在ラウンド+4と+7のラウンドスペースに野菜1ずつを置く。14を超えるラウンドは破棄する。"
+    },
+    {
+      "trigger": "round_start",
+      "conditions": [
+        {
+          "predicate": "round_space_has_marker",
+          "params": {
+            "kind": "vegetable"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "buy_reserved_good",
+            "good": "vegetable",
+            "amount": 1,
+            "food_cost": 1,
+            "consume_on_decline": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "該当ラウンド開始時に食料1を支払って予約野菜1を購入してもよい。辞退時は予約を消費し、野菜は得ない。"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — ラウンド開始時の有償購入（食料1を支払って予約野菜を獲得、辞退可）に対応する `RoundSpaceAction::BuyPayload { cost }` が未定義（docs/vocab-design/future-round-deliveries.md F8、P1-7 の別基盤PR）。影響: 購入が成立するまで D069 は配布プールから除外（registry の未配線扱い）。配置（+4/+7、14超破棄）と費用・点数・職業1 は実装済み。"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
-      "D069-cost-prereq"
+      "D069-cost-prereq",
+      "D069-purchase"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1、台帳 card_text 一致）: プレイ時、現在ラウンド+4と+7のラウンドスペース（14超は無視）に野菜1ずつ置く。該当ラウンド開始時に食料1を支払ってその野菜を購入できる（食料1と野菜を同時獲得ではない）。Issue #3150 で per_card 定義を追加（台帳 implementation_status は未変更のため not_started のまま。台帳同期は別作業）: src/cards/per_card/D069.rs（費用 木2・職業1・1点、OnPlayPlaceOnRoundSpaces Offsets[4,7] 野菜1、自動回収なし）。registry の has_unwired_gameplay_effect（external_id D069）で配布プールから除外。残課題は有償購入の語彙（BuyPayload）のみ。購入算術は src/d_round_and_cooking_ops.rs の apply_small_greenhouse_purchase に既存。post_play.destination は played_area（Issue #715）。"
+    "implementation_status": "tested",
+    "notes": "実装済み: `src/cards/per_card/D069.rs` が `OnPlayPlaceOnRoundSpaces` Offsets[4,7] と `RoundSpaceAction::BuyPayload { food_cost: 1 }` を宣言する。`src/engine/work.rs::execute_round_space_delivery` がラウンド開始時に任意購入を提示し、確定（`Some(Detail::None)`）なら食料1を支払って予約野菜1を付与、辞退なら予約を消費して付与しない。registry の未配線除外を解除し配布プールに復帰。テスト: D069 単体テストと `src/engine/future_round_reservation_tests.rs` の購入・辞退テスト。解釈根拠: 台帳 card_text と Unofficial Compendium v4.1（食料1と野菜の同時獲得ではない）。"
   }
 }

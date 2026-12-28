@@ -180,7 +180,7 @@
 ### 2.7 実行基盤と予算モード
 
 - **実行場所**: 大量試合・AI比較は原則 GitHub Actions の GitHub-hosted 標準CPU（`ubuntu-24.04`）。ローカルは小規模スモーク・故障再現・デバッグのみ（AGENTS.md 8/13）。有料GPU・大型ランナーは明示判断なしに使わない。
-- **起動**: 強さの実験は `workflow_dispatch` 等で明示起動する。通常PRの必須CI（60秒目標）に大量試合を組み込まない。main統合時の `Mode-wide Simulator Verification` / `G0 gate` 自動起動は安定性・証拠のゲートであり、強さの主張ではない。
+- **起動**: 強さの実験は `workflow_dispatch` 等で明示起動する。通常PRの必須CI（60秒目標）に大量試合を組み込まない。main統合時の `Mode-wide Simulator Verification` / `G0 gate` 自動起動は安定性・証拠のゲートであり、強さの主張ではない。2026-12-26 の CI 負荷削減により、カード定義・カード効果ハンドラだけの変更では自動起動しない（[CIの実行条件](ci-performance.md)）。
 - **予算モードは2種類を混ぜない**:
   - `simulation-capped`: 探索回数固定。決定論的再現（ビット単位一致）が可能。回帰・等回数アブレーション用。
   - `time-budgeted`: 探索＋詳細決定を1つの時計で束縛（`DecisionBudget`・`detail_reserve_ms`）。**同一時間予算の比較を主要結果**とする（ロードマップ§3.3・M13）。予算値はマニフェスト固定。最終モードの標準予算値は §6 の未決定。

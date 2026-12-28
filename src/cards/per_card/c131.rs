@@ -34,9 +34,16 @@ pub fn card_definition() -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::Prerequisite {
-            rule: CardRequirement::MinimumPlayers(3),
-        }],
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+                card_id: "C131".to_owned(),
+                space: crate::model::Space::GrainSeeds,
+                food_cost: 1,
+            },
+        ],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -70,10 +77,21 @@ mod tests {
         assert_eq!(definition.points, 0);
         assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(
-            definition.effects,
-            vec![CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) }]
-        );
+        assert_eq!(definition.effects.len(), 2);
+        assert!(matches!(
+            &definition.effects[0],
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        ));
+        assert!(matches!(
+            &definition.effects[1],
+            CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied {
+                space: crate::model::Space::GrainSeeds,
+                food_cost: 1,
+                ..
+            }
+        ));
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C131 spec JSON");
         assert_eq!(spec["card_id"], CARD);
@@ -160,27 +178,16 @@ mod tests {
             set,
         );
         let err = result.expect_err("2p game must refuse the 3+ player card");
-        assert!(err.contains("not eligible for this player count"), "{err}");
+        assert!(err.contains("C131"), "{err}");
+        assert!(err.contains("2 players") || err.contains("player count"), "{err}");
     }
 
-    /// The Grain-Seeds trigger, its Lessons-occupied condition, the
-    /// 1-food occupation play and the immediate re-trigger stay blocked:
-    /// no existing predicate/variant expresses them and no engine path
-    /// resolves them. Nothing is faked; the spec keeps both items open.
     #[test]
-    fn c131_grain_seeds_trigger_stays_recorded_as_unresolved() {
+    fn c131_spec_records_the_implemented_effect() {
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C131 spec JSON");
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("unresolved_fields")
-            .iter()
-            .map(|item| item.as_str().expect("unresolved field text"))
-            .collect();
-        assert_eq!(unresolved.len(), 2);
-        assert!(unresolved.iter().any(|t| t.contains("Lessons")), "predicate stays open");
-        assert!(unresolved.iter().any(|t| t.contains("trigger-ordering")), "ordering stays open");
-        assert_eq!(spec["review"]["implementation_status"], "not_started");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert!(spec["review"]["unresolved_fields"].as_array().expect("unresolved").is_empty());
         let ids: Vec<&str> = spec["review"]["test_case_ids"]
             .as_array()
             .expect("ids")

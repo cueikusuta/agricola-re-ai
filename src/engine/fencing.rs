@@ -7,6 +7,69 @@ pub(crate) fn can_fence(p: &Player) -> bool {
         || general_split_candidate(p).is_some()
 }
 
+/// C016's field edges can make a plan payable even when the ordinary raw
+/// material budget is too small. Validate the ordinary split and single-cell
+/// candidates, then enumerate connected empty subsets only when a field exists
+/// and those candidates were not affordable. The farm has 15 cells, so this
+/// is bounded and only runs for this one-shot offer.
+pub(crate) fn can_fence_with_field_discount(p: &Player) -> bool {
+    if !p.free_field_fences_once {
+        return false;
+    }
+    // Include occupied splits and discounts such as C088, even with no wood.
+    if general_split_candidate(p).is_some() {
+        return true;
+    }
+    let empty = (0..FARM_CELLS)
+        .filter(|&i| {
+            matches!(p.farm[i].tile, Tile::Empty) && !crate::cards::future_site_locked(p, i)
+        })
+        .collect::<Vec<_>>();
+    if empty
+        .iter()
+        .any(|&i| discounted_fence_wood(p, &[vec![i]], None).is_some())
+    {
+        return true;
+    }
+    if !p
+        .farm
+        .iter()
+        .any(|cell| matches!(cell.tile, Tile::Field { .. }))
+        || !empty.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        })
+    {
+        return false;
+    }
+    for mask in 1usize..(1usize << empty.len()) {
+        let region = empty
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &i)| (mask & (1usize << index) != 0).then_some(i))
+            .collect::<Vec<_>>();
+        if region.len() < 2 || !connected(&region) {
+            continue;
+        }
+        if !region.iter().any(|&i| {
+            neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. }))
+        }) {
+            continue;
+        }
+        let edges = boundary(&region);
+        if !p.fence_layout_fits(p.fences.union(&edges).count()) {
+            continue;
+        }
+        if discounted_fence_wood(p, &[region], None).is_some() {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether a fence edge borders at least one field tile (C016 畑の柵).
 fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
     (0..FARM_CELLS).any(|i| {
@@ -18,11 +81,15 @@ fn edge_touches_field(p: &Player, edge: (u8, u8)) -> bool {
 /// (the caller validated two adjacent empty cells), paying `wood` flat for the
 /// fences as the card text demands (not per fence segment).
 pub(crate) fn build_specified_pasture(p: &mut Player, region: &[usize], wood: u32) -> Result<()> {
-    let edges = crate::model::pasture_border(region);
-    let built_count = p.fences.union(&edges).count();
-    if !p.fence_layout_fits(built_count) {
-        return Err("fence limit 15".into());
+    if region.len() != 2
+        || region
+            .iter()
+            .any(|&i| i >= FARM_CELLS || !matches!(p.farm[i].tile, Tile::Empty) || p.farm[i].stable)
+    {
+        return Err("specified pasture requires two empty unstabled cells".into());
     }
+    let layout = validate_fence_layout(p, &[region.to_vec()])?;
+    let edges = layout.edges;
     p.supply.pay(Good::Wood, wood)?;
     p.fences.extend(edges);
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| n + 1);
@@ -74,173 +141,25 @@ pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
 /// regions, totals over the 15-fence personal supply, and any construction
 /// that would demolish fencing.
 pub(crate) fn fence_edges(p: &Player, regions: &[Vec<usize>]) -> Option<BTreeSet<(u8, u8)>> {
-    let mut edges = BTreeSet::new();
-    let mut affected = BTreeSet::new();
-    let mut covered = BTreeSet::new();
-    for region in regions {
-        if region.is_empty() || region.iter().any(|&i| i >= FARM_CELLS) || !connected(region) {
-            return None;
-        }
-        for &i in region {
-            if !covered.insert(i) {
-                return None;
-            }
-            if let Tile::Pasture { id } = p.farm[i].tile {
-                affected.insert(id);
-            }
-        }
-        edges.extend(boundary(region));
-    }
-    for old in &p.pastures {
-        if affected.contains(&old.id) && old.cells.iter().any(|cell| !covered.contains(cell)) {
-            return None;
-        }
-    }
-    for pasture in p.pastures.iter().filter(|q| !affected.contains(&q.id)) {
-        edges.extend(boundary(&pasture.cells));
-    }
-    let cost = edges.difference(&p.fences).count();
-    if p.fence_budget_used() + cost > 15 || !p.fences.is_subset(&edges) {
-        return None;
-    }
-    Some(edges)
+    validate_fence_layout(p, regions)
+        .ok()
+        .map(|layout| layout.edges)
 }
 
-/// A priced fencing proposal, or `None` if it is unaffordable or over the
-/// 15-segment limit.
-pub(super) fn fence_proposal(
-    p: &Player,
-    budget: u32,
-    regions: Vec<Vec<usize>>,
-    occupancy: Option<Vec<PastureOccupancy>>,
-    kind: &str,
-) -> Option<crate::hints::FenceProposal> {
-    let edges = fence_edges(p, &regions)?;
-    let cost = edges.difference(&p.fences).count() as u32;
-    if cost == 0 || cost > budget || p.fence_budget_used() + cost as usize > 15 {
-        return None;
-    }
-    Some(crate::hints::FenceProposal {
-        pastures: regions,
-        occupancy,
-        cost_wood: cost,
-        kind: kind.into(),
-    })
+/// One geometric certificate shared by previews, ordinary fencing and
+/// card-granted construction. The new layout is closed, preserves every old
+/// cell and edge, and keeps all pastures in one edge-connected network.
+struct FenceLayout {
+    visited: BTreeSet<usize>,
+    unchanged: Vec<Pasture>,
+    edges: BTreeSet<(u8, u8)>,
+    new_edges: Vec<(u8, u8)>,
 }
 
-/// Legal one-cell pasture option used by the default detail policy.
-/// Check fresh fence cost, the 15 fence limit, and adjacency.
-pub fn single_cell_pasture(p: &Player) -> Option<usize> {
-    (0..FARM_CELLS).find(|&i| {
-        if !matches!(p.farm[i].tile, Tile::Empty) {
-            return false;
-        }
-        if crate::cards::future_site_locked(p, i) {
-            return false;
-        }
-        if !p.pastures.is_empty()
-            && !neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
-        {
-            return false;
-        }
-        let edges = boundary(&[i]);
-        let extra = edges.difference(&p.fences).count();
-        extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
-    })
-}
-
-/// E149 真夜中の柵作り: find a legal single-cell pasture site for the
-/// midnight fence building effect. This is similar to `single_cell_pasture`
-/// but respects `allow_over_15_fences` and ignores the fence material budget
-/// (since the fences are built for free from stolen materials).
-/// Returns the first legal cell in farm order, or None if no site exists.
-pub fn find_free_fence_site_for_e149(p: &Player, allow_over_15_fences: bool) -> Option<usize> {
-    (0..FARM_CELLS).find(|&i| {
-        if !matches!(p.farm[i].tile, Tile::Empty) {
-            return false;
-        }
-        if crate::cards::future_site_locked(p, i) {
-            return false;
-        }
-        if !p.pastures.is_empty()
-            && !neighbors(i)
-                .iter()
-                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
-        {
-            return false;
-        }
-        let edges = boundary(&[i]);
-        let extra = edges.difference(&p.fences).count();
-        if extra == 0 {
-            return false; // no new fence segments needed
-        }
-        // Check material budget (ignored for E149 since fences are free)
-        // Check 15-fence limit
-        if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
-            return false;
-        }
-        true
-    })
-}
-
-pub(super) fn connected(cells: &[usize]) -> bool {
-    if cells.is_empty() {
-        return false;
-    }
-    let set: BTreeSet<_> = cells.iter().copied().collect();
-    let mut found = BTreeSet::new();
-    let mut q = VecDeque::from([cells[0]]);
-    while let Some(i) = q.pop_front() {
-        if found.insert(i) {
-            for j in neighbors(i) {
-                if set.contains(&j) {
-                    q.push_back(j)
-                }
-            }
-        }
-    }
-    found.len() == set.len()
-}
-
-/// A fencing action supplies the *complete new regions* of every affected
-/// pasture, not merely the newly fenced cells. Existing fence segments cannot
-/// be removed. A split with animals requires explicit occupancy decisions.
-#[cfg(test)]
-pub(super) fn build_pastures(
-    p: &mut Player,
-    regions: &[Vec<usize>],
-    occupancy: Option<&[PastureOccupancy]>,
-) -> Result<()> {
-    build_pastures_with_plan(p, regions, occupancy, None)
-}
-
-pub(crate) fn build_pastures_with_plan(
-    p: &mut Player,
-    regions: &[Vec<usize>],
-    occupancy: Option<&[PastureOccupancy]>,
-    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
-) -> Result<()> {
-    build_pastures_with_plan_on_space(p, regions, occupancy, substitution_plan, None)
-}
-
-pub(crate) fn build_pastures_with_plan_on_space(
-    p: &mut Player,
-    regions: &[Vec<usize>],
-    occupancy: Option<&[PastureOccupancy]>,
-    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
-    active_space: Option<crate::model::Space>,
-) -> Result<()> {
+fn validate_fence_layout(p: &Player, regions: &[Vec<usize>]) -> Result<FenceLayout> {
     if regions.is_empty() {
         return Err("must add or split a pasture".into());
     }
-    if let Some(values) = occupancy {
-        if values.len() != regions.len() {
-            return Err("one occupancy per changed pasture required".into());
-        }
-    }
-    let previous_animals = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
     let mut visited = BTreeSet::new();
     let mut affected = BTreeSet::new();
     for region in regions {
@@ -364,13 +283,200 @@ pub(crate) fn build_pastures_with_plan_on_space(
     if !p.fence_layout_fits(edges.len()) {
         return Err("fence limit 15".into());
     }
+    Ok(FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    })
+}
+
+/// A granted fencing action can stack discounts that cannot be expressed
+/// as a raw segment budget. Quote exactly what the actual action would pay.
+fn discounted_fence_wood(
+    p: &Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+) -> Option<u32> {
+    let mut trial = p.clone();
+    build_pastures_inner(&mut trial, regions, occupancy, None, Some(Space::Fencing)).ok()?;
+    Some(p.supply.wood.saturating_sub(trial.supply.wood))
+}
+
+/// A priced fencing proposal, or `None` if it is unaffordable or over the
+/// 15-segment limit.
+pub(super) fn fence_proposal(
+    p: &Player,
+    budget: u32,
+    regions: Vec<Vec<usize>>,
+    occupancy: Option<Vec<PastureOccupancy>>,
+    kind: &str,
+) -> Option<crate::hints::FenceProposal> {
+    let cost = if p.free_field_fences_once {
+        discounted_fence_wood(p, &regions, occupancy.as_deref())?
+    } else {
+        let edges = fence_edges(p, &regions)?;
+        let cost = edges.difference(&p.fences).count() as u32;
+        if cost == 0 || cost > budget {
+            return None;
+        }
+        cost
+    };
+    Some(crate::hints::FenceProposal {
+        pastures: regions,
+        occupancy,
+        cost_wood: cost,
+        kind: kind.into(),
+    })
+}
+
+/// Legal one-cell pasture option used by the default detail policy.
+/// Check fresh fence cost, the 15 fence limit, and adjacency.
+pub fn single_cell_pasture(p: &Player) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
+        if !p.pastures.is_empty()
+            && !neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let edges = boundary(&[i]);
+        let extra = edges.difference(&p.fences).count();
+        extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
+    })
+}
+
+/// E149 真夜中の柵作り: find a legal single-cell pasture site for the
+/// midnight fence building effect. This is similar to `single_cell_pasture`
+/// but respects `allow_over_15_fences` and ignores the fence material budget
+/// (since the fences are built for free from stolen materials).
+/// Returns the first legal cell in farm order, or None if no site exists.
+pub fn find_free_fence_site_for_e149(p: &Player, allow_over_15_fences: bool) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
+        if !p.pastures.is_empty()
+            && !neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let edges = boundary(&[i]);
+        let extra = edges.difference(&p.fences).count();
+        if extra == 0 {
+            return false; // no new fence segments needed
+        }
+        // Check material budget (ignored for E149 since fences are free)
+        // Check 15-fence limit
+        if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
+            return false;
+        }
+        true
+    })
+}
+
+pub(super) fn connected(cells: &[usize]) -> bool {
+    if cells.is_empty() {
+        return false;
+    }
+    let set: BTreeSet<_> = cells.iter().copied().collect();
+    let mut found = BTreeSet::new();
+    let mut q = VecDeque::from([cells[0]]);
+    while let Some(i) = q.pop_front() {
+        if found.insert(i) {
+            for j in neighbors(i) {
+                if set.contains(&j) {
+                    q.push_back(j)
+                }
+            }
+        }
+    }
+    found.len() == set.len()
+}
+
+/// A fencing action supplies the *complete new regions* of every affected
+/// pasture, not merely the newly fenced cells. Existing fence segments cannot
+/// be removed. A split with animals requires explicit occupancy decisions.
+#[cfg(test)]
+pub(super) fn build_pastures(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+) -> Result<()> {
+    build_pastures_with_plan(p, regions, occupancy, None)
+}
+
+pub(crate) fn build_pastures_with_plan(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<()> {
+    build_pastures_with_plan_on_space(p, regions, occupancy, substitution_plan, None)
+}
+
+pub(crate) fn build_pastures_with_plan_on_space(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<crate::model::Space>,
+) -> Result<()> {
+    // C016's one-shot discount must survive a rejected fencing choice. The
+    // ordinary builder can fail after payment/occupancy checks, so discard
+    // all trial changes when that card's discount is active.
+    if p.free_field_fences_once {
+        let mut trial = p.clone();
+        build_pastures_inner(
+            &mut trial,
+            regions,
+            occupancy,
+            substitution_plan,
+            active_space,
+        )?;
+        *p = trial;
+        return Ok(());
+    }
+    build_pastures_inner(p, regions, occupancy, substitution_plan, active_space)
+}
+
+fn build_pastures_inner(
+    p: &mut Player,
+    regions: &[Vec<usize>],
+    occupancy: Option<&[PastureOccupancy]>,
+    substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    active_space: Option<crate::model::Space>,
+) -> Result<()> {
+    if let Some(values) = occupancy {
+        if values.len() != regions.len() {
+            return Err("one occupancy per changed pasture required".into());
+        }
+    }
+    let previous_animals = [Animal::Sheep, Animal::Boar, Animal::Cattle].map(|a| p.animal_count(a));
+    let FenceLayout {
+        visited,
+        unchanged,
+        edges,
+        new_edges,
+    } = validate_fence_layout(p, regions)?;
     // Fence cost depends on edge attributes:
     // - C016 畑の柵 (one-shot flag): an edge bordering a field tile costs nothing.
     // - E016 茨の垣根: an outer-perimeter edge costs nothing.
     // - B030 棒杭柵: an outer-perimeter edge accepts 2 wood from stock instead
     //   of a fence piece and is worth 1 bonus point at scoring.
     let field_free = p.free_field_fences_once;
-    p.free_field_fences_once = false;
     let mut wood = 0u32;
     // First pass: calculate base wood cost (1 wood per edge, free edges skipped)
     let mut perimeter_edges = Vec::new();
@@ -530,6 +636,7 @@ pub(crate) fn build_pastures_with_plan_on_space(
     }
     // A040 陶工の中庭: newly fenced (used) spaces hand their clay over.
     take_clay_from_cells(p, &visited.iter().copied().collect::<Vec<_>>());
+    p.free_field_fences_once = false;
     Ok(())
 }
 
@@ -684,7 +791,9 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
 pub fn general_split_candidate(
     player: &Player,
 ) -> Option<(Vec<Vec<usize>>, Vec<PastureOccupancy>)> {
-    if player.fence_budget_used() >= 15 || player.fence_material_budget() == 0 {
+    let budget = player.fence_material_budget() as usize;
+    let discounted = player.free_field_fences_once;
+    if player.fence_budget_used() >= 15 || (!discounted && budget == 0) {
         return None;
     }
     for pasture in &player.pastures {
@@ -711,9 +820,7 @@ pub fn general_split_candidate(
             let mut edges = boundary(&first);
             edges.extend(boundary(&second));
             let added = edges.difference(&player.fences).count();
-            if player.fence_budget_used() + added > 15
-                || added > player.fence_material_budget() as usize
-            {
+            if player.fence_budget_used() + added > 15 || (!discounted && added > budget) {
                 continue;
             }
             let first_capacity = player.pasture_capacity(&Pasture {
@@ -739,8 +846,15 @@ pub fn general_split_candidate(
                     animal: if quantity == 0 { None } else { pasture.animal },
                     quantity,
                 })
-                .collect();
-            return Some((vec![first, second], allocations));
+                .collect::<Vec<_>>();
+            let regions = vec![first, second];
+            if discounted {
+                let quote = discounted_fence_wood(player, &regions, Some(&allocations));
+                if quote.is_none() {
+                    continue;
+                }
+            }
+            return Some((regions, allocations));
         }
     }
     None
@@ -1051,5 +1165,42 @@ mod b072_pasture_boundary_tests {
         assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
         assert_eq!(player.pastures[0].quantity, 2);
         assert!(player.b072_field(&player.pastures[0]).unwrap().slots[0].is_some());
+    }
+}
+
+#[cfg(test)]
+mod canonical_pasture_layout_tests {
+    use super::*;
+
+    #[test]
+    fn geometry_quote_commit_and_card_pasture_reject_the_same_disconnected_cells() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 30;
+        build_pastures_with_plan(&mut player, &[vec![6, 7]], None, None).unwrap();
+        let before = player.clone();
+        for illegal in [
+            vec![vec![14]],
+            vec![vec![13, 14]],
+            vec![vec![7]],
+            vec![vec![0]],
+            vec![vec![6, 7, 8]],
+        ] {
+            assert!(fence_edges(&player, &illegal).is_none(), "{illegal:?}");
+            let mut trial = player.clone();
+            assert!(build_pastures_with_plan(&mut trial, &illegal, None, None).is_err());
+            assert_eq!(trial, before);
+        }
+        assert!(build_specified_pasture(&mut player, &[13, 14], 2).is_err());
+        assert_eq!(player, before);
+        let split = vec![vec![6], vec![7]];
+        let expected = fence_edges(&player, &split).unwrap();
+        assert!(player.fences.is_subset(&expected));
+        build_pastures_with_plan(&mut player, &split, None, None).unwrap();
+        assert_eq!(player.fences, expected);
+        assert_eq!(player.pastures.len(), 2);
+        let before_wood = player.supply.wood;
+        build_specified_pasture(&mut player, &[8, 9], 2).unwrap();
+        assert_eq!(player.supply.wood, before_wood - 2);
+        assert_eq!(player.pastures.len(), 3);
     }
 }

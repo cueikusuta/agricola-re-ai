@@ -9,6 +9,10 @@ impl Game {
         resolution: PendingResolution,
         room_source: RoomEventSource<'_>,
     ) -> Result<Transition, String> {
+        // A144 係争物取り扱い人: snapshot farm counts before the resume runs
+        // so milestone claims settle on the final state below (see
+        // `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
             return Err("no pending decision".into());
@@ -152,6 +156,8 @@ impl Game {
         let apply_result = self
             .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
+                // A confirmed farm change earns the milestone before any remaining effects.
+                crate::a144_milestone::settle(self, &a144_before);
                 let room_event =
                     self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
@@ -180,6 +186,7 @@ impl Game {
                         self.run_ordered_effects(&pending, order)?;
                     }
                 }
+                crate::a144_milestone::settle(self, &a144_before);
                 Ok(room_event)
             });
         let room_event = match apply_result {
@@ -190,14 +197,15 @@ impl Game {
             }
         };
         let transition = match continuation {
-            crate::pending::Continuation::None
-                if crate::returning_home::is_night_school_harvest(&pending) =>
-            {
+            // A resolution may queue a follow-up decision (Night-School
+            // harvest plans; D159's volunteer queue). With no work
+            // continuation to finish, a queued child still suspends the
+            // caller, so report Paused rather than Completed.
+            crate::pending::Continuation::None => {
                 self.pending().map_or(Transition::Completed, |next| {
                     Transition::Paused(Box::new(next.clone()))
                 })
             }
-            crate::pending::Continuation::None => Transition::Completed,
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {
@@ -297,19 +305,81 @@ impl Game {
                 next_owner,
                 next_card_index,
                 completion,
-            } => match self.resume_before_work(
-                player,
-                stage,
-                next_owner,
-                next_card_index,
-                *completion,
-            ) {
-                Err(err) => {
-                    *self = state_snapshot;
-                    return Err(err);
+            } => {
+                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                    if source_card == "C015")
+                    && matches!(
+                        &resolution,
+                        PendingResolution::GrantedAction { detail: Some(_) }
+                    )
+                {
+                    let amount = self
+                        .public
+                        .animal_accumulations
+                        .get(&Space::PigMarket)
+                        .copied()
+                        .unwrap_or(0);
+                    let id = self.next_decision_id;
+                    let Some(next_id) = id.checked_add(1) else {
+                        *self = state_snapshot;
+                        return Err("decision ID overflow".into());
+                    };
+                    self.next_decision_id = next_id;
+                    let child = PendingDecision {
+                        id,
+                        player,
+                        kind: PendingKind::Custom {
+                            source_card: "C015".into(),
+                            payload: serde_json::json!({"type":"c015_market_placement","amount":amount}),
+                        },
+                        context: serde_json::json!({}),
+                        state_hash_before: self.state_hash(),
+                        continuation: crate::pending::Continuation::BeforeWork {
+                            player,
+                            stage,
+                            next_owner,
+                            next_card_index,
+                            completion,
+                        },
+                    };
+                    self.pending = Some(child.clone());
+                    Transition::Paused(Box::new(child))
+                } else {
+                    let mut completion = *completion;
+                    if pending.is_c015_market_placement() {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("missing C015 market allocation".into());
+                        };
+                        let plan = match serde_json::from_value::<crate::engine::AnimalPlan>(
+                            payload.clone(),
+                        ) {
+                            Ok(plan) => plan,
+                            Err(error) => {
+                                *self = state_snapshot;
+                                return Err(error.to_string());
+                            }
+                        };
+                        completion.action.detail = crate::engine::Detail::Animals(plan);
+                    }
+                    match self.resume_before_work(
+                        player, stage, next_owner, next_card_index, completion,
+                        match room_source {
+                            RoomEventSource::PostWorkBeforeHarvest(space)
+                                if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
+                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                            { Some(space) }
+                            _ => None,
+                        },
+                    ) {
+                        Err(err) => {
+                            *self = state_snapshot;
+                            return Err(err);
+                        }
+                        Ok(t) => t,
+                    }
                 }
-                Ok(t) => t,
-            },
+            }
             crate::pending::Continuation::PostWork {
                 player,
                 resume,
@@ -326,9 +396,13 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // D096: the next improvement offer from a multi-room build.
+                        || decision.is_d096_improvement_offer()
                         // A131: the next free-occupation-play offer of the
                         // same build's up-to-2 grant suspends it too.
                         || decision.is_a131_craft_offer()
+                        || (decision.context.get("site_manager_oven_purchase").is_some()
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -348,6 +422,48 @@ impl Game {
                         if let Err(error) =
                             self.apply_b130_full_peasant(player, &mut completion, &resolution)
                         {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                    // B152 駆け出し画家: same commit rewrite onto the chosen
+                    // empty target space (Small Theater / Lessons), so Day
+                    // Laborer is vacated exactly once.
+                    if pending.is_junior_artist_offer() {
+                        if let Err(error) =
+                            self.apply_b152_junior_artist(player, &mut completion, &resolution)
+                        {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                    // C022 籠椅子: a confirmed follow-up moves the first
+                    // person placed this work phase onto the card (or arms
+                    // the after-commit marker when the playing person is
+                    // that first person), inside the same snapshot
+                    // transaction, before the resume commits the placement.
+                    if pending.is_c022_offer() {
+                        let offered_from_space: Option<Space> = match &pending.kind {
+                            crate::pending::PendingKind::Custom { payload, .. } => payload
+                                .get("from_space")
+                                .and_then(|value| serde_json::from_value(value.clone()).ok()),
+                            _ => None,
+                        };
+                        if let Err(error) = self.apply_c022_basket_chair(
+                            player,
+                            &completion,
+                            &resolution,
+                            offered_from_space,
+                        ) {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
+                    // C003 馬車旅行: a confirmed follow-up grants the immediate
+                    // extra placement through the normal turn rotation, inside
+                    // the same snapshot transaction.
+                    if pending.is_c003_offer() {
+                        if let Err(error) = self.apply_c003_carriage_trip(player, &resolution) {
                             *self = state_snapshot;
                             return Err(error);
                         }
@@ -373,10 +489,37 @@ impl Game {
                     }
                 }
             }
+            crate::pending::Continuation::AfterWorkPhaseRooms => {
+                let manual = matches!(resolution, PendingResolution::WorkPhaseRoomsManual { .. });
+                if let Err(err) = self.resume_after_work_phase_rooms(manual) {
+                    *self = state_snapshot;
+                    return Err(err);
+                }
+                self.pending().map_or(Transition::Completed, |next| {
+                    Transition::Paused(Box::new(next.clone()))
+                })
+            }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                // C092 秋の母: the harvest-start paid family growth needs the
+                // same post-answer harvest tail as the other pre-harvest offers.
+                let c092_growth = crate::returning_home::is_c092_family_growth_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
-                let d097_free = crate::returning_home::is_d097_free_occupation_offer(&pending);
+                let apiary = crate::returning_home::is_apiary_sow_offer(&pending);
+                let curator = crate::returning_home::is_curator_offer(&pending);
+                // D097 無心する学生 and C097 種子研究者 answer the same fee-0
+                // free-occupation op, so one predicate covers both.
+                let free_occ = crate::returning_home::is_fee_zero_free_occupation_offer(&pending);
+                // D102 厩の見本作り: an accepted return-stable choice opens the
+                // granted minor-only improvement decision under this same
+                // RoundEnd continuation; declining (or no payable minor)
+                // falls through to the ordinary RoundEnd resume below.
+                let d102_return = crate::returning_home::is_d102_return_stable_offer(&pending);
+                let d102_accepted = d102_return
+                    && matches!(
+                        &resolution,
+                        PendingResolution::Custom { payload } if payload["action"] == "choose_option"
+                    );
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -463,6 +606,45 @@ impl Game {
                     // breeds, round advance) before the decision counts as
                     // resolved. A second pause in the remaining queue returns
                     // Paused here and re-enters this arm on its own resolution.
+                    // D102 厩の見本作り: the stable has already been returned and
+                    // the printed goods granted by `apply_returning_home_resolution`
+                    // (which ran before this continuation arm). The printed
+                    // Minor Improvement action is now offered as a
+                    // minor-only child decision carrying THIS continuation,
+                    // so the RoundEnd tail finishes only after the owner
+                    // answers it. No payable minor means the grant has no
+                    // candidate and the queue resumes normally (A095
+                    // precedent). `declinable: true` because the printed
+                    // action is an offer the owner may decline (e.g. no
+                    // minor they wish to pay for); the options list never
+                    // contains a market major.
+                    if d102_accepted {
+                        let options = crate::returning_home::d102_minor_improvement_options(
+                            self,
+                            pending.player,
+                        );
+                        if !options.is_empty() {
+                            let id = self.next_decision_id;
+                            self.next_decision_id =
+                                id.checked_add(1).ok_or("decision ID overflow")?;
+                            let mut child = PendingDecision::new(
+                                id,
+                                pending.player,
+                                PendingKind::MajorOrMinorImprovementAction {
+                                    source_card: "D102".to_owned(),
+                                    options,
+                                    trigger_space: Space::MajorImprovement,
+                                    declinable: true,
+                                },
+                                self.state_hash(),
+                                serde_json::json!({ "card": "D102", "space": Space::MajorImprovement }),
+                            );
+                            child.continuation =
+                                crate::pending::Continuation::ReturningHome(cont.clone());
+                            self.pending = Some(child.clone());
+                            return Ok(Transition::Paused(Box::new(child)));
+                        }
+                    }
                     let round_end_resume =
                         cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
                     let transition =
@@ -475,7 +657,17 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || d097_free || paper_maker || follow_up)
+                    let archway = crate::returning_home::is_archway_offer(&pending);
+                    if (copy
+                        || archway
+                        || night_school
+                        || farmland
+                        || apiary
+                        || curator
+                        || free_occ
+                        || paper_maker
+                        || c092_growth
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -489,7 +681,14 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || d097_free || copy)
+                            if !(night_school
+                                || farmland
+                                || apiary
+                                || curator
+                                || free_occ
+                                || copy
+                                || c092_growth
+                                || archway)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -536,6 +735,7 @@ impl Game {
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
+        crate::a144_milestone::settle(self, &a144_before);
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;

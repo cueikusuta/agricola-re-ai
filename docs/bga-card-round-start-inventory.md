@@ -112,8 +112,8 @@ handler 側も「Dormant by design: … 解決窓が無い」と明記してい�
 
 C074 / C077 / C079 / B125 は、**A019/B020 と同じ語彙の組み合わせ**で表現できる見込みが高い。
 残りは `EventKind` の追加（`after_stables_built` / `after_room_construction` / `after_renovation`）か
-アクション付与語彙を要するため、カード単独ではなく仕組み単位のバッチとして起票する対象である
-（`docs/agents/operations-policy.md` §1.3）。
+アクション付与語彙を要するため、共通語彙の追加を要するため、仕組み単位のバッチとして起票する対象である
+（`docs/agents/operations-policy.md` §2）。
 
 ## 5. 決定チャネルが必要なカード（dormant と同じ制約）
 
