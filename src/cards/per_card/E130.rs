@@ -595,7 +595,7 @@ mod live_tests {
             .position(|option| matches!(option, MajorOrMinorOption::Minor { card_id, .. } if card_id == OVEN))
             .expect("E064 must be offered at one clay less");
         assert_eq!(
-            match &options[position] {
+            match options[position] {
                 MajorOrMinorOption::Minor { cost, .. } => cost.get(&Good::Clay),
                 _ => unreachable!("position is the E064 minor"),
             },
