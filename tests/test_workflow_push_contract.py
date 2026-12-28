@@ -79,6 +79,22 @@ class WorkflowPushContract(unittest.TestCase):
         self.assertIn("      actions: write\n", ci)
         self.assertIn("secrets: inherit\n", ci)
 
+
+    def test_rust_ci_defers_draft_prs_until_ready_for_review(self):
+        ci = (WORKFLOW_DIR / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review]",
+            ci,
+        )
+        self.assertIn(
+            "if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            ci,
+        )
+        self.assertIn(
+            "if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}",
+            ci,
+        )
+
     def test_every_workflow_declares_concurrency(self):
         missing = [
             path.name
