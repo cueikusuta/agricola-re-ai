@@ -26,10 +26,11 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 | BGA Card Spec Contract（`bga-card-contract.yml`） | 変更パスつき PR（`data/bga-card-specs/**`、`data/bga-card-tests/**`、schemas、builder 等）、main push（同パス）、`merge_group`、`workflow_dispatch` | パス一致時のみ | main push では spec validator 自体も実行 |
 | Card Japanese Effect Labels（`card-ui-serde.yml`） | `web/index.html`・`tests/test_card_effect_labels.cjs` の PR / main push | パス一致時のみ | |
 | Browser UI E2E + Full Game（`web-e2e.yml`） | PR はラベル付与（`labeled`）時のみ（`ci:heavy` があるとき実行）。main は Web 関連パス push、毎日 04:00 JST（cron `0 19 * * *`）、`workflow_dispatch` | PR では `ci:heavy` があるときだけ実行 | PR トリガーは `labeled` のみ。追加 push 後に再実行するにはラベルを付け直すか `workflow_dispatch`。階層化前に作られたブランチは main 取り込みまで旧 workflow も起動する |
-| G0 gate（`g0-gate.yml`） | 毎日 03:00 JST（cron `0 18 * * *`）、`workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
-| Mode-wide Simulator Verification（`mode-verification.yml`） | 毎日 03:30 JST（cron `30 18 * * *`）、`workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
+| G0 gate（`g0-gate.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | 自動既定値は 1,000 episodes 等の固定値 |
+| Mode-wide Simulator Verification（`mode-verification.yml`） | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | 実行しない | `cancel-in-progress: false` |
+| Nightly Gates Fallback（`nightly-gates-fallback.yml`） | main push の Rust CI 完了を `workflow_run` で受け、G0 gate / Mode-wide の最新 main 完了 run の `createdAt` から24時間経過しているものだけを `workflow_dispatch`。UTC 日付ごとの Git tag claim で重複を防止 | 実行しない | `schedule` 不発の代替。`actions: write` / `contents: write` を使用 |
 | Ledger Sync（`ledger-sync.yml`） | main push（限定パス）、6 時間ごと（cron `0 */6 * * *`）、`workflow_run`（Rust CI `ledger-sync/auto`）、`workflow_dispatch` | 実行しない | GitHub App トークンで同期 PR を更新 |
-| Rustfmt autofix（`rustfmt-autofix.yml`） | `workflow_run`（Rust CI の completed）、`workflow_dispatch` | PR イベントでは起動しない | Rust CI 失敗後、同じ HEAD のときだけ整形コミットを作る |
+| Rustfmt autofix（`rustfmt-autofix.yml`） | `ci.yml` の `lint` 失敗時（`workflow_call`）、`workflow_dispatch` | PR の lint 失敗時のみ（同一リポジトリ PR） | lint 失敗時、同じ HEAD のときだけ整形コミットを作る。`workflow_run` 起動は廃止（成功・キャンセル完了でも run が作られていたため） |
 | Card implementation report（`card-implementation-report.yml`） | main push（カード関連パス）、`workflow_dispatch` | 実行しない | |
 | paired-eval / perf-baseline / mass-batch-smoke / episode-data / m13 | 専用パスの PR、または `workflow_dispatch` のみ | パス一致時のみ / 既定なし | 長時間の評価は自動では走らない |
 
@@ -80,12 +81,14 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
-`.github/workflows/rustfmt-autofix.yml` は同一リポジトリ PR の `Rust CI` が失敗で完了したとき（`workflow_run`）に `cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
+`.github/workflows/rustfmt-autofix.yml` は同一リポジトリ PR の `ci.yml` の `lint` が失敗したとき、reusable workflow（`workflow_call`）として呼ばれ、`cargo fmt --all` を実行し、差分があれば `github-actions[bot]` 名義の `chore(fmt): apply rustfmt` コミットを PR ブランチへ通常 push（force 禁止）する。ワーカーがローカルで cargo を実行できない制約（[AGENTS.md](../AGENTS.md) 第18項）の下で、rustfmt 失敗の往復を削るための仕組み。
 
-- 対象: `workflow_run`（`Rust CI` の `completed`）。`workflow_run.event == pull_request`・`conclusion == failure`・head が同一リポジトリ（`head_repository.full_name == github.repository`）・head がデフォルトブランチでない場合だけ実行する。失敗 HEAD の枝が既に進んでいれば `ls-remote` で検知して何もしない。権限は `contents: write` と `actions: write` のみ。2026-12-28 以前は `pull_request` で毎 push 起動していた（24h で 73 run、うち push は 15 件）。
+- 呼び出し元: `ci.yml` の `rustfmt-autofix` ジョブ。`needs: [changes, lint]` で `failure() && needs.lint.result == 'failure'`、`github.event_name == 'pull_request'`、head が同一リポジトリ（`github.event.pull_request.head.repo.full_name == github.repository`）、head ref がデフォルトブランチでないときだけ `uses: ./.github/workflows/rustfmt-autofix.yml` を呼ぶ。これにより run は lint 失敗時だけ作られる（従来の `workflow_run` は成功・キャンセル完了でも run を作り、直近 1h49 で 83 run 中 55 が skipped だった）。
+- 権限: 権限は呼び出し元ジョブの job-level `permissions`（`contents: write`・`actions: write`）に限定し、ワークフロー全体は読み取りのまま。fork PR では GitHub が `GITHUB_TOKEN` を読み取り専用にし、さらに上記 `if` でジョブ自体を実行しないため書き込み経路に入らない。`secrets: inherit` で `RUSTFMT_AUTOFIX_TOKEN` を渡すが、未設定時は `github.token` を使う。
+- 対象: `resolve` ジョブが `inputs.head_ref` と `inputs.head_sha` を受け取り、失敗 HEAD の枝が既に進んでいれば `ls-remote` で検知して何もしない（`eligible=false`）。確認できた HEAD のときだけ書き込みジョブ `rustfmt` が走る。
 - ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` で始まる場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の push 実行に任せる。
 - トークン: 既定は `GITHUB_TOKEN`（`github.token`）。この場合 bot コミットに `[skip ci]` を付け、bot push で発生する pull_request ワークフロー（actor が `github-actions[bot]` として承認待ちの `action_required` になる）を抑制する。代わりに push 後に `gh workflow run ci.yml --ref <head>` で新しい HEAD の ci.yml を一度だけ起動する（同じ SHA の ci.yml run が既にあれば起動しない）。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合は `[skip ci]` を付けずにそのトークンで push し、通常の pull_request イベントで CI を走らせる（workflow_dispatch は使わない）。
-- concurrency: workflow レベルではなく書き込みジョブ（`rustfmt`）に置き、その手前に `resolve` ジョブを置く。`resolve` が「対象ブランチの現在 HEAD == 失敗した `workflow_run.head_sha`」を `ls-remote` で確認して `eligible=true` のときだけ `rustfmt` ジョブが並行グループ `rustfmt-autofix-<repository>-<head_branch>` に入る（フォークや古い HEAD の遅延完了・成功・キャンセルはこのグループに入らない）。グループには head SHA も含めるので、古い HEAD の実行が新しい HEAD の writer を取り消すことはなく、writer は checkout 後に branch HEAD を再確認し、非 force の push で同一 HEAD の 1 回だけ成功する。。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。clippy opt-in は `clippy-autofix-<repository>-<ref>` で別管理。
+- concurrency: workflow レベルではなく書き込みジョブ（`rustfmt`）に置き、その手前に `resolve` ジョブを置く。`resolve` が「対象ブランチの現在 HEAD == `inputs.head_sha`」を `ls-remote` で確認して `eligible=true` のときだけ `rustfmt` ジョブが並行グループ `rustfmt-autofix-<repository>-<head_ref>-<head_sha>` に入る。グループには head SHA も含めるので、古い HEAD の実行が新しい HEAD の writer を取り消すことはなく、writer は checkout 後に branch HEAD を再確認し、非 force の push で同一 HEAD の 1 回だけ成功する。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。clippy opt-in は `clippy-autofix-<repository>-<ref>` で別管理。
 - 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。fmt 違反の検出は従来どおり ci.yml の `Check Rust formatting` が行い、`CI required` の判定も ci.yml のみ。autofix は失敗後に修正コミットを作るだけなので、修正後は新しい HEAD で CI がもう一度必要になる（修正到着は失敗 run の完了後）。
 - opt-in の clippy 自動修正: 手動実行のみ `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true` で `cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features` と `cargo fmt --all` を実行し、差分があれば `chore(clippy): apply clippy fixes`（`GITHUB_TOKEN` 経路では `[skip ci]` 付き）を push する。通常の PR push では起動せず、MachineApplicable な提案だけを適用する目的の限定的な修復手段として扱う。push 後は既存の rustfmt 経路と同じく `ci.yml` を1回だけ dispatch し、残る clippy 警告やテストは CI で検証する。
 - 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。PR 画面のチェック表示を確実にしたい場合は `RUSTFMT_AUTOFIX_TOKEN` を設定する。
@@ -96,16 +99,16 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 
 | ワークフロー | 既定の起動 | PRからの明示実行 |
 | --- | --- | --- |
-| `g0-gate.yml` | 毎日 03:00 JST（cron `0 18 * * *`、main）と`workflow_dispatch` | なし |
-| `mode-verification.yml` | 毎日 03:30 JST（cron `30 18 * * *`、main）と`workflow_dispatch` | なし |
+| `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
+| `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
 | `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
 
 - PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく E2E スモークと Full Game が同じビルド済みサーバーで起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
 - `web-e2e.yml`のPRトリガーは`labeled`のみにした（2026-12-28）。`opened`・`ready_for_review`に加え、`synchronize`・`reopened`も外した（通常の push ごとに skipped run が作られていたため）。`ci:heavy`はラベル付与の`labeled`で起動する。ラベル付きPRに追加 push した後に重い検証を再実行するには、ラベルを付け直すか `workflow_dispatch` を使う。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。`ci:heavy`を付ける前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
-- main側の保証: G0とMode-wideは毎晩default branchに対して必ず走る。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
+- main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
-- G0とMode-wideの自動既定値は`schedule`イベントでも従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
+- G0とMode-wideの自動既定値は従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
 
 ## Script test suites のカード専用プロファイル（2026-12-28）

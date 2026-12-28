@@ -137,6 +137,7 @@ CI からは `--check --cards <PRのカード集合>` を呼ぶ。検査対象�
    - rc>=2: checker error として即 fail。
 3. `shared_paths` が非空なら、共有ファイル変更が他カードの導出状態を変えうるため full 判定を行う。ただし既存 drift と区別するため **base との差分**で判定する:
    - merge-base（PR の base SHA）と PR head の2つの checkout で `python3 scripts/sync_card_ledger.py --report --json` を実行し、正規化した差分エントリ集合を得る。`--report --json` は新設し、`{"ledger": [{"card_id","before","after"}], "spec": [{"card_id","before","after"}], "review_queue": int}` を stdout に1 JSON 返す。JSON が壊れている、カードID重複、キー欠落、rc>=2 の場合は fail closed（rc=2）。
+   - `--report --json` が出力するのは `implementation_status` の遷移であり、台帳CSV行と仕様JSONの status を `kind=ledger/spec` として区別する。非 status フィールドの変化はこの差分の対象外。
    - 差分はカードID集合ではなく、`(kind, card_id, before, after)` の正規化タプル集合で比較する。`new_drift = head_entries - base_entries` が空なら pass（main の既存 drift は落とさない）。同じカードIDでも before/after が変わった場合は新しいエントリとして扱うため、既存 drift カードの悪化（例: base A081 `not_started -> in_progress`、head A081 `not_started -> implemented`）や台帳と仕様JSONの別項目 drift を見逃さない。`new_drift` の全カードが `cards` の部分集合なら step 2 の scoped 結果に委ね、スコープ外カードを含む場合は rc=1 で対象カードID・kind・before/after の一覧と「PR に台帳同期を含めるか T3 集約へ回す」旨を出す。
    - base が取得できない・merge-base が解決できない・base 側の `--report --json` が失敗する場合は fail closed（rc=2）。古い base の結果を使い回さず、判定ごとに exact base SHA と head SHA を marker に固定する。
 4. すべての判定結果を summary と `LEDGER_PR_GATE_RESULT kind=... cards=... rc=... base_sha=... head_sha=...` の機械マーカーで出す。ゲートは report モード（`--mode report`、常に rc=0）と required モード（`--mode required`）を持ち、CI の必須チェック化は required モードでだけ行う。
@@ -168,7 +169,8 @@ dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --c
 - `tests/test_ledger_premerge_gate.py`: scope error / cards clean / cards drift / rc>=2 / shared 変更で `new_drift` が空・スコープ内・スコープ外 / 同一カードIDで before/after が悪化・変化した場合 / 台帳と仕様JSONのfield drift / base 取得失敗 / base 側 JSON 異常 / override の検証（発行者権限、Head/Base/理由/Tracking の一致、旧 head コメントの拒否、文字列だけの偽コメント拒否、ラベルなし）/ override なし / `--mode report` は常に 0、を単体テストで固定する。
 - `tests/test_ledger_pr_scope.py` に scope v2 の2軸出力と台帳行 ID 照合のテストを追加する。
 - `tests/test_sync_card_ledger_scope.py` に `--report --json` の出力契約と異常時の rc=2 を追加する。
-- CI: 既存 `Card and player audits` に report モードの gate step を追加し、report-only の判定結果を marker と summary に出す。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ同じ job の必須チェックとして有効化する。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
+- CI: 専用の `Ledger pre-merge gate` workflow を `paths` フィルタなしで全 PR に起動し、report モードの判定結果を marker と summary に出す。`Card and player audits` は paths フィルタ付きなので必須チェックの器には使わない。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ有効化する。workflow は PR head SHA を明示 checkout して `--verify-checkout` で実 tree HEAD と marker の head_sha を照合し、base は event の base SHA の一時 worktree を使う。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
+- override が有効な場合は marker を `rc=3 override=valid` とし、required モードの step 終了値は 0（記録付きの通過）にする。scope/checker error の rc=2 は override の対象外で fail のまま。
 - 受入条件: (a) 既存 drift（A081 など）と完全一致するエントリだけの PR が落ちない、(b) スコープ内 drift と同一カードIDの悪化/変更の PR は必ず落ちる、(c) checker error と scope error は必ず落ちる、(d) 権限のない発行者・旧 head のコメント・文字列だけの override は効かず、exact head/base に束縛された権限確認済み override のみ rc=3 で通る、(e) 常設スキップの設定が存在せず、ラベルはマージまで保持される。
 
 ## 3. 長期案: 台帳を生成物にしない（読み出し時に導出）

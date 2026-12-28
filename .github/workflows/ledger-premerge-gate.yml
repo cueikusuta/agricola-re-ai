@@ -1,0 +1,65 @@
+name: Ledger pre-merge gate
+
+# All pull requests run this gate so it can become a required check even for
+# PRs that touch no audited paths. Report mode is the default; required mode
+# is enabled only after an explicit vars.LEDGER_PRE_MERGE_REQUIRED change.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ledger-premerge-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ledger-premerge-gate:
+    name: Ledger pre-merge gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+      - name: Snapshot pull request body
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          body = (event.get("pull_request") or {}).get("body") or ""
+          Path(os.environ["RUNNER_TEMP"], "ledger-pr-body.md").write_text(body, encoding="utf-8")
+          PY
+      - name: Resolve PR card scope
+        id: ledger-scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/ledger_pr_scope.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --expected-head "${{ github.event.pull_request.head.sha }}" \
+            --expected-base-sha "${{ github.event.pull_request.base.sha }}" \
+            --expected-base-ref "${{ github.event.pull_request.base.ref }}" \
+            --body-file "$RUNNER_TEMP/ledger-pr-body.md" \
+            --scope-json "$RUNNER_TEMP/ledger-scope.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
+      - name: Evaluate ledger pre-merge gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
+          LEDGER_GATE_MODE: ${{ vars.LEDGER_PRE_MERGE_REQUIRED == 'true' && 'required' || 'report' }}
+        run: |
+          python3 scripts/ledger_premerge_gate.py \
+            --mode "$LEDGER_GATE_MODE" \
+            --scope-json "$RUNNER_TEMP/ledger-scope.json" \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --verify-checkout \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --summary "$GITHUB_STEP_SUMMARY"

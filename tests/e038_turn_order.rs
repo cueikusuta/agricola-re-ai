@@ -246,4 +246,14 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
     game.apply(take(Space::Fishing)).unwrap();
     assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], 4);
     check(&game, 2);
+    // Continue ordinary rounds through the third, fourth and fifth receipts
+    // so every printed excluded ordinal (1, 4, 7, 10) is observed.
+    for (wood, points) in [(6, 4), (8, 5), (10, 6)] {
+        game.apply(take(Space::Forest)).unwrap();
+        game.apply(take(Space::ClayPit)).unwrap();
+        game.apply(take(Space::DayLaborer)).unwrap();
+        game.apply(take(Space::Fishing)).unwrap();
+        assert_eq!(game.public.card_accumulations[&0]["E038"][&Good::Wood], wood);
+        check(&game, points);
+    }
 }

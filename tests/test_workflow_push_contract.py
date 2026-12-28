@@ -47,23 +47,17 @@ class WorkflowPushContract(unittest.TestCase):
             r"git commit -m ['\"]chore\(fmt\): apply rustfmt \[skip ci\]['\"]",
         )
         self.assertIn(
-            "startsWith(github.event.workflow_run.head_commit.message, 'chore(fmt): apply rustfmt')",
+            "git log -1 --format=%s | grep -q '^chore(fmt): apply rustfmt'",
             text,
         )
 
-    def test_rustfmt_autofix_is_gated_after_a_same_repo_failed_pr_run(self):
+    def test_rustfmt_autofix_is_a_reusable_workflow_called_only_on_lint_failure(self):
         text = (WORKFLOW_DIR / "rustfmt-autofix.yml").read_text(encoding="utf-8")
-        self.assertIn("workflow_run:", text)
-        self.assertIn('workflows: ["Rust CI"]', text)
-        for required in (
-            "github.event_name == 'workflow_run'",
-            "github.event.workflow_run.event == 'pull_request'",
-            "github.event.workflow_run.conclusion == 'failure'",
-            "github.event.workflow_run.head_repository.full_name == github.repository",
-        ):
-            self.assertIn(required, text)
-        # Concurrency sits on the writer job behind a current-head resolve gate,
-        # so a stale or refused completion never cancels a valid autofix run.
+        self.assertNotIn("workflow_run:", text)
+        self.assertIn("  workflow_call:", text)
+        self.assertIn("      head_ref:", text)
+        self.assertIn("      head_sha:", text)
+        self.assertIn("if: ${{ inputs.head_ref != '' && inputs.head_sha != '' }}", text)
         self.assertNotIn("\nconcurrency:\n", text)
         self.assertIn("    needs: resolve\n", text)
         self.assertIn("if: needs.resolve.outputs.eligible == 'true'", text)
@@ -73,7 +67,17 @@ class WorkflowPushContract(unittest.TestCase):
             if line.strip().startswith("group: rustfmt-autofix-")
         )
         self.assertIn("github.repository", group)
-        self.assertIn("github.event.workflow_run.head_sha", group)
+        self.assertIn("inputs.head_ref", group)
+        self.assertIn("inputs.head_sha", group)
+        ci = (WORKFLOW_DIR / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("  rustfmt-autofix:\n", ci)
+        self.assertIn("    needs: [changes, lint]\n", ci)
+        self.assertIn("needs.lint.result == 'failure'", ci)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", ci)
+        self.assertIn("uses: ./.github/workflows/rustfmt-autofix.yml", ci)
+        self.assertIn("      contents: write\n", ci)
+        self.assertIn("      actions: write\n", ci)
+        self.assertIn("secrets: inherit\n", ci)
 
     def test_every_workflow_declares_concurrency(self):
         missing = [

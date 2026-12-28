@@ -3,7 +3,7 @@ name: Mode-wide Simulator Verification
 # Issue #108 / #110: per-game verification for every supported cardless mode.
 #
 # The required PR CI only runs the short sweep in `tests/mode_verification.rs`.
-# This workflow runs nightly on main and remains manually runnable.
+# This workflow is triggered by the nightly fallback dispatcher on main and remains manually runnable.
 # Heavy verification never extends the 60-second pull-request CI gate.
 #
 # Every game is checked for: 14-round completion, final-state invariants,
@@ -15,8 +15,6 @@ name: Mode-wide Simulator Verification
 # triggered inputs, the six modes, every summary field and every per-game
 # record, so a missing, duplicated, empty or mismatched artifact set fails.
 on:
-  schedule:
-    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
       seeds:
