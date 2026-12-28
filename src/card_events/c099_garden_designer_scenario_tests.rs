@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::cards::{all_per_card_definitions, CardDefinition, CardKind, CardSet};
-use crate::harvest_window_and_adjacency::HarvestSubStage;
+use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
 use crate::model::{Config, Game, Good, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
