@@ -1728,7 +1728,12 @@ impl Game {
         if !confirmed {
             return Ok(());
         }
-        let left_neighbor = (player + 1) % self.public.players.len();
+        let Some(left_neighbor) = crate::post_play_destination::left_neighbor_seat(
+            player,
+            self.public.players.len(),
+        ) else {
+            return Err("C003 was not passed to the left neighbor".into());
+        };
         if !self
             .cards
             .hands
