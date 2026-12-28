@@ -2480,10 +2480,9 @@ impl Session {
             {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
-            if game
-                .pending()
-                .is_some_and(|p| matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
-            {
+            if game.pending().is_some_and(|p| {
+                matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+            }) {
                 return Err("無料の厩建設は辞退できません。建設先を選んでください。".into());
             }
             if game
@@ -2578,11 +2577,8 @@ impl Session {
                 *id,
             )?,
             Some("e148_place_triggered_reserved_stable") => {
-                let pending = game
-                    .pending()
-                    .ok_or("怠け者の厩建設選択がありません。")?;
-                let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } =
-                    &pending.kind
+                let pending = game.pending().ok_or("怠け者の厩建設選択がありません。")?;
+                let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind
                 else {
                     return Err("怠け者の厩建設選択がありません。".into());
                 };
@@ -3483,7 +3479,8 @@ impl Session {
                 .contains(&action.space);
         if e148_reserved_trigger {
             if let Ok((step, _)) = self.game.probe_action(&action) {
-                if matches!(&step, Transition::Paused(p) if p.player == 0 && matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })) {
+                if matches!(&step, Transition::Paused(p) if p.player == 0 && matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
+                {
                     if self.game.will_harvest_after_work() {
                         let mut staged = self.game.clone();
                         let Transition::Paused(p) = staged.apply_with_decisions(action.clone())?
