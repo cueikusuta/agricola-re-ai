@@ -73,7 +73,6 @@ PENDING_KIND_ALLOWLIST = {
     "BeforeBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "AfterBakeBreadOptionalExchange": "existing pending kind without a Web view",
     "RenovationPayment": "existing pending kind without a Web view",
-    "ChooseAnimalDouble": "existing pending kind without a Web view",
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",

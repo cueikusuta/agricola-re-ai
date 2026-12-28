@@ -13186,3 +13186,136 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+// E138 家畜の専門家 (Livestock Expert): the printed effect forces the owner
+// to pick one species and gain that many again, so the Web offer has no
+// decline path, and the final worker's choice has to be replayed before the
+// manual feeding editor opens (Issue #3915).
+fn e138_before_play(last_harvest_worker: bool) -> Game {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    use crate::model::RoundCard;
+
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![vec!["E138".to_owned()], Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E138");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = usize::from(seat == 0 && kind == CardKind::Occupation);
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            let mut opening = game.public.revealed.clone();
+            opening.extend(game.hidden_round_deck.iter().rev().take(2).copied());
+            (opening[..2].contains(&RoundCard::Fencing)
+                && opening.contains(&RoundCard::SheepMarket))
+            .then_some(game)
+        })
+        .expect("Fencing by R2 and Sheep Market by R3");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for (round, second, detail) in [
+        (1, Space::DayLaborer, Detail::None),
+        (
+            2,
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![6]],
+            },
+        ),
+    ] {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, second, detail);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 3);
+    let amount = game.public.animal_accumulations[&Space::SheepMarket];
+    let pasture = game.public.players[0].pastures[0].id;
+    let mut take = AnimalPlan::discard_all(Animal::Sheep, amount - 1);
+    take.to_pastures = vec![(pasture, 1)];
+    work(&mut game, 0, Space::SheepMarket, Detail::Animals(take));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    if last_harvest_worker {
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::MeetingPlace, Detail::None);
+        assert_eq!(game.public.round, 4);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 1);
+    assert_eq!(game.will_harvest_after_work(), last_harvest_worker);
+    game
+}
+
+#[test]
+fn e138_web_mandatory_species_choice_before_harvest_and_replay() {
+    for last in [false, true] {
+        let game = e138_before_play(last);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        session
+            .play(&json!({"space":Space::Lessons, "detail":Detail::PlayOccupation {card_id:"E138".into()}}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "e138_animal_double");
+        assert_eq!(decision["source_card"], "E138");
+        assert_eq!(decision["options"], json!([[Animal::Sheep, 1]]));
+        let id = decision["decision_id"].as_u64().unwrap();
+        for bad in [
+            json!({"decision_id":id + 1,"e138_option":0}),
+            json!({"decision_id":id,"e138_option":1}),
+            json!({"decision_id":id,"cancel":true}),
+            json!({"decision_id":id,"e138_option":0,"amount":99}),
+        ] {
+            assert!(session.resolve_decision(&bad).is_err());
+            assert_eq!(session.view()["decision"], decision);
+        }
+        if !last {
+            // The non-final play keeps the choice on the game itself, so the
+            // canonical save round-trips it before the answer.
+            let saved = session.export_save().unwrap();
+            let mut restored = Session::new(session.game.config.clone()).unwrap();
+            restored.import_save(&saved).unwrap();
+            assert_eq!(restored.view()["decision"], decision);
+            assert_eq!(restored.export_save().unwrap(), saved);
+        }
+        let id = session.view()["decision"]["decision_id"].as_u64().unwrap();
+        session
+            .resolve_decision(&json!({"decision_id":id,"e138_option":0}))
+            .unwrap();
+        if last {
+            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+                panic!("E138 must precede manual feeding");
+            };
+            let preview = work.preview(&session.game, None).unwrap();
+            assert_eq!(preview.players[0].animal_count(Animal::Sheep), 2);
+            e132_finish_web_harvest(&mut session, false);
+        }
+        assert_eq!(
+            session.game.public.players[0].animal_count(Animal::Sheep),
+            2
+        );
+        assert_eq!(session.view()["decision"], Value::Null);
+    }
+}
