@@ -280,7 +280,7 @@ fn renovation_payment(
     renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, None)
 }
 
-fn renovation_payment_with_e123_stack(
+pub(crate) fn renovation_payment_with_e123_stack(
     p: &Player,
     cost_mode: crate::cards::RenovateCost,
     target_house: Option<House>,

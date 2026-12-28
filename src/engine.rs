@@ -14,6 +14,7 @@ mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
 pub(crate) use construction::available_field;
+pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
