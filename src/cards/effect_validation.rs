@@ -920,7 +920,6 @@ pub(crate) fn has_invalid_card_structure(
                             }
                             1
                         }
-                        CardEffect::AfterWorkerTakeCardStackToken { .. } => 1,
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }

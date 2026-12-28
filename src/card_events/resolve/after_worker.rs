@@ -187,9 +187,6 @@ pub(super) fn resolve_after_worker(
             animal,
             amount,
         } => handle_after_worker_gain_animal(ctx, space, animal, *amount, trigger_data)?,
-        CardEffect::AfterWorkerTakeCardStackToken { space, token } => {
-            handle_after_worker_take_card_stack_token(ctx, card_id, space, token, trigger_data)?
-        }
         CardEffect::AfterWorkerSpendPlowField {
             space,
             good,
@@ -802,37 +799,4 @@ pub(super) fn resolve_after_worker(
             ))
         }
     })
-}
-
-// B137 卸売業者 (Wholesaler): after the owner uses one of the four action-space
-// cards revealed on round spaces 8-11 (Vegetable Seeds, Pig Market, Eastern
-// Quarry, Cattle Market), take the matching token from the card's own
-// unordered multiset (`CardEffect::CardStackLoadMultiset`).
-//
-// Printed text (data/bga-card-base-ledger.csv row B137 `card_text`): place 1
-// vegetable, 1 boar, 1 stone and 1 cattle on this card; each time the owner
-// uses one of the round-space-8-11 action-space cards, gain the corresponding
-// item placed on the card. The correspondence is the goods those spaces
-// produce, and the round-8-11 set is fixed by the stage layout
-// (`RoundCard::stage`: Vegetable Seeds / Pig Market sit in stage 3 = rounds
-// 8-9, Cattle Market / Eastern Quarry in stage 4 = rounds 10-11), so the
-// stone token belongs to Eastern Quarry and not to the stage-2 Western
-// Quarry. The handler re-derives the revealed slot from
-// `trigger.revealed_round_cards` (`revealed_round_space_index`) and requires
-// 8..=11: a space reached before its reveal grants nothing.
-//
-// A good moves into the owner's supply at once. An animal pauses the chain on
-// the usual `ChooseAnimalPlacement` decision, so the owner places, cooks or
-// returns it under the normal animal rules; the token is consumed when the
-// decision is offered, so a second use of the same space grants nothing even
-// if the pending is still open. A missing registry or a foreign stack mode
-// fails closed (takes nothing) rather than guessing.
-fn handle_after_worker_take_card_stack_token(
-    _ctx: &mut DispatchContext<'_>,
-    _card_id: &str,
-    _space: &Space,
-    _token: &crate::card_stack::CardStackToken,
-    _trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    Ok(EffectResult::Resolved)
 }

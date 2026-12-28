@@ -644,14 +644,6 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerGainFromCard { .. } => {
             row(TriggerPhase::After, "after_worker_gain_from_card", &[])
         }
-        // B137 卸売業者: on-card multiset token taken after the owner uses a
-        // round-8-11 action-space card. Routed through the generic After
-        // phase scan so an animal may pause on `ChooseAnimalPlacement`.
-        CardEffect::AfterWorkerTakeCardStackToken { .. } => row(
-            TriggerPhase::After,
-            "after_worker_take_card_stack_token",
-            &[WorkerPlaced],
-        ),
         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_animal_accumulation_at_least",
