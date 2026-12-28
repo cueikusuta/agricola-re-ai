@@ -11689,7 +11689,9 @@ fn c138_real_web_nonfinal_choice_and_native_pending_save() {
         let mut restored = replay.clone();
         restored.resolve_decision(&input).unwrap();
         assert_eq!(restored.game.public, branch.game.public);
-        restored.import_save(&branch.export_save().unwrap()).unwrap();
+        restored
+            .import_save(&branch.export_save().unwrap())
+            .unwrap();
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
@@ -12953,7 +12955,9 @@ fn c060_web_real_before_bake_save_and_replay() {
             .resolve_decision(&json!({"decision_id":id,"c060_build":build}))
             .unwrap();
         let mut replay = Session::new(config.clone()).unwrap();
-        replay.import_save(&restored.export_save().unwrap()).unwrap();
+        replay
+            .import_save(&restored.export_save().unwrap())
+            .unwrap();
         assert_eq!(replay.game.public, restored.game.public);
         assert_eq!(
             replay.game.public.players[0]
