@@ -837,10 +837,9 @@ fn handle_after_worker_take_card_stack_token(
     if trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    let Some(slot) = crate::action_timing_ops::revealed_round_space_index(
-        &trigger.revealed_round_cards,
-        *space,
-    ) else {
+    let Some(slot) =
+        crate::action_timing_ops::revealed_round_space_index(&trigger.revealed_round_cards, *space)
+    else {
         return Ok(EffectResult::Resolved);
     };
     if !(8..=11).contains(&slot) {
