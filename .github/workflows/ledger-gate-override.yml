@@ -1,0 +1,49 @@
+name: Ledger gate override
+
+# Isolates the override path from the required gate workflow so ordinary
+# label changes do not start the required check. This workflow validates an
+# override comment plus label and mirrors the result into the required
+# `Ledger pre-merge gate` check run on the PR head through the Checks API.
+# Invalid or removed overrides fail closed only when this workflow previously
+# wrote a successful override check on that head.
+
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+
+concurrency:
+  group: ledger-gate-override-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  ledger-gate-override:
+    name: Ledger override check
+    if: >-
+      (github.event_name == 'pull_request' && github.event.label.name == 'ledger-sync:override')
+      || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request != null
+          && contains(github.event.issue.labels.*.name, 'ledger-sync:override'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - name: Reconcile override check run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          LEDGER_OVERRIDE_ACTORS: ${{ vars.LEDGER_OVERRIDE_ACTORS }}
+        run: |
+          python3 scripts/ledger_override_check.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --pr "$PR_NUMBER" \
+            --override-actors "$LEDGER_OVERRIDE_ACTORS"

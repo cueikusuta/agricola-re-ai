@@ -321,14 +321,19 @@ class WorkflowContractTests(unittest.TestCase):
         text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
         self.assertIn("  pull_request:", text)
         self.assertNotIn("paths:", text)
-        self.assertIn("issue_comment:", text)
-        self.assertIn("types: [created, edited, deleted]", text)
+        self.assertNotIn("issue_comment:", text)
+        self.assertNotIn("edited, labeled", text)
         self.assertIn("ref: ${{ github.sha }}", text)
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
-        self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
+        self.assertIn("types: [opened, synchronize, reopened]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
+        self.assertIn(': > "$RUNNER_TEMP/ledger-pr-body.md"', text)
+        override = (ROOT / ".github" / "workflows" / "ledger-gate-override.yml").read_text(encoding="utf-8")
+        self.assertIn("types: [labeled, unlabeled]", override)
+        self.assertIn("checks: write", override)
+        self.assertIn("scripts/ledger_override_check.py", override)
 
     def _check(self, pr_head=HEAD, current_base=BASE, compare=None, status=None):
         pr_meta = {"head": {"sha": pr_head}, "base": {"ref": "main", "sha": BASE}}
