@@ -13189,50 +13189,52 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 
 #[test]
 fn a015_build_stable_web_offer_and_resolution() {
-    let config = SessionConfig {
-        player_count: 4,
+    use crate::model::{Config, Game, Good};
+
+    let config = Config {
         seed: 42,
-        include_draft: false,
-        ..SessionConfig::default()
+        ..Config::default()
     };
-    let mut game = Game::new(config.player_count, config.seed).unwrap();
-    game.public.players[0]
-        .played_improvements
-        .push("A015".to_string());
-    game.public.players[0].supply.wood = 4;
-
-    let transition = game
-        .apply_action_pausing(
-            0,
-            crate::engine::Action::PlaceWorker {
-                space: Space::Forest,
-            },
-        )
-        .unwrap();
-    assert!(matches!(transition, crate::pending::Transition::Paused(_)));
-
+    let set = crate::cards::card_set_for_game(2, true);
+    let mut game = Game::with_cards(config.clone(), set).unwrap();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "A015");
+    }
+    game.cards.undealt.retain(|id| id != "A015");
+    game.public.players[0].played_cards.push("A015".into());
+    game.public.players[0].supply.set(Good::Wood, 4);
+    game.public.active_player = 0;
     let mut session = Session::new(config).unwrap();
     session.game = game;
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "build_stable");
     assert_eq!(decision["source_card"], "A015");
+    assert_eq!(decision["wood_cost"], 1);
     let id = decision["decision_id"].as_u64().unwrap();
-    let wood_cost = decision["wood_cost"].as_u64().unwrap();
+    let sites = decision["valid_sites"].as_array().unwrap();
+    let index = sites.len() - 1;
+    let site = sites[index].as_u64().unwrap() as usize;
+    for bad in [
+        json!({"decision_id":id + 1,"build_stable_site":0}),
+        json!({"decision_id":id,"build_stable_site":sites.len()}),
+    ] {
+        assert!(session.resolve_decision(&bad).is_err());
+        assert_eq!(session.view()["decision"], decision);
+    }
 
     let mut accept = session.clone();
     accept
-        .resolve_decision(&json!({"decision_id": id, "build_stable_site": 0}))
+        .resolve_decision(&json!({"decision_id":id,"build_stable_site":index}))
         .unwrap();
-    assert_eq!(
-        accept.game.public.players[0].supply.wood as u64,
-        7 - wood_cost
-    );
-    assert_eq!(accept.game.public.players[0].occupied_stables(), 1);
+    assert_eq!(accept.game.public.players[0].supply.wood, 6);
+    assert!(accept.game.public.players[0].farm[site].stable);
 
-    let mut decline = session.clone();
-    decline
-        .resolve_decision(&json!({"decision_id": id, "build_stable_site": null}))
+    session
+        .resolve_decision(&json!({"decision_id":id,"build_stable_site":null}))
         .unwrap();
-    assert_eq!(decline.game.public.players[0].supply.wood, 7);
-    assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
+    assert_eq!(session.game.public.players[0].supply.wood, 7);
+    assert_eq!(session.game.public.players[0].occupied_stables(), 0);
 }

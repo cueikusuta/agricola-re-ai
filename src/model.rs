@@ -3564,14 +3564,79 @@ impl Game {
         if counters_differ("B055") {
             return Err("saved B055 counters differ from logged action replay".into());
         }
+        if counters_differ("D020") {
+            return Err("saved D020 field tiles differ from logged action replay".into());
+        }
+        if counters_differ("D156") {
+            return Err("saved D156 reserve differs from logged action replay".into());
+        }
+        if counters_differ("D158") {
+            return Err("saved D158 food reserve differs from logged action replay".into());
+        }
         if counters_differ("D118") {
             return Err("saved D118 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E110") {
+            return Err("saved E110 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E162") {
+            return Err("saved E162 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E031") {
+            return Err("saved E031 reed reserve differs from logged action replay".into());
+        }
+        if counters_differ("E027") {
+            return Err("saved E027 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E022") {
+            return Err("saved E022 food reserve differs from logged action replay".into());
         }
         if counters_differ("E051") {
             return Err("saved E051 food reserve differs from logged action replay".into());
         }
         if counters_differ("E038") {
             return Err("saved E038 wood reserve differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E040")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E040")
+        }) {
+            return Err("saved E040 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "A102")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "A102")
+        }) {
+            return Err("saved A102 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "B083")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "B083")
+        }) {
+            return Err("saved B083 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "D126")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "D126")
+        }) {
+            return Err("saved D126 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E123")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E123")
+        }) {
+            return Err("saved E123 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "C081")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "C081")
+        }) {
+            return Err("saved C081 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            result.public.card_storage(seat, "D124") != replayed.public.card_storage(seat, "D124")
+        }) {
+            return Err("saved D124 storage differs from logged action replay".into());
         }
         if counters_differ("D114") {
             return Err("saved D114 stock differs from logged action replay".into());
