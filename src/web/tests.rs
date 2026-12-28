@@ -13670,16 +13670,16 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 fn e148_web_game() -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
-    let actual = card_set_for_game(4, true)
-        .definition("E148")
-        .unwrap()
-        .clone();
-    let mut definitions = vec![actual];
+    let cards = card_set_for_game(4, true);
+    let actual = cards.definition("E148").unwrap().clone();
+    let c138 = cards.definition("C138").unwrap().clone();
+    let mut definitions = vec![actual, c138];
     let mut hands = vec![Vec::new(); 4];
     hands[0].push("E148".into());
+    hands[3].push("C138".into());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if kind == CardKind::Occupation && seat == 0 {
+            let count = if kind == CardKind::Occupation && (seat == 0 || seat == 3) {
                 6
             } else {
                 7
@@ -13787,7 +13787,14 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
     e148_web_play_owner(&mut game, Space::DayLaborer);
     a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
     a129_use_space(&mut game, 2, Space::ReedBank, Detail::None);
-    a129_use_space(&mut game, 3, Space::Hollow, Detail::None);
+    a129_use_space(
+        &mut game,
+        3,
+        Space::ExtraLessons,
+        Detail::PlayOccupation {
+            card_id: "C138".into(),
+        },
+    );
     // The owner may use their own reserved space without consuming it.
     a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
     a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
@@ -13814,6 +13821,10 @@ fn e148_web_place_triggered_reserved_stable_before_harvest() {
     }
     assert!(game.will_harvest_after_work());
     assert_eq!(game.public.active_player, 3);
+    assert!(game.public.players[3]
+        .played_cards
+        .iter()
+        .any(|id| id == "C138"));
     assert!(game.public.players[0]
         .e148_reserved_spaces
         .contains(&Space::DayLaborer));
