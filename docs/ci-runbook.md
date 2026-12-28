@@ -15,7 +15,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | --- | --- | --- | --- |
 | `CI required` | Rust CI（`ci.yml`） | ログに `... did not pass` で失敗 job 名が出る | その job の行へ。`CI required` 自体の中身は集約だけ |
 | `Detect changed files` | Rust CI | 変更判定・`plan-build` のエラー | ログの Python エラーを読み、`ci_adaptive_shards.py` の入力不備ならコード修正。単発失敗なら再実行 |
-| `rustfmt & clippy`（rustfmt 側） | Rust CI | ログの `Check Rust formatting` ステップが失敗 | すぐ直さず **Rustfmt autofix を待つ**。`Rust CI` 失敗の `workflow_run` が同じ HEAD に `chore(fmt): apply rustfmt` を push する（新しい HEAD で CI が再実行される）。autofix が動かない（HEAD が既に進んだ・fork・権限不足等）ときだけ手元で `cargo fmt --all` して push |
+| `rustfmt & clippy`（rustfmt 側） | Rust CI | ログの `Check Rust formatting` ステップが失敗 | すぐ直さず **Rustfmt autofix を待つ**。`ci.yml` の lint 失敗時に同じ run の `rustfmt autofix` ジョブが同じ HEAD へ `chore(fmt): apply rustfmt` を push する（新しい HEAD で CI が再実行される）。autofix が動かない（HEAD が既に進んだ・fork・権限不足等）ときだけ手元で `cargo fmt --all` して push |
 | `rustfmt & clippy`（clippy 側） | Rust CI | ログの `cargo clippy --locked --all-targets --all-features -- -D warnings` ステップが失敗 | 警告箇所を修正して push。機械適用可能な指摘だけまとめて直すなら opt-in の `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true`（bot が `chore(clippy): apply clippy fixes` を push） |
 | `cargo test (unit)` | Rust CI | `--lib` の失敗テスト名がログに出る | 失敗テスト名を確認して修正し push。分割ビルドのため unit だけ先に落ちることがある。`single` トポロジのときは `cargo test` の 1 job になる |
 | `cargo test (integration 1/2)` / `cargo test (integration 2/2)` | Rust CI | 該当シャードの統合テスト失敗 | ログの失敗テスト名（`--test` / `--bin`）と期待値の差分を修正。シャード番号は再実行でずれることがあるので名前で追う |
@@ -27,7 +27,7 @@ PR で赤いチェックが出たときに「どのチェックか → 何をす
 | `bga-spec-contract` | BGA Card Spec Contract | main push 側で spec validator、PR では builder 再現テスト（`test_bga_card_specs_builder.py`） | `python -m unittest discover -s tests -p test_bga_card_specs_builder.py -v` を再現。PR の spec 検証本体は Pipeline Gates が担当 |
 | `check`（表示名 `Card Japanese Effect Labels`） | Card Japanese Effect Labels | `node tests/test_card_effect_labels.cjs` の失敗 | `node tests/test_card_effect_labels.cjs` をローカルで実行し、`web/index.html` のラベル定義を直す |
 | `Browser UI E2E + Full Game` | Browser UI E2E + Full Game | 赤い場合と skipped の場合を分ける | 赤いとき: Playwright / `node --test` の失敗シナリオをログで確認。既知の reload 直後フレーク（#4211 で修正済み）なら 1 回だけ `gh run rerun <run-id> --failed`。skipped は `ci:heavy` ラベルがないため。PR で先に回したいときは **main を取り込んでから** `ci:heavy` を付ける（階層化前に作られたブランチは旧 workflow も起動するため）。`ci:heavy` 付きの PR に追加 push した後も重い検証を回したいときはラベルを付け直すか `gh workflow run web-e2e.yml --ref <branch>` |
-| `resolve autofix target` / `rustfmt autofix` / `clippy autofix (opt-in)` | Rustfmt autofix | Rust CI 失敗後の `workflow_run` が失敗 | 必須チェックではない。同じ HEAD で失敗が続く、または autofix が何もせず終わる場合はログの `resolve` 判定（source repo / fork / head 不一致）を確認し、必要なら手元で fmt / clippy を直して push |
+| `resolve autofix target` / `rustfmt autofix` / `clippy autofix (opt-in)` | Rustfmt autofix | `ci.yml` の lint 失敗後に呼ばれる autofix が失敗 | 必須チェックではない。同じ HEAD で失敗が続く、または autofix が何もせず終わる場合はログの `resolve` 判定（head 不一致・デフォルトブランチ）を確認し、必要なら手元で fmt / clippy を直して push |
 | `wake` / `sync` | Ledger Sync | main push・6 時間ごと・`workflow_run` の同期失敗 | PR の必須チェックではない。同期 PR が作られない／更新されないときは `wake` のスキップ理由と `sync` のログ、GitHub App トークンの設定を確認 |
 | `report` | Card implementation report | main push 後のレポート生成失敗 | PR の必須チェックではない。ログの `--check-reports --check` の差分を確認し、`python3 scripts/card_impl_diff.py --check` を再現 |
 | Docs link audit（report-only, non-blocking） | Pipeline Gates | ステップは `continue-on-error` のため、指摘があってもCIは赤くならない | PR で `issues: N` が出たら `python3 scripts/check_docs_links.py` を実行し、新規の切れを修正する。過去の監査・スナップショット文書は `scripts/docs_link_allowlist.json` の理由を確認 |
