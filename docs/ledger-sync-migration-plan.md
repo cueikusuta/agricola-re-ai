@@ -6,13 +6,16 @@
 
 ### 対象
 
-`.github/workflows/card-audits.yml` の `Report sync_card_ledger status (pre-merge tracking, non-blocking)` step。`sync_card_ledger.py --check` を実行し、結果を次の3つに分類して job summary と annotation に出す。
+`.github/workflows/card-audits.yml` の `Resolve PR card scope` と `Report sync_card_ledger status` の2 step。
 
-- `clean`: rc=0（drift なし）
-- `Ledger sync drift`: rc=1（台帳・仕様の生成差分あり）
-- `Ledger sync check error`: rc>=2（欠落入力・読み込み失敗・スクリプト例外）
-
-いずれも `exit 0` のため必須チェックは落とさない。
+- 抽出処理: `scripts/ledger_pr_scope.py`（Card: 行 + 変更パス中の `[A-E][0-9]{3}`）
+- PR 本文と changed files の取得には `pull-requests: read` 権限を使用。イベント head と API 応答の head を前後で照合し、files API の件数が PR の `changed_files` と一致しない場合もエラーにする
+- `scope_kind` は次の4つに分類する:
+  - `cards`: 抽出したカードIDがある（カード単位の `--check --cards` を実行）
+  - `shared`: カードIDのない `src/`, `tests/`, `scripts/` または台帳CSVへの変更がある（unknown/shared として全体の `--check` を実行し、T3 集約対象にする）
+  - `none`: カードにも shared path にも該当しない（対象外。check を実行しない）
+  - `error`: API 失敗・head 不一致・ファイル件数不足など（計測せずエラーとして記録）
+- 結果は rc に応じて `clean` / `Ledger sync drift` / `Ledger sync check error` に分類し、非ブロッキング annotation と summary に出す。いずれも `exit 0` のため必須チェックは落とさない。
 
 ### 観測期間と記録先
 
@@ -29,22 +32,25 @@ python scripts/ci_metrics.py --hours 24 --json > work/ci-metrics.json
 gh run list --repo cueikusuta/agricola-re-ai --workflow card-audits.yml \
   --limit 200 --json databaseId,headSha,createdAt,conclusion > work/card-audits-runs.json
 
-# 各 run のログから step の分類を数える（例。件数が多い日は対象 run を絞る）
+# 各 run のログから機械markerだけを数える（ANSI除去後、値形式を厳密に一致させる）
 gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
-  | grep -E "Ledger sync drift|Ledger sync check error|sync_card_ledger --check: clean"
+  | sed -E 's/\x1b\[[0-9;]*m//g' \
+  | grep -E 'LEDGER_SYNC_SCOPE kind=(cards|shared|none|error) cards=(-|[A-E][0-9]{3}(,[A-E][0-9]{3})*) head=[0-9a-f]{40} run=[0-9]+ attempt=[0-9]+$|LEDGER_SYNC_SCOPE_RESULT kind=(cards|shared) cards=(-|[A-E][0-9]{3}(,[A-E][0-9]{3})*) rc=[0-9]+ run=[0-9]+ attempt=[0-9]+ head=[0-9a-f]{40}$'
 ```
 
 - `Card and player audits` の step が実行された run を分母にする（パス条件で workflow 自体が起動しない PR は含めない）。
+- `LEDGER_SYNC_SCOPE` は PR scope 解決の結果（cards / shared / none / error を1 run 1回）、`LEDGER_SYNC_SCOPE_RESULT` は実際に走ったチェックの結果（cards / shared だけ、rc=0/1/2...）を表す。両者を混ぜて数えない。
+- `echo` やコマンド文字列は変数展開前の形でログに残ることがあるため、上の grep は kind/cards/rc/head/run/attempt の**値が確定した末尾形式**だけを拾う。
 - `ci_metrics.py` の `workflows[name="Card and player audits"]` から `runs` / `avg_minutes` / `total_minutes` を、`Ledger Sync` 行と `events` から参考として run 数を記録する。
 - step の実測時間は run の job log の step 表示、または `card-audits` の平均時間の前後差で見る。ローカル実測は約18.1秒/回（2026-12-28）。
 
 ### 観測記録
 
-| 日 (UTC) | card-audits 観測 run | clean | drift | checker error | step 時間中央値 (秒) | card-audits 平均分 | Ledger Sync run/日 | 備考 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 2026-12-28（例） |  |  |  |  |  |  |  | 開始日 |
-|  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |
+| 日 (UTC) | 観測 run | scope cards | scope shared | scope none | scope error | clean | drift | checker error | step 時間中央値 (秒) | card-audits 平均分 | Ledger Sync run/日 | 備考 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 2026-12-28（例） |  |  |  |  |  |  |  |  |  |  |  | 開始日 |
+|  |  |  |  |  |  |  |  |  |  |  |  |  |
+|  |  |  |  |  |  |  |  |  |  |  |  |  |
 
 ### 段階2へ進む判断材料
 
