@@ -131,19 +131,17 @@ fn c099_up_to_last_worker(game: &mut Game, with_c033: bool, plows: bool) -> crat
     .filter(|space| !taken.contains(space))
     .collect();
     candidates.rotate_left((round as usize) % candidates.len());
-    let fills: Vec<(Space, Detail)> = candidates
+    let mut fills = candidates
         .into_iter()
         .take(4)
-        .map(|space| (space, Detail::None))
-        .collect();
-    debug_assert_eq!(fills.len(), 4);
+        .map(|space| (space, Detail::None));
     let script = vec![
         owner_first,
-        fills[0].clone(),
-        fills[1].clone(),
+        fills.next().expect("four filler placements per round"),
+        fills.next().expect("four filler placements per round"),
         owner_second,
-        fills[2].clone(),
-        fills[3].clone(),
+        fills.next().expect("four filler placements per round"),
+        fills.next().expect("four filler placements per round"),
     ];
     let mut placements = script.into_iter();
     for _ in 0..5 {

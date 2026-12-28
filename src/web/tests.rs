@@ -5798,8 +5798,9 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
         assert_eq!(session.export_save().unwrap(), saved);
         if accept {
             let mut tampered = saved.clone();
+            let field_key = fields[0].to_string();
             tampered["game"]["public"]["players"][0]["garden_designer_food_on_fields"]
-                [fields[0].to_string()] = json!(6);
+                [field_key.as_str()] = json!(6);
             assert!(session.import_save(&tampered).is_err());
             assert_eq!(session.export_save().unwrap(), saved);
         }
