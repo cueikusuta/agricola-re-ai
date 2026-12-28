@@ -77,6 +77,14 @@ pub fn on_after_worker_space_e040(
     match popped {
         CardStackToken::Good(good) => {
             game.public.players[player].supply.gain(good, 1);
+            if good == Good::Grain {
+                crate::card_events::settle_game_grain_receipt(
+                    game,
+                    player,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
             Ok(Some(good))
         }
         other => Err(format!(
