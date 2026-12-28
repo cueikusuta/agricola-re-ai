@@ -43,12 +43,25 @@ fn c146_lessons_requires_distinct_offered_pairs() {
 fn c146_cpu_renovation_waits_for_owner_before_resuming() {
     for harvesting in [false, true] {
         let mut game = c146_claim_game(vec![(Good::Wood, Good::Clay)]);
-        stock_renovation_supplies(&mut game, 2);
-        game.public.active_player = 2;
-        if harvesting {
-            game.public.round = 4;
-            game.public.workers_placed = vec![2, 2, 1];
+        let spaces = [
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+            Space::Fishing,
+            Space::Forest,
+            Space::DayLaborer,
+        ];
+        // Seat 2 takes the third placement or the last one before harvest.
+        let placements = if harvesting { 3 * spaces.len() + 5 } else { 2 };
+        for space in spaces.into_iter().cycle().take(placements) {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
         }
+        stock_renovation_supplies(&mut game, 2);
+        assert_eq!(game.public.active_player, 2);
         assert_eq!(game.will_harvest_after_work(), harvesting);
         let mut session = Session::new(game.config.clone()).unwrap();
         session.game = game;
