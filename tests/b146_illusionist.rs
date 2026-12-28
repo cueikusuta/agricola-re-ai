@@ -320,6 +320,7 @@ fn b146_decision_is_replaceable() {
         animal_accumulations_mut: None,
         space_extra_goods: None,
         player_count: 3,
+        card_stacks: None,
     };
     let last = |hand: &[String]| hand.last().cloned();
     resolve_discard_for_building_resource(&mut ctx, 1, &trigger, last).unwrap();
