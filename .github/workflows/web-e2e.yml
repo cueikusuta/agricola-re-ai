@@ -12,10 +12,12 @@ on:
   # No paths filter here: ci:heavy must be able to opt in from any PR, and
   # the job-level label guard keeps non-labelled PR runs skipped.
   pull_request:
-    # No `opened`/`ready_for_review`: a heavy PR is always opted in by adding
-    # the ci:heavy label (the `labeled` event), so previewing those events only
-    # created skipped runs. `synchronize` keeps a labelled PR's heavy check fresh.
-    types: [labeled, synchronize, reopened]
+    # Opt-in only: adding any label fires this trigger, and the job-level guard
+    # runs the heavy check only when ci:heavy is present. `opened`,
+    # `synchronize`, `reopened`, and `ready_for_review` were removed because
+    # every PR push or new PR created a skipped run; to re-run a labelled PR
+    # after new commits, re-add the label or use workflow_dispatch.
+    types: [labeled]
   push:
     branches: [main]
     paths:
