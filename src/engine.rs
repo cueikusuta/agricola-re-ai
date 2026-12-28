@@ -6049,8 +6049,3 @@ pub(crate) mod action_grant_tests {
         replay(initial, game);
     }
 }
-Game::load_json(&game.save_json().unwrap()).unwrap();
-        assert_eq!(loaded.state_hash(), game.state_hash());
-        replay(initial, game);
-    }
-}
