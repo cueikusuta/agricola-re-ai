@@ -7991,6 +7991,9 @@ impl Session {
             return Ok(());
         }
         if let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind {
+            if pending.player != 0 {
+                return Err("the pending decision does not belong to the human player".into());
+            }
             let answer = e148_place_triggered_answer(input, pending.id, valid_sites)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;

@@ -13782,6 +13782,45 @@ fn e148_web_place_triggered_reserved_stable_choice() {
 }
 
 #[test]
+fn e148_web_rejects_another_seats_triggered_stable_answer() {
+    let mut game = e148_web_game();
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E148");
+    }
+    game.cards.undealt.retain(|id| id != "E148");
+    game.public.players[1].played_cards.push("E148".into());
+    game.public.players[1]
+        .e148_reserved_spaces
+        .insert(Space::DayLaborer);
+
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+    let pending = match transition {
+        Transition::Paused(pending) => pending,
+        Transition::Completed => panic!("expected the CPU owner's E148 choice"),
+    };
+    assert_eq!(pending.player, 1);
+    let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind else {
+        panic!("expected E148's triggered stable choice");
+    };
+    assert!(!valid_sites.is_empty());
+    let id = pending.id;
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.state_hash();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "site_index": 0}))
+        .is_err());
+    assert_eq!(session.game.state_hash(), before);
+    assert!(session.game.pending().is_some());
+}
+
+#[test]
 fn e148_web_place_triggered_reserved_stable_before_harvest() {
     let mut game = e148_web_game();
     e148_web_play_owner(&mut game, Space::DayLaborer);
