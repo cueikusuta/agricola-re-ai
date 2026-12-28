@@ -338,9 +338,14 @@ fn d020_real_late_farm_keeps_the_tile_without_a_legal_site() {
     let cell = no_room.detail_hints(Space::Farmland).plow_cells[0];
     work(&mut no_room, 0, Space::Farmland, Detail::Plow { cell });
     assert_eq!(no_room.public.players[0].farm_fields(), 13);
-    assert_eq!(no_room.public.card_accumulations[&0]["D020"][&Good::Food], 2);
     assert_eq!(
-        Game::load_json(&no_room.save_json().unwrap()).unwrap().public,
+        no_room.public.card_accumulations[&0]["D020"][&Good::Food],
+        2
+    );
+    assert_eq!(
+        Game::load_json(&no_room.save_json().unwrap())
+            .unwrap()
+            .public,
         no_room.public
     );
 
