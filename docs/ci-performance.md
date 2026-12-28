@@ -207,3 +207,21 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 - `g0-gate` / `mode-verification` の `cancel-in-progress: false` は exact SHA の証拠保持方針のため変更しない。`ledger-sync` の wake を一部の完了イベントだけに限定する案は、登録遅延・順序逆転で再同期を取りこぼすため採用しない。
 
 マージ後 24 時間の after 集計は同じ API 条件で取得し、この節に追記する。
+
+## テストプロファイル実験（2026-12-28）
+
+統合テスト（`ci-test`、`--lib` を除く）の lib compile 支配時間を削るため、同じソース・同じ依存キャッシュでプロファイル設定だけを変えた実験を GitHub Actions 上で実施した。実験用 run: [52202695117](https://github.com/cueikusuta/agricola-re-ai/actions/runs/52202695117)（各バリアントを別 runner で並列実行、`cargo nextest run --no-run` ののち `cargo nextest run`）。
+
+| バリアント | ビルド | テスト実行 | 合計 | 判定 |
+| --- | ---: | ---: | ---: | --- |
+| baseline（opt-level 1, codegen-units 32, debug 0） | 162s | 65s | 227s | 基準 |
+| codegen-units 64 | 186s | 86s | 272s | ビルド・テストとも悪化 |
+| codegen-units 128 | 256s | 119s | 375s | 悪化 |
+| opt-level 0, codegen-units 64 | 99s | 308s | 407s | ビルドは 63s 短縮だがテストが約 4.7 倍遅くなり総時間は悪化 |
+| strip = symbols | 173s | 85s | 258s | 短縮なし |
+| incremental 有効（cold build） | 163s | — | — | ビルド短縮なし。テスト工程は設定差で再コンパイルが発生 |
+
+- `debug` は現行 `ci-test` プロファイルで既に `0` のため、debug 情報量の削減余地はない。
+- incremental は CI の cold build では利得がなく、workspace crate キャッシュを有効化しない現行構成では効果がない。
+- 最速の opt-level 0 はテスト実行が支配的になり、CI 全体では不利。codegen-units の拡大もこのコードベースでは逆効果だった。
+- 結論: プロファイル設定の調整では lib compile 104s を実用上短縮できない。残る手段はテスト対象のビルド数削減またはクレート分割などの構造変更であり、単独の設定変更としては採用しない。
