@@ -34,7 +34,7 @@ python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 
 
 1. 出力をUTF-8の `issue.json` として作業ツリー外に保存し、重複、対象外、検証コマンドの実在、ラベルの有無を確認する。
 2. 作成権限と依頼がある場合のみ、GitHub連携のIssue作成へ title、body、labels を渡すか、リポジトリ直下で `gh api --method POST "repos/{owner}/{repo}/issues" --input "作業ツリー外のissue.jsonの絶対パス"` を実行する。応答不明なら再送前に検索する。
-3. 番号とラベルを再読する。親Issue、依存待ち、ルール未確定は配布しない。自動配布を依頼された実行可能な子タスクにだけ `atelier:ready` を付ける。手動のAtelierフォームには既定でreadyが付くので注意する。
+3. 番号とラベルを再読する。`atelier:*` ラベルは Atelier 停止後も機械的に残る名称であり、新規配布には使わない。T3 運用では T3 の担当・スレッドで作業を割り当て、`atelier:ready` 付与による自動配布を前提にしない。`atelier:hold` など保護用のラベルは互換のため維持する。
 
 ## 3. レビューと競合解消
 
