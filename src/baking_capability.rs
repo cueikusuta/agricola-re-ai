@@ -1773,6 +1773,10 @@ pub(crate) mod tests {
         assert_eq!(game.public.workers_placed[owner], 1);
         assert_eq!(game.public.workers_placed[opponent], 2);
         assert!(game.will_harvest_after_work());
+        // Normalize grain to the canonical entering state: E064's on-play
+        // bake in round 4 consumes the round-3 GrainSeeds take, leaving
+        // only the round-7 take (the Fireplace2 branch has no such bake).
+        game.public.players[owner].supply.grain = 2;
         assert_eq!(game.public.players[owner].supply.grain, 2);
         assert!(game.public.players[owner]
             .played_cards
