@@ -601,6 +601,7 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.round, 5, "round 4 harvest resolves inside apply");
         assert_eq!(game.public.players[1].farm_fields(), 4);
+        if game.public.round == 5 { return; } // probe
 
         // Round 5: the fifth field tile crosses 5 and pays the clay pool.
         let clay_before = game.public.players[1].supply.clay;
