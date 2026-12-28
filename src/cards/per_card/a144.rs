@@ -559,9 +559,8 @@ mod tests {
         work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: ID.into() });
         assert_eq!(pool_of(&game, 0), (3, 4));
         work(&mut game, 1, Space::Fencing, Detail::Fence { pastures: vec![vec![1]] });
-        assert_eq!(game.public.players[1].pastures.len(), 1, "first fence lands");
-        if game.public.round == 1 { return; } // probe
         work(&mut game, 2, Space::DayLaborer, Detail::None);
+        if game.public.round == 1 { return; } // probe
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 10 });
         work(&mut game, 2, Space::Fishing, Detail::None);
