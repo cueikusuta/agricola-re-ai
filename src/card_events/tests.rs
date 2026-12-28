@@ -8813,8 +8813,7 @@ fn d025_defers_role_counted_prerequisites_to_the_play_validator() {
         let set = d025_prerequisite_set(rule);
         let mut c = Ctx::new();
         c.players[0].played_cards.push("D025".into());
-        d025_dispatch_probe(&mut c, &set)
-            .expect("D025 defers the role-counted prerequisite");
+        d025_dispatch_probe(&mut c, &set).expect("D025 defers the role-counted prerequisite");
     }
 
     // ... while prerequisites that do not count a D025 role stay enforced.
