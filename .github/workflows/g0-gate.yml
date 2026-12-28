@@ -1,6 +1,6 @@
 name: G0 gate (real data)
 
-# A nightly schedule on main (or explicit manual dispatch) produces every artifact
+# A daily fallback dispatch on main (or explicit manual dispatch) produces every artifact
 # the M14 G0 gate needs at the exact triggering commit:
 #
 #   M8 evidence  -> tests actually executed (rule expectations, legal detail API,
@@ -21,8 +21,6 @@ name: G0 gate (real data)
 #
 # Cost: standard GitHub-hosted CPU runners only. No GPU, no paid runner.
 on:
-  schedule:
-    - cron: '0 18 * * *'
   workflow_dispatch:
     inputs:
       episodes:

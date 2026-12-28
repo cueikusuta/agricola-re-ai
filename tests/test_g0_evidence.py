@@ -118,9 +118,9 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         return (Path(__file__).resolve().parents[1] /
                 ".github" / "workflows" / name).read_text(encoding="utf-8")
 
-    def test_g0_nightly_schedule_and_manual_dispatch_are_both_supported(self):
+    def test_g0_fallback_dispatcher_and_manual_dispatch_are_both_supported(self):
         content = self.workflow("g0-gate.yml")
-        self.assertIn("  schedule:\n    - cron: '0 18 * * *'\n", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
         self.assertNotIn("  push:", content)
@@ -159,7 +159,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
 
     def test_six_mode_nightly_schedule_keeps_manual_override_and_fail_closed(self):
         content = self.workflow("mode-verification.yml")
-        self.assertIn("  schedule:\n    - cron: '30 18 * * *'\n", content)
+        self.assertNotIn("  schedule:", content)
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
         self.assertNotIn("  push:", content)
@@ -180,7 +180,8 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
             with self.subTest(workflow=name):
                 content = self.workflow(name)
                 self.assertNotIn("  push:", content)
-                self.assertIn("  schedule:", content)
+                self.assertNotIn("  schedule:", content)
+                self.assertIn("  workflow_dispatch:", content)
 
     def test_browser_workflows_require_opt_in_label_on_pull_requests(self):
         for name in ("web-e2e.yml",):
