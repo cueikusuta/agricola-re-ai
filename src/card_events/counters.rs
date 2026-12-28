@@ -956,14 +956,15 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
         // Actually plow the fields on the farmyard (up to available tiles, permissive).
-        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
-        // Consume the field tiles from the card.
+        let placed = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume only the real field placements. If the farm has fewer legal
+        // sites than the allowance, unplaced tiles stay on the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,
             card_id,
             Good::Food,
-            to_plow,
+            placed,
         );
     }
     Ok(EffectResult::Resolved)
