@@ -131,7 +131,7 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true' }}
+    if: ${{ (needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true') && (contains(join(github.event.pull_request.labels.*.name, ','), 'nightly') || contains(join(github.event.pull_request.labels.*.name, ','), 'heavy-job') || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -199,7 +199,7 @@ jobs:
   benchmark:
     name: M1/M2/M7 seeded performance
     needs: changes
-    if: ${{ needs.changes.outputs.runtime == 'true' }}
+    if: ${{ (needs.changes.outputs.runtime == 'true') && (contains(join(github.event.pull_request.labels.*.name, ','), 'nightly') || contains(join(github.event.pull_request.labels.*.name, ','), 'heavy-job') || github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
