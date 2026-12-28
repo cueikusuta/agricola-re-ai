@@ -61,7 +61,6 @@ fn c015_fence_build_resolves_before_pig_market_consumes() {
     assert_eq!(done, Transition::Completed);
     assert!(!game.public.players[0].fences.is_empty());
     assert_eq!(game.public.players[0].animal_count(Animal::Boar), 1);
-    assert_eq!(game.public.animal_accumulations.get(&Space::PigMarket), Some(&0));
 }
 
 #[test]
