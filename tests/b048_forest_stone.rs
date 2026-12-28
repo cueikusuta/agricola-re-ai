@@ -35,6 +35,7 @@ fn card_food(s: &Scenario) -> u32 {
 }
 
 fn seed_card_food(s: &mut Scenario, amount: u32) {
+    assert!(amount > 0, "Game::validate rejects zero counters; omit the key");
     s.game
         .public
         .card_accumulations
@@ -43,20 +44,6 @@ fn seed_card_food(s: &mut Scenario, amount: u32) {
         .entry(CARD.to_string())
         .or_default()
         .insert(Good::Food, amount);
-}
-
-/// Advance the round schedule so exactly `cards` are face up, keeping all 14
-/// scheduled cards accounted for and staying inside stage order.
-fn set_revealed(s: &mut Scenario, cards: &[RoundCard]) {
-    let mut deck: Vec<RoundCard> = s.game.hidden_round_deck.clone();
-    deck.append(&mut s.game.public.revealed);
-    s.game.public.revealed.clear();
-    for card in cards {
-        deck.retain(|c| c != card);
-        s.game.public.revealed.push(*card);
-    }
-    s.game.hidden_round_deck = deck;
-    s.game.public.round = s.game.public.revealed.len() as u8;
 }
 
 /// Play harmless collection spaces until `seat` is active and `target` is legal.
@@ -361,19 +348,19 @@ fn b048_wood_accumulation_spaces_move_one_food_from_card_to_supply() {
 
 #[test]
 fn b048_stone_accumulation_spaces_add_two_food_to_card() {
-    for (space, seed, expected) in [
-        (Space::WesternQuarry, 0, 2),
-        (Space::EasternQuarry, 1, 3),
+    for (space, round, quarry_card, seed, expected) in [
+        (Space::WesternQuarry, 5, RoundCard::WesternQuarry, 0, 2),
+        (Space::EasternQuarry, 10, RoundCard::EasternQuarry, 1, 3),
     ] {
         let mut s = Scenario::new(4);
-        set_revealed(
-            &mut s,
-            &[RoundCard::WesternQuarry, RoundCard::EasternQuarry],
-        );
-        s.place_played_card(0, CARD);
-        seed_card_food(&mut s, seed);
+        s.set_round(round)
+            .reveal_round_card(quarry_card)
+            .place_played_card(0, CARD);
+        if seed > 0 {
+            seed_card_food(&mut s, seed);
+        }
 
-        until(&mut s, 0, space);
+        assert!(s.game.legal_spaces().contains(&space));
         s.must_apply(space, Detail::None);
         assert_eq!(
             card_food(&s),
@@ -381,4 +368,146 @@ fn b048_stone_accumulation_spaces_add_two_food_to_card() {
             "{space:?} adds 2 food onto the card"
         );
     }
+}
+
+#[test]
+fn b048_real_play_counter_replays_from_log() {
+    use agricola_re_ai::cards::CardKind;
+    use agricola_re_ai::engine::Action;
+    use agricola_re_ai::model::{Config, Game};
+
+    let set = card_set_for_game(2, true);
+    let featured = [CARD, "A101"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                pool.by_ref()
+                    .take(if seat == 0 { 6 } else { 7 })
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 3664,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    let play = |game: &mut Game, space: Space, detail: Detail| {
+        assert!(game.legal_spaces().contains(&space), "{space:?} unavailable");
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let fill = |game: &mut Game| {
+        let legal = game.legal_spaces();
+        let pick = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("a harmless fallback space");
+        game.apply(Action {
+            space: pick,
+            detail: Detail::None,
+        })
+        .unwrap();
+    };
+    let until_turn = |game: &mut Game, space: Space| {
+        for _ in 0..24 {
+            if game.public.active_player == 0 && game.legal_spaces().contains(&space) {
+                return;
+            }
+            fill(game);
+        }
+        panic!("could not reach {space:?} for seat 0");
+    };
+
+    // Round 1: play an occupation so B048's prerequisite is met.
+    let actor = game.public.active_player;
+    assert_eq!(actor, 0);
+    play(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A101".into(),
+        },
+    );
+    fill(&mut game);
+    fill(&mut game);
+    fill(&mut game);
+    assert_eq!(game.public.round, 2);
+
+    // Round 2: buy B048 with 2 wood (option 0), then use Forest for +1 food.
+    until_turn(&mut game, Space::MeetingPlace);
+    let wood_before = game.public.players[0].supply.get(Good::Wood);
+    play(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinorCostOption {
+            card_id: CARD.into(),
+            cost_option: 0,
+        },
+    );
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Wood),
+        wood_before - 2
+    );
+    assert_eq!(game.public.card_accumulations[&0][CARD][&Good::Food], 2);
+    until_turn(&mut game, Space::Forest);
+    let food_before = game.public.players[0].supply.get(Good::Food);
+    play(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0][CARD][&Good::Food], 1);
+    assert_eq!(
+        game.public.players[0].supply.get(Good::Food),
+        food_before + 1
+    );
+
+    // Advance through ordinary play to the quarry stage.
+    for _ in 0..40 {
+        if game.public.round >= 5 {
+            break;
+        }
+        fill(&mut game);
+    }
+    assert_eq!(game.public.round, 5);
+
+    // Round 5: bring the real Western Quarry round card into play and use it.
+    let quarry = RoundCard::WesternQuarry;
+    if !game.public.revealed.contains(&quarry) {
+        let pos = game
+            .hidden_round_deck
+            .iter()
+            .position(|&card| card == quarry)
+            .expect("Western Quarry in the hidden deck");
+        let swapped = game.public.revealed[0];
+        game.public.revealed[0] = quarry;
+        game.hidden_round_deck[pos] = swapped;
+    }
+    until_turn(&mut game, Space::WesternQuarry);
+    play(&mut game, Space::WesternQuarry, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0][CARD][&Good::Food], 3);
+
+    let saved = game.save_json().unwrap();
+    let loaded = Game::load_json(&saved).unwrap();
+    assert_eq!(loaded.public, game.public);
+    let replayed = Game::replay_with_setup_and_start_player(
+        config,
+        set,
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replayed.public, game.public);
 }

@@ -13426,3 +13426,150 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
     assert_eq!(decline.game.public.players[0].supply.wood, 1);
     assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
 }
+
+#[test]
+fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::Action;
+
+    let cards = card_set_for_game(2, true);
+    let featured = ["B048", "A101"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            hand.extend(
+                pool.by_ref()
+                    .take(if seat == 0 { 6 } else { 7 })
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 48048,
+        additional_action_space_enabled: false,
+    };
+    let session = |game: Game| {
+        let mut session = Session::new(config.clone()).unwrap();
+        session.game = game;
+        session
+    };
+    let playable_game = || {
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            cards.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        for (space, detail) in [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A101".into(),
+                },
+            ),
+            (Space::DayLaborer, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Fishing, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        while game.public.active_player != 0 {
+            let legal = game.legal_spaces();
+            let pick = [
+                Space::DayLaborer,
+                Space::Fishing,
+                Space::ClayPit,
+                Space::ReedBank,
+            ]
+            .into_iter()
+            .find(|space| legal.contains(space))
+            .expect("a harmless fallback space");
+            game.apply(Action {
+                space: pick,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert!(game.public.round >= 2);
+        assert!(game.legal_spaces().contains(&Space::MeetingPlace));
+        game
+    };
+
+    // Wood branch (option 0): pays 2 wood through the explicit cost choice.
+    let mut wood_branch = session(playable_game());
+    let wood_before = wood_branch.game.public.players[0].supply.get(Good::Wood);
+    assert!(wood_before >= 2);
+    wood_branch
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinorCostOption { card_id: "B048".into(), cost_option: 0 }
+        }))
+        .unwrap();
+    assert!(wood_branch.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "B048"));
+    assert_eq!(
+        wood_branch.game.public.players[0].supply.get(Good::Wood),
+        wood_before - 2
+    );
+    assert_eq!(
+        wood_branch.game.public.card_accumulations[&0]["B048"][&Good::Food],
+        2
+    );
+    let saved = wood_branch.export_save().unwrap();
+    let mut restored = session(playable_game());
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, wood_branch.game.public);
+    assert_eq!(restored.game.cards.hands, wood_branch.game.cards.hands);
+    let replay = Game::replay_with_setup_and_start_player(
+        config.clone(),
+        cards.clone(),
+        Some(hands.clone()),
+        Some(0),
+        &wood_branch.game.log.events,
+    )
+    .unwrap();
+    assert_eq!(replay.public, wood_branch.game.public);
+
+    // Stone branch (option 1) when both branches are affordable.
+    let mut stone_game = playable_game();
+    stone_game.public.players[0].supply.set(Good::Stone, 1);
+    let wood_before = stone_game.public.players[0].supply.get(Good::Wood);
+    let mut stone_branch = session(stone_game);
+    stone_branch
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinorCostOption { card_id: "B048".into(), cost_option: 1 }
+        }))
+        .unwrap();
+    assert_eq!(stone_branch.game.public.players[0].supply.get(Good::Stone), 0);
+    assert_eq!(
+        stone_branch.game.public.players[0].supply.get(Good::Wood),
+        wood_before
+    );
+    assert_eq!(
+        stone_branch.game.public.card_accumulations[&0]["B048"][&Good::Food],
+        2
+    );
+
+    // An unaffordable branch is rejected even when the other branch can pay.
+    let mut forged = playable_game();
+    forged.public.players[0].supply.set(Good::Wood, 0);
+    forged.public.players[0].supply.set(Good::Stone, 1);
+    let mut rejected = session(forged);
+    let before = rejected.game.public.clone();
+    assert!(rejected
+        .play(&json!({
+            "space": Space::MeetingPlace,
+            "detail": Detail::PlayMinorCostOption { card_id: "B048".into(), cost_option: 0 }
+        }))
+        .is_err());
+    assert_eq!(rejected.game.public, before);
+}
