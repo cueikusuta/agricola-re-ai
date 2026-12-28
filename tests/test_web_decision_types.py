@@ -1,3 +1,4 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -244,11 +245,77 @@ class WebDecisionTypesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.check_custom_op_variants(root)
 
-    def test_current_repository_has_no_satisfied_allowlist_entries(self):
+    def test_current_repository_has_no_unclassified_allowlist_overlaps(self):
         root = Path(__file__).resolve().parents[1]
-        self.assertEqual(check.satisfied_allowlist_entries(root), [])
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(check.main(["--root", str(root)]), 0)
 
-    def test_card_prefixed_decision_type_satisfies_pending_payload_type(self):
+    def test_apiary_deletion_belongs_to_4106_and_cannot_hide_a_missing_handler(self):
+        root = self.make_tree(
+            'json!({"type":"apiary_sow"})',
+            'if (decision.type === "apiary_sow") {}',
+            extra_files={
+                "src/pending.rs": "pub enum PendingKind { ChoosePayment }",
+                "src/returning_home.rs": "pub enum ReturningHomeOp { Gain }",
+                "src/web/helper.rs": "let _ = ReturningHomeOp::Gain;",
+            },
+        )
+        with mock.patch.dict(check.UNHANDLED_ALLOWLIST, {"apiary_sow": "existing unhandled view"}):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(check.main(["--root", str(root)]), 0)
+                self.assertIn("#4106", out.getvalue())
+            (root / "web/index.html").write_text("", encoding="utf-8")
+            self.assertEqual(check.check(root), [("apiary_sow", "src/web.rs:1")])
+
+    def test_partial_kinds_report_remaining_sources_without_masking_lost_references(self):
+        root = self.make_tree(
+            "match kind { PendingKind::BuildStable => {}, PendingKind::ChooseAnimalPlacement => {} }",
+            "",
+            extra_files={
+                "src/pending.rs": "pub enum PendingKind { BuildStable, ChooseAnimalPlacement }",
+                "src/returning_home.rs": "pub enum ReturningHomeOp { Gain }",
+                "src/web/helper.rs": "let _ = ReturningHomeOp::Gain;",
+            },
+        )
+        with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, check.PARTIAL_PENDING_KINDS):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(check.main(["--root", str(root)]), 0)
+        self.assertIn("BuildStable: player 0, D016 only; unresolved: A015, D089", out.getvalue())
+        self.assertIn("ChooseAnimalPlacement: player 0, C147 amount=1 only; unresolved: A167", out.getvalue())
+        self.assertIn("gameplay reachability not verified", out.getvalue())
+        (root / "src/web.rs").write_text("", encoding="utf-8")
+        self.assertEqual(
+            [name for name, _ in check.check_pending_kind_variants(root)],
+            ["BuildStable", "ChooseAnimalPlacement"],
+        )
+
+    def test_partial_coverage_does_not_exempt_unrelated_referenced_kinds(self):
+        root = self.make_tree(
+            "let _ = PendingKind::BuildStable; let _ = PendingKind::ChoosePayment;",
+            "",
+        )
+        with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, check.PARTIAL_PENDING_KINDS):
+            self.assertEqual(
+                check.referenced_allowlist_entries(root),
+                [("PENDING_KIND_ALLOWLIST", "BuildStable"), ("PENDING_KIND_ALLOWLIST", "ChoosePayment")],
+            )
+
+    def test_payload_alias_requires_exact_card_and_emitted_type(self):
+        for web in (
+            'json!({"type":"c138_unrelated_day_laborer_choice"})',
+            'json!({"type":"z999_day_laborer_choice"})',
+            'json!({"type":"c138_day_laborer_choice_extra"})',
+            'let label = "c138_day_laborer_choice";',
+        ):
+            with self.subTest(web=web):
+                root = self.make_tree(
+                    web, "", extra_files={"src/worker.rs": 'json!({"type":"day_laborer_choice"})'}
+                )
+                self.assertEqual(
+                    check.check_pending_payload_types(root), [("day_laborer_choice", "src/worker.rs:1")]
+                )
+
+    def test_c138_view_references_day_laborer_payload(self):
         root = self.make_tree(
             'json!({"type":"c138_day_laborer_choice"})',
             "",
@@ -270,19 +337,19 @@ class WebDecisionTypesTest(unittest.TestCase):
         missing = check.check_pending_payload_types(root)
         self.assertEqual([name for name, _ in missing], ["optional_exchange"])
 
-    def test_satisfied_handled_view_allowlist_entry_is_reported(self):
+    def test_referenced_handled_view_allowlist_entry_is_reported(self):
         root = self.make_tree(
             'json!({"type": "known_view"})',
             'else if(decision.type==="known_view"){}',
         )
         with mock.patch.dict(check.UNHANDLED_ALLOWLIST, {"known_view": "test entry"}):
             self.assertEqual(
-                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                check.referenced_allowlist_entries(root),
                 [("UNHANDLED_ALLOWLIST", "known_view")],
             )
-        self.assertEqual(check.satisfied_allowlist_entries(root), [])
+        self.assertEqual(check.referenced_allowlist_entries(root), [])
 
-    def test_satisfied_pending_payload_allowlist_entry_is_reported(self):
+    def test_referenced_pending_payload_allowlist_entry_is_reported(self):
         root = self.make_tree(
             'fn offer() { let _ = "new_custom_pending"; }',
             "",
@@ -294,11 +361,11 @@ class WebDecisionTypesTest(unittest.TestCase):
             check.UNHANDLED_PENDING_ALLOWLIST, {"new_custom_pending": "test entry"}
         ):
             self.assertEqual(
-                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                check.referenced_allowlist_entries(root),
                 [("UNHANDLED_PENDING_ALLOWLIST", "new_custom_pending")],
             )
 
-    def test_satisfied_pending_kind_allowlist_entry_is_reported(self):
+    def test_referenced_pending_kind_allowlist_entry_is_reported(self):
         root = self.make_tree(
             "fn view() { let _ = PendingKind::Known; }",
             "",
@@ -306,11 +373,11 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         with mock.patch.dict(check.PENDING_KIND_ALLOWLIST, {"Known": "test entry"}):
             self.assertEqual(
-                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                check.referenced_allowlist_entries(root),
                 [("PENDING_KIND_ALLOWLIST", "Known")],
             )
 
-    def test_satisfied_returning_home_op_allowlist_entry_is_reported(self):
+    def test_referenced_returning_home_op_allowlist_entry_is_reported(self):
         root = self.make_tree(
             "fn view() { let _ = ReturningHomeOp::NewOp; }",
             "",
@@ -318,11 +385,11 @@ class WebDecisionTypesTest(unittest.TestCase):
         )
         with mock.patch.dict(check.RETURNING_HOME_OP_ALLOWLIST, {"NewOp": "test entry"}):
             self.assertEqual(
-                [entry[:2] for entry in check.satisfied_allowlist_entries(root)],
+                check.referenced_allowlist_entries(root),
                 [("RETURNING_HOME_OP_ALLOWLIST", "NewOp")],
             )
 
-    def test_satisfied_allowlist_entry_fails_main(self):
+    def test_referenced_allowlist_entry_fails_main(self):
         root = self.make_tree(
             "fn view() {\n"
             "    let _ = PendingKind::Known;\n"
