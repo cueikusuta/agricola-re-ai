@@ -505,12 +505,11 @@ fn detail_cost_option(detail: &crate::engine::Detail) -> Option<usize> {
 
 fn detail_build_sites(detail: &crate::engine::Detail) -> (Vec<usize>, Vec<usize>) {
     use crate::engine::Detail as D;
-    let (base, wood_sites) = unpack_detail(detail);
+    let (base, _wood_sites) = unpack_detail(detail);
     match base {
         D::Build { rooms, stables } => (rooms.clone(), stables.clone()),
         _ => (Vec::new(), Vec::new()),
     }
-    .into()
 }
 
 fn minor_wood_for_detail(
@@ -562,15 +561,14 @@ pub(crate) fn record_d074_receipt(
     if space == Space::FarmExpansion {
         qualifying = true;
         let (rooms, stables) = detail_build_sites(detail);
-        let (base, wood_sites) = unpack_detail(detail);
-        let _ = base;
-        let mut supply = prev.supply.clone();
+        let (_base, wood_sites) = unpack_detail(detail);
         let mut base_wood = qualifying_wood_paid(prev, post, Some(space), round, set);
-        // Adjust rooms on wood_sites: each pays 1 wood (B145), not the snapshot value.
-        let room_count = rooms.len() as u32;
-        let wood_site_count = wood_sites.iter().filter(|s| rooms.contains(s)).count() as u32;
-        if wood_site_count > 0 {
-            // Recompute room-by-room with B145 substitution for wood sites.
+        let has_wood_site = wood_sites.iter().any(|site| rooms.contains(site));
+        if has_wood_site {
+            // Recompute room-by-room: wood-site rooms use the B145
+            // substitution (1 wood replaces 1-2 reed, reed zeroed in the
+            // solver supply so the wood substitute is forced), other
+            // rooms use the ordinary charge, stables via the helper.
             let mut recalc = 0u32;
             let unit = room_material_unit_cost(prev, round);
             let material = match prev.house {
@@ -578,54 +576,57 @@ pub(crate) fn record_d074_receipt(
                 House::Clay => Good::Clay,
                 House::Stone => Good::Stone,
             };
+            let reed0 =
+                crate::persistent_effects::effective_room_reed_cost_for_round(prev, 0, Some(round));
             let mut sup = prev.supply.clone();
-            for (idx, site) in rooms.iter().enumerate() {
-                let remaining = rooms.len() - idx;
-                let reserved = (stables.len() as u32).saturating_mul(2);
-                let _ = reserved;
-                let _ = remaining;
-                let due_unit = unit;
-                let reed0 = crate::persistent_effects::effective_room_reed_cost_for_round(prev, 0, Some(round));
+            for site in &rooms {
                 if wood_sites.contains(site) {
-                    // B145: 1 wood replaces 1-2 reed; material paid normally.
-                    let base_costs = BTreeMap::from([(material, due_unit), (Good::Reed, reed0)]);
+                    let base_costs =
+                        BTreeMap::from([(material, unit), (Good::Reed, reed0)]);
                     let mut avail = sup.clone();
                     avail.reed = 0;
                     let mut rules = crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::b145_brushwood_collector();
                     rules.extend(prev.flexible_cost_substitutions.iter().cloned());
-                    match resolve_flexible_cost(&avail, &base_costs, &rules, FlexibleCostScope::RoomBuilding) {
+                    match resolve_flexible_cost(
+                        &avail,
+                        &base_costs,
+                        &rules,
+                        FlexibleCostScope::RoomBuilding,
+                    ) {
                         Some(pay) => {
-                            recalc = recalc.saturating_add(pay.get(&Good::Wood).copied().unwrap_or(0));
-                            for (&g, &a) in &pay { sup.set(g, sup.get(g).saturating_sub(a)); }
+                            recalc = recalc
+                                .saturating_add(pay.get(&Good::Wood).copied().unwrap_or(0));
+                            deduct(&mut sup, &pay);
                         }
-                        None => { recalc = recalc.saturating_add(due_unit.max(1)); }
-                    }
-                } else {
-                    let payment = ordinary_room_payment(prev, &sup, material, due_unit, reed0);
-                    match payment {
-                        Some(pay) => {
-                            recalc = recalc.saturating_add(pay.get(&Good::Wood).copied().unwrap_or(0));
-                            for (&g, &a) in &pay { sup.set(g, sup.get(g).saturating_sub(a)); }
+                        None => {
+                            recalc = recalc.saturating_add(unit.max(1));
                         }
-                        None => {}
                     }
+                } else if let Some(pay) =
+                    ordinary_room_payment(prev, &sup, material, unit, reed0)
+                {
+                    recalc =
+                        recalc.saturating_add(pay.get(&Good::Wood).copied().unwrap_or(0));
+                    deduct(&mut sup, &pay);
                 }
             }
-            // stables part from qualifying (full) minus rooms snapshot approx: keep stables via helper
             let stables_wood = expansion_stables_wood(prev, &mut sup, stables.len());
             base_wood = recalc.saturating_add(stables_wood);
-            let _ = room_count;
         }
         paid = paid.saturating_add(base_wood);
     }
     // Major builds via snapshot
     let mut has_major = false;
     for &item in &post.improvements {
-        if prev.improvements.contains(&item) { continue; }
+        if prev.improvements.contains(&item) {
+            continue;
+        }
         has_major = true;
         paid = paid.saturating_add(major_build_wood(prev, item));
     }
-    if has_major { qualifying = true; }
+    if has_major {
+        qualifying = true;
+    }
     // Minor via Detail (covers pass-left) else snapshot
     if let Some(cid) = detail_card_id(detail) {
         if let Some(def) = set.definition(cid) {
@@ -645,8 +646,13 @@ pub(crate) fn record_d074_receipt(
         }
     }
     if enrich {
-        player.special_ops.d074_wood_paid_this_turn = player.special_ops.d074_wood_paid_this_turn.saturating_add(paid);
-        if qualifying { player.special_ops.d074_qualifying_this_turn = true; }
+        player.special_ops.d074_wood_paid_this_turn = player
+            .special_ops
+            .d074_wood_paid_this_turn
+            .saturating_add(paid);
+        if qualifying {
+            player.special_ops.d074_qualifying_this_turn = true;
+        }
     }
     (player.special_ops.d074_wood_paid_this_turn, player.special_ops.d074_qualifying_this_turn)
 }
@@ -656,7 +662,9 @@ pub(crate) fn settle_d074(player: &mut Player) -> u32 {
     let qualifying = player.special_ops.d074_qualifying_this_turn;
     player.special_ops.d074_wood_paid_this_turn = 0;
     player.special_ops.d074_qualifying_this_turn = false;
-    if !qualifying { return 0; }
+    if !qualifying {
+        return 0;
+    }
     crate::trigger_bonus_ops::apply_d074_royal_wood_turn_end(true, paid, &mut player.supply)
 }
 
@@ -1135,10 +1143,24 @@ mod tests {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![crate::cards::CardEffect::PlayCost { expr: PlayCostExpr::OneOf { options: vec![
-                PlayCostExpr::Item { item: PlayCostAtom::Good { good: Good::Food, amount: 2 } },
-                PlayCostExpr::Item { item: PlayCostAtom::Good { good: Good::Wood, amount: 3 } },
-            ] } }],
+            effects: vec![crate::cards::CardEffect::PlayCost {
+                expr: PlayCostExpr::OneOf {
+                    options: vec![
+                        PlayCostExpr::Item {
+                            item: PlayCostAtom::Good {
+                                good: Good::Food,
+                                amount: 2,
+                            },
+                        },
+                        PlayCostExpr::Item {
+                            item: PlayCostAtom::Good {
+                                good: Good::Wood,
+                                amount: 3,
+                            },
+                        },
+                    ],
+                },
+            }],
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
         }
@@ -1147,7 +1169,9 @@ mod tests {
     #[test]
     fn d074_receipt_uses_chosen_cost_option() {
         let def = wood_option_minor("D074OPT");
-        let set = CardSet { definitions: vec![card_definition(), def] };
+        let set = CardSet {
+            definitions: vec![card_definition(), def],
+        };
         let mut prev = Player::new(0, 0);
         prev.played_cards.push(CARD.to_owned());
         prev.supply.wood = 5;
@@ -1155,7 +1179,20 @@ mod tests {
         let mut post = prev.clone();
         post.played_cards.push("D074OPT".to_owned());
         let mut owner = post.clone();
-        let (paid, qualifying) = record_d074_receipt(&mut owner, &set, Space::MeetingPlace, &Detail::PlayMinorCostOption { card_id: "D074OPT".to_owned(), cost_option: 1 }, &prev, &post, 1, true);
+        let detail = Detail::PlayMinorCostOption {
+            card_id: "D074OPT".to_owned(),
+            cost_option: 1,
+        };
+        let (paid, qualifying) = record_d074_receipt(
+            &mut owner,
+            &set,
+            Space::MeetingPlace,
+            &detail,
+            &prev,
+            &post,
+            1,
+            true,
+        );
         assert!(qualifying);
         assert_eq!(paid, 3, "chosen 2nd option pays 3 wood");
         let refund = settle_d074(&mut owner);
@@ -1166,30 +1203,65 @@ mod tests {
     fn d074_receipt_counts_pass_left_minor_via_detail() {
         let mut lefty = wood_minor("D074LEFT", 2);
         lefty.post_play = PostPlayDestination::LeftNeighborHand;
-        let set = CardSet { definitions: vec![card_definition(), lefty] };
+        let set = CardSet {
+            definitions: vec![card_definition(), lefty],
+        };
         let mut prev = Player::new(0, 0);
         prev.played_cards.push(CARD.to_owned());
         prev.supply.wood = 4;
         // Post already passed the card left: not in played_cards.
         let post = prev.clone();
         let mut owner = post.clone();
-        let (paid, qualifying) = record_d074_receipt(&mut owner, &set, Space::MeetingPlace, &Detail::PlayMinor { card_id: "D074LEFT".to_owned() }, &prev, &post, 1, true);
+        let detail = Detail::PlayMinor {
+            card_id: "D074LEFT".to_owned(),
+        };
+        let (paid, qualifying) = record_d074_receipt(
+            &mut owner,
+            &set,
+            Space::MeetingPlace,
+            &detail,
+            &prev,
+            &post,
+            1,
+            true,
+        );
         assert!(qualifying);
         assert_eq!(paid, 2);
     }
 
     #[test]
     fn d074_receipt_aggregates_same_turn_multiple_payments() {
-        let set = CardSet { definitions: vec![card_definition(), wood_minor("D074W1", 1)] };
+        let set = CardSet {
+            definitions: vec![card_definition(), wood_minor("D074W1", 1)],
+        };
         let mut prev = Player::new(0, 0);
         prev.played_cards.push(CARD.to_owned());
         prev.supply.wood = 4;
-        let post1 = prev.clone();
-        let mut owner = post1.clone();
-        record_d074_receipt(&mut owner, &set, Space::MeetingPlace, &Detail::PlayMinor { card_id: "D074W1".to_owned() }, &prev, &post1, 1, true);
-        let prev2 = prev.clone();
-        let post2 = prev.clone();
-        record_d074_receipt(&mut owner, &set, Space::MeetingPlace, &Detail::PlayMinor { card_id: "D074W1".to_owned() }, &prev2, &post2, 1, true);
+        let detail = Detail::PlayMinor {
+            card_id: "D074W1".to_owned(),
+        };
+        let post = prev.clone();
+        let mut owner = post.clone();
+        record_d074_receipt(
+            &mut owner,
+            &set,
+            Space::MeetingPlace,
+            &detail,
+            &prev,
+            &post,
+            1,
+            true,
+        );
+        record_d074_receipt(
+            &mut owner,
+            &set,
+            Space::MeetingPlace,
+            &detail,
+            &prev,
+            &post,
+            1,
+            true,
+        );
         assert_eq!(owner.special_ops.d074_wood_paid_this_turn, 2);
         let refund = settle_d074(&mut owner);
         assert_eq!(refund, 1, "floor((1+1)/2) once, not per payment");
