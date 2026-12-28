@@ -6794,22 +6794,27 @@ mod c094_stable_cleaner_tests {
                 .push(Improvement::Fireplace2);
             game.public.players[0].supply.grain = grain;
             game.public.players[0].supply.food = 0;
-            // Pin GrainUtilization into the current round's revealed slot by swapping
-            // with the hidden deck, keeping `revealed.len() == round` intact
-            // (Grain Utilization is a stage-1 card, so it replaces the stage-1 slot).
-            let slot = game.public.round as usize - 1;
-            if game.public.revealed.get(slot) != Some(&RoundCard::GrainUtilization) {
-                if let Some(pos) = game
-                    .hidden_round_deck
-                    .iter()
-                    .position(|c| *c == RoundCard::GrainUtilization)
-                {
-                    let displaced = game.public.revealed[slot];
-                    game.hidden_round_deck[pos] = displaced;
-                    game.public.revealed[slot] = RoundCard::GrainUtilization;
-                }
-            }
+            reveal_grain_utilization(&mut game);
             game
+        }
+
+        /// Pin GrainUtilization into the current round's revealed slot by swapping
+        /// with the hidden deck, keeping `revealed.len() == round` intact (Grain
+        /// Utilization is a stage-1 card, so it replaces the stage-1 slot).
+        fn reveal_grain_utilization(game: &mut Game) {
+            let slot = game.public.round as usize - 1;
+            if game.public.revealed.get(slot) == Some(&RoundCard::GrainUtilization) {
+                return;
+            }
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|c| *c == RoundCard::GrainUtilization)
+            {
+                let displaced = game.public.revealed[slot];
+                game.hidden_round_deck[pos] = displaced;
+                game.public.revealed[slot] = RoundCard::GrainUtilization;
+            }
         }
 
         fn bake_one(game: &mut Game) -> Transition {
