@@ -1,0 +1,400 @@
+// E080 石の庭 (Rock Garden) - per-card definition (Issue #2389).
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
+//
+// Printed text (ledger card_text, cross-checked against the third-party
+// BGA wiki page for E080, checked 2026-11-24; unofficial source, not
+// Lookout): only stone may be planted on this card; the card counts as
+// 1 field but stone may be planted as if it were 3 fields; stone is sown
+// and harvested like vegetables.
+//
+// Cost: none, no prerequisite, 0 printed points (ledger and BGA wiki
+// agree). The played card itself is one virtual card field
+// (counts_as_fields = 1, plants_as_fields = 3, stone only, sown and
+// harvested like vegetables: pay 1 stone, place 2, yield 1 stone per
+// field phase). Harvested stone stays stone (`Good::Stone`): the
+// vegetable-like amounts only fix the stack sizes, so the stone never
+// counts as a vegetable for crop effects or scoring. The field
+// registration on play is wired in
+// `card_zones::play_from_hand_in_round` (the D075/E068 shape), stone
+// sowing reaches the field through `engine::stone_sow_cells` and the
+// `Plant` stone slot encoding (mirroring the wood encoding; the internal
+// vegetable `Crop` is only the stack-rule carrier and serializes back as
+// stone), and harvesting runs through the shared card-field field phase,
+// because the shared `card_field` infrastructure has no `CardEffect`
+// vocabulary yet (the same reason C070, D075, E068 and E072 carry no
+// field `CardEffect`).
+//
+// Spec: data/bga-card-specs/E080.json. Test contract:
+// data/bga-card-tests/E080.json (E080-sow-stone,
+// E080-counts-as-one-field, E080-harvest-stone, E080-grain-rejected).
+
+use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
+
+/// Returns the CardDefinition for E080 石の庭 (Rock Garden).
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E080".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_definition;
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, CardKind, IndexedCardSet, PostPlayDestination,
+    };
+
+    const CARD: &str = "E080";
+    const SPEC: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-specs/E080.json"
+    ));
+    const TESTS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-tests/E080.json"
+    ));
+
+    // ---------------- definition / spec / contract ----------------
+
+    #[test]
+    fn e080_definition_matches_the_printed_spec_and_contract() {
+        let definition = card_definition();
+        assert_eq!(definition.id, "E080");
+        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.cost, vec![], "the printed cost is none");
+        assert_eq!(definition.points, 0);
+        assert!(definition.use_limit.is_none());
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        assert!(
+            definition.effects.is_empty(),
+            "no prerequisite and no CardEffect vocabulary for the card field"
+        );
+
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("E080 spec JSON");
+        assert_eq!(spec["identity"]["kind"], "minor_improvement");
+        assert_eq!(spec["identity"]["name_ja"], "石の庭");
+        assert_eq!(spec["identity"]["name_en"], "Rock Garden");
+        assert_eq!(spec["play"]["action"], "minor_improvement");
+        assert_eq!(spec["play"]["cost"], serde_json::json!([]));
+        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+
+        let effects = spec["effects"].as_array().expect("one effect");
+        assert_eq!(effects.len(), 1, "card_as_field only");
+        assert_eq!(effects[0]["trigger"], "passive");
+        let field_step = &effects[0]["steps"][0];
+        assert_eq!(field_step["operation"], "other");
+        assert_eq!(field_step["params"]["kind"], "card_as_field");
+        assert_eq!(field_step["params"]["counts_as_fields"], 1);
+        assert_eq!(field_step["params"]["plants_as_fields"], 3);
+        assert_eq!(
+            field_step["params"]["allowed_crops"],
+            serde_json::json!(["stone"])
+        );
+        assert_eq!(field_step["params"]["sow_harvest_like"], "vegetable");
+        assert_eq!(field_step["params"]["is_farmyard_tile"], false);
+        assert_eq!(effects[0]["optional"], false);
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(
+            spec["review"]["implementation_status"], "tested",
+            "ledger and spec are accepted as tested"
+        );
+
+        let tests: serde_json::Value = serde_json::from_str(TESTS).expect("E080 contract");
+        let contract: Vec<&str> = tests["cases"]
+            .as_array()
+            .expect("contract cases")
+            .iter()
+            .map(|case| case["id"].as_str().expect("case id"))
+            .collect();
+        let spec_ids: Vec<&str> = spec["review"]["test_case_ids"]
+            .as_array()
+            .expect("ids")
+            .iter()
+            .map(|id| id.as_str().expect("case id"))
+            .collect();
+        assert_eq!(contract, spec_ids, "spec ids must match the contract");
+        for required in [
+            "E080-sow-stone",
+            "E080-counts-as-one-field",
+            "E080-harvest-stone",
+            "E080-grain-rejected",
+        ] {
+            assert!(contract.contains(&required), "{required} must stay");
+        }
+    }
+
+    #[test]
+    fn e080_is_collected_into_the_game_card_set() {
+        // build.rs collects src/cards/per_card/*.rs into
+        // all_per_card_definitions(), which the verified presets chain.
+        let collected = all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == CARD)
+            .expect("E080 must join the collected per-card pool");
+        assert_eq!(collected, card_definition());
+        for players in 2..=4 {
+            let set = card_set_for_game(players, true);
+            let card = set
+                .definition(CARD)
+                .expect("E080 must join the game card set");
+            assert_eq!(card.kind, CardKind::MinorImprovement);
+            assert!(card.cost.is_empty());
+            assert_eq!(card.points, 0);
+            assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        }
+    }
+
+    // ---------------- play registration ----------------
+
+    #[test]
+    fn e080_play_registers_one_stone_card_field_with_three_slots() {
+        use crate::card_field::{CardFieldCrop, SowHarvestLike};
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::cards::CardSet;
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(IndexedCardSet::new(CardSet {
+            definitions: vec![card_definition()],
+        }));
+        game.cards.hands[0] = vec!["E080".to_owned()];
+        let mut improvement_market = Vec::new();
+
+        {
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut improvement_market,
+            };
+            play_from_hand_in_round(&mut ctx, 0, "E080", 1).expect("E080 play resolves");
+        }
+        let owner = &game.public.players[0];
+        assert_eq!(owner.played_cards, vec!["E080".to_owned()]);
+        assert_eq!(owner.card_fields.len(), 1);
+        let field = &owner.card_fields[0];
+        assert_eq!(field.spec.card_id, "E080");
+        assert_eq!(field.spec.counts_as_fields, 1);
+        assert_eq!(field.spec.plants_as_fields, 3);
+        assert_eq!(field.spec.allowed_crops, vec![CardFieldCrop::Stone]);
+        assert_eq!(field.spec.sow_harvest_like, SowHarvestLike::LikeVegetable);
+        assert!(!field.spec.is_farmyard_tile);
+        assert_eq!(field.slots, vec![None, None, None]);
+
+        // Contract case E080-counts-as-one-field: the card counts as
+        // 1 field while planting as 3, and occupies no farmyard cell.
+        assert_eq!(owner.fields(), 1);
+        assert_eq!(owner.farm_fields(), 0);
+        assert_eq!(field.plants_as_fields(), 3);
+
+        // A duplicate registration fails closed (the deck holds one copy).
+        assert!(crate::card_field::register_card_field(
+            &mut game.public.players[0],
+            crate::card_field::CardFieldSpec::stone_like_vegetable("E080", 1, 3),
+        )
+        .is_err());
+    }
+
+    // ---------------- sowing (contract: E080-sow-stone / E080-grain-rejected) ----------------
+
+    #[test]
+    fn e080_sow_stone_like_vegetable_places_two_and_rejects_crops() {
+        use crate::card_field::CardFieldSpec;
+        use crate::engine::{can_sow, card_field_sow_cell, sow, stone_sow_cells, Plant};
+        use crate::model::{Crop, Player};
+
+        let mut p = Player::new(0, 0);
+        crate::card_field::register_card_field(
+            &mut p,
+            CardFieldSpec::stone_like_vegetable("E080", 1, 3),
+        )
+        .unwrap();
+        let cell = card_field_sow_cell(0, 0);
+
+        // Without stone in hand the empty card field keeps Sow unavailable,
+        // and no stone sow target is offered.
+        assert!(!can_sow(&p));
+        assert_eq!(stone_sow_cells(&p).collect::<Vec<_>>(), Vec::<usize>::new());
+
+        // Only stone may be sown: grain and vegetable plantings on the
+        // card-field cell are rejected without paying anything.
+        p.supply.grain = 1;
+        p.supply.vegetable = 1;
+        for crop in [Crop::Grain, Crop::Vegetable] {
+            let planting = Plant {
+                cell,
+                crop,
+                extra: false,
+            };
+            assert!(sow(&mut p, &[planting]).is_err(), "{crop:?} must be rejected");
+        }
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(p.supply.vegetable, 1);
+        assert_eq!(p.card_fields[0].slots, vec![None, None, None]);
+
+        // Sowing stone pays 1 stone from the supply and places the
+        // vegetable-like stack of 2, addressed through the stone slot
+        // encoding and serialized with the untagged cell.
+        p.supply.stone = 1;
+        assert!(can_sow(&p));
+        assert_eq!(
+            stone_sow_cells(&p).collect::<Vec<_>>(),
+            vec![cell, card_field_sow_cell(0, 1), card_field_sow_cell(0, 2)]
+        );
+        let stone = Plant::stone(cell).expect("stone planting on the card field");
+        assert!(stone.is_stone());
+        let json = serde_json::to_value(&stone).unwrap();
+        assert_eq!(json["crop"], "stone");
+        assert_eq!(json["cell"], cell);
+        assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), stone);
+        sow(&mut p, &[stone.clone()]).expect("E080 stone sow resolves");
+        assert_eq!(p.supply.stone, 0);
+        assert_eq!(p.supply.grain, 1, "sowing stone never touches grain");
+        assert_eq!(p.supply.vegetable, 1, "sowing stone never touches vegetables");
+        assert_eq!(
+            p.card_fields[0].slots[0],
+            Some(crate::card_field::CardFieldPlanting {
+                crop: crate::card_field::CardFieldCrop::Stone,
+                remaining: 2,
+            })
+        );
+
+        // A stone sow is a card-field sow, not a vegetable field sow: it
+        // must not count toward grain/vegetable after-sow hooks.
+        let payload = crate::sow_hooks::SowPayload::from_plantings(&p, None, true, &[stone], &[]);
+        assert!(payload.any_card_field_sown);
+        assert_eq!(payload.sown_vegetable_fields, 0);
+        assert_eq!(payload.sown_grain_fields, 0);
+        assert_eq!(payload.distinct_crop_types, 0);
+        assert!(!payload.planted_vegetable);
+    }
+
+    #[test]
+    fn e080_sows_any_combination_of_the_three_slots() {
+        use crate::card_field::{CardFieldCrop, CardFieldSpec};
+        use crate::engine::{card_field_sow_cell, sow, Plant};
+        use crate::model::Player;
+
+        let mut p = Player::new(0, 0);
+        crate::card_field::register_card_field(
+            &mut p,
+            CardFieldSpec::stone_like_vegetable("E080", 1, 3),
+        )
+        .unwrap();
+        p.supply.stone = 3;
+
+        // Partial sowing: two of the three slots in one Sow action.
+        let plantings = [
+            Plant::stone(card_field_sow_cell(0, 0)).unwrap(),
+            Plant::stone(card_field_sow_cell(0, 2)).unwrap(),
+        ];
+        sow(&mut p, &plantings).expect("partial stone sow resolves");
+        assert_eq!(p.supply.stone, 1);
+        assert_eq!(
+            p.card_fields[0]
+                .slots
+                .iter()
+                .map(|slot| slot.map(|planting| (planting.crop, planting.remaining)))
+                .collect::<Vec<_>>(),
+            vec![
+                Some((CardFieldCrop::Stone, 2)),
+                None,
+                Some((CardFieldCrop::Stone, 2)),
+            ]
+        );
+
+        // Re-sowing an occupied slot is rejected without paying.
+        let duplicate = Plant::stone(card_field_sow_cell(0, 0)).unwrap();
+        assert!(sow(&mut p, &[duplicate]).is_err());
+        assert_eq!(p.supply.stone, 1);
+    }
+
+    // ---------------- harvest (contract: E080-harvest-stone) ----------------
+
+    fn e080_game() -> crate::model::Game {
+        use crate::cards::CardSet;
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(IndexedCardSet::new(CardSet {
+            definitions: vec![card_definition()],
+        }));
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E080".into());
+        crate::card_field::register_card_field(
+            p,
+            crate::card_field::CardFieldSpec::stone_like_vegetable("E080", 1, 3),
+        )
+        .unwrap();
+        game
+    }
+
+    /// Contract case `E080-harvest-stone`: with 4 stone standing across
+    /// the slots, one field phase returns 1 stone per occupied slot (3)
+    /// and leaves the remainder (1) on the card.
+    #[test]
+    fn e080_harvest_returns_one_stone_per_occupied_slot() {
+        use crate::card_field::{resow_card_field_free, CardFieldCrop};
+
+        let mut game = e080_game();
+        {
+            let p = &mut game.public.players[0];
+            for slot in 0..3 {
+                resow_card_field_free(p, "E080", slot, CardFieldCrop::Stone).unwrap();
+            }
+            // The contract stands 4 stone on the card field in total;
+            // trim the fixture to the case shape (2 + 1 + 1).
+            p.card_fields[0].slots[1].as_mut().unwrap().remaining = 1;
+            p.card_fields[0].slots[2].as_mut().unwrap().remaining = 1;
+        }
+
+        game.harvest_fields().unwrap();
+
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.stone, 3, "the harvested good is stone");
+        assert_eq!(p.card_fields[0].total_goods(), 1);
+        assert_eq!(
+            p.card_fields[0].slots[0]
+                .expect("one stone remains")
+                .remaining,
+            1
+        );
+        assert!(p.card_fields[0].slots[1].is_none());
+        assert!(p.card_fields[0].slots[2].is_none());
+    }
+
+    /// Full production loop: pay 1 stone through the engine sow (2
+    /// placed), then two field phases yield 1 stone each.
+    #[test]
+    fn e080_sown_field_yields_stone_each_harvest() {
+        use crate::engine::{card_field_sow_cell, sow, Plant};
+
+        let mut game = e080_game();
+        {
+            let p = &mut game.public.players[0];
+            p.supply.stone = 1;
+            let stone = Plant::stone(card_field_sow_cell(0, 0)).expect("stone planting");
+            sow(p, &[stone]).expect("E080 stone sow resolves");
+        }
+        game.harvest_fields().unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.stone, 1, "one stone harvested, one remains");
+        assert_eq!(p.card_fields[0].slots[0].expect("stone remains").remaining, 1);
+
+        game.harvest_fields().unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.card_fields[0].slots, vec![None, None, None]);
+        assert_eq!(p.supply.vegetable, 0, "stone harvests never credit vegetables");
+    }
+}
