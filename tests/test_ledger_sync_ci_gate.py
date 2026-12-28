@@ -61,34 +61,41 @@ class LedgerCiHeadGateTests(unittest.TestCase):
     def test_exact_workflow_snapshot_classifier(self):
         gate.self_test()
 
-    def test_current_head_wake_rejects_stale_before_writer_queue(self):
+    def test_push_and_schedule_only_trigger_contract(self):
+        self.assertNotIn("workflow_run:", WORKFLOW)
+        self.assertNotIn("  wake:", WORKFLOW)
+        self.assertIn("  schedule:\n", WORKFLOW)
+        self.assertIn("cron: '0 */6 * * *'", WORKFLOW)
+        self.assertIn("SYNC_HEAD_MIN_INTERVAL_SECONDS: 1800", WORKFLOW)
+        self.assertIn("SYNC_HEAD_MAX_WAIT_SECONDS: 7200", WORKFLOW)
+
+    def test_head_update_throttle_min_interval_and_max_wait(self):
         body = shell_between(
-            "          set -euo pipefail\n          if [ \"$GITHUB_EVENT_NAME\"",
-            "  sync:\n",
+            "          # Throttle sync PR head updates",
+            "          if [ -n \"$pr_number\" ]; then\n            confirm_pr_identity",
         )
-        stub = (
-            'git() { printf "%s\\trefs/heads/ledger-sync/auto\\n" "$CURRENT"; }\n'
-        )
-        for event, completed, current, result, mode in [
-            ("push", "", "", 0, "true"),
-            ("workflow_dispatch", "", "", 0, "true"),
-            ("workflow_run", HEAD, HEAD, 0, "true"),
-            ("workflow_run", HEAD, "b" * 40, 0, "false"),
-            ("workflow_run", HEAD, "", 0, "false"),
-            ("workflow_run", "bad", "", 1, None),
+        stub = """set -euo pipefail
+pr_number=12; old_sha=old
+git() { printf "%s\\n" "$OLD_EPOCH"; }
+date() { printf "%s\\n" "$NOW_EPOCH"; }
+"""
+        for age, should_continue, forced in [
+            (600, False, None),
+            (1800, True, "false"),
+            (7200, True, "true"),
         ]:
-            with self.subTest(event=event, current=current, completed=completed):
-                result_obj = run_shell(
-                    stub + body,
-                    GITHUB_EVENT_NAME=event,
-                    COMPLETED_SHA=completed,
-                    CURRENT=current,
-                    GITHUB_OUTPUT="/dev/stdout",
-                    GITHUB_REPOSITORY=REPO,
+            with self.subTest(age=age):
+                result = run_shell(
+                    stub + body + "\necho CONTINUE force=$force_update",
+                    OLD_EPOCH="1000",
+                    NOW_EPOCH=str(1000 + age),
+                    SYNC_HEAD_MIN_INTERVAL_SECONDS="1800",
+                    SYNC_HEAD_MAX_WAIT_SECONDS="7200",
                 )
-                self.assertEqual(result_obj.returncode, result, result_obj.stderr)
-                if mode is not None:
-                    self.assertIn("proceed=" + mode, result_obj.stdout)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual("CONTINUE" in result.stdout, should_continue)
+                if forced is not None:
+                    self.assertIn("force=" + forced, result.stdout)
 
     def test_actual_publish_shell_defers_active_and_incomplete_ci(self):
         body = shell_between(
@@ -150,6 +157,18 @@ git() {{
                 )
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertEqual("PUBLISH" in result.stdout, publish)
+        for response in (snapshot("in_progress"), blocked):
+            with self.subTest(forced=response[:80]):
+                result = run_shell(
+                    stub + body + "\necho PUBLISH",
+                    SNAPSHOT=response,
+                    SEQUENCE="",
+                    HELPER=str(HELPER),
+                    LIVE_MAIN="main1",
+                    force_update="true",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("PUBLISH", result.stdout)
 
     def test_expected_workflow_coverage_of_ledger_paths(self):
         self.assertEqual(gate.expected_workflows([gate.LEDGER]),
@@ -163,7 +182,7 @@ git() {{
     def test_same_data_keeps_exact_pr_head(self):
         body = shell_between(
             '          if [ -n "$pr_number" ] && [ -n "$old_sha" ] && git diff --quiet',
-            '          if [ -n "$pr_number" ]; then\n            confirm_pr_identity',
+            '          # Throttle sync PR head updates',
         )
         stub = """set -euo pipefail
 pr_number=12; old_sha=old; SOURCE_SHA=main1
