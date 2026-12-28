@@ -5751,11 +5751,8 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
         session.import_save(&saved).unwrap();
         assert_eq!(session.view()["decision"], decision);
 
-        let place_four = {
-            let mut placements = serde_json::Map::new();
-            placements.insert(fields[0].to_string(), json!(4));
-            placements
-        };
+        let place_four: serde_json::Map<String, serde_json::Value> =
+            [(fields[0].to_string(), json!(4))].into_iter().collect();
         // A stale decision id and a placement on a used room cell are both
         // refused without touching the saved state.
         assert!(session
