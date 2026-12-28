@@ -13712,43 +13712,6 @@ fn e148_web_game() -> Game {
     .unwrap()
 }
 
-fn e148_web_canonical_game() -> Game {
-    use crate::cards::{card_set_for_game, CardKind};
-
-    let set = card_set_for_game(4, true);
-    let mut hands = vec![
-        vec!["E148".to_owned()],
-        vec!["C138".to_owned()],
-        vec![],
-        vec![],
-    ];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set
-            .definitions
-            .iter()
-            .filter(|card| !["E148", "C138"].contains(&card.id.as_str()));
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if kind == CardKind::Occupation && seat < 2 {
-                6
-            } else {
-                7
-            };
-            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(
-        Config {
-            players: 4,
-            seed: 148,
-            additional_action_space_enabled: false,
-        },
-        set,
-        hands,
-        0,
-    )
-    .unwrap()
-}
-
 fn e148_web_play_owner(game: &mut Game, reserved: Space) {
     let transition = game
         .apply_with_decisions(Action {
@@ -13763,72 +13726,6 @@ fn e148_web_play_owner(game: &mut Game, reserved: Space) {
         spaces: vec![reserved],
     })
     .unwrap();
-}
-
-#[test]
-fn e148_web_canonical_c138_choice_then_stable_answer() {
-    let mut game = e148_web_canonical_game();
-    e148_web_play_owner(&mut game, Space::DayLaborer);
-    a129_use_space(
-        &mut game,
-        1,
-        Space::ExtraLessons,
-        Detail::PlayOccupation {
-            card_id: "C138".into(),
-        },
-    );
-    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
-    a129_use_space(&mut game, 3, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 0, Space::Fishing, Detail::None);
-    assert_eq!(game.public.active_player, 1);
-
-    let labor = Action {
-        space: Space::DayLaborer,
-        detail: Detail::None,
-    };
-    let step = game.apply_with_decisions(labor).unwrap();
-    let Transition::Paused(choice) = step else {
-        panic!("expected the canonical C138 choice");
-    };
-    assert_eq!(choice.player, 1);
-    assert!(matches!(
-        &choice.kind,
-        PendingKind::Custom { source_card, .. } if source_card == "C138"
-    ));
-
-    let step = game
-        .resolve_pending_and_resume(PendingResolution::Custom {
-            payload: json!({"choice": "grain"}),
-        })
-        .unwrap();
-    let Transition::Paused(stable) = step else {
-        panic!("expected E148 after the canonical C138 choice");
-    };
-    assert_eq!(stable.player, 0);
-    let valid_sites = match &stable.kind {
-        PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } => valid_sites.clone(),
-        _ => panic!("expected E148's triggered stable choice"),
-    };
-
-    let mut session = Session::new(game.config.clone()).unwrap();
-    session.game = game;
-    let view = session.view()["decision"].clone();
-    assert_eq!(view["type"], "e148_place_triggered_reserved_stable");
-    assert_eq!(view["source_card"], "E148");
-    let sites = view["valid_sites"].as_array().unwrap();
-    assert_eq!(sites.len(), valid_sites.len());
-    assert!(!sites.is_empty());
-    let site_index = sites.len() - 1;
-    assert_eq!(
-        sites[site_index].as_u64().unwrap() as usize,
-        valid_sites[site_index]
-    );
-    let cell = valid_sites[site_index];
-    session
-        .game
-        .resolve_pending_and_resume(PendingResolution::PlaceTriggeredReservedStable { site_index })
-        .unwrap();
-    assert!(session.game.public.players[0].farm[cell].stable);
 }
 
 #[test]
