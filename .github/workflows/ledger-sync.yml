@@ -22,6 +22,12 @@ on:
   schedule:
     # Fallback so a main push deferred by throttle/CI still gets reconciled.
     - cron: '0 */6 * * *'
+  workflow_run:
+    # Single representative completion: re-evaluate after the slowest CI
+    # workflow finishes without waking on all five workflow completions.
+    workflows: ["Rust CI"]
+    branches: [ledger-sync/auto]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -29,8 +35,40 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Reject unrelated/stale Rust CI completions before they can replace a
+  # queued main sync in GitHub's single-pending concurrency group.
+  wake:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.status == 'completed' && github.event.workflow_run.head_branch == 'ledger-sync/auto' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.repository.full_name == github.repository))
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      proceed: ${{ steps.current.outputs.proceed }}
+    steps:
+      - name: Check current sync head before entering writer queue
+        id: current
+        env:
+          COMPLETED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != "workflow_run" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$COMPLETED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::invalid CI completion head"
+            exit 1
+          fi
+          # Only public ref metadata; never check out CI artifacts or code.
+          current="$(git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/ledger-sync/auto | cut -f1)"
+          if [ "$current" = "$COMPLETED_SHA" ]; then
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          fi
   sync:
-    if: github.ref == 'refs/heads/main'
+    needs: wake
+    if: github.ref == 'refs/heads/main' && needs.wake.outputs.proceed == 'true'
     # One running writer, newest valid pending request coalesced. Every
     # admitted request reads latest main at execution, not its trigger SHA.
     concurrency:
@@ -40,7 +78,6 @@ jobs:
     timeout-minutes: 10
     env:
       SYNC_HEAD_MIN_INTERVAL_SECONDS: 1800
-      SYNC_HEAD_MAX_WAIT_SECONDS: 7200
     steps:
       # A GitHub App credential lets the push/PR events start the normal
       # pull_request CI (GITHUB_TOKEN events do not). Keep the existing
@@ -263,9 +300,7 @@ jobs:
           fi
           # Throttle sync PR head updates so CI runs are not replaced on every
           # main merge. A new head is published only after the minimum
-          # interval, and not while its CI is active, unless the maximum wait
-          # elapsed. The 6h schedule is the fallback after any deferral.
-          force_update=false
+          # interval; active or approval-required CI is never replaced.
           if [ -n "$pr_number" ] && [ -n "$old_sha" ]; then
             old_epoch="$(git show -s --format=%ct "$old_sha")"
             now_epoch="$(date -u +%s)"
@@ -274,17 +309,14 @@ jobs:
               echo "sync PR head age ${head_age}s is below minimum interval ${SYNC_HEAD_MIN_INTERVAL_SECONDS}s; defer update"
               exit 0
             fi
-            if [ "$head_age" -ge "$SYNC_HEAD_MAX_WAIT_SECONDS" ]; then
-              force_update=true
-              echo "sync PR head age ${head_age}s reached max wait ${SYNC_HEAD_MAX_WAIT_SECONDS}s; force update"
-            fi
           fi
           if [ -n "$pr_number" ]; then
             confirm_pr_identity "$old_sha" "" || exit 1
             # Keep the actual reviewed head while its CI is active. The
             # public REST endpoint needs no additional App/Actions permission.
-            # A new main push or the 6h schedule regenerates from the latest
-            # main; no deferred snapshot is ever published.
+            # A new main push, Rust CI completion, or the 6h schedule
+            # regenerates from the latest main; no deferred snapshot is ever
+            # published.
             # The old head's single status-only commit has already passed
             # the generated-commit guard. Its changed paths identify every
             # workflow that must be registered on this exact head, including
@@ -306,14 +338,15 @@ jobs:
                 sleep 5
               fi
             done
-            if [ "$ci_state" = "approval_required" ] || [ "$ci_state" = "active" ]; then
-              if [ "${force_update:-false}" = "true" ]; then
-                echo "maximum sync head wait elapsed; update despite CI state: $ci_state"
-              else
-                echo "CI on current sync head is $ci_state; defer changed data"
-                exit 0
-              fi
-            elif [ "$ci_state" != "idle" ]; then
+            if [ "$ci_state" = "approval_required" ]; then
+              echo "CI on current sync head awaits approval; retain that head until the real runs finish"
+              exit 0
+            fi
+            if [ "$ci_state" = "active" ]; then
+              echo "CI on current sync head active; defer changed data until next eligible completion/main"
+              exit 0
+            fi
+            if [ "$ci_state" != "idle" ]; then
               echo "::error::cannot establish current sync head CI state; keep exact head"
               exit 1
             fi
