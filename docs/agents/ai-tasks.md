@@ -75,6 +75,25 @@ git grep -n 'implementation_status"' -- src tests
 - 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
 - bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
 
+### pre-merge 同期（report-only 計測中）
+
+台帳同期PRの自動方式を置き換える候補として、まず read-only の drift 計測と、生成差分の所属確認を試行する。**この段階では全PRに無条件の生成・同梱を求めない。**
+
+```sh
+# 読み取り専用で差分の内訳だけ確認する（--report は常に rc=0）
+python3 scripts/sync_card_ledger.py --report
+# 差分の有無を終了値で判定する（drift は rc=1、checker error は rc=2 以上）
+python3 scripts/sync_card_ledger.py --check
+```
+
+- 現在は report-only。`card-audits.yml` の非ブロッキング step が `--check` の結果を job summary と warning annotation に出す。rc=0 は clean、rc=1 は drift、rc=2 以上は checker error として区別し、いずれも必須チェックは落とさない。
+- 生成差分はカード単位に閉じていない（スクリプトは全カードを走査する）。実装PR内で生成差分を同梱するのは、そのPRが対象カードの台帳・仕様の単独変更 owner であることを確認でき、差分が自分の対象だけである場合に限定する。無関係なカードの先着 drift（例: A081）を見つけた場合は自分のPRに巻き込まず、台帳 owner / T3 統合担当へ別途調整する。
+- `sync_card_ledger.py --check` のローカル実行は約18.1秒（2026-12-28 計測）。移行の判断材料は次の3段階で記録する:
+  1. **report-only**: 数日間、`Ledger sync drift` / `Ledger sync check error` の発生件数と対象PR数、check の実行時間、既存 Ledger Sync の run 数・待機時間を記録する。checker error と drift を混同しない。
+  2. **必須化**: 対象カードを指定できる fail-closed なAPI、または T3 集約担当による所有者確認が整うまで必須化しない。整った後、report-only 期間で警告がなくなったことを条件に `--check` を必須チェックへ移す。
+  3. **自動PR停止**: 必須化後に post-merge の Ledger Sync が no-op であることを確認できたら、`ledger-sync.yml` の自動PR作成を停止する。保険として日次 schedule の check だけ残す。
+- 計測値は [ci-metrics.md](../ci-metrics.md) の「Ledger Sync 変更（#4176）の before/after 観測」に記録する。before は 405 Ledger Sync run/日 + 227 branch CI run/日。
+
 ## 5. 別のAIへ渡す記録
 
 次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。

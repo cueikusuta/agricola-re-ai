@@ -44,3 +44,31 @@ jobs:
       - name: Report ledger vs code-evidence drift (non-blocking)
         continue-on-error: true
         run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"
+      # pre-merge 同期への移行を測るための report-only チェック（必須にしない）。
+      - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)
+        run: |
+          set +e
+          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "sync_card_ledger --check: clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$status" -eq 1 ]; then
+            echo "::warning title=Ledger sync drift::scripts/sync_card_ledger.py --check found drift (report-only, non-blocking)"
+            heading="Ledger sync drift (report-only, non-blocking)"
+          else
+            echo "::warning title=Ledger sync check error::scripts/sync_card_ledger.py --check failed with rc=$status (report-only, non-blocking)"
+            heading="Ledger sync check error (report-only, non-blocking)"
+          fi
+          {
+            echo "### $heading"
+            echo ""
+            echo "Exit code: $status"
+            echo ""
+            echo '```'
+            head -n 80 "$RUNNER_TEMP/ledger-sync-check.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
