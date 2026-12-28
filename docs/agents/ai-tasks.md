@@ -63,6 +63,8 @@ python scripts/ai_tasks.py review 123 --commits BASE_SHA HEAD_SHA
 
 ## 4. 台帳同期PRの確認
 
+台帳は PR の `Ledger pre-merge gate` で同期する。`ledger-sync.yml` の自動PR生成は停止し、日次の read-only `--check`（drift/エラー時は job fail）だけを残している。以下は停止前に作られた `ledger-sync/auto` PR を確認する手順。
+
 `ledger-sync.yml` が開く `ledger-sync/auto` PR は台帳 CSV と仕様 JSON の `implementation_status` だけを変える data-only PR になる。Push は GitHub App トークン（`LEDGER_SYNC_APP_CLIENT_ID` / `LEDGER_SYNC_APP_PRIVATE_KEY`）で行い、通常の `pull_request` CI が自動で走るようにしている。App 未設定時の `GITHUB_TOKEN` フォールバックでは CI が起動しないため、その場合は PR を close → reopen するか `gh workflow run ci.yml --ref ledger-sync/auto -f data_specs_only=true` で CI を実行して確認する（workflow_dispatch の結果は PR の必須チェックには数えられない）。マージ前の確認:
 
 ```sh
