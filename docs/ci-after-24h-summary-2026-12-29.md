@@ -5,7 +5,7 @@
 - **固定スナップショット**: 2026-12-28T07:00:00Z 時点の直近24h（2026-12-27T07:00:00Z〜2026-12-28T07:00:00Z、run の `created_at` UTC 基準）。取得時刻 2026-12-28T08:01:39Z。
 - **before ベースライン**: [ci-metrics.md](ci-metrics.md) の 2026-12-28 00:35Z 時点の24h（6,110 run / 21,660 分）。取得窓が異なるため、活動量変動を含むローリング比較。
 - **取得方法**: `python scripts/ci_metrics.py --since 2026-12-27T07:00:00Z --until 2026-12-28T07:00:00Z`。完了 run の `updated_at - run_started_at` の壁時計。指標定義は [ci-metrics.md](ci-metrics.md)。
-- after 窓は変更開始前の時間も含む。変更完了後（06:05Z 以降）のクリーンな 24h 窓は、2026-12-29T06:05:00Z 以降に下記手順で別途取得する。
+- after 窓は変更開始前の時間も含む。また #4285（台帳 daily fallback・nightly dispatcher 条件）が 2026-12-28T08:08:26Z に main `cdea28df` へ着地しており、07:00Z 固定スナップショットには含まれない。最終対象変更後のクリーンな 24h 窓は 08:08:26Z 以降の完全な時間帯が揃う 2026-12-29T08:08:26Z 以降に下記手順で取得する。06:05Z 開始の窓は #4285 着地前を約2時間含むため、先行最適化群の参考窓として扱う。
 
 ## 全体比較
 
@@ -33,19 +33,33 @@
 
 補足: after には `Browser UI Full Game` が別 workflow として 170 run / 336.6 分、`Browser UI E2E + Full Game` が 217 run / 153.1 分あります。Browser 系の構成は期間中に変更されているため、workflow 単体の数字は参考値です。
 
-## 06:05Z 以降の完全な after 24h 窓を取る手順
+## クリーンな after 24h 窓を取る手順
 
-変更後のクリーンな 24 時間（2026-12-28T06:05:00Z〜2026-12-29T06:05:00Z）が揃うのは **2026-12-29T06:05:00Z（15:05 JST）以降**です。朝レポート後に以下を実行し、上の表を同形式で置き換えます。
+### 最終対象変更後のクリーン窓（本体）
+
+#4285 の着地時刻 2026-12-28T08:08:26Z 以降の完全な 24 時間（2026-12-28T08:08:26Z〜2026-12-29T08:08:26Z）が揃うのは **2026-12-29T08:08:26Z（17:08 JST）以降**です。朝レポート後に以下を実行し、上の表を同形式で置き換えます。追加の運用変更が main へ着地した場合は、その時刻を開始点にして境界を記録します。
+
+```bash
+python scripts/ci_metrics.py \
+  --since 2026-12-28T08:08:26Z \
+  --until 2026-12-29T08:08:26Z \
+  --out ci-metrics-clean-after-24h.md \
+  --save-input ci-metrics-clean-after-24h.json
+```
+
+### 06:05Z 開始の参考窓
+
+2026-12-28T06:05:00Z〜2026-12-29T06:05:00Z は #4285 着地前を約2時間含む。先行最適化群のみの参考値として、2026-12-29T06:05:00Z（15:05 JST）以降に同じ手順で取得できる。
 
 ```bash
 python scripts/ci_metrics.py \
   --since 2026-12-28T06:05:00Z \
   --until 2026-12-29T06:05:00Z \
-  --out ci-metrics-clean-after-24h.md \
-  --save-input ci-metrics-clean-after-24h.json
+  --out ci-metrics-ref-0605z-after-24h.md \
+  --save-input ci-metrics-ref-0605z-after-24h.json
 ```
 
-1. 出力の「全体」「workflow 別」を上の表へ転記する。
+1. 出力の「全体」「workflow 別」を上の表へ転記する。出力には取得時刻と未完了 run 件数（`in_progress`）を記録し、完了 run のみの集計であることを明記する。
 2. 同じ期間の before が必要なら、同じ長さの前日窓を `--since` / `--until` で取得する。
-3. API エラーや実行中 run の取りこぼしが疑われる場合は、数分後に同じコマンドを再実行する。保存した snapshot は `python scripts/ci_metrics.py --input ci-metrics-clean-after-24h.json` でオフライン再集計できる。
+3. API エラーや実行中 run の取りこぼしが疑われる場合は、数分後に同じコマンドを再実行する。保存した snapshot は `python scripts/ci_metrics.py --input <snapshot>.json` でオフライン再集計できる。
 4. 生成した `ci-metrics-*` は作業用ファイルなのでコミットしない。
