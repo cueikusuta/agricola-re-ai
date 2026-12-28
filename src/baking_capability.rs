@@ -1710,7 +1710,11 @@ pub(crate) mod tests {
                      opponent_q: &mut VecDeque<(Space, Detail)>| {
             loop {
                 let seat = game.public.active_player;
-                let queue = if seat == owner { &mut *owner_q } else { &mut *opponent_q };
+                let queue = if seat == owner {
+                    &mut *owner_q
+                } else {
+                    &mut *opponent_q
+                };
                 let Some((space, detail)) = queue.pop_front() else {
                     break;
                 };
