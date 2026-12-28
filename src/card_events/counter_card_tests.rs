@@ -2451,11 +2451,29 @@ fn b055_organic_food_reserve_matches_logged_replay_before_and_after_draw() {
     play(&mut game, Space::ClayPit, Detail::None);
     play(&mut game, Space::DayLaborer, Detail::None);
     assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0, "R4 starts with B055 owner");
+    assert_eq!(count(&game), 2, "R3 round tail preserves reserve");
     play(&mut game, Space::ReedBank, Detail::None);
     play(&mut game, Space::Fishing, Detail::None);
+    assert_eq!(
+        game.public.active_player, 0,
+        "second Forest belongs to B055 owner"
+    );
+    assert_eq!(count(&game), 2, "non-wood placements preserve reserve");
+    let food_before_second_draw = game.public.players[0].supply.food;
     play(&mut game, Space::Forest, Detail::None);
+    assert_eq!(
+        count(&game),
+        1,
+        "second genuine Forest spends one reserve food immediately"
+    );
+    assert_eq!(
+        game.public.players[0].supply.food,
+        food_before_second_draw + 1,
+        "second Forest transfers one food to owner"
+    );
     play(&mut game, Space::DayLaborer, Detail::None);
-    assert_eq!(count(&game), 1);
+    assert_eq!(count(&game), 1, "R4 harvest preserves reserve");
     for round in 5..=7 {
         assert_eq!(game.public.round, round);
         if game.legal_spaces().contains(&Space::HouseRedevelopment) {
