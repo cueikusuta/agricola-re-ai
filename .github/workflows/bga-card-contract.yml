@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       # Pipeline Gates always runs this same validator on pull_request and
       # merge_group, so only main pushes need it here (2026-12-28).
       - name: Validate BGA card-spec coverage and references
