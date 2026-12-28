@@ -503,7 +503,7 @@ jobs:
 
   gate:
     name: CI required
-    if: ${{ always() && needs.changes.outputs.stale != 'true' }}
+    if: ${{ always() }}
     needs: [changes, lint, test, test-unit, test-integration, benchmark]
     runs-on: ubuntu-24.04
     env:
@@ -512,6 +512,7 @@ jobs:
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
       BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
+      STALE: ${{ needs.changes.outputs.stale }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
       TEST_UNIT: ${{ needs.test-unit.result }}
@@ -522,8 +523,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
+          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE stale=$STALE"
           echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION benchmark=$PERFORMANCE"
+          if [[ "$STALE" == true ]]; then
+            echo "triggered PR head is stale; refusing to mark CI required as passed"
+            exit 1
+          fi
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             if [[ "$LINT" != success ]]; then

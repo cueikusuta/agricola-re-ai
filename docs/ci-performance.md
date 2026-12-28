@@ -212,7 +212,7 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 PR の連続 push で古い head の重い CI が走り始めてからキャンセルされる無駄を減らすため、`ci.yml` の `changes` ジョブに短い debounce を追加した。
 
 - `pull_request` の `synchronize` イベントで、Rust・埋め込み・data-specs のいずれかに該当する PR だけ、30 秒待ってから `scripts/ci_pr_head_stability.py` で PR の現在の head SHA を GitHub API から確認する。
-- 現在の head がイベントの head と異なる場合は `stale=true` を出力し、`lint`・`test`・`test-unit`・`test-integration`・`benchmark` と `CI required` をスキップする。古い SHA の `CI required` を成功扱いしない。
+- 現在の head がイベントの head と異なる場合は `stale=true` を出力し、`lint`・`test`・`test-unit`・`test-integration`・`benchmark` をスキップする。`CI required` はスキップせず、`stale=true` を検出して失敗終了し、古い SHA を成功として扱わない。
 - API 異常・不正な応答・不正な SHA は fail open（`stale=false`）とし、検証を省略しない。最新の head はその head 自身の pull_request run が同じ手順で必ず検証する。
 - 24h の before データ（window 2026-12-27T01:47:35Z〜2026-12-28T01:47:35Z）では Rust CI の PR 起点キャンセルが 115 runs / 1,161 分。同じデータで、キャンセル後の次の別 head までの間隔が 30 秒以内だったのは 113 件中 8 件（7.1%）だった。短い debounce は主に連続 push 直後の無駄を抑えるもので、効果はマージ後の 24h 計測で確認する。
 

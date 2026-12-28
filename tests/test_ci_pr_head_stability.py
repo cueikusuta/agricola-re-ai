@@ -13,6 +13,20 @@ HEAD = "a" * 40
 OTHER_HEAD = "b" * 40
 
 
+def gate_script() -> str:
+    lines = WORKFLOW.read_text(encoding="utf-8").splitlines()
+    name_index = next(
+        i for i, line in enumerate(lines) if line.strip() == "- name: Require every applicable check to pass"
+    )
+    run_index = next(i for i in range(name_index, len(lines)) if lines[i].strip() == "run: |")
+    block = []
+    for line in lines[run_index + 1:]:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        block.append(line[10:] if line.strip() else "")
+    return "\n".join(block).rstrip() + "\n"
+
+
 def run_script(response: str | None, *, head_sha: str = HEAD, error: Exception | None = None, delay: str = "0"):
     with tempfile.TemporaryDirectory() as tmp:
         output_file = Path(tmp) / "github_output"
@@ -85,8 +99,42 @@ class PrHeadStabilityWorkflowTests(unittest.TestCase):
         self.assertIn("python3 scripts/ci_pr_head_stability.py", content)
         self.assertIn("--delay 30", content)
         self.assertIn("github.event.action == 'synchronize'", content)
-        self.assertIn("if: ${{ always() && needs.changes.outputs.stale != 'true' }}", content)
-        self.assertEqual(content.count("needs.changes.outputs.stale != 'true'"), 6)
+        self.assertEqual(content.count("needs.changes.outputs.stale != 'true'"), 5)
+        self.assertIn("  gate:\n    name: CI required\n    if: ${{ always() }}", content)
+        self.assertIn("STALE: ${{ needs.changes.outputs.stale }}", content)
+
+    def test_required_gate_rejects_stale_head(self):
+        script = gate_script()
+        env = {
+            "CHANGES": "success",
+            "RUST": "false",
+            "DATA_SPECS": "false",
+            "RUNTIME": "false",
+            "BUILD_MODE": "single",
+            "LINT": "skipped",
+            "TEST": "skipped",
+            "TEST_UNIT": "skipped",
+            "TEST_INTEGRATION": "skipped",
+            "PERFORMANCE": "skipped",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            gate = Path(tmp) / "gate.sh"
+            gate.write_text(script, encoding="utf-8")
+            fresh = subprocess.run(
+                ["bash", str(gate)],
+                env={**os.environ, **env, "STALE": "false"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(fresh.returncode, 0, fresh.stderr)
+            stale = subprocess.run(
+                ["bash", str(gate)],
+                env={**os.environ, **env, "STALE": "true"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn("refusing to mark CI required as passed", stale.stdout)
 
 
 if __name__ == "__main__":
