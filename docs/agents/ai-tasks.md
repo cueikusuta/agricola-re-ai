@@ -75,6 +75,23 @@ git grep -n 'implementation_status"' -- src tests
 - 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
 - bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
 
+### pre-merge 同期（report-only → 必須化 → 自動PR停止の移行中）
+
+台帳同期PRを廃止する第一段階として、実装PRの作成時に次のコマンドを実行し、生成された `data/bga-card-base-ledger.csv` と `data/bga-card-specs/*.json` の差分を同じPRに含める運用を試行する。
+
+```sh
+python3 scripts/sync_card_ledger.py
+python3 scripts/sync_card_ledger.py --check
+```
+
+- 現在は report-only。`card-audits.yml` の非ブロッキング step が `--check` の結果を job summary と warning annotation に出す。失敗しても必須チェックは落とさない。
+- 実装PRに台帳差分が含まれていれば、post-merge の Ledger Sync PR は不要になる。`sync_card_ledger.py --check` のローカル実行は約18.1秒（2026-12-28 計測）。
+- 移行の判断材料は次の3段階で記録する:
+  1. **report-only**: 数日間、`Ledger sync drift` 警告の発生件数 / 対象PR数、check の実行時間、既存 Ledger Sync の run 数・待機時間を記録する。警告率が十分下がり、check が対象PRで安定して回ることを確認。
+  2. **必須化**: report-only 期間で警告がなくなったら、`--check` を必須チェック（`CI required` の対象）へ移し、PR が台帳差分を同梱していない場合に落とす。
+  3. **自動PR停止**: 必須化後に post-merge の Ledger Sync が no-op であることを確認できたら、`ledger-sync.yml` の自動PR作成を停止する。保険として日次 schedule の check だけ残す。
+- 計測値は [ci-metrics.md](../ci-metrics.md) の「Ledger Sync 変更（#4176）の before/after 観測」に記録する。before は 405 Ledger Sync run/日 + 227 branch CI run/日。
+
 ## 5. 別のAIへ渡す記録
 
 次のJSONとツールの出力を渡す。未確認は null のままにする。受取側は担当・両SHA・CIを再取得し、変化があれば差分から確認し直す。`independent_review` と `findings` は [reviewer.md](reviewer.md) の GitHub 上の記録と同じ判定・対象HEADを使う。
