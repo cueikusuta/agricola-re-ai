@@ -21,8 +21,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::*;
     use crate::cards::{card_set_for_game, CardEffect};
-    use crate::engine::{Action, Detail};
-    use crate::model::{Animal, AnimalPlan, Config, Game, RoundCard};
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Config, Game, RoundCard};
     use crate::pending::{PendingKind, PendingResolution, Transition};
 
     fn game(wood: u32) -> Game {
