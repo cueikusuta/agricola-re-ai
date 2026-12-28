@@ -5163,7 +5163,9 @@ impl Game {
             }
             (
                 PendingKind::SpendResource {
-                    options, optional, ..
+                    source_card,
+                    options,
+                    optional,
                 },
                 PendingResolution::SpendResource { option_index },
             ) => {
@@ -5176,8 +5178,31 @@ impl Game {
                 let option = options
                     .get(*idx)
                     .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                // The frozen D137 option credits grain only after its full
+                // payment and placement succeed. This is gross receipt, not
+                // a net supply delta.
+                let grain = if source_card == "D137" {
+                    option
+                        .gain_goods
+                        .iter()
+                        .filter(|(good, _)| *good == Good::Grain)
+                        .try_fold(0u32, |total, (_, amount)| {
+                            total.checked_add(*amount).ok_or("grain receipt overflow")
+                        })?
+                } else {
+                    0
+                };
                 let player = &mut self.public.players[pending.player];
-                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)?;
+                if grain > 0 {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterWorkerPlaceStoneBuildFences {
