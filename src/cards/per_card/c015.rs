@@ -287,7 +287,7 @@ mod tests {
                 assert_eq!(game.public.players[0].pastures[0].animal, Some(Animal::Boar));
             }
             assert!(game.public.used.contains(&Space::PigMarket));
-            assert_eq!(game.public.animal_accumulations[&Space::PigMarket], 0);
+            assert!(!game.public.animal_accumulations.contains_key(&Space::PigMarket));
             assert_eq!(game.public.workers_placed[0], 1);
             assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
         }
