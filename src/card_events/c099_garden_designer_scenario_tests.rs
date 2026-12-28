@@ -199,9 +199,6 @@ fn c099_resolution(placements: &BTreeMap<usize, u32>) -> PendingResolution {
     }
 }
 
-),
-    }
-}
 
 #[test]
 fn c099_final_harvest_placement_scores_each_field_once() {
