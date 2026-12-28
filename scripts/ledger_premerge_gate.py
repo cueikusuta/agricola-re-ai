@@ -267,7 +267,8 @@ def evaluate(scope: dict, args: argparse.Namespace) -> tuple[int, dict]:
         verdict["scoped_rc"] = scoped_rc
         if scoped_rc == 1:
             rc = 1
-        elif scoped_rc >= 2:
+        elif scoped_rc != 0:
+            # Any non-zero/non-1 result (including negative signal exits) is an error.
             rc = 2
     if shared_paths:
         base_entries = _report_entries_at(base_sha)
@@ -301,6 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo")
     parser.add_argument("--pr", type=int)
     parser.add_argument("--override-actors", default=os.environ.get("LEDGER_OVERRIDE_ACTORS", ""))
+    parser.add_argument("--verify-checkout", action="store_true")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
 
@@ -309,6 +311,21 @@ def main(argv: list[str] | None = None) -> int:
     rc = 2
     error = None
     try:
+        if args.verify_checkout:
+            head_result = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            actual_head = head_result.stdout.strip() if head_result.returncode == 0 else ""
+            if not args.head_sha or actual_head != args.head_sha:
+                raise GateError(
+                    f"checked out tree HEAD {actual_head or 'unknown'} does not match head sha "
+                    f"{args.head_sha or 'missing'}"
+                )
         scope = load_scope(args)
         rc, verdict = evaluate(scope, args)
     except (GateError, OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
@@ -345,16 +362,21 @@ def main(argv: list[str] | None = None) -> int:
     cards_label = ",".join(verdict.get("cards") or []) or "-"
     base_sha = verdict.get("base_sha") or args.base_sha or "0" * 40
     head_sha = verdict.get("head_sha") or args.head_sha or "0" * 40
+    marker_rc = rc
+    exit_rc = 0 if args.mode == "report" else rc
+    if override_status == "valid":
+        marker_rc = 3
+        exit_rc = 0
     print(
         f"LEDGER_PR_GATE_RESULT mode={args.mode} kind={kind} cards={cards_label} "
-        f"rc={rc} base_sha={base_sha} head_sha={head_sha} override={override_status}"
+        f"rc={marker_rc} base_sha={base_sha} head_sha={head_sha} override={override_status}"
     )
     summary_lines = [
         f"### Ledger pre-merge gate ({args.mode})",
         "",
         f"kind: {kind}",
         f"cards: {cards_label}",
-        f"result rc: {rc}",
+        f"result rc: {marker_rc}",
         f"override: {override_status}",
     ]
     if error:
@@ -371,9 +393,7 @@ def main(argv: list[str] | None = None) -> int:
     _write_summary(args.summary, summary_lines)
     if error:
         print(f"::error::{error}")
-    if args.mode == "report":
-        return 0
-    return rc
+    return exit_rc
 
 
 if __name__ == "__main__":

@@ -155,7 +155,7 @@ class EvaluateTests(unittest.TestCase):
                 module.evaluate(scope, _args())
 
     def test_cards_clean_drift_and_error(self):
-        for rc, expected in ((0, 0), (1, 1), (2, 2)):
+        for rc, expected in ((0, 0), (1, 1), (2, 2), (-9, 2), (3, 2)):
             with self.subTest(rc=rc), mock.patch.object(
                 module, "_run_sync_check", return_value=rc
             ) as run:
@@ -268,7 +268,8 @@ class MainModeTests(unittest.TestCase):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     code = module.main(self._argv(args))
-        self.assertEqual(code, 3)
+        self.assertEqual(code, 0)
+        self.assertIn("rc=3", out.getvalue())
         self.assertIn("override=valid", out.getvalue())
 
     def test_required_mode_rejects_untrusted_override_comment(self):
@@ -313,6 +314,16 @@ class MainModeTests(unittest.TestCase):
                 code = module.main(self._argv(args))
         self.assertEqual(code, 2)
         self.assertIn("kind=error", out.getvalue())
+
+
+class WorkflowContractTests(unittest.TestCase):
+    def test_dedicated_workflow_runs_for_all_prs_and_checks_out_head(self):
+        text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
+        self.assertIn("  pull_request:", text)
+        self.assertNotIn("paths:", text)
+        self.assertIn("ref: ${{ github.event.pull_request.head.sha }}", text)
+        self.assertIn("--verify-checkout", text)
+        self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
 
 
 if __name__ == "__main__":
