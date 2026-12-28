@@ -3741,6 +3741,10 @@ impl Game {
             return Err("pending decision must be resolved before round start".into());
         }
 
+        // A144 係争物取り扱い人: snapshot farm counts before round-start
+        // effects run so a round-start plow/pasture crossing settles below
+        // (see `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         // Check if the newly revealed round card is a Quarry (stone accumulation space).
@@ -4005,6 +4009,7 @@ impl Game {
                 });
             }
         }
+        crate::a144_milestone::settle(self, &a144_before);
         if matches!(
             crate::round_boundary::start_acquirer_offers(self)?,
             Transition::Paused(_)
