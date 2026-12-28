@@ -781,6 +781,7 @@ impl HarvestWork {
                             || p.is_c147_d164_cattle_order()
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
+                            || matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -1293,6 +1294,11 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. }))
     {
         return game.preview_resume_c152_interrupt(choice, space);
+    }
+    if game.pending().is_some_and(|p| {
+        matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+    }) {
+        return game.preview_resume_e148_reserved_stable(choice, space);
     }
     if game.pending().is_some_and(|p| p.is_e167_dairy_offer()) {
         return game.preview_resume_e167_dairy(choice, space);

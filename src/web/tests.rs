@@ -13712,9 +13712,7 @@ fn e148_web_game() -> Game {
     .unwrap()
 }
 
-#[test]
-fn e148_web_place_triggered_reserved_stable_choice() {
-    let mut game = e148_web_game();
+fn e148_web_play_owner(game: &mut Game, reserved: Space) {
     let transition = game
         .apply_with_decisions(Action {
             space: Space::Lessons,
@@ -13725,9 +13723,15 @@ fn e148_web_place_triggered_reserved_stable_choice() {
         .unwrap();
     assert!(matches!(transition, Transition::Paused(_)));
     game.resolve_pending_and_resume(PendingResolution::ReserveStablesOnActionSpaces {
-        spaces: vec![Space::DayLaborer],
+        spaces: vec![reserved],
     })
     .unwrap();
+}
+
+#[test]
+fn e148_web_place_triggered_reserved_stable_choice() {
+    let mut game = e148_web_game();
+    e148_web_play_owner(&mut game, Space::DayLaborer);
     assert_eq!(game.public.active_player, 1);
 
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -13775,4 +13779,88 @@ fn e148_web_place_triggered_reserved_stable_choice() {
     assert_eq!(owner.occupied_stables(), 1);
     assert_eq!(owner.available_stables(), 3);
     assert!(!owner.e148_reserved_spaces.contains(&Space::DayLaborer));
+}
+
+#[test]
+fn e148_web_place_triggered_reserved_stable_before_harvest() {
+    let mut game = e148_web_game();
+    e148_web_play_owner(&mut game, Space::DayLaborer);
+    a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
+    a129_use_space(&mut game, 2, Space::ReedBank, Detail::None);
+    a129_use_space(&mut game, 3, Space::Hollow, Detail::None);
+    // The owner may use their own reserved space without consuming it.
+    a129_use_space(&mut game, 0, Space::DayLaborer, Detail::None);
+    a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
+    a129_use_space(&mut game, 2, Space::Forest, Detail::None);
+    a129_use_space(&mut game, 3, Space::TravelingPlayers, Detail::None);
+    for round in 2..=4 {
+        // Keep Day Laborer unused by the other seats in the final round so
+        // player 3 can be the final worker who triggers the human owner.
+        let first = if round == 4 {
+            Space::Fishing
+        } else {
+            Space::DayLaborer
+        };
+        a129_use_space(&mut game, 0, first, Detail::None);
+        a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
+        a129_use_space(&mut game, 2, Space::ReedBank, Detail::None);
+        a129_use_space(&mut game, 3, Space::Hollow, Detail::None);
+        a129_use_space(&mut game, 0, Space::Forest, Detail::None);
+        a129_use_space(&mut game, 1, Space::GrainSeeds, Detail::None);
+        a129_use_space(
+            &mut game,
+            2,
+            Space::Farmland,
+            Detail::Plow { cell: round },
+        );
+        if round != 4 {
+            a129_use_space(&mut game, 3, Space::TravelingPlayers, Detail::None);
+        }
+    }
+    assert!(game.will_harvest_after_work());
+    assert_eq!(game.public.active_player, 3);
+    assert!(game.public.players[0]
+        .e148_reserved_spaces
+        .contains(&Space::DayLaborer));
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    }));
+    assert!(matches!(
+        &session.pending,
+        Some(PendingHarvest::PostWorkSequence { .. })
+    ));
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "e148_place_triggered_reserved_stable");
+    let sites = view["valid_sites"].as_array().unwrap();
+    let site_index = sites.len() - 1;
+    let cell = sites[site_index].as_u64().unwrap() as usize;
+    let id = view["decision_id"].as_u64().unwrap();
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))
+        .unwrap();
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("manual feeding expected after the E148 answer");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    assert!(projected.players[0].farm[cell].stable);
+
+    session
+        .harvest(&json!({"feeding": FeedingPlan::default()}))
+        .unwrap();
+    let breeding = {
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding expected");
+        };
+        let projected = work.preview(&session.game, Some(feeding)).unwrap();
+        BreedingPlan::simple(&projected.players[0])
+    };
+    session
+        .harvest(&json!({"breeding": breeding}))
+        .unwrap();
+    assert!(session.game.public.players[0].farm[cell].stable);
 }
