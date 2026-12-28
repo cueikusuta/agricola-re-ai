@@ -1,8 +1,6 @@
 use super::*;
 use crate::evaluation::EvaluationPolicy;
 use crate::model::House;
-fn a129_web_game(with_b145: bool) -> Game {
-    use crate::cards::{card_set_for_game, CardKind};
 
 mod a037;
 mod a129;
