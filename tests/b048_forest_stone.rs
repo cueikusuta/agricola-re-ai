@@ -547,7 +547,11 @@ fn b048_growth_minor_cost_option_pays_once_and_grows_family() {
     );
 
     assert_eq!(s.player(0).family, 3, "the growth itself resolves");
-    assert_eq!(s.good(0, Good::Stone), 0, "the chosen stone branch pays once");
+    assert_eq!(
+        s.good(0, Good::Stone),
+        0,
+        "the chosen stone branch pays once"
+    );
     assert_eq!(s.good(0, Good::Wood), 2, "wood is untouched");
     assert_eq!(card_food(&s), 2);
     assert!(s.player(0).played_cards.iter().any(|id| id == CARD));

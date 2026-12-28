@@ -2129,8 +2129,7 @@ impl Game {
                 ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
                     | (
                         Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                        Detail::GrowWithMinor { .. }
-                            | Detail::PlayMinorCostOption { .. }
+                        Detail::GrowWithMinor { .. } | Detail::PlayMinorCostOption { .. }
                     )
                     | (
                         Space::MajorImprovement,
