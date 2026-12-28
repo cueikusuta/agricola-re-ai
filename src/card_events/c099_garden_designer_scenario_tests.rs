@@ -362,7 +362,7 @@ fn c099_placed_food_counts_as_planted_for_c033() {
     // C099-placed-food-counts-as-planted: with C033 in play, the field
     // holding placed food drops out of the empty-field count (Lookout
     // erratum), so C033 scores one tier lower than on the decline path.
-    let mut run = |accept: bool| {
+    let run = |accept: bool| {
         let mut game = c099_dealt_game(0, true);
         c099_play_to_round_14(&mut game, true, true);
         let last = c099_up_to_last_worker(&mut game, true, true);

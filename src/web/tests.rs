@@ -5829,16 +5829,11 @@ fn c099_normal_web_final_harvest_keeps_owner_choice_and_cpu_declines() {
     let preview = action.preview(&session.game, Some(feeding)).unwrap();
     let breeding = BreedingPlan::simple(&preview.players[0]);
     session.harvest(&json!({"breeding": breeding})).unwrap();
-    for _ in 0..3 {
-        if session.game.public.finished {
-            break;
-        }
-        panic!(
-            "a CPU C099 owner must not surface a human decision: {}",
-            session.view()["decision"]
-        );
-    }
-    assert!(session.game.public.finished);
+    assert!(
+        session.game.public.finished,
+        "a CPU C099 owner must not surface a human decision: {}",
+        session.view()["decision"]
+    );
     assert!(session.game.public.players[2]
         .garden_designer_food_on_fields
         .is_empty());
