@@ -60,10 +60,10 @@ test("C019: Chromium offers 0/1/2 extra fields and rejects a third", async t => 
         assert.equal(c019Tiles(initial), 4);
         const boxes = page.locator("#actions input[type=checkbox]");
         assert.ok(await boxes.count() >= 2);
-        const accept = page.getByRole("button", {name: "驕ｸ繧薙□繝槭せ繧定輔☆", exact: true});
+        const accept = page.getByRole("button", {name: "選んだマスを耕す", exact: true});
         if (mode === "decline") {
           const after = await postFrom(page, "/api/decision", () =>
-            page.getByRole("button", {name: "霎樣縺吶ｋ", exact: true}).click());
+            page.getByRole("button", {name: "辞退する", exact: true}).click());
           assert.equal(after.decision, null);
         } else {
           if (await boxes.count() >= 3) {
