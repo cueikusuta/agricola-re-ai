@@ -314,6 +314,13 @@ class ReportHonestyTests(unittest.TestCase):
                 # rather than as a CardEffect. This is deliberate and covered
                 # by the D053 scenario tests.
                 "D053",
+                # D115 飼い葉の栽培人 (#3254 / #3304): ships `effects: vec![]` on
+                # purpose — the breeding-phase crop sow (up to 1 empty field per
+                # accommodated newborn) is wired through the HarvestDecisionWindow
+                # offer in src/harvest.rs, src/pending.rs,
+                # src/model/pending_resume/harvest_offers.rs, and src/web.rs
+                # (same pattern as C071) rather than as a CardEffect.
+                "D115",
                 # D129 材木の名手 (#3527): the accepted spec records the
                 # harvest_start discard-down-to-5 build choice effect, while
                 # the implementation is wired by played-card id through the
