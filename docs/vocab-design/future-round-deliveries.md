@@ -74,7 +74,7 @@
 - **D044（森の井戸）・D045（羊の井戸）・B065（小麦貯蔵庫）**：
   - D044 はプレイ時の手元木材数、D045 は所有羊数と同数の連続する次ラウンド（最大R14、選択不可）へ食料1ずつ配置（いずれも `left_neighbor_hand`、`effects: null`）。現行 `RoundSpaceTargets::PerFenceBuilt`（A047用、`src/cards/mod.rs:1568`）と同系統だが、カウント源をハードコードせず動的式（`DynamicNextN`）に一般化すべきである。
   - B065 は支払った OR コストの資材（木/レンガ/石）に応じて次 2/3/4 ラウンドへ小麦1を配置（V08 支払選択の参照に依存）。
-- **D067（刈り取りフック）**：固定集合 `{4, 7, 9, 11, 13, 14}` のうち「これから訪れる次の3ラウンド」へ自動で小麦1を配置（`left_neighbor_hand`、`effects: null`）。`Absolute` の全件配置ではなく「フィルタ後の先頭 `count` 件」を取る `NextNFromSet` が必要。
+- **D067（刈り取りフック）**：固定集合 `{4, 7, 9, 11, 13, 14}` のうち「これから訪れる次の3ラウンド」へ自動で小麦1を配置する。`RoundSpaceTargets::NextNFromSet` として実装済み（`src/cards/per_card/D067.rs`）。
 
 ### 2.4 トリガー駆動配置と複数回スタック型
 
@@ -97,7 +97,7 @@
 - **B014（鷹の塔）**：R7以前プレイで R12 に `stone_room_conditional` を配置。R12開始時に石の家なら無料で部屋1建設可、そうでなければ破棄。現行 `RoundSpacePayload::Room` ＋ `RoundSpaceAction::BuildRoom { required_house: Some(House::Stone) }`（`src/model.rs:493, 505-507`, `src/engine.rs:2407-2418`）がほぼ対応済み。
 - **D091（鋤手）**：`offsets: [4, 7, 10]` に `field_tile` を配置。各開始時に「食料1を払って畑1を耕す」か「辞退」（いずれでもマーカー消費）。現行 `RoundSpacePayload::FieldTile` ＋ `RoundSpaceAction::Plow { food_cost: 1 }`（`src/model.rs:489, 508-510`, `src/engine.rs:2467-2471`）が対応済み。
 - **D069（小温室）**：`offsets: [4, 7]` に野菜1を配置し、各開始時に「食料1を支払ってその野菜を購入できる（辞退可）」（`left_neighbor_hand`）。現行 `RoundSpaceAction` に「条件付き有償購入（`BuyPayload { cost }`）」変種が無く、未対応（F8）。
-- **D022（労働許可証）**：`offset_expr`（`current_round + building_materials_count`）に `person_from_supply` を配置し、そのラウンドのみ使用可能な追加人物を得る（`left_neighbor_hand`）。現行 `RoundSpaceTargets::ConstructionMaterialsInStock`（`src/cards/mod.rs:1572, 1602-1614`）はターゲット計算まで実装済みだが、「そのラウンド限定の一時人物（帰宅時にサプライ返却・食料供給要否の扱い）」のペイロード・アクションが未実装（F8、U6）。
+- **D022（労働許可証）**：`offset_expr`（`current_round + building_materials_count`）に `person_from_supply` を配置し、そのラウンドのみ使用可能な追加人物を得る。現行 `RoundSpaceTargets::ConstructionMaterialsInStock` と `Game::start_round` の actionless Marker 昇格により、対象ラウンド開始時に `work_quota` と `PublicState::temporary_workers`（`ReturnToSupply`）へ反映される（A022 電報と共通）。
 - **B023（最終章）**：R13以前プレイで「ラウンド14のアクションスペースカードを早期公開し盤面へ追加」。未来ラウンドへの「配置・受取」ではなく、ラウンドデッキ（`hidden_round_deck`）の早期公開操作であり、`round_space_deliveries` 台帳とは別機構（§4.2 の境界分離対象、U7）。
 
 ## 3. 現行エンジン語彙の棚卸しと指摘

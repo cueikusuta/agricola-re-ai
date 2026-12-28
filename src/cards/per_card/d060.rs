@@ -24,12 +24,13 @@
 // drive the real MeetingPlace/PlayMinor path from the default 2-player deal
 // pool, proving the printed cost is paid and Pottery is returned to the
 // supply board by the play dispatcher (`src/card_events/dispatch/play.rs`),
-// not only that the prerequisite predicate holds. The remaining multi-type
-// foundation gap (playing via the Major Improvement action, and counting
-// D060 as a major improvement when favourable) stays recorded in the spec
-// JSON `review.unresolved_fields`; the registry deals D060 through its minor
-// card back (`deal_kind`), so in a dealt game it is playable via the minor
-// channel and counts as one minor improvement.
+// not only that the prerequisite predicate holds. Issue #3983 closes the
+// multi-type foundation gap: `d060_engine_play_via_major_improvement_action_space`
+// plays the card from the Major Improvement action space, and the
+// multi-role table in `crate::multi_role_card_ops` makes the played card
+// count as one major improvement (`major_improvement_count`) while a single
+// condition check still assigns it to at most one role. The registry deals
+// D060 through its minor card back (`deal_kind`).
 use crate::cards::*;
 
 pub fn card_definition() -> CardDefinition {
@@ -103,7 +104,7 @@ mod tests {
         CommitBoundary, PostPlayDestination,
     };
     use crate::engine::{Action, ActionWindow, AnytimePayload, Detail, FreeAction};
-    use crate::model::{Config, Game, Good, Improvement, Player, Space};
+    use crate::model::{Config, Game, Good, Improvement, Player, RoundCard, Space};
     use crate::score::score;
 
     const CARD: &str = "D060";
@@ -605,5 +606,141 @@ mod tests {
         let result = score(&seven);
         assert_eq!(result.categories.get("craft_bonus"), Some(&4));
         assert_eq!(result.tiebreak_resources, 0);
+    }
+
+    /// D060 is a dual minor+major improvement: the favourable role is picked
+    /// per condition check, and the one card is never counted in both roles.
+    #[test]
+    fn d060_counts_as_a_major_improvement_in_one_role_per_check() {
+        use crate::multi_role_card_ops::{
+            counts_as_major_improvement, major_improvement_count, roles_satisfy_minimums,
+            CardRole,
+        };
+        let set = card_set_for_game(2, true);
+        let mut player = Player::new(0, 2);
+        player.played_cards.push(CARD.to_owned());
+        assert!(counts_as_major_improvement(&set.definitions, CARD));
+        assert_eq!(major_improvement_count(&set.definitions, &player), 1);
+        assert_eq!(
+            crate::cards::improvement_count_in_front(&set, &player),
+            1,
+            "the same card stays one improvement overall"
+        );
+        assert!(roles_satisfy_minimums(
+            &set.definitions,
+            &player.played_cards,
+            &[(CardRole::MajorImprovement, 1)]
+        ));
+        assert!(roles_satisfy_minimums(
+            &set.definitions,
+            &player.played_cards,
+            &[(CardRole::MinorImprovement, 1)]
+        ));
+        assert!(
+            !roles_satisfy_minimums(
+                &set.definitions,
+                &player.played_cards,
+                &[
+                    (CardRole::MajorImprovement, 1),
+                    (CardRole::MinorImprovement, 1)
+                ]
+            ),
+            "one multi-type card cannot satisfy two role minimums at once"
+        );
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(major_improvement_count(&set.definitions, &player), 2);
+    }
+
+    /// 「小進歩または大進歩アクション」: D060 is also played from the Major
+    /// Improvement action space. It pays the printed cost and returns Pottery
+    /// to the supply board exactly like the minor-improvement channel does.
+    #[test]
+    fn d060_engine_play_via_major_improvement_action_space() {
+        let mut game = d060_play_game();
+        give_pottery(&mut game);
+        game.public.players[0].supply.set(Good::Clay, 2);
+        game.public.players[0].supply.set(Good::Stone, 2);
+        // Round 1 reveals the Major Improvement round card; swap it with the
+        // card that was face up so the 14-card round deck stays intact.
+        assert!(!game.public.revealed.contains(&RoundCard::MajorImprovement));
+        let hidden = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::MajorImprovement)
+            .expect("Major Improvement is in the round deck");
+        game.hidden_round_deck.remove(hidden);
+        let swapped = game.public.revealed.remove(0);
+        game.hidden_round_deck.push(swapped);
+        game.public.revealed.push(RoundCard::MajorImprovement);
+        assert!(game.legal_spaces().contains(&Space::MajorImprovement));
+        assert!(
+            game.detail_hints(Space::MajorImprovement)
+                .minors
+                .iter()
+                .any(|id| id == CARD),
+            "D060 is offered from the Major Improvement action space"
+        );
+
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .expect("playing D060 through the Major Improvement action must succeed");
+
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
+        assert_eq!(owner.card_points, 3);
+        assert_eq!(owner.supply.get(Good::Clay), 1);
+        assert_eq!(owner.supply.get(Good::Stone), 1);
+        assert!(!owner.improvements.contains(&Improvement::Pottery));
+        assert_eq!(
+            game.public
+                .improvement_market
+                .iter()
+                .filter(|improvement| **improvement == Improvement::Pottery)
+                .count(),
+            1,
+            "the returned Pottery is back on the supply board exactly once"
+        );
+        game.validate()
+            .expect("valid state after D060 play via the Major Improvement action");
+    }
+    /// B133 村の農婦 counts majors and minors at once. A played D060 whose
+    /// definition kind is the printed MultiType must not be missing from the
+    /// minor side while it is counted as the dual card on the major side.
+    #[test]
+    fn d060_card_set_scoring_keeps_the_dual_card_on_both_sides_safely() {
+        use crate::cards::{CardEffect, CardSet};
+        let definitions = vec![
+            card_definition(),
+            CardDefinition {
+                use_limit: None,
+                id: "B133".to_owned(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![CardEffect::EndScoringGainVegetablesByCardSets],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+            CardDefinition {
+                use_limit: None,
+                id: "OCC_TEST".to_owned(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            },
+        ];
+        let set = CardSet { definitions };
+        let mut player = Player::new(0, 2);
+        player.played_cards = vec![CARD.to_owned(), "B133".to_owned(), "OCC_TEST".to_owned()];
+        // B133 is itself a minor improvement, so the set counts one minor
+        // (B133) plus the dual D060: the bonus is capped by the one occupation.
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
+        player.improvements.push(Improvement::Pottery);
+        assert_eq!(crate::cards::end_scoring_bonus_vegetables(&set, &player), 1);
     }
 }

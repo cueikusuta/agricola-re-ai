@@ -58,6 +58,26 @@ impl Game {
         }
     }
 
+    /// V10 timing window for one card's anytime effect. C094's confirmed
+    /// ruling allows its owner to act while another player is taking their
+    /// turn (outside an action-resolution pending decision); every other
+    /// special declaration stays on the ordinary owner-turn windows.
+    pub(crate) fn anytime_window_for(&self, player: usize, card_id: &str) -> ActionWindow {
+        let window = self.current_action_window(player);
+        if window != ActionWindow::Closed {
+            return window;
+        }
+        if card_id == "C094"
+            && !self.public.finished
+            && self.pending.is_none()
+            && player < self.public.players.len()
+            && self.public.active_player != player
+        {
+            return ActionWindow::OtherPlayerTurn { player };
+        }
+        ActionWindow::Closed
+    }
+
     /// Check if the game is in the feeding phase.
     ///
     /// The feeding phase occurs after a harvest, before the round starts, when
@@ -126,10 +146,7 @@ impl Game {
         if self.pending.is_some() {
             return Vec::new();
         }
-        let window = self.current_action_window(player);
-        if window == ActionWindow::Closed
-            || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
-        {
+        if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Vec::new();
         }
         let Some(p) = self.public.players.get(player) else {
@@ -157,6 +174,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_e062(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "E062".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         if self.can_declare_d159(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D159".into(),
@@ -168,6 +192,10 @@ impl Game {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
             };
+            let card_window = self.anytime_window_for(player, card_id);
+            if card_window == ActionWindow::Closed {
+                continue;
+            }
             for (idx, effect) in def.effects.iter().enumerate() {
                 let Ok(effect_index) = u8::try_from(idx) else {
                     continue;
@@ -178,7 +206,7 @@ impl Game {
                 if !spec
                     .allowed_windows
                     .iter()
-                    .any(|allowed| window.matches_spec(*allowed))
+                    .any(|allowed| card_window.matches_spec(*allowed))
                 {
                     continue;
                 }
@@ -1116,11 +1144,14 @@ impl Game {
                     crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
                 self.dispatch_after_sow_with_payload(id, payload)?;
             }
-            FreeAction::ConvertCrop { good, quantity } => {
+            FreeAction::ConvertCrop { good, quantity }
+            | FreeAction::ConvertRawCrop { good, quantity } => {
                 if !matches!(good, Good::Grain | Good::Vegetable) || *quantity == 0 {
                     return Err("invalid crop conversion".into());
                 }
-                let food_per_good =
+                let food_per_good = if matches!(act, FreeAction::ConvertRawCrop { .. }) {
+                    1
+                } else {
                     match good {
                         Good::Grain => 1,
                         Good::Vegetable => {
@@ -1138,7 +1169,8 @@ impl Game {
                             }
                         }
                         _ => return Err("only raw grain/vegetables can be converted".into()),
-                    };
+                    }
+                };
                 p.supply.pay(*good, *quantity)?;
                 p.supply.gain(
                     Good::Food,
@@ -1371,10 +1403,10 @@ impl Game {
         if card_id == "D053" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_d053(id);
         }
-        if card_id == "D159" && effect_index == 1 && matches!(payload, AnytimePayload::Simple) {
-            return self.declare_d159(id);
+        if card_id == "E062" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_e062(id);
         }
-        let window = self.current_action_window(id);
+        let window = self.anytime_window_for(id, card_id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
         }
@@ -1405,6 +1437,17 @@ impl Game {
         }
         if !self.anytime_frequency_available(id, card_id, spec.frequency) {
             return Err(format!("anytime card {card_id} frequency limit reached"));
+        }
+        // Every accepted D159 declaration has to traverse the same buyer
+        // consent queue. Generic Exchange transports must never skip it.
+        if card_id == "D159" && effect_index == 1 {
+            if !matches!(
+                payload,
+                AnytimePayload::Simple | AnytimePayload::Quantity(1)
+            ) {
+                return Err("D159 must offer one reed at a time".into());
+            }
+            return self.declare_d159(id);
         }
 
         match &spec.action {
@@ -2935,5 +2978,101 @@ mod tests {
         );
         assert_eq!(game.current_action_window(0), ActionWindow::Closed);
         assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+}
+
+#[cfg(test)]
+mod raw_crop_conversion_tests {
+    use super::*;
+
+    #[test]
+    fn raw_crop_is_one_food_even_with_fireplace_and_during_other_seats_work() {
+        let mut game = Game::new(Config {
+            seed: 61,
+            players: 2,
+            additional_action_space_enabled: false,
+        });
+        let owner = game.public.active_player;
+        let mut fireplace = false;
+        loop {
+            if fireplace && game.legal_spaces().contains(&Space::VegetableSeeds) {
+                break;
+            }
+            let first = if !fireplace
+                && game.legal_spaces().contains(&Space::MajorImprovement)
+                && game.public.players[owner].supply.clay >= 2
+            {
+                fireplace = true;
+                Action {
+                    space: Space::MajorImprovement,
+                    detail: Detail::Buy {
+                        improvement: Improvement::Fireplace2,
+                        instant_bake: 0,
+                    },
+                }
+            } else {
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                }
+            };
+            game.apply(first).unwrap();
+            for space in [Space::Forest, Space::GrainSeeds, Space::Fishing] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert!(game.public.round <= 10);
+        }
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_ne!(game.public.active_player, owner);
+        let before = game.public.players[owner].supply.clone();
+        let active = game.public.active_player;
+        let workers = game.public.workers_placed.clone();
+        let raw = FreeAction::ConvertRawCrop {
+            good: Good::Vegetable,
+            quantity: 1,
+        };
+        let mut cooked = game.clone();
+        cooked
+            .apply_free(
+                owner,
+                FreeAction::ConvertCrop {
+                    good: Good::Vegetable,
+                    quantity: 1,
+                },
+            )
+            .unwrap();
+        assert_eq!(cooked.public.players[owner].supply.food, before.food + 2);
+        assert!(game.validate_free(owner, &raw).is_ok());
+        game.apply_free(owner, raw).unwrap();
+        assert_eq!(game.public.players[owner].supply.food, before.food + 1);
+        assert_eq!(
+            game.public.players[owner].supply.vegetable,
+            before.vegetable - 1
+        );
+        assert_eq!(game.public.active_player, active);
+        assert_eq!(game.public.workers_placed, workers);
+        let saved = game.save_json().unwrap();
+        assert!(game
+            .apply_free(
+                owner,
+                FreeAction::ConvertRawCrop {
+                    good: Good::Wood,
+                    quantity: 1
+                }
+            )
+            .is_err());
+        assert_eq!(game.save_json().unwrap(), saved);
+        assert_eq!(
+            Game::load_json(&saved).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }

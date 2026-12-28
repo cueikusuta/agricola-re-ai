@@ -34,15 +34,10 @@
 // every deal pool exactly once. E119 was never listed in a band file, and
 // this change adds none (band files are outside this Issue's scope).
 //
-// Spec: data/bga-card-specs/E119.json is left untouched. Its
-// `review.status` stays `needs_resolution` because the recorded unresolved
-// fields are gaps in the spec JSON's formal vocabulary (the custom
-// `round_is` predicate and the fixed_remaining amounts/bundle shape), not
-// in the rule semantics implemented here with existing Rust vocabulary;
-// flipping the pair of status records is owned by the ledger batch step
-// that edits the base ledger CSV (the E030/E073 precedent), which this
-// Issue places out of scope. Contract: data/bga-card-tests/E119.json
-// (all three cases are covered below).
+// Spec: data/bga-card-specs/E119.json records the same effect and is kept
+// in sync with this implementation (`review.status = bga_checked`,
+// `implementation_status = tested`). Contract:
+// data/bga-card-tests/E119.json (all three cases are covered below).
 //
 // Sources: the ledger `card_text` transcription; data/bga-card-specs/
 // E119.json `bga.references` - third-party BGA wiki
@@ -272,29 +267,9 @@ mod tests {
         assert_eq!(schedule["mode"], "fixed_remaining");
         assert_eq!(schedule["rounds"], serde_json::json!([9]));
         assert_eq!(schedule["overflow"], "discard");
-        // The spec pair stays fail-closed for now: the unresolved fields
-        // record the spec JSON's formal vocabulary gaps (the custom
-        // `round_is` predicate and the fixed_remaining bundle shape), not
-        // the semantics above, and promoting the records is owned by the
-        // ledger batch step (the E030/E073 precedent). Flipping it would
-        // also update these assertions.
-        assert_eq!(spec["review"]["status"], "needs_resolution");
-        let joined = spec["review"]["unresolved_fields"]
-            .as_array()
-            .expect("E119 unresolved fields")
-            .iter()
-            .map(|value| value.as_str().expect("unresolved field text"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(joined.contains("round_is"), "{joined}");
-        assert!(joined.contains("fixed_remaining"), "{joined}");
-        let status = spec["review"]["implementation_status"]
-            .as_str()
-            .expect("E119 implementation_status");
-        assert!(
-            ["not_started", "in_progress", "implemented", "tested"].contains(&status),
-            "unexpected E119 implementation_status {status}"
-        );
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        assert_eq!(spec["review"]["implementation_status"], "tested");
 
         let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("E119 contract");
         let case_ids: Vec<_> = contract["cases"]

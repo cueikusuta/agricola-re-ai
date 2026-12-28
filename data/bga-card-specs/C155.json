@@ -122,10 +122,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.vocabulary: rule semantics are resolved from official sources (Round 1-14 action space cards occupied by any player, counted per card at returning home start of play round), but 'played_this_round' predicate and 'occupied_action_space_card_count' expression are not yet registered in docs/bga-card-effect-vocabulary.md or connected to the #633 returning-home foundation"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C155-normal",
       "C155-counts-round-cards-any-player",
@@ -133,7 +131,7 @@
     ],
     "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed (see docs/rule-decisions.md): immediately gain 1 grain; at the start of the returning home phase of the play round only, gain food equal to the number of occupied Round 1-14 action space cards (any player's people, 1 per occupied card, excluding base/extension board spaces and card-based action spaces). Kept needs_resolution only until vocabulary registration and #633 foundation wiring."
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed (see docs/rule-decisions.md): immediately gain 1 grain; at the start of the returning home phase of the play round only, gain food equal to the number of occupied Round 1-14 action space cards (any player's people, 1 per occupied card, excluding base/extension board spaces and card-based action spaces). Vocabulary (#633 returning-home foundation: card_played_this_round / occupied_round_action_space_card_count) wired in src/returning_home.rs scheduled_gains; resolved in batch-3 review of workbuddy/issue-3500."
   }
 }

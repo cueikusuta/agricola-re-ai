@@ -29,7 +29,6 @@ SKIP_SOURCES = {"src/web/tests.rs"}
 UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
-    "c022_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
     "e097_beneficiary_play": "E097: recorded in spec unresolved_fields",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
     "return_stable_for_minor": "D102: existing unhandled view",
@@ -45,11 +44,12 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "bake_bread_optional_exchange": "existing pending context without a Web view",
     "before_work_phase_placement": "existing pending context without a Web view",
     "boar_spear_convert": "existing custom pending without a Web view",
+    "c022_move_first_person": "C022 payload type; Web view c022_first_person is wired in src/web.rs and web/index.html",
     "buy_building_resource": "existing custom pending without a Web view",
-    "c022_move_first_person": "C022: custom pending without a Web view (B130/B152 precedent)",
     "d093_return_placed_person_home": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
     "day_laborer_choice": "existing custom pending without a Web view",
+    "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
     "e167_dairy_crier": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
@@ -77,32 +77,16 @@ PENDING_KIND_ALLOWLIST = {
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
-    "AfterWorkerBuildFencesReplacement": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
     "AfterWorkerPlaceWoodPlayOccupation": "existing pending kind without a Web view",
     "AfterCraftImprovementPlayOccupation": "existing pending kind without a Web view",
     "AfterWoodDepositThresholdExchange": "existing pending kind without a Web view",
-    "C152PuppeteerInterrupt": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
-RETURNING_HOME_OP_ALLOWLIST = {
-    "Gain": "existing ReturningHomeOp (backend execution only)",
-    "GainIf": "existing ReturningHomeOp (backend execution only)",
-    "OptionalPayment": "existing ReturningHomeOp (Web presentation mixed)",
-    "CopyRoundSpace": "existing ReturningHomeOp (Web presentation mixed)",
-    "NightSchoolOccupation": "existing ReturningHomeOp (Web presentation mixed)",
-    "Choice": "existing ReturningHomeOp (Web presentation mixed)",
-    "GrantToOthers": "existing ReturningHomeOp (backend execution only)",
-    "ExtraAction": "existing ReturningHomeOp (backend execution only)",
-    "WorkerlessSpaceUse": "existing ReturningHomeOp (backend execution only)",
-    "GainPointsPerNewbornFromSpace": "existing ReturningHomeOp (backend execution only)",
-    "PaidFarmlandUse": "existing ReturningHomeOp (Web presentation mixed)",
-    "RelocateArchwayWorker": "existing ReturningHomeOp (Web presentation missing)",
-    "ApiarySowOneField": "existing ReturningHomeOp (view type apiary_sow allowlisted separately)",
-}
+RETURNING_HOME_OP_ALLOWLIST = {}
 CUSTOM_OP_ENUMS = (
     ("src/returning_home.rs", "ReturningHomeOp"),
 )

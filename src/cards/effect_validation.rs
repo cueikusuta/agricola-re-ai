@@ -119,6 +119,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
+                        | CardEffect::OnPlayRunFieldPhaseOnlyOwner
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -145,6 +146,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::ReturningHomeCurator
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                         | CardEffect::AfterWorkerPairTakeOther { .. }
                         | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
@@ -226,6 +228,10 @@ pub(crate) fn has_invalid_card_structure(
                         // report the neutral unit for the sanity check
                         // (PR #919 chapter convention).
                         CardEffect::WorkPhaseEndOfferSow { .. } => 1,
+                        // D096's follow-up improvement offer is a dynamic
+                        // action, so report the neutral unit for the sanity
+                        // check instead of binding an amount.
+                        CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -589,6 +595,7 @@ pub(crate) fn has_invalid_card_structure(
                         // harvest — the returning-home resolver validates the
                         // hand choice, so the per-effect ceiling is the unit.
                         | CardEffect::HarvestStartFreeOccupation
+                        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                         // C097 種子研究者: the seed-pair offer is one
                         // occupation play per round; the returning-home
                         // resolver validates the hand choice.
@@ -686,6 +693,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
@@ -906,6 +914,12 @@ pub(crate) fn has_invalid_card_structure(
                             other_amount,
                             ..
                         } => (*on_space_amount).max(*other_amount),
+                        CardEffect::StartRoundMoveAllFromCardInRounds { rounds, goods } => {
+                            if rounds.validate().is_err() || goods.is_empty() {
+                                return true;
+                            }
+                            1
+                        }
                         CardEffect::CardEmptyTrigger { .. }
                         | CardEffect::CardThresholdTrigger { .. }
                         | CardEffect::EndGameScoreFromCard { .. }
@@ -935,6 +949,9 @@ pub(crate) fn has_invalid_card_structure(
                         // the neutral unit like other non-resource effects
                         // (0 would fail the sanity range below).
                         CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // C060 陶工の小窯: the before-bake build is priced at
+                        // its printed major-improvement cost by the engine.
+                        CardEffect::BeforeBakeBuildMajorImprovement { .. } => 1,
                         // E054 密輸品: the food gain is fixed; the paid
                         // building resource is chosen from the triggering
                         // improvement's printed cost at trigger time.

@@ -1,12 +1,12 @@
 # M9 ブラウザ14ラウンド受入試験（Issue #92）
 
-更新: 2026-11-07（2026-11-08 に保存・復元の節を追記）。対象: `tests/e2e/full-game.cjs`、`tests/e2e/save-restore.test.cjs`、`.github/workflows/web-full-game.yml`。
+更新: 2026-11-07（2026-11-08 に保存・復元の節を追記、2026-12-28 にブラウザUIワークフロー統合を反映）。対象: `tests/e2e/full-game.cjs`、`tests/e2e/save-restore.test.cjs`、`.github/workflows/web-e2e.yml`。
 
-**本ドキュメントは受入試験の契約と、ローカル実行が環境要因で成立しなかった事実の記録。14ラウンド完走の実ブラウザ確認は CI（`Browser UI Full Game`）で実施する。**
+**本ドキュメントは受入試験の契約と、ローカル実行が環境要因で成立しなかった事実の記録。14ラウンド完走の実ブラウザ確認は CI（`Browser UI E2E + Full Game`）で実施する。**
 
 ## 1. 位置付け
 
-`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ジョブで、`web-full-game.yml` が `tests/e2e/full-game.cjs` の変更時に自動実行される。
+`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ワークフローで、`web-e2e.yml` が main のWeb関連push、nightly schedule、手動実行、または `ci:heavy` ラベルを付けたPRで、E2E スモークと同じビルド済みサーバーとブラウザセットアップを共有して実行される。
 
 ## 2. 既存からの拡張点
 
@@ -54,7 +54,8 @@ assert.deepEqual(
 CI（推奨）:
 
 ```sh
-gh workflow run web-full-game.yml
+gh workflow run web-e2e.yml
+# E2E スモークと Full Game の両方を実行する
 ```
 
 ローカル:
@@ -103,7 +104,7 @@ AGRICOLA_WEB_URL=http://127.0.0.1:8791/ node --test tests/e2e/full-game.cjs
 
 1. **実ブラウザ14ラウンドの完走は CI で確認済み**（4.1節）。ローカルでは環境制約（ポート使用中・サーバ起動の権限拒否）により未確認。
 2. **保存・復元は実装済み**（2.1節、`tests/e2e/save-restore.test.cjs`）。残る制約は、収穫選択中とドラフト進行中は保存できないこと、保存ファイルが非公開情報を含むこと。
-3. 4人戦はカードなしのみ。4人カードありは M10 のプール整備（40+40）待ちで、`web-full-game.yml` の対象外。
+3. 4人戦はカードなしのみ。4人カードありは M10 のプール整備（40+40）待ちで、`web-e2e.yml` の Full Game の対象外。
 4. ドラフト込みの14ラウンド完走は `tests/e2e/draft.test.cjs` の範囲で、本ファイルの対象外。
 5. ポート上書き（`AGRICOLA_WEB_PORT`）は既に実装済みだが、PR #149 が起動手順・既定ポートを変更する可能性があるため、本PRはワークフローと起動手順に触れていない。
 

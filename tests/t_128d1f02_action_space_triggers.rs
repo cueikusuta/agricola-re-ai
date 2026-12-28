@@ -640,3 +640,48 @@ fn c058_wood_space_with_five_wood_stock_pays_food() {
         "wood stock above 5 after the action pays nothing"
     );
 }
+
+#[test]
+fn b162_exact_wood_stored_tiers_grant_bonus_wood_and_food() {
+    // Printed: storing exactly 2/3/4 wood from a wood accumulation space
+    // grants 1 wood plus 1/0/1 food respectively.
+    for (stored, expected_food) in [(2, 1), (3, 0), (4, 1)] {
+        let p = resolve(
+            Space::Forest,
+            1,
+            &[(Space::Forest, stored)],
+            &[],
+            &[],
+            &["B162"],
+            &[],
+        );
+        assert_eq!(p.supply.wood, 1, "{stored} wood pays 1 extra wood");
+        assert_eq!(p.supply.food, expected_food, "{stored} wood pays food");
+    }
+
+    // Boundaries and non-wood spaces do not trigger.
+    for stored in [0, 1, 5] {
+        let p = resolve(
+            Space::Forest,
+            1,
+            &[(Space::Forest, stored)],
+            &[],
+            &[],
+            &["B162"],
+            &[],
+        );
+        assert_eq!(p.supply.wood, 0);
+        assert_eq!(p.supply.food, 0);
+    }
+    let p = resolve(
+        Space::ClayPit,
+        1,
+        &[(Space::ClayPit, 2)],
+        &[],
+        &[],
+        &["B162"],
+        &[],
+    );
+    assert_eq!(p.supply.wood, 0);
+    assert_eq!(p.supply.food, 0);
+}
