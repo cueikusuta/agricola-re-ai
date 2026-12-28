@@ -3000,7 +3000,7 @@ fn e132_before_normal_harvest(
             2 if matches!(extra, Some((0, _))) => Space::Lessons,
             3 if extra == Some((0, "D099")) => Space::ClayPit,
             _ if round == target && extra == Some((0, "D107")) => Space::ClayPit,
-            3..=7 if extra == Some((0, "D107")) && limited_grain => Space::ReedBank,
+            2..=7 if matches!(extra, Some((_, "D107"))) && limited_grain => Space::ReedBank,
             5..=7 if limited_grain => Space::ReedBank,
             2..=7 => Space::GrainSeeds,
             _ => Space::VegetableSeeds,
@@ -13303,19 +13303,23 @@ fn d107_final_harvest_keeps_choice_with_or_without_an_affordable_e132_bonus() {
 
 #[test]
 fn cpu_d107_declines_after_human_final_bonus_and_finishes_the_game() {
-    let mut session = e132_before_normal_harvest(14, false, Some((1, "D107")));
-    e132_finish_web_harvest(&mut session, false);
-    let bonus = session.view()["decision"].clone();
-    assert_eq!(bonus["source_card"], "E132");
-    let clay = session.game.public.players[1].supply.clay;
-    assert!(clay > 0);
-    session
-        .resolve_decision(&json!({"decision_id": bonus["decision_id"], "count": 0}))
-        .unwrap();
-    assert!(session.game.public.finished);
-    assert!(!session.decision_pending());
-    assert_eq!(session.game.public.players[1].supply.clay, clay);
-    let saved = session.export_save().unwrap();
-    session.import_save(&saved).unwrap();
-    assert!(session.game.public.finished);
+    for no_grain in [true, false] {
+        let mut session = e132_before_normal_harvest(14, no_grain, Some((1, "D107")));
+        let clay = session.game.public.players[1].supply.clay;
+        assert!(clay > 0);
+        e132_finish_web_harvest(&mut session, false);
+        if !no_grain {
+            let bonus = session.view()["decision"].clone();
+            assert_eq!(bonus["source_card"], "E132");
+            session
+                .resolve_decision(&json!({"decision_id": bonus["decision_id"], "count": 0}))
+                .unwrap();
+        }
+        assert!(session.game.public.finished);
+        assert!(!session.decision_pending());
+        assert_eq!(session.game.public.players[1].supply.clay, clay);
+        let saved = session.export_save().unwrap();
+        session.import_save(&saved).unwrap();
+        assert!(session.game.public.finished);
+    }
 }
