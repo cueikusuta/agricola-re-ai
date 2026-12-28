@@ -13560,3 +13560,72 @@ fn c146_web_placement_and_claim_round_trip() {
     let owner = &session.game.public.players[0];
     assert!(owner.supply.stone > stone_before);
 }
+
+#[test]
+fn b137_web_owner_answers_the_animal_placement() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+
+    fn session_with_boar() -> Session {
+        let mut session = Session::new(Config {
+            players: 3,
+            seed: 137,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        session.game.public.players[0].played_cards.push("B137".into());
+        session.game.pending = Some(PendingDecision {
+            id: 7001,
+            player: 0,
+            kind: PendingKind::ChooseAnimalPlacement {
+                source_card: "B137".into(),
+                animal: Animal::Boar,
+                amount: 1,
+            },
+            state_hash_before: session.game.state_hash(),
+            context: json!({}),
+            continuation: Continuation::None,
+        });
+        session
+    }
+
+    // Offered through the ordinary animal-placement view, labelled with B137.
+    let session = session_with_boar();
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c147_animal_placement");
+    assert_eq!(view["source_card"], "B137");
+    assert_eq!(view["animal"], "boar");
+    let id = view["decision_id"].as_u64().unwrap();
+    let options = view["options"].as_array().cloned().unwrap_or_default();
+    assert!(!options.is_empty(), "the owner gets placement options");
+
+    // The paused state survives the save/restore round trip the client uses.
+    let saved = session.export_save().unwrap();
+    let mut restored = session.clone();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], view);
+
+    // Another seat cannot answer the owner's placement.
+    let mut foreign = restored.clone();
+    if let Some(pending) = foreign.game.pending.as_mut() {
+        pending.player = 1;
+    }
+    assert!(foreign
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
+        .is_err());
+
+    // Keeping the boar on the farm pet slot is answerable.
+    let mut kept = restored.clone();
+    kept.resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
+        .unwrap();
+    assert!(kept.game.pending().is_none());
+    assert_ne!(kept.game.public.players[0].animal_count(Animal::Boar), 0);
+
+    // Returning it to the general supply is the last offered option.
+    let mut returned = restored.clone();
+    let discard_index = options.len() - 1;
+    returned
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_index}))
+        .unwrap();
+    assert!(returned.game.pending().is_none());
+    assert_eq!(returned.game.public.players[0].animal_count(Animal::Boar), 0);
+}

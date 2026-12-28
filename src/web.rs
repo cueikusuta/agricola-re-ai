@@ -3188,7 +3188,9 @@ fn c147_animal_options(
     else {
         return None;
     };
-    if pending.player != 0 || source_card != "C147" {
+    // C147 牛追い and B137 卸売業者 both hand the owner a single animal through
+    // the ordinary placement decision, so they share this option builder.
+    if pending.player != 0 || !matches!(source_card.as_str(), "C147" | "B137") {
         return None;
     }
     let p = &game.public.players[0];
