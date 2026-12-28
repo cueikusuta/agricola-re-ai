@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2650",
         "language": "ja",
-        "checked_on": "2026-12-14",
+        "checked_on": "2026-12-28",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -67,7 +67,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "Pile 1 clay, 1 wood and 1 grain on this card, from bottom to top (E040/A102 pile convention)."
+      "notes": "Implemented 2026-12-28 (Issue #3610): src/cards/per_card/e103.rs piles clay/wood/grain bottom-to-top via CardStackLoad; the after-good-gain take rides the E053-shaped FinishPlacement offer (engine/card_hooks.rs + model/pending_resume/post_work.rs), resolved in model/pending_resume.rs (apply_e103_wolf_take) moving the top good to the supply and placing 1 wild boar via place_animals; headless Game::apply declines by default. Core semantics confirmed against BGA wiki (?p=2650), Compendium v4.1 and Agricola Norge Compendium 2024-01-01 (unofficial/secondary). Kept needs_resolution: the two unresolved_fields edge cases (harvest field-phase gains / round-space deliveries, chained triggers in one simultaneous multi-good gain) have no official ruling yet and are not opened by the implementation."
     },
     {
       "trigger": "after_good_gain",
@@ -109,9 +109,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1].trigger: generic gain trigger 'after_good_gain' is only a V01 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support",
-      "effects[1].conditions[0]: predicate 'gained_good_matches_top_of_card' is not registered in docs/bga-card-effect-vocabulary.md (V07 card-stack comparison blocker)",
-      "effects[1] rule edge cases (see docs/rule-decisions.md): (1) whether harvest field-phase grain triggers 'get a good', and (2) whether a simultaneous multi-good gain (e.g. grain + wood) can chain two triggers in one event"
+      "effects[1]: harvest field-phase grain gains and round-space deliveries do not open the FinishPlacement offer yet; whether they trigger is unresolved in docs/rule-decisions.md",
+      "effects[1]: one simultaneous multi-good gain is offered at most once per work action; chaining a second trigger after the top is taken in the same event is unresolved in docs/rule-decisions.md",
+      "effects[1]: the Web presentation of the optional top-good take (pending payload type wolf_take_top) is not wired in src/web.rs / web/index.html yet; tracked as a follow-up of Issue #3610 (PR #4317) and allowlisted in scripts/check_web_decision_types.py"
     ],
     "test_case_ids": [
       "E103-pile-on-play",
@@ -121,9 +121,9 @@
       "E103-optional-decline",
       "E103-empty-pile-no-trigger"
     ],
-    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_by": "E103 implementation (Issue #3610) primary-source recheck",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Core semantics confirmed against BGA wiki (?p=2650) and Compendium v4.1: pile 1 clay, 1 wood, 1 grain (bottom to top) on play; whenever owner gains a good matching the top item, owner may move that top item to supply (without self-triggering) and gain 1 wild boar. Kept needs_resolution fail-closed due to V01/V07 vocabulary/engine blockers and harvest/simultaneous-gain edge cases documented in docs/rule-decisions.md."
   }
 }
