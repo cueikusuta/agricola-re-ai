@@ -2741,3 +2741,128 @@ fn d118_organic_saved_wood_reserve_matches_actual_card_plays() {
         assert!(error.contains("saved D118 wood reserve"), "{error}");
     }
 }
+
+#[test]
+fn c120_real_grain_receipts_not_sow_and_two_crop_harvest() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail, Plant};
+    use crate::model::{Config, Crop, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C120".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C120");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 120,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let reserve = |game: &Game| {
+        game.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("C120"))
+            .and_then(|goods| goods.get(&Good::Clay))
+            .copied()
+            .unwrap_or_default()
+    };
+    work(&mut game, 0, Space::Fishing, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C120".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 8);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    for cell in [1, 2] {
+        let clay_before = game.public.players[0].supply.clay;
+        let before = reserve(&game);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell });
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        assert_eq!(reserve(&game), before - 1);
+        assert_eq!(game.public.players[0].supply.clay, clay_before + 1);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(game.public.round, 4);
+    assert_eq!(reserve(&game), 6);
+    let soil_clay = game.public.players[0].supply.clay;
+    work(
+        &mut game,
+        0,
+        Space::GrainUtilization,
+        Detail::Sow {
+            plantings: vec![
+                Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+                Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+            ],
+            bake: 0,
+        },
+    );
+    assert_eq!(reserve(&game), 6);
+    assert_eq!(game.public.players[0].supply.clay, soil_clay);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::GrainSeeds, Detail::None);
+    assert_eq!(reserve(&game), 5);
+    let saved = game.save_json().unwrap();
+    game = Game::load_json(&saved).unwrap();
+    let before_harvest = game.public.players[0].supply.clay;
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 5);
+    assert_eq!(reserve(&game), 3);
+    assert_eq!(game.public.players[0].supply.clay, before_harvest + 2);
+    for round in 5..=8 {
+        assert_eq!(game.public.round, round);
+        let before = reserve(&game);
+        let clay_before = game.public.players[0].supply.clay;
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        assert_eq!(reserve(&game), before.saturating_sub(1));
+        assert_eq!(
+            game.public.players[0].supply.clay,
+            clay_before + before.min(1)
+        );
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+    }
+    assert_eq!(reserve(&game), 0);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+}
