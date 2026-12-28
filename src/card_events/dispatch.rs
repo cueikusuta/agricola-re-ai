@@ -1284,6 +1284,25 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
+                    if action.space == *space && crate::engine::can_fence(&players[actor]) {
+                        consume_budget(event_budget)?;
+                        let decision = PendingDecision::new(
+                            0,
+                            actor,
+                            crate::pending::PendingKind::GrantedAction {
+                                source_card: card_id.clone(),
+                                action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                                trigger_space: action.space,
+                                optional: true,
+                            },
+                            String::new(),
+                            serde_json::json!({"card": card_id, "stage": "before_worker_space"}),
+                        );
+                        return Ok(Some((decision, crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1, start_owner)));
+                    }
+                }
                 if let Some(decision) =
                     before_space_exchange(effect, card_id, actor, &players[actor], action.space)
                 {
