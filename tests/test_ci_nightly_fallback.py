@@ -45,6 +45,34 @@ class NightlyFallbackTests(unittest.TestCase):
             )
         )
 
+    def test_unknown_or_invalid_timestamps_fail_closed(self):
+        with self.assertRaises(ValueError):
+            fallback.is_due({"status": "completed", "createdAt": None}, self.NOW, self.INTERVAL)
+        with self.assertRaises(ValueError):
+            fallback.is_due(
+                {"status": "completed", "createdAt": "2026-12-27T12:00:00"},
+                self.NOW,
+                self.INTERVAL,
+            )
+        with self.assertRaises(ValueError):
+            fallback.is_due(self.run_at(self.NOW + timedelta(hours=1)), self.NOW, self.INTERVAL)
+        with self.assertRaises(ValueError):
+            fallback.is_due({"status": "", "createdAt": "2026-12-27T12:00:00Z"}, self.NOW, self.INTERVAL)
+
+    def test_new_run_must_be_visible_and_is_not_an_old_id(self):
+        runs = [
+            {"databaseId": 3, "event": "workflow_dispatch"},
+            {"databaseId": 2, "event": "push"},
+        ]
+        self.assertEqual(3, fallback.new_dispatched_run({1, 2}, runs)["databaseId"])
+        self.assertIsNone(fallback.new_dispatched_run({1, 2, 3}, runs))
+        self.assertIsNone(
+            fallback.new_dispatched_run(
+                {1},
+                [{"databaseId": 2, "event": "push"}],
+            )
+        )
+
     def test_workflow_uses_main_rust_ci_and_dispatch_permissions(self):
         content = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn('workflows: ["Rust CI"]', content)
@@ -55,6 +83,7 @@ class NightlyFallbackTests(unittest.TestCase):
         self.assertIn("github.event.workflow_run.event == 'push'", content)
         self.assertIn("github.event.workflow_run.head_branch == 'main'", content)
         self.assertIn("MIN_INTERVAL_SECONDS: 86400", content)
+        self.assertIn("VERIFY_TIMEOUT_SECONDS: 45", content)
         self.assertNotIn("  schedule:", content)
 
     def test_dispatcher_targets_both_heavy_gates(self):
