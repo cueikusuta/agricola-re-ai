@@ -94,6 +94,29 @@
       "notes": "The placement is optional; declining keeps food and points unchanged."
     },
     {
+      "id": "C099-non-threshold-amount",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C099"
+        ],
+        "food": 3,
+        "empty_fields": 1,
+        "bonus_points": 0
+      },
+      "action": {
+        "score": true,
+        "place_food": {
+          "field_1": 2
+        }
+      },
+      "expected": {
+        "food_delta": -2,
+        "points_delta": 0
+      },
+      "notes": "Only 1/4/7 food per field score; a field with 2 food spends the food and yields nothing."
+    },
+    {
       "id": "C099-mixed-amounts-per-field",
       "scope": "effect_only",
       "setup": {
@@ -142,29 +165,6 @@
         "empty_fields_after": 2
       },
       "notes": "Lookout erratum 'This food is considered planted': the field holding placed food drops out of the empty-field count, so C033 scores on the remaining empty fields only."
-    },
-    {
-      "id": "C099-non-threshold-amount",
-      "scope": "effect_only",
-      "setup": {
-        "occupation_in_play": [
-          "C099"
-        ],
-        "food": 3,
-        "empty_fields": 1,
-        "bonus_points": 0
-      },
-      "action": {
-        "score": true,
-        "place_food": {
-          "field_1": 2
-        }
-      },
-      "expected": {
-        "food_delta": -2,
-        "points_delta": 0
-      },
-      "notes": "Only 1/4/7 food per field score; a field with 2 food spends the food and yields nothing."
     }
   ]
 }
