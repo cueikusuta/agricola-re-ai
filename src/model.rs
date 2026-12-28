@@ -3794,6 +3794,24 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E146") != replayed.public.card_uses_game.get("E146") {
+            return Err("saved E146 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("A017") != replayed.public.card_uses_game.get("A017") {
+            return Err("saved A017 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E092") != replayed.public.card_uses_game.get("E092") {
+            return Err("saved E092 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
+            return Err("saved E151 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
+        }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;

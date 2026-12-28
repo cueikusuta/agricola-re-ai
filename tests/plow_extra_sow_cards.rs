@@ -304,3 +304,144 @@ fn d112_gains_grain_and_grants_sow_on_major_improvement() {
     assert_eq!(game.public.players[owner].supply.grain, grain_before);
     assert!(game.public.players[owner].granted_actions.is_empty());
 }
+
+#[test]
+fn a018_real_saved_game_use_must_match_logged_replay() {
+    use agricola_re_ai::cards::{card_set_for_game, verified_after_worker_space_cards};
+    use agricola_re_ai::engine::{Action, Detail};
+    use agricola_re_ai::model::neighbors;
+
+    let mut set = card_set_for_game(2, true);
+    // Match the existing logged A018 scenario: include the unchanged
+    // production definition in the dealt test set if the pool omits it.
+    if set.definition("A018").is_none() {
+        let card = verified_after_worker_space_cards()
+            .into_iter()
+            .find(|card| card.id == "A018")
+            .unwrap();
+        set.definitions.push(card);
+    }
+    let featured = ["A018", "A111", "C120"];
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(deck.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 18,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occupation = |card: &str| Detail::PlayOccupation {
+        card_id: card.into(),
+    };
+    work(&mut game, 0, Space::Lessons, occupation("A111"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::Lessons, occupation("C120"));
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 3);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "A018".into(),
+        },
+    );
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 0);
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 1 },
+        })
+        .unwrap()
+    else {
+        panic!("A018 must offer its two extra fields");
+    };
+    assert!(matches!(
+        &offer.kind,
+        PendingKind::PlowFields {
+            source_card,
+            amount: 2,
+            once_per_game: true,
+            ..
+        } if source_card == "A018"
+    ));
+    game.resolve_pending_and_resume(PendingResolution::PlowFields {
+        site_indices: vec![0, 1],
+    })
+    .unwrap();
+    assert_eq!(game.public.players[0].farm_fields(), 3);
+    assert_eq!(game.public.card_uses_game.get("A018"), Some(&1));
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    let mut forged = game.clone();
+    assert_eq!(forged.public.card_uses_game.remove("A018"), Some(1));
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved A018 game use"), "{error}");
+
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 0, Space::Forest, Detail::None);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 5);
+    let farm = &game.public.players[0].farm;
+    let site = (0..farm.len())
+        .find(|&cell| {
+            matches!(farm[cell].tile, Tile::Empty)
+                && !farm[cell].stable
+                && neighbors(cell)
+                    .iter()
+                    .any(|&next| matches!(farm[next].tile, Tile::Field { .. }))
+        })
+        .unwrap();
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: site },
+        })
+        .unwrap();
+    assert!(!matches!(
+        transition,
+        Transition::Paused(ref offer)
+            if matches!(&offer.kind, PendingKind::PlowFields { source_card, .. } if source_card == "A018")
+    ));
+    assert_eq!(game.public.players[0].farm_fields(), 4);
+    assert_eq!(game.public.card_uses_game.get("A018"), Some(&1));
+}
