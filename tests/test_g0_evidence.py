@@ -183,7 +183,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
                 self.assertIn("  schedule:", content)
 
     def test_browser_workflows_require_opt_in_label_on_pull_requests(self):
-        for name in ("web-e2e.yml", "web-full-game.yml"):
+        for name in ("web-e2e.yml",):
             with self.subTest(workflow=name):
                 content = self.workflow(name)
                 lines = content.splitlines()
@@ -204,11 +204,11 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
         self.assertIn("  workflow_dispatch:", content)
 
-    def test_full_game_runs_nightly_and_on_dispatch(self):
-        content = self.workflow("web-full-game.yml")
-        self.assertIn("  schedule:\n    - cron: '15 19 * * *'\n", content)
+    def test_full_game_runs_with_web_e2e_nightly_and_on_dispatch(self):
+        content = self.workflow("web-e2e.yml")
+        self.assertIn("  schedule:\n    - cron: '0 19 * * *'\n", content)
         self.assertIn("  workflow_dispatch:", content)
-        self.assertNotIn("  push:", content)
+        self.assertIn("node --test tests/e2e/full-game.cjs", content)
 
     def test_long_running_ai_comparisons_are_not_unconditionally_push_triggered(self):
         content = self.workflow("paired-eval.yml")

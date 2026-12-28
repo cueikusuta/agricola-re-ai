@@ -77,11 +77,10 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `g0-gate.yml` | 毎日 03:00 JST（cron `0 18 * * *`、main）と`workflow_dispatch` | なし |
 | `mode-verification.yml` | 毎日 03:30 JST（cron `30 18 * * *`、main）と`workflow_dispatch` | なし |
-| `web-e2e.yml` | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
-| `web-full-game.yml` | 毎日 04:15 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRに`ci:heavy`ラベルがあるとき |
 
-- PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく両ブラウザ検証が起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
-- main側の保証: G0とMode-wideは毎晩default branchに対して必ず走る。Web E2Eはmainマージ後の関連pushと夜間、Web Full Gameは夜間で保証する。
+- PRで重いUI検証を先に回したい場合だけ、PRに`ci:heavy`ラベルを付ける。ラベルを付けると変更パスに関係なく E2E スモークと Full Game が同じビルド済みサーバーで起動し、ラベル付きPRへの追加pushでも再実行される。既定PRには`CI required`と軽量な検査だけが走る。
+- main側の保証: G0とMode-wideは毎晩default branchに対して必ず走る。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は`schedule`イベントでも従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。

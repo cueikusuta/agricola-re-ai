@@ -1,8 +1,10 @@
-name: Browser UI E2E
+name: Browser UI E2E + Full Game
 
 # Tiered heavy browser gate: opt-in on PRs with the ci:heavy label, post-merge
 # on main, nightly on main, and manual dispatch. Default PRs keep the lightweight
 # required CI gate only.
+# The full-game 14-round check shares the built server and browser setup with
+# the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
   # Tiered heavy browser gate: opt-in on PRs by label, post-merge on main,
   # nightly on main, and manual dispatch. Default PRs use the lightweight
@@ -33,10 +35,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  browser-smoke:
+  browser-ui:
+    name: Browser UI E2E + Full Game
     if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:heavy') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -59,7 +62,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./target/debug/agricola-re-ai --web > /tmp/agricola-web-e2e.log 2>&1 &
+          ./target/debug/agricola-re-ai --web > /tmp/agricola-web.log 2>&1 &
           for i in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:8787/ > /dev/null; then
               exit 0
@@ -67,15 +70,23 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios
+      - name: Playwright browser scenarios (E2E)
         id: chromium_tests
         run: npm run test:e2e
-      - name: Show web server diagnostics on failure
-        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure') }}
+      - name: Run actual Chromium 14-round tests (Full Game)
+        id: full_game_tests
+        if: ${{ !cancelled() && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          log=/tmp/agricola-web-e2e.log
+          mkdir -p artifacts
+          node --test tests/e2e/full-game.cjs 2>&1 | tee artifacts/full-game-run.log
+      - name: Show web server diagnostics on failure
+        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure' || steps.full_game_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/agricola-web.log
           if [[ ! -r "$log" || ! -s "$log" ]]; then
             echo "Web server log is missing, empty, or unreadable."
             exit 0
