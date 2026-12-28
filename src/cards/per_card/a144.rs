@@ -607,12 +607,12 @@ mod tests {
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 14 });
         assert_eq!(game.public.players[1].farm_fields(), 5);
-        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         assert_eq!(
             game.public.players[1].supply.clay,
             clay_before + 4,
             "the seat crossing 5 field tiles gains the 4 placed clay"
         );
+        if game.public.workers_placed.iter().sum::<u8>() == 2 { return; } // probe
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
