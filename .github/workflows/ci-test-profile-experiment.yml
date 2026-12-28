@@ -1,0 +1,110 @@
+name: Rust CI test profile experiment
+
+on:
+  push:
+    branches:
+      - ci/test-profile-compile-experiment
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-profile-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration-profile:
+    name: integration ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: baseline
+            cgu: '32'
+            opt: '1'
+            strip: none
+            incremental: '0'
+          - name: cgu-64
+            cgu: '64'
+            opt: '1'
+            strip: none
+            incremental: '0'
+          - name: cgu-128
+            cgu: '128'
+            opt: '1'
+            strip: none
+            incremental: '0'
+          - name: opt0-cgu64
+            cgu: '64'
+            opt: '0'
+            strip: none
+            incremental: '0'
+          - name: strip-symbols
+            cgu: '32'
+            opt: '1'
+            strip: symbols
+            incremental: '0'
+          - name: incremental
+            cgu: '32'
+            opt: '1'
+            strip: none
+            incremental: '1'
+    env:
+      CARGO_PROFILE_CI_TEST_CODEGEN_UNITS: ${{ matrix.cgu }}
+      CARGO_PROFILE_CI_TEST_OPT_LEVEL: ${{ matrix.opt }}
+      CARGO_PROFILE_CI_TEST_STRIP: ${{ matrix.strip }}
+      CARGO_PROFILE_CI_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: ${{ matrix.incremental }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build integration tests
+        shell: bash
+        env:
+          CARGO_INCREMENTAL: ${{ matrix.incremental }}
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard 1/1 --with-tested-bins)"
+          echo "PROFILE_VARIANT=${{ matrix.name }} cgu=${{ matrix.cgu }} opt=${{ matrix.opt }} strip=${{ matrix.strip }} incremental=${{ matrix.incremental }}"
+          start=$(date +%s)
+          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))"
+      - name: Run integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard 1/1 --with-tested-bins)"
+          start=$(date +%s)
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
+          echo "TEST_SECONDS=$(( $(date +%s) - start ))"
