@@ -455,6 +455,52 @@ fn b048_real_play_counter_replays_from_log() {
     fill(&mut game);
     assert_eq!(game.public.round, 2);
 
+    // Fork before purchase. Build a third room and wait for the natural
+    // growth reveal, first without stone, then with a real quarry receipt.
+    let mut growth = game.clone();
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (
+            Space::FarmExpansion,
+            Detail::Build {
+                rooms: vec![10],
+                stables: vec![],
+            },
+        ),
+        (Space::Forest, Detail::None),
+    ] {
+        play(&mut growth, space, detail);
+        fill(&mut growth);
+    }
+    let grow = |cost_option| Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::PlayMinorCostOption {
+            card_id: CARD.into(),
+            cost_option,
+        },
+    };
+    until_turn(&mut growth, Space::FamilyGrowthWithRoom);
+    let before = growth.save_json().unwrap();
+    assert!(growth.apply(grow(1)).is_err());
+    assert_eq!(growth.save_json().unwrap(), before);
+    until_turn(&mut growth, Space::WesternQuarry);
+    play(&mut growth, Space::WesternQuarry, Detail::None);
+    until_turn(&mut growth, Space::FamilyGrowthWithRoom);
+    let stock = &growth.public.players[0].supply;
+    assert!(stock.wood >= 2 && stock.stone >= 1);
+    for (option, wood, stone) in [(0, 2, 0), (1, 0, 1)] {
+        let mut paid = growth.clone();
+        paid.apply(grow(option)).unwrap();
+        let owner = &paid.public.players[0];
+        assert_eq!(owner.family, 3);
+        assert_eq!(owner.supply.wood, stock.wood - wood);
+        assert_eq!(owner.supply.stone, stock.stone - stone);
+        assert_eq!(paid.public.card_accumulations[&0][CARD][&Good::Food], 2);
+        let loaded = Game::load_json(&paid.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, paid.public);
+    }
+
     // Round 2: buy B048 with 2 wood (option 0), then use Forest for +1 food.
     until_turn(&mut game, Space::MeetingPlace);
     let wood_before = game.public.players[0].supply.get(Good::Wood);

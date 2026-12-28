@@ -3039,7 +3039,7 @@ impl Game {
                     Detail::PlayMinorCostOption {
                         card_id,
                         cost_option,
-                    } => Some((card_id, None, Some(*cost_option))),
+                    } if card_id == "B048" => Some((card_id, None, Some(*cost_option))),
                     _ => None,
                 };
                 if let Some((card_id, payment, cost_option)) = growth_minor {
