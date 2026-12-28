@@ -63,7 +63,7 @@ impl Plant {
 
     pub(crate) fn is_stone(&self) -> bool {
         parse_card_field_sow_cell(self.cell)
-            .is_some_and(|(_, slot)| slot >= STONE_SLOT && slot < WOOD_SLOT)
+            .is_some_and(|(_, slot)| (STONE_SLOT..WOOD_SLOT).contains(&slot))
     }
 }
 
