@@ -3585,6 +3585,12 @@ impl Game {
         }) {
             return Err("saved E040 stack differs from logged action replay".into());
         }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "A102")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "A102")
+        }) {
+            return Err("saved A102 stack differs from logged action replay".into());
+        }
         if counters_differ("D114") {
             return Err("saved D114 stock differs from logged action replay".into());
         }
