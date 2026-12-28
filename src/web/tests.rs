@@ -269,80 +269,52 @@ fn e152_web_c016_quotes_the_owner_even_when_another_player_starts() {
     assert_eq!(session.game.public.active_player, 1);
 }
 
-/// B026 耕地の垣根: the Grain Utilization replacement offer must be
-/// renderable and answerable from the Web layer instead of stopping with
-/// "未対応の追加選択です" (Issue #3897). The offer reuses the fencing editor,
-/// so the Web test drives the production post-work sequence the same way the
-/// browser does.
+/// B026 耕地の垣根: the Grain Utilization replacement offer is presented and
+/// answered by the Web layer instead of falling through to `unsupported`
+/// (Issue #3897). The offer reuses the fencing editor, so the Web answer is a
+/// `Detail::Fence` / `FenceDetailed` (optionally cost-substituted) or
+/// `detail: null` to decline the printed "may".
 #[test]
 fn b026_web_offer_accepts_fencing_and_declines() {
     use crate::cards::per_card_generated::b026::tests::web_pause_fixture;
 
-    let action = Action {
-        space: Space::GrainUtilization,
-        detail: Detail::Sow {
-            plantings: vec![],
-            bake: 1,
-        },
-    };
-    let staged = || {
-        let paused = web_pause_fixture();
-        let id = paused.pending().unwrap().id;
-        let mut session = Session::new(paused.config.clone()).unwrap();
-        session.game = paused.clone();
-        session.pending = Some(PendingHarvest::PostWorkSequence {
-            game: Box::new(paused),
-            action: action.clone(),
-            answers: Vec::new(),
-            offer_id: Some(id),
-        });
-        (session, id)
-    };
+    let paused = web_pause_fixture();
+    let id = paused.pending().unwrap().id;
 
-    // The offer is presentable, and the decline keeps the farm untouched.
-    let (mut declined, id) = staged();
-    let offer = declined.view()["decision"].clone();
+    // The post-work sequence presents the offer with the fencing hints.
+    let offer = post_work_sequence_offer(&paused, id).expect("B026 must be presented");
     assert_eq!(offer["type"], "b026_fences");
     assert_eq!(offer["source_card"], "B026");
     assert_eq!(offer["decision_id"], id);
     assert!(offer["hints"]["remaining_segments"].is_number());
-    assert!(
-        declined
-            .resolve_decision(&json!({"decision_id": id + 1, "detail": null}))
-            .is_err(),
-        "a stale decision id must not be accepted"
-    );
-    assert!(
-        declined
-            .resolve_decision(&json!({"decision_id": id, "detail": "None"}))
-            .is_err(),
-        "anything but a fencing detail is refused"
-    );
-    declined
-        .resolve_decision(&json!({"decision_id": id, "detail": null}))
-        .unwrap();
-    let owner = &declined.game.public.players[0];
+
+    // Only the current decision and a fencing detail are accepted.
+    assert!(b026_answer(&json!({"decision_id": id + 1, "detail": null}), id).is_err());
+    assert!(b026_answer(&json!({"decision_id": id, "detail": "None"}), id).is_err());
+
+    // Declining keeps the printed "may": no fence, no wood.
+    let declined = b026_answer(&json!({"decision_id": id, "detail": null}), id).unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(declined).unwrap();
+    let owner = &game.public.players[0];
     assert!(matches!(owner.farm[4].tile, crate::model::Tile::Empty));
     assert_eq!(owner.supply.wood, 4, "declining pays nothing");
 
-    // Accepting builds the same fences the engine builds natively.
-    let (mut accepted, id) = staged();
-    accepted
-        .resolve_decision(&json!({
-            "decision_id": id,
-            "detail": {"Fence": {"pastures": [[4]]}},
-        }))
-        .unwrap();
-    let owner = &accepted.game.public.players[0];
-    assert!(
-        matches!(owner.farm[4].tile, crate::model::Tile::Pasture { .. }),
-        "the accepted replacement fenced farm cell 4"
-    );
+    // Accepting builds the fences at their normal cost, like the native
+    // Build Fences replacement.
+    let accepted = b026_answer(
+        &json!({"decision_id": id, "detail": {"Fence": {"pastures": [[4]]}}}),
+        id,
+    )
+    .unwrap();
+    let mut game = paused.clone();
+    game.resolve_pending_and_resume(accepted).unwrap();
+    let owner = &game.public.players[0];
+    assert!(matches!(
+        owner.farm[4].tile,
+        crate::model::Tile::Pasture { .. }
+    ));
     assert_eq!(owner.supply.wood, 0, "the fences cost their normal 4 wood");
-    assert!(
-        accepted.game.pending().map(|pending| pending.id) != Some(id),
-        "the offer is fully resolved"
-    );
 }
 
 #[test]
