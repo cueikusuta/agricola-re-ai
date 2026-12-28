@@ -398,7 +398,7 @@ jobs:
           set -euo pipefail
           read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard "${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }}" --with-tested-bins)"
           echo "INTEGRATION_TEST_FLAGS=${test_flags[*]}" >> "$GITHUB_ENV"
-          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
+          cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked "${test_flags[@]}"
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run integration & bin tests
@@ -406,7 +406,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
-          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
+          cargo nextest run --cargo-profile ci-test-unit --locked "${test_flags[@]}"
       - name: Check inline browser JavaScript syntax
         if: ${{ matrix.shard == 1 }}
         run: |
