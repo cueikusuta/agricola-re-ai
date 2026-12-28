@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
@@ -19,35 +21,36 @@ jobs:
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
-      - name: Build release binaries
-        run: cargo build --release --locked --bin agricola-re-ai
-      - name: Probe M7 with the additional action space
+      - name: Probe M7 additional-action-space on this branch
         shell: bash
         env:
           RUST_BACKTRACE: '1'
         run: |
           set +e
-          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space \
-            > /tmp/m7on.txt 2>&1
-          echo "m7-on exit=$?" >> /tmp/m7on.txt
-          tail -c 8000 /tmp/m7on.txt > /tmp/m7on.tail
-          python3 - /tmp/m7on.tail m7-on-tail <<'PY'
+          cargo build --release --locked --bin agricola-re-ai > /tmp/build.txt 2>&1
+          echo "build exit=$?" >> /tmp/build.txt
+          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space > /tmp/branch.txt 2>&1
+          echo "branch m7-on exit=$?" >> /tmp/branch.txt
+          tail -c 3000 /tmp/branch.txt > /tmp/branch.tail
+          python3 - /tmp/branch.tail branch-m7-on <<'PY'
           import sys
           text = open(sys.argv[1], errors="replace").read()
           text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
           print(f"::error title={sys.argv[2]}::" + text)
           PY
-      - name: Probe M7 without the additional action space and one smaller seed
+      - name: Probe the same wave on origin/main
         shell: bash
+        env:
+          RUST_BACKTRACE: '1'
         run: |
           set +e
-          : > /tmp/other.txt
-          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 >> /tmp/other.txt 2>&1
-          echo "m7-off exit=$?" >> /tmp/other.txt
-          ./target/release/agricola-re-ai --benchmark-cards 1 --seed 901 --additional-action-space >> /tmp/other.txt 2>&1
-          echo "m7-on-1 exit=$?" >> /tmp/other.txt
-          tail -c 6000 /tmp/other.txt > /tmp/other.tail
-          python3 - /tmp/other.tail m7-other-tail <<'PY'
+          git checkout --detach origin/main
+          cargo build --release --locked --bin agricola-re-ai > /tmp/main-build.txt 2>&1
+          echo "main build exit=$?" >> /tmp/main-build.txt
+          ./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space > /tmp/main.txt 2>&1
+          echo "main m7-on exit=$?" >> /tmp/main.txt
+          tail -c 3000 /tmp/main.txt > /tmp/main.tail
+          python3 - /tmp/main.tail main-m7-on <<'PY'
           import sys
           text = open(sys.argv[1], errors="replace").read()
           text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
