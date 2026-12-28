@@ -1821,6 +1821,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_in_rounds",
             &[RoundStart],
         ),
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => row(
+            TriggerPhase::Before,
+            "before_worker_space_build_fences",
+            &[],
+        ),
         CardEffect::StartRoundMoveAllFromCardInRounds { .. } => row(
             TriggerPhase::After,
             "start_round_move_all_from_card_in_rounds",
