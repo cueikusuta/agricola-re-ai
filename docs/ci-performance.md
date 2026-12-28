@@ -283,3 +283,10 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 1. フレークの本体は Browser UI E2E（約 47 分）。`node --test` や Playwright の待機を安定化するか、テストランナーのリトライを入れる。ラベル `ci:heavy` の PR と日次 cron でしか走らないため件数は少ないが 1 件の被害が大きい。
 2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / `ci:heavy` 付与で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
 3. 実失敗（rustfmt）は再実行しても直らない。attempt 1 のジョブ結論は `/actions/runs/{id}/attempts/1/jobs` で確認できるので、再実行前に確認する。
+
+## Card and player audits の重複削減（2026-12-28）
+
+- `card-audits.yml` の PR 実行から、Script test suites の full discovery に含まれる3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を、Script test suites のパス条件に該当する PR では実行しないようにした。
+- 条件判定は `dorny/paths-filter` で Script test suites と同じパス一覧を使用する。Script test suites が該当しない `src/**/*.rs` 単独変更などでは、従来どおり card-audits 側で3テストを実行するため検証範囲は落ちない。同期は `tests/test_card_audits_workflow.py` で固定。
+- ledger drift と sync_card_ledger の report-only 2ステップは PR では実行せず、nightly schedule（04:45 JST）と `workflow_dispatch` に移した。ブロッキング監査（player allowlist と card reachability）は PR に残す。
+- 直近の card-audits 成功 20 run ではジョブ平均 0.33 分で、3 unittest と report-only 2ステップを除く PR 実行は約 0.10〜0.12 分になる見込み。24h 140 分ベースでは約 55〜65% の削減余地に相当するが、マージ後の 24h 計測で確認する。

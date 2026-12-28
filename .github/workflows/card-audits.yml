@@ -14,6 +14,8 @@ on:
       - 'tests/test_card_status_drift.py'
       - 'data/bga-card-specs/**'
       - '.github/workflows/card-audits.yml'
+  schedule:
+    - cron: '45 19 * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,22 +32,45 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+      - name: Detect Script test suite trigger paths
+        id: script_suite
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            triggered:
+              - 'scripts/**'
+              - 'tests/**'
+              - 'tests_harness/*.rs'
+              - 'build.rs'
+              - 'Cargo.toml'
+              - '.github/workflows/**'
+              - 'src/cards/**'
+              - 'src/registry.rs'
+              - 'src/registry/**'
+              - 'data/**'
+              - 'docs/card-catalog-ae-*.csv'
       - name: Player fields must match the allowlist
-        run: |
-          python3 scripts/check_player_model_growth.py --strict
-          python3 -m unittest discover -s tests -p test_player_model_growth.py -v
+        run: python3 scripts/check_player_model_growth.py --strict
+      - name: Player model unit tests (covered by Script test suites when triggered)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
+        run: python3 -m unittest discover -s tests -p test_player_model_growth.py -v
       - name: Card reachability has no new duplicate definitions
-        run: |
-          python3 scripts/audit_card_reachability.py --check
-          python3 -m unittest discover -s tests -p test_card_reachability.py -v
-      - name: Card status drift unit tests
+        run: python3 scripts/audit_card_reachability.py --check
+      - name: Card reachability unit tests (covered by Script test suites when triggered)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
+        run: python3 -m unittest discover -s tests -p test_card_reachability.py -v
+      - name: Card status drift unit tests (covered by Script test suites when triggered)
+        if: ${{ steps.script_suite.outputs.triggered != 'true' }}
         run: python3 -m unittest discover -s tests -p test_card_status_drift.py -v
       # 台帳がコード証拠より遅れている枚数は報告のみ（既存PRを落とさない）。
       - name: Report ledger vs code-evidence drift (non-blocking)
+        if: ${{ github.event_name != 'pull_request' }}
         continue-on-error: true
         run: python3 scripts/card_status_drift.py --annotate --summary "$GITHUB_STEP_SUMMARY"
       # pre-merge 同期への移行を測るための report-only チェック（必須にしない）。
       - name: Report sync_card_ledger status (pre-merge tracking, non-blocking)
+        if: ${{ github.event_name != 'pull_request' }}
         run: |
           set +e
           python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-sync-check.txt" 2>&1
