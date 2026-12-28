@@ -14,7 +14,7 @@ use agricola_re_ai::cards::{
     PostPlayDestination,
 };
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, Space};
+use agricola_re_ai::model::{Good, RoundCard, Space};
 use harness::Scenario;
 
 const CARD: &str = "B048";
