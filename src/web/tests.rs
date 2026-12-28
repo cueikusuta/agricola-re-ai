@@ -13479,3 +13479,84 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+#[test]
+fn c146_web_placement_and_claim_round_trip() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+
+    let mut session = Session::new(Config {
+        players: 3,
+        seed: 146,
+        additional_action_space_enabled: false,
+    })
+    .unwrap();
+    // Fixture setup: C146 already in play, and the placement offer the engine
+    // raises on play injected directly so the Web view/answer path is isolated.
+    session.game.public.players[0]
+        .played_cards
+        .push("C146".into());
+    let pairs = vec![(Good::Wood, Good::Clay), (Good::Reed, Good::Stone)];
+    session.game.pending = Some(PendingDecision {
+        id: 6001,
+        player: 0,
+        kind: PendingKind::PlaceResourcePairsOnCard {
+            source_card: "C146".into(),
+            candidate_pairs: pairs.clone(),
+            count: 1,
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_place_pairs");
+    assert_eq!(view["count"], 1);
+    assert_eq!(
+        view["candidate_pairs"].as_array().map(Vec::len),
+        Some(pairs.len())
+    );
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "pair_indexes": [0]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [9]}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [1]}))
+        .unwrap();
+    let placed = session
+        .game
+        .public
+        .card_storage(0, "C146")
+        .map(|storage| storage.pairs.clone())
+        .unwrap_or_default();
+    assert_eq!(placed, vec![pairs[1]]);
+
+    // The retrieval offer shows the placed pair and pays it into the supply.
+    let stone_before = session.game.public.players[0].supply.stone;
+    session.game.pending = Some(PendingDecision {
+        id: 6002,
+        player: 0,
+        kind: PendingKind::ClaimPlacedResourcePair {
+            source_card: "C146".into(),
+            available_pairs: placed.clone(),
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_claim_pair");
+    assert_eq!(view["available_pairs"].as_array().map(Vec::len), Some(1));
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 5}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 0}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert!(owner.supply.stone > stone_before);
+}

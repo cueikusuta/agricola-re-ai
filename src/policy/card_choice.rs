@@ -1875,6 +1875,16 @@ fn card_priority(
                                 // or cattle), so a modest fixed value stands in
                                 // for the mixed good/animal payload.
                                 CardEffect::AfterWorkerTakeCardStackToken { .. } => 2,
+                                // C146 工房の助手: the placed pairs bank two
+                                // building resources each for later retrieval
+                                // (one pair per other player's renovation), so
+                                // value the bank modestly at placement time.
+                                CardEffect::OnPlayPlaceResourcePairsOnImprovements => {
+                                    horizon * 2
+                                }
+                                CardEffect::AfterOtherPlayerRenovationClaimPlacedPair => {
+                                    horizon * 4
+                                }
                             };
     }
     Some(value)
