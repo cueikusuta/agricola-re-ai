@@ -191,6 +191,10 @@ def find_valid_override(
     return None
 
 
+def parse_commit_parents(text: str) -> list[str]:
+    return re.findall(r"^parent ([0-9a-f]{40})$", text, re.MULTILINE)
+
+
 def _gh_json(*args: str) -> object:
     output = subprocess.check_output(["gh", *args], text=True)
     return json.loads(output)
@@ -328,15 +332,15 @@ def main(argv: list[str] | None = None) -> int:
                     f"{args.head_sha or 'missing'}"
                 )
         if args.verify_merge_checkout:
-            parents = subprocess.run(
-                ["git", "rev-parse", "HEAD^1", "HEAD^2"],
+            commit = subprocess.run(
+                ["git", "cat-file", "-p", "HEAD"],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
             )
-            values = parents.stdout.split() if parents.returncode == 0 else []
+            values = parse_commit_parents(commit.stdout) if commit.returncode == 0 else []
             if len(values) != 2 or values[0] != args.base_sha or values[1] != args.head_sha:
                 raise GateError(
                     "checked out merge tree parents do not match base/head sha: "

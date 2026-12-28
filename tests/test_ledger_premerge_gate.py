@@ -317,14 +317,26 @@ class MainModeTests(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
-    def test_dedicated_workflow_runs_for_all_prs_and_checks_out_head(self):
+    def test_dedicated_workflow_runs_for_all_prs_and_checks_out_merge_ref(self):
         text = (ROOT / ".github" / "workflows" / "ledger-premerge-gate.yml").read_text(encoding="utf-8")
         self.assertIn("  pull_request:", text)
         self.assertNotIn("paths:", text)
-        self.assertIn("ref: refs/pull/${{ github.event.pull_request.number }}/merge", text)
+        self.assertIn("issue_comment:", text)
+        self.assertIn("types: [created, edited, deleted]", text)
+        self.assertIn("ref: ${{ steps.identity.outputs.merge_ref }}", text)
+        self.assertIn("refs/pull/$PR_NUMBER/merge", text)
         self.assertIn("--verify-merge-checkout", text)
         self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
+
+    def test_parse_commit_parents_reads_shallow_commit_metadata(self):
+        commit = (
+            "tree " + "1" * 40 + "\n"
+            "parent " + BASE + "\n"
+            "parent " + HEAD + "\n"
+            "author a <a@b> 0 +0000\n"
+        )
+        self.assertEqual(module.parse_commit_parents(commit), [BASE, HEAD])
 
 
 if __name__ == "__main__":
