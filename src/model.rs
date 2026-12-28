@@ -3353,6 +3353,18 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        let after_bake_exchange = |decision: &crate::pending::PendingDecision| {
+            matches!(
+                &decision.kind,
+                crate::pending::PendingKind::AfterBakeBreadOptionalExchange { .. }
+            )
+        };
+        if (result.pending().is_some_and(after_bake_exchange)
+            || replayed.pending().is_some_and(after_bake_exchange))
+            && result.pending != replayed.pending
+        {
+            return Err("saved after-bake exchange differs from logged action replay".into());
+        }
         // A genuine Bake Bread grant may accept either physical or minor
         // typed allocations. Never allow saved data to substitute its source
         // or continuation, regardless of whether minor ovens are registered.
