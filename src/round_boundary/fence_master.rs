@@ -691,29 +691,46 @@ mod tests {
         .unwrap();
     }
 
-    /// Plays one ordinary round: the human seat takes `first`, then both seats
-    /// fill their remaining placements with permanent spaces. A round-opening
-    /// choice is kept live and declined, as an ordinary player may.
-    fn play_round(game: &mut Game, first: (crate::model::Space, Detail)) {
+    /// An unused space that cannot disturb the setup (`Lessons`, `House
+    /// Redevelopment` and `Fencing` are never filler targets).
+    fn filler(legal: &[crate::model::Space]) -> crate::model::Space {
         use crate::model::Space;
-        let mut human = Some(first);
-        let mut other = [Space::ClayPit, Space::ReedBank].into_iter();
+        [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::DayLaborer,
+            Space::GrainSeeds,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("a filler space is legal")
+    }
+
+    /// Plays one ordinary round. The human seat takes `want` when that space is
+    /// legal this round (round cards reveal some spaces only later), otherwise
+    /// both seats fill their placements with unused spaces. A round-opening
+    /// choice is kept live and declined, as an ordinary player may.
+    fn play_round(game: &mut Game, want: Option<(crate::model::Space, Detail)>) {
+        let mut want = want;
         let mut placements = 0;
         while placements < 4 {
             if game.pending().is_some() {
                 decline_opening(game);
                 continue;
             }
+            let legal = game.legal_spaces();
             let action = match game.public.active_player {
-                0 => match human.take() {
+                0 => match want.take().filter(|(space, _)| legal.contains(space)) {
                     Some((space, detail)) => crate::engine::Action { space, detail },
                     None => crate::engine::Action {
-                        space: Space::Forest,
+                        space: filler(&legal),
                         detail: Detail::None,
                     },
                 },
                 _ => crate::engine::Action {
-                    space: other.next().expect("two filler spaces per round"),
+                    space: filler(&legal),
                     detail: Detail::None,
                 },
             };
@@ -775,58 +792,51 @@ mod tests {
             player.supply.reed = 8;
             player.supply.food = 20;
         }
-        // Round 1: play the occupation through the ordinary Lessons action.
-        play_round(
-            &mut game,
-            (
-                Space::Lessons,
-                Detail::PlayOccupation {
+        // Ordinary actions only: the occupation through Lessons, wood -> clay
+        // -> stone through House Redevelopment (a stage-2 round card, so the
+        // driver waits until the space is revealed), then one ordinary pasture
+        // so the opening has several 3-segment layouts to choose from.
+        for round in 1u8..=13 {
+            let owner = &game.public.players[0];
+            let want = if !owner.played_cards.iter().any(|card| card == CARD) {
+                let detail = Detail::PlayOccupation {
                     card_id: CARD.to_owned(),
-                },
-            ),
-        );
-        assert!(game.public.players[0]
-            .played_cards
-            .iter()
-            .any(|card| card == CARD));
-        assert!(
-            game.public.players[0].fences.is_empty(),
-            "playing fences nothing"
-        );
-        // Rounds 2 and 3: wood -> clay -> stone through House Redevelopment.
-        for house in [House::Clay, House::Stone] {
-            play_round(
-                &mut game,
-                (
-                    Space::HouseRedevelopment,
-                    Detail::Renovate {
-                        bonus_improvement: None,
-                        instant_bake: 0,
-                        pastures: vec![],
-                    },
-                ),
-            );
-            assert_eq!(game.public.players[0].house, house);
-        }
-        // Round 4: one ordinary pasture, so the opening has several 3-segment
-        // layouts to choose from. The stone-house offer of this very round is
-        // declined first.
-        play_round(
-            &mut game,
-            (
-                Space::Fencing,
-                Detail::Fence {
+                };
+                Some((Space::Lessons, detail))
+            } else if owner.house == House::Wood || owner.house == House::Clay {
+                let detail = Detail::Renovate {
+                    bonus_improvement: None,
+                    instant_bake: 0,
+                    pastures: vec![],
+                };
+                Some((Space::HouseRedevelopment, detail))
+            } else if owner.fences.is_empty() {
+                let detail = Detail::Fence {
                     pastures: vec![vec![7]],
-                },
-            ),
-        );
-        let opening = game.pending().cloned().expect("round 5 opens with E088");
+                };
+                Some((Space::Fencing, detail))
+            } else {
+                None
+            };
+            let Some(want) = want else {
+                break;
+            };
+            assert_eq!(game.public.round, round, "one setup round per iteration");
+            play_round(&mut game, Some(want));
+        }
+        let owner = game.public.players[0].clone();
+        assert!(owner.played_cards.iter().any(|card| card == CARD));
+        assert_eq!(owner.house, House::Stone);
+        assert!(!owner.fences.is_empty(), "the ordinary pasture is fenced");
+        let opening = game
+            .pending()
+            .cloned()
+            .expect("the round after the ordinary pasture opens with E088");
         assert_eq!(opening.player, 0);
         let offer = crate::round_boundary::opening_offer(&opening).expect("E088 offer");
         let RoundBoundaryOfferKind::FenceMaster { options } = offer.kind else {
             panic!("E088 offer is a fence-master offer");
         };
-        let owner = game.public.players[0].clone();
         let (wood, fences) = *options
             .iter()
             .find(|(wood, fences)| layouts(&owner, *wood, *fences).len() > 1)
