@@ -13202,7 +13202,12 @@ fn a015_build_stable_web_offer_and_resolution() {
     game.public.players[0].supply.wood = 4;
 
     let transition = game
-        .apply_action_pausing(0, crate::engine::Action::PlaceWorker { space: Space::Forest })
+        .apply_action_pausing(
+            0,
+            crate::engine::Action::PlaceWorker {
+                space: Space::Forest,
+            },
+        )
         .unwrap();
     assert!(matches!(transition, crate::pending::Transition::Paused(_)));
 

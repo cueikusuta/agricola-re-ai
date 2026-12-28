@@ -6944,11 +6944,7 @@ impl Session {
             if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
                 return Err("現在の厩建設の選択ではありません。".into());
             }
-            let PendingKind::BuildStable {
-                valid_sites,
-                ..
-            } = &pending.kind
-            else {
+            let PendingKind::BuildStable { valid_sites, .. } = &pending.kind else {
                 return Err("現在の厩建設の選択ではありません。".into());
             };
             let site_index: Option<usize> = match input.get("build_stable_site") {
