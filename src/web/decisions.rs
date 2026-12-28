@@ -159,16 +159,15 @@ pub(super) fn e146_answer(
 ) -> Result<PendingResolution, String> {
     let wrong_offer = "現在の転売人の選択ではありません。";
     check_construction_id(input, id).map_err(|_| wrong_offer.to_string())?;
-    if !input.as_object().is_some_and(|fields| {
-        fields.len() == 2 && fields.contains_key("e146_accept")
-    }) {
+    if !input
+        .as_object()
+        .is_some_and(|fields| fields.len() == 2 && fields.contains_key("e146_accept"))
+    {
         return Err(wrong_offer.into());
     }
     e146_offer(pending, id).ok_or(wrong_offer)?;
     let confirmed = input["e146_accept"]
         .as_bool()
         .ok_or("印刷コストを得るか辞退してください。")?;
-    Ok(PendingResolution::AfterImprovementPrintedCostGain {
-        confirmed,
-    })
+    Ok(PendingResolution::AfterImprovementPrintedCostGain { confirmed })
 }

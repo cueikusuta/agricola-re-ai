@@ -137,8 +137,14 @@ fn e146_web_offer_accepts_and_declines_printed_cost() {
             .resolve_decision(&json!({"decision_id":id,"e146_accept":confirmed}))
             .unwrap();
         let gained = u32::from(confirmed) * 3;
-        assert_eq!(branch.game.public.players[0].supply.wood, supply.wood + gained);
-        assert_eq!(branch.game.public.players[0].supply.food, supply.food + gained);
+        assert_eq!(
+            branch.game.public.players[0].supply.wood,
+            supply.wood + gained
+        );
+        assert_eq!(
+            branch.game.public.players[0].supply.food,
+            supply.food + gained
+        );
         assert!(branch.game.pending().is_none());
     }
 }
