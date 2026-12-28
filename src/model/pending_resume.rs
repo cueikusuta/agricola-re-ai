@@ -113,7 +113,10 @@ impl Game {
             };
             resume.step = crate::pending::ChainStep::AfterCardPlay;
             resume.phase = crate::card_events::TriggerPhase::After;
-            resume.after = crate::pending::ChainPosition { card_index, effect_index };
+            resume.after = crate::pending::ChainPosition {
+                card_index,
+                effect_index,
+            };
             resume.space_applied = true;
             decision.id = self.next_decision_id;
             self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
@@ -4963,12 +4966,7 @@ impl Game {
                             num_players,
                         )
                         .map_err(|e| e.to_string())?;
-                        self.open_granted_on_play_bake(
-                            pending,
-                            owner,
-                            card_id,
-                            *trigger_space,
-                        )?;
+                        self.open_granted_on_play_bake(pending, owner, card_id, *trigger_space)?;
                         Ok(())
                     }
                 }
