@@ -490,9 +490,8 @@ mod live_tests {
             id: format!("E130_FILLER_{}_{}", kind as u8, index),
             kind,
             cost: match kind {
-                CardKind::Occupation => vec![],
+                CardKind::Occupation | CardKind::MultiType => vec![],
                 CardKind::MinorImprovement => vec![(Good::Wood, 1)],
-                CardKind::MultiType => vec![],
             },
             points: 0,
             effects: vec![],
