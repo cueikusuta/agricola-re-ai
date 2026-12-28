@@ -1,8 +1,8 @@
 name: debug-probe
 
 # TEMPORARY diagnostic workflow (removed before the PR is finished).
-# GitHub Actions job logs are currently unreadable from the sandbox, so the
-# test output is re-published as a check-run annotation instead.
+# GitHub Actions job logs are currently unreadable from the sandbox, so each
+# probe re-publishes the tail of its output as a check-run annotation.
 on:
   push:
     paths:
@@ -20,40 +20,56 @@ jobs:
           shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
       - name: Install nextest (prebuilt v0.9.151)
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      - name: Probe E069/E070 integration tests
+      - name: Probe E069 integration tests (bundle 0)
         shell: bash
         env:
           RUST_BACKTRACE: '1'
         run: |
           set +e
-          cargo nextest run --cargo-profile ci-test --locked --no-capture \
-            --test e069_melon_patch --test e070_crop_rotation_field \
+          cargo nextest run --cargo-profile ci-test --locked --test tests_bundle_0 \
+            -E 'test(e069)' --status-level fail --final-status-level fail \
             > /tmp/probe.txt 2>&1
           echo "probe-exit=$?" | tee -a /tmp/probe.txt
-          python3 - /tmp/probe.txt <<'PY'
+          python3 - /tmp/probe.txt e069-probe <<'PY'
           import sys
-          text = open(sys.argv[1], errors="replace").read()
-          # GitHub caps one annotation at ~64KB and encodes newlines as %0A.
-          text = text[-40000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print("::error title=integration-probe::" + text)
+          text = open(sys.argv[1], errors="replace").read()[-40000:]
+          text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print(f"::error title={sys.argv[2]}::" + text)
           PY
-      - name: Probe benchmark smoke with cards
+      - name: Probe M10 runtime registry parity
+        shell: bash
+        run: |
+          set +e
+          cargo run --locked --quiet --bin card_pool_report > /tmp/report.json 2>/tmp/report.err
+          echo "report-exit=$?" | tee -a /tmp/report.err
+          python3 scripts/card_impl_diff.py --check-runtime-report /tmp/report.json >> /tmp/report.err 2>&1
+          echo "parity-exit=$?" | tee -a /tmp/report.err
+          python3 - /tmp/report.err parity-probe <<'PY'
+          import sys
+          text = open(sys.argv[1], errors="replace").read()[-20000:]
+          text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print(f"::error title={sys.argv[2]}::" + text)
+          PY
+      - name: Probe seeded benchmarks in debug
         shell: bash
         env:
           RUST_BACKTRACE: '1'
         run: |
           set +e
-          cargo run --locked --quiet -- --benchmark 3 --seed 7100 > /tmp/bench.txt 2>&1
-          echo "bench-exit=$?" | tee -a /tmp/bench.txt
-          cargo run --locked --quiet -- --benchmark-cards 2 --seed 901 >> /tmp/bench.txt 2>&1
-          echo "bench-cards-exit=$?" | tee -a /tmp/bench.txt
-          python3 - /tmp/bench.txt <<'PY'
+          : > /tmp/bench.txt
+          for args in "--benchmark 1 --seed 7100" "--benchmark-cards 1 --seed 901" "--batch 2 --seed 4200"; do
+            echo "=== $args" >> /tmp/bench.txt
+            cargo run --locked --quiet --bin agricola-re-ai -- $args >> /tmp/bench.txt 2>&1
+            echo "exit=$?" >> /tmp/bench.txt
+          done
+          python3 - /tmp/bench.txt benchmark-probe <<'PY'
           import sys
-          text = open(sys.argv[1], errors="replace").read()
-          text = text[-20000:].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          print("::error title=benchmark-probe::" + text)
+          text = open(sys.argv[1], errors="replace").read()[-20000:]
+          text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          print(f"::error title={sys.argv[2]}::" + text)
           PY
