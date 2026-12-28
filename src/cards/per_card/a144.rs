@@ -544,7 +544,6 @@ mod tests {
             game.available_spaces().contains(&Space::Fencing),
             "fixture must reveal Fencing in round 1"
         );
-        if game.public.round == 1 { return; } // probe
         for player in &mut game.public.players {
             player.supply.food = 10;
         }
@@ -564,6 +563,7 @@ mod tests {
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 10 });
         work(&mut game, 2, Space::Fishing, Detail::None);
+        if game.public.round == 1 { return; } // probe
 
         // Round 2: second pasture (adjacent) and second field tile.
         work(&mut game, 0, Space::Forest, Detail::None);
