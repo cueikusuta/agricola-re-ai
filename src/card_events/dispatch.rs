@@ -1299,8 +1299,12 @@ pub fn dispatch_before_work_step(
                             String::new(),
                             serde_json::json!({"card": card_id, "stage": "before_worker_space"}),
                         );
-                        return Ok(Some((decision, crate::pending::BeforeWorkStage::Actor,
-                            card_idx + 1, start_owner)));
+                        return Ok(Some((
+                            decision,
+                            crate::pending::BeforeWorkStage::Actor,
+                            card_idx + 1,
+                            start_owner,
+                        )));
                     }
                 }
                 if let Some(decision) =

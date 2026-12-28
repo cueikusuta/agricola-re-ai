@@ -3025,10 +3025,13 @@ fn c016_fences(pending: &PendingDecision, player: usize) -> bool {
 }
 
 fn c016_view(game: &Game, id: u64, cancellable: bool) -> Value {
-    let source_card = game.pending().and_then(|pending| match &pending.kind {
-        PendingKind::GrantedAction { source_card, .. } => Some(source_card.as_str()),
-        _ => None,
-    }).unwrap_or("C016");
+    let source_card = game
+        .pending()
+        .and_then(|pending| match &pending.kind {
+            PendingKind::GrantedAction { source_card, .. } => Some(source_card.as_str()),
+            _ => None,
+        })
+        .unwrap_or("C016");
     json!({"type":"c016_fences", "player":0, "source_card":source_card, "decision_id":id,
         "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
 }
