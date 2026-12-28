@@ -3255,13 +3255,16 @@ impl Game {
                                 Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
                             )
                     );
-                    let d138_grain_receipt = confirmed
+                    let optional_grain_receipt = confirmed
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::Custom { source_card, payload }
-                                if source_card == "D138"
+                                if (source_card == "D138"
                                     && payload.get("action").and_then(|v| v.as_str())
-                                        == Some("animal_space_leave_one")
+                                        == Some("animal_space_leave_one"))
+                                    || (source_card == "C102"
+                                        && payload.get("action").and_then(|v| v.as_str())
+                                            == Some("space_return_or_place_exchange"))
                         );
                     let grain_before = self.public.players[beneficiary].supply.grain;
                     let player_count = self.public.players.len();
@@ -3281,7 +3284,7 @@ impl Game {
                         confirmed,
                         payload,
                     )?;
-                    if d138_grain_receipt {
+                    if optional_grain_receipt {
                         let grain = self.public.players[beneficiary]
                             .supply
                             .grain
