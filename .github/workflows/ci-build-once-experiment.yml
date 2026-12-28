@@ -88,4 +88,4 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo nextest run --archive-file nextest-integration-archive.tar.zst --workspace-remap "$GITHUB_WORKSPACE" --partition hash:${{ matrix.shard }}/2
+          cargo nextest run --archive-file nextest-integration-archive.tar.zst --partition hash:${{ matrix.shard }}/2
