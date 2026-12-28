@@ -103,7 +103,7 @@ mod tests {
         CardRequirement, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Pasture, RoundCard, Space, Tile};
+    use crate::model::{Config, Game, Good, Pasture, Space, Tile};
 
     const ID: &str = "A144";
     const LEDGER: &str = include_str!(concat!(
@@ -284,18 +284,16 @@ mod tests {
     }
 
     /// Build a 3-player default-pool game where seat 0 holds A144 plus a
-    /// full 7-occupation / 7-minor hand and starts first.
-    fn game_with_a144_in_hand() -> (Game, Config, Vec<Vec<String>>) {
+    /// full 7-occupation / 7-minor hand and starts first. When
+    /// `fencing_first` is set, the seed is searched with the very same
+    /// constructor the fixture uses, so the found seed provably reveals
+    /// the Fencing round space in round 1 of the fixture game.
+    fn game_with_a144_in_hand(fencing_first: bool) -> (Game, Config, Vec<Vec<String>>) {
         let set = card_set_for_game(3, true);
         assert!(
             set.definition(ID).is_some(),
             "A144 must be registered in the default 3-player deal pool"
         );
-        let config = Config {
-            players: 3,
-            seed: 144,
-            ..Config::default()
-        };
         let mut hands = vec![Vec::new(); 3];
         hands[0].push(ID.to_owned());
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -316,6 +314,33 @@ mod tests {
                 );
             }
         }
+        let seed = if fencing_first {
+            (0..64)
+                .find(|&seed| {
+                    let config = Config {
+                        players: 3,
+                        seed,
+                        ..Config::default()
+                    };
+                    Game::with_cards_and_hands_with_start_player(
+                        config,
+                        set.clone(),
+                        hands.clone(),
+                        0,
+                    )
+                    .expect("seed-search construction")
+                    .available_spaces()
+                    .contains(&Space::Fencing)
+                })
+                .expect("a round-one Fencing seed")
+        } else {
+            144
+        };
+        let config = Config {
+            players: 3,
+            seed,
+            ..Config::default()
+        };
         let game = Game::with_cards_and_hands_with_start_player(
             config.clone(),
             set,
@@ -351,26 +376,6 @@ mod tests {
             );
     }
 
-    /// Swap the round-1 reveal with the Fencing card in the hidden deck so
-    /// the Fencing space is available in round 1 regardless of the shuffled
-    /// deck (permutation-preserving, the A096 fixture pattern).
-    fn reveal_fencing_in_round_one(game: &mut Game) {
-        if game.public.revealed.contains(&RoundCard::Fencing) {
-            return;
-        }
-        let Some(pos) = game
-            .hidden_round_deck
-            .iter()
-            .position(|card| *card == RoundCard::Fencing)
-        else {
-            return;
-        };
-        if let Some(first) = game.public.revealed.first_mut() {
-            game.hidden_round_deck[pos] = *first;
-            *first = RoundCard::Fencing;
-        }
-    }
-
     fn push_pasture(game: &mut Game, seat: usize, id: u8, cell: usize) {
         game.public.players[seat].pastures.push(Pasture {
             id,
@@ -391,7 +396,7 @@ mod tests {
 
     #[test]
     fn a144_play_places_the_pool_on_the_card_from_the_general_supply() {
-        let (mut game, _config, _hands) = game_with_a144_in_hand();
+        let (mut game, _config, _hands) = game_with_a144_in_hand(false);
         assert_eq!(game.public.active_player, 0);
         let owner_before = game.public.players[0].supply.clone();
         game.apply(Action {
@@ -427,7 +432,7 @@ mod tests {
 
     #[test]
     fn a144_settle_pays_each_pool_on_its_own_milestone_crossing() {
-        let (mut game, _config, _hands) = game_with_a144_in_hand();
+        let (mut game, _config, _hands) = game_with_a144_in_hand(false);
         put_a144_in_play_with_pool(&mut game, 0);
 
         // Contract case A144-claim: seat 1 crosses to 3 pastures after the
@@ -470,7 +475,7 @@ mod tests {
 
     #[test]
     fn a144_settle_is_not_retroactive_and_the_owner_may_claim_after_play() {
-        let (mut game, _config, _hands) = game_with_a144_in_hand();
+        let (mut game, _config, _hands) = game_with_a144_in_hand(false);
         // Seat 1 already stands at both thresholds when the card is played
         // (contract case A144-not-retroactive): further growth past the
         // thresholds must never pay out for those milestones.
@@ -502,7 +507,7 @@ mod tests {
 
     #[test]
     fn a144_first_crossing_in_seat_order_wins_a_simultaneous_crossing() {
-        let (mut game, _config, _hands) = game_with_a144_in_hand();
+        let (mut game, _config, _hands) = game_with_a144_in_hand(false);
         put_a144_in_play_with_pool(&mut game, 0);
         // Both seats cross between the same pair of snapshots (a round-start
         // effect reaching several farms at once): the deterministic seat
@@ -523,12 +528,11 @@ mod tests {
 
     #[test]
     fn a144_reaches_both_milestones_through_real_worker_actions() {
-        let (mut game, _config, _hands) = game_with_a144_in_hand();
+        let (mut game, _config, _hands) = game_with_a144_in_hand(true);
         for player in &mut game.public.players {
             player.supply.food = 10;
         }
         game.public.players[1].supply.wood = 30;
-        reveal_fencing_in_round_one(&mut game);
         let work = |game: &mut Game, seat: usize, space: Space, detail: Detail| {
             assert_eq!(game.public.active_player, seat, "turn order before {space:?}");
             game.apply(Action { space, detail })
