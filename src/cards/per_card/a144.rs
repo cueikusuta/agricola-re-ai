@@ -99,8 +99,8 @@ mod tests {
     use super::card_definition;
     use crate::a144_milestone::{settle, snapshot};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, default_registry, CardEffect, CardKind,
-        CardRequirement, PostPlayDestination,
+        all_per_card_definitions, card_set_for_game, default_registry, CardDefinition, CardEffect,
+        CardKind, CardRequirement, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Pasture, Space, Tile};
@@ -283,36 +283,47 @@ mod tests {
         (reed, clay)
     }
 
-    /// Build a 3-player default-pool game where seat 0 holds A144 plus a
-    /// full 7-occupation / 7-minor hand and starts first. When
+    /// Build a 3-player game where seat 0 holds A144 plus a full
+    /// 7-occupation / 7-minor hand and starts first. The set is padded with
+    /// inert cards (the D155 fixture pattern) so no filler card's triggers
+    /// can open a pending decision mid-game; default-pool registration is
+    /// covered separately by the collection test above. When
     /// `fencing_first` is set, the seed is searched with the very same
     /// constructor the fixture uses, so the found seed provably reveals
     /// the Fencing round space in round 1 of the fixture game.
     fn game_with_a144_in_hand(fencing_first: bool) -> (Game, Config, Vec<Vec<String>>) {
-        let set = card_set_for_game(3, true);
-        assert!(
-            set.definition(ID).is_some(),
-            "A144 must be registered in the default 3-player deal pool"
-        );
+        let mut definitions = vec![card_definition()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for i in 0..28 {
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: format!("PAD_{kind:?}_{i}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+            }
+        }
+        let set = CardSet { definitions };
+        let mut occupation_pads = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != ID)
+            .map(|card| card.id.clone());
+        let mut minor_pads = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone());
         let mut hands = vec![Vec::new(); 3];
         hands[0].push(ID.to_owned());
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut available = set
-                .definitions
-                .iter()
-                .filter(|card| card.kind == kind && card.id != ID);
-            for hand in &mut hands {
-                let count = hand
-                    .iter()
-                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
-                    .count();
-                hand.extend(
-                    available
-                        .by_ref()
-                        .take(7 - count)
-                        .map(|card| card.id.clone()),
-                );
-            }
+        hands[0].extend(occupation_pads.by_ref().take(6));
+        hands[0].extend(minor_pads.by_ref().take(7));
+        for hand in &mut hands[1..] {
+            hand.extend(occupation_pads.by_ref().take(7));
+            hand.extend(minor_pads.by_ref().take(7));
         }
         let seed = if fencing_first {
             (0..64)
@@ -558,7 +569,6 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.players[1].pastures.len(), 2);
         assert_eq!(pool_of(&game, 0), (3, 4), "no claim before a threshold is reached");
-        if game.public.round == 2 { return; } // probe
 
         // Round 3: the third pasture crosses 3 pastures mid-action and the
         // settle hook pays the reed pool to seat 1 (not the owner).
