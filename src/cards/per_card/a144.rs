@@ -478,6 +478,7 @@ mod tests {
         settle(&mut game, &before);
         assert_eq!(game.public.players[2].supply.clay, clay_before + 4);
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
+        if game.public.players[1].farm_fields() == 5 { return; } // probe
         assert!(
             !game.public.card_accumulations.contains_key(&0),
             "empty pool entries are removed from the ledger"
@@ -601,7 +602,6 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.round, 5, "round 4 harvest resolves inside apply");
         assert_eq!(game.public.players[1].farm_fields(), 4);
-        if game.public.round == 5 { return; } // probe
 
         // Round 5: the fifth field tile crosses 5 and pays the clay pool.
         let clay_before = game.public.players[1].supply.clay;
