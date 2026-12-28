@@ -248,36 +248,38 @@ fn c140_web_session(with_c140: bool) -> Session {
         seed: 1,
         additional_action_space_enabled: false,
     };
-    let mut session = Session::new(config).unwrap();
-    session.game.public.active_player = 0;
-    session.game.public.work_quota[0] = 2;
+    // Session::new builds a cardless game; C140 needs a real card set so
+    // the played-area partition validates (same pattern as c042_web_session).
+    let mut game = Game::with_cards(config.clone(), crate::cards::card_set_for_game(3, true))
+        .unwrap();
+    game.public.active_player = 0;
+    game.public.work_quota[0] = 2;
     // Move (do not duplicate) the fireplace and C140 into player 0's zones
     // so the card/improvement partitions stay valid.
-    if let Some(position) = session
-        .game
+    if let Some(position) = game
         .public
         .improvement_market
         .iter()
         .position(|&improvement| improvement == crate::model::Improvement::Fireplace2)
     {
-        session.game.public.improvement_market.remove(position);
+        game.public.improvement_market.remove(position);
     }
     if with_c140 {
-        session.game.cards.undealt.retain(|id| id != "C140");
-        for hand in &mut session.game.cards.hands {
+        game.cards.undealt.retain(|id| id != "C140");
+        for hand in &mut game.cards.hands {
             hand.retain(|id| id != "C140");
         }
-        for zone in session.game.cards.discarded.values_mut() {
+        for zone in game.cards.discarded.values_mut() {
             zone.retain(|id| id != "C140");
         }
-        for other in &mut session.game.public.players {
+        for other in &mut game.public.players {
             other.played_cards.retain(|id| id != "C140");
             other
                 .improvements
                 .retain(|improvement| *improvement != crate::model::Improvement::Fireplace2);
         }
     }
-    let player = &mut session.game.public.players[0];
+    let player = &mut game.public.players[0];
     player
         .improvements
         .push(crate::model::Improvement::Fireplace2);
@@ -285,42 +287,9 @@ fn c140_web_session(with_c140: bool) -> Session {
     if with_c140 {
         player.played_cards.push("C140".into());
     }
-    {
-        let mut counts = std::collections::BTreeMap::<String, u32>::new();
-        for id in &session.game.cards.undealt {
-            *counts.entry(id.clone()).or_insert(0) += 1;
-        }
-        for id in session.game.cards.hands.iter().flatten() {
-            *counts.entry(id.clone()).or_insert(0) += 1;
-        }
-        for id in session
-            .game
-            .public
-            .players
-            .iter()
-            .flat_map(|player| player.played_cards.iter())
-        {
-            *counts.entry(id.clone()).or_insert(0) += 1;
-        }
-        for id in session.game.cards.discarded.values().flatten() {
-            *counts.entry(id.clone()).or_insert(0) += 1;
-        }
-        let mut problems: Vec<String> = counts
-            .iter()
-            .filter(|(id, count)| **count != 1 || session.game.card_set.definition(id).is_none())
-            .map(|(id, count)| format!("{id}x{count}"))
-            .collect();
-        for definition in &session.game.card_set.definitions {
-            if !counts.contains_key(&definition.id) {
-                problems.push(format!("missing:{}", definition.id));
-            }
-        }
-        assert!(
-            problems.is_empty(),
-            "C140 fixture partition invalid: {problems:?}; validate={:?}",
-            session.game.validate()
-        );
-    }
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
     session
 }
 
@@ -343,12 +312,7 @@ fn c140_web_meeting_place_substitute_bakes_and_decline_does_not() {
         };
         session
             .play(&json!({"space": Space::MeetingPlace, "detail": detail}))
-            .unwrap_or_else(|err| {
-                panic!(
-                    "MeetingPlace play accepted={accepted} detail={detail} err={err} validate={:?}",
-                    session.game.validate()
-                )
-            });
+            .unwrap();
         let player = &session.game.public.players[0];
         if accepted {
             assert_eq!(player.supply.grain, 0);
