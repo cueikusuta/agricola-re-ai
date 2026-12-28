@@ -109,10 +109,11 @@ struct ParsedReceipt {
 /// refused outright instead of silently falling back to a default build.
 fn parse_receipt(key: &str) -> Option<ParsedReceipt> {
     if let Ok(receipt) = serde_json::from_str::<Receipt>(key) {
+        let layout = Layout::from_detail(&receipt.fence)?;
         return Some(ParsedReceipt {
             wood: receipt.wood,
             fences: receipt.fences,
-            layout: Some(Layout::from_detail(&receipt.fence)?),
+            layout: Some(layout),
         });
     }
     let (wood, fences) = key.split_once(':')?;
@@ -184,12 +185,13 @@ pub(super) fn resolve(
             return Ok(());
         }
         RoundBoundaryResolution::BuildFences { wood, detail } => {
-            let layout = match &detail {
-                Some(detail) => {
-                    Some(Layout::from_detail(detail).ok_or("E088 requires a Build Fences layout")?)
-                }
-                None => None,
-            };
+            let layout = detail
+                .as_ref()
+                .map(|detail| {
+                    Layout::from_detail(detail)
+                        .ok_or_else(|| "E088 requires a Build Fences layout".to_string())
+                })
+                .transpose()?;
             (wood, layout)
         }
         _ => return Err("invalid E088 answer".into()),
@@ -230,12 +232,11 @@ pub(crate) fn consume(player: &mut Player, round: u8, options: &[(u32, u32)]) ->
     if tier_fences(options, receipt.wood) != Some(receipt.fences) {
         return false;
     }
-    let layout = match receipt.layout {
-        Some(layout) => layout,
-        None => match first_layout(player, receipt.wood, receipt.fences) {
-            Some(layout) => layout,
-            None => return false,
-        },
+    let Some(layout) = receipt
+        .layout
+        .or_else(|| first_layout(player, receipt.wood, receipt.fences))
+    else {
+        return false;
     };
     match apply(player, receipt.wood, receipt.fences, &layout) {
         Ok(next) => {
@@ -458,7 +459,6 @@ fn split_allocation(player: &Player, regions: &[Vec<usize>]) -> Option<Vec<Pastu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Pasture;
 
     const CARD: &str = "E088";
     const TIERS: [(u32, u32); 2] = [(2, 3), (3, 4)];
@@ -824,7 +824,7 @@ mod tests {
         let opening = game.pending().cloned().expect("round 5 opens with E088");
         assert_eq!(opening.player, 0);
         let offer = crate::round_boundary::opening_offer(&opening).expect("E088 offer");
-        let RoundBoundaryOfferKind::FenceMaster { options } = offer.kind.clone() else {
+        let RoundBoundaryOfferKind::FenceMaster { options } = offer.kind else {
             panic!("E088 offer is a fence-master offer");
         };
         let owner = game.public.players[0].clone();
