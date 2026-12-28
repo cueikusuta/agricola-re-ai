@@ -800,6 +800,7 @@ impl HarvestWork {
                             || crate::cards::per_card_generated::c080::web_sequence_pending(
                                 &projected, p,
                             )
+                            || generic_spend_resource_pending(p)
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -1366,12 +1367,7 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_c080_sequence(choice, space);
     }
-    if game.pending().is_some_and(|pending| {
-        let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
-            return false;
-        };
-        *source_card != "C080"
-    }) {
+    if game.pending().is_some_and(generic_spend_resource_pending) {
         return game.preview_resume_spend_resource(choice, space);
     }
     if game.pending().is_some_and(is_renovation_work_choice) {
@@ -2126,6 +2122,19 @@ fn before_worker_gain_or_exchange_answer(
             "choice": choice,
         }),
     })
+}
+
+/// Generic (non-C080) `SpendResource` pendings of the human player use the
+/// shared `spend_resource` view/answer below. C080 keeps its dedicated
+/// `c080_purchase` sequence (`c080::web_sequence_pending`).
+fn generic_spend_resource_pending(pending: &crate::pending::PendingDecision) -> bool {
+    if pending.player != 0 {
+        return false;
+    }
+    let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
+        return false;
+    };
+    *source_card != "C080"
 }
 
 /// Shared `spend_resource` view for the direct and staged
@@ -6136,15 +6145,7 @@ impl Session {
             });
             return Ok(());
         }
-        if projection.pending().is_some_and(|pending| {
-            if pending.player != 0 {
-                return false;
-            }
-            let PendingKind::SpendResource { source_card, .. } = &pending.kind else {
-                return false;
-            };
-            *source_card != "C080"
-        }) {
+        if projection.pending().is_some_and(generic_spend_resource_pending) {
             let mut staged = self.game.clone();
             let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
                 return Err("spend-resource choice could not be reproduced".into());
