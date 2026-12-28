@@ -112,17 +112,53 @@ class NightlyFallbackTests(unittest.TestCase):
             ("workflow_dispatch", "schedule"),
             fallback.EVENT_FILTERS.get("web-e2e.yml"),
         )
-        with mock.patch.object(
-            fallback.subprocess,
-            "run",
-            return_value=mock.Mock(stdout=json.dumps([
-                {"databaseId": 1, "createdAt": "2026-12-28T07:05:00Z", "status": "completed", "conclusion": "success", "event": "push"},
-                {"databaseId": 2, "createdAt": "2026-12-27T07:00:00Z", "status": "completed", "conclusion": "success", "event": "workflow_dispatch"},
-                {"databaseId": 3, "createdAt": "2026-12-26T07:00:00Z", "status": "completed", "conclusion": "success", "event": "schedule"},
-            ])),
-        ):
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(command)
+            event = command[command.index("--event") + 1] if "--event" in command else "push"
+            rows = {
+                "workflow_dispatch": [
+                    {"databaseId": 2, "createdAt": "2026-12-27T07:00:00Z", "status": "completed", "conclusion": "success", "event": "workflow_dispatch"},
+                ],
+                "schedule": [
+                    {"databaseId": 3, "createdAt": "2026-12-26T07:00:00Z", "status": "completed", "conclusion": "success", "event": "schedule"},
+                ],
+            }.get(event, [])
+            return mock.Mock(stdout=json.dumps(rows))
+
+        with mock.patch.object(fallback.subprocess, "run", side_effect=fake_run):
             runs = fallback.latest_runs("o/r", "ledger-daily-check.yml")
-            self.assertEqual([2, 3], [run["databaseId"] for run in runs])
+        self.assertEqual([2, 3], [run["databaseId"] for run in runs])
+        self.assertEqual(
+            {"workflow_dispatch", "schedule"},
+            {c[c.index("--event") + 1] for c in calls},
+        )
+
+    def test_more_than_twenty_push_runs_still_finds_the_old_dispatch(self):
+        def fake_run(command, **kwargs):
+            event = command[command.index("--event") + 1]
+            if event == "workflow_dispatch":
+                return mock.Mock(stdout=json.dumps([
+                    {"databaseId": 9, "createdAt": "2026-12-27T07:00:00Z", "status": "completed", "conclusion": "success", "event": "workflow_dispatch"},
+                ]))
+            return mock.Mock(stdout=json.dumps([]))
+
+        with mock.patch.object(fallback.subprocess, "run", side_effect=fake_run):
+            runs = fallback.latest_runs("o/r", "web-e2e.yml")
+        self.assertEqual([9], [run["databaseId"] for run in runs])
+
+    def test_active_main_run_blocks_a_second_dispatch(self):
+        active = mock.Mock(stdout=json.dumps([
+            {"databaseId": 4, "createdAt": "2026-12-28T07:00:00Z", "status": "in_progress", "conclusion": None, "event": "push"},
+        ]))
+        done = mock.Mock(stdout=json.dumps([
+            {"databaseId": 4, "createdAt": "2026-12-28T07:00:00Z", "status": "completed", "conclusion": "success", "event": "push"},
+        ]))
+        with mock.patch.object(fallback.subprocess, "run", return_value=active):
+            self.assertTrue(fallback.has_active_run("o/r", "web-e2e.yml"))
+        with mock.patch.object(fallback.subprocess, "run", return_value=done):
+            self.assertFalse(fallback.has_active_run("o/r", "web-e2e.yml"))
 
     def test_dispatcher_targets_both_heavy_gates(self):
         self.assertEqual(
