@@ -2,13 +2,7 @@
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 //
-// Printed text (source of truth: data/bga-card-base-ledger.csv row B137
-// `card_text`): このカードの上に、野菜1、猪1、石材1、牛1を置く。ラウンド
-// スペース8から11のアクションスペースカードを使うたびに、カードに置いた
-// 対応する品物を得る。
-// ("Place 1 vegetable, 1 wild boar, 1 stone and 1 cattle on this card. Each
-// time you use one of the action-space cards of round spaces 8 to 11, take
-// the corresponding item from this card.")
+// See data/bga-card-base-ledger.csv row B137 for the printed wording.
 //
 // Identity (ledger row; data/bga-card-specs/B137.json): occupation, no printed
 // cost, no prerequisite, 0 printed points, played area. The ledger records
@@ -438,6 +432,33 @@ mod tests {
         assert!(!tokens.contains(&CardStackToken::Animal(Animal::Boar)));
     }
 
+    // Direct start_round calls leave no replay event. Finish each round with
+    // recorded placements instead. The probe turn already used Day Laborer,
+    // Fishing and Reed Bank, so keep those last in the filler order.
+    fn play_until_round(game: &mut Game, target: u8) {
+        while game.public.round < target {
+            let round = game.public.round;
+            for space in [
+                Space::Forest,
+                Space::ClayPit,
+                Space::GrainSeeds,
+                Space::ReedBank,
+                Space::Fishing,
+                Space::DayLaborer,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .expect("record a filler placement");
+                if game.public.round != round {
+                    break;
+                }
+            }
+            assert_eq!(game.public.round, round + 1);
+        }
+    }
+
     #[test]
     fn b137_real_trigger_order_resume_and_save_replay_consume_the_token() {
         let mut game = game_with_b137(0);
@@ -447,7 +468,7 @@ mod tests {
         // Round 3: earn food with Day Laborer, then play the order probe
         // through Lessons and pay its 1-food occupation fee. Other seats take
         // their own spaces so the turn order comes back to seat 0.
-        advance_to(&mut game, 3);
+        play_until_round(&mut game, 3);
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
@@ -478,7 +499,7 @@ mod tests {
 
         // Round 11 has the Vegetable Seeds card (round spaces 8-11) face up, so
         // B137 and the probe both trigger in the After phase.
-        advance_to(&mut game, 11);
+        play_until_round(&mut game, 11);
         let vegetables_before = supply(&game.public.players[0], Good::Vegetable);
         let wood_before = supply(&game.public.players[0], Good::Wood);
         let transition = game
