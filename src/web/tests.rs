@@ -13481,153 +13481,6 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 }
 
 #[test]
-fn c146_web_placement_and_claim_round_trip() {
-    use crate::pending::{Continuation, PendingDecision, PendingKind};
-
-    let mut session = Session::new(Config {
-        players: 3,
-        seed: 146,
-        additional_action_space_enabled: false,
-    })
-    .unwrap();
-    // Fixture setup: C146 already in play, and the placement offer the engine
-    // raises on play injected directly so the Web view/answer path is isolated.
-    session.game.public.players[0]
-        .played_cards
-        .push("C146".into());
-    let pairs = vec![(Good::Wood, Good::Clay), (Good::Reed, Good::Stone)];
-    session.game.pending = Some(PendingDecision {
-        id: 6001,
-        player: 0,
-        kind: PendingKind::PlaceResourcePairsOnCard {
-            source_card: "C146".into(),
-            candidate_pairs: pairs.clone(),
-            count: 1,
-        },
-        state_hash_before: session.game.state_hash(),
-        context: json!({}),
-        continuation: Continuation::None,
-    });
-
-    let view = session.view()["decision"].clone();
-    assert_eq!(view["type"], "c146_place_pairs");
-    assert_eq!(view["count"], 1);
-    assert_eq!(
-        view["candidate_pairs"].as_array().map(Vec::len),
-        Some(pairs.len())
-    );
-    let id = view["decision_id"].as_u64().unwrap();
-    assert!(session
-        .resolve_decision(&json!({"decision_id": id + 1, "pair_indexes": [0]}))
-        .is_err());
-    assert!(session
-        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [9]}))
-        .is_err());
-    session
-        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [1]}))
-        .unwrap();
-    let placed = session
-        .game
-        .public
-        .card_storage(0, "C146")
-        .map(|storage| storage.pairs.clone())
-        .unwrap_or_default();
-    assert_eq!(placed, vec![pairs[1]]);
-
-    // The retrieval offer shows the placed pair and pays it into the supply.
-    let stone_before = session.game.public.players[0].supply.stone;
-    session.game.pending = Some(PendingDecision {
-        id: 6002,
-        player: 0,
-        kind: PendingKind::ClaimPlacedResourcePair {
-            source_card: "C146".into(),
-            available_pairs: placed.clone(),
-        },
-        state_hash_before: session.game.state_hash(),
-        context: json!({}),
-        continuation: Continuation::None,
-    });
-    let view = session.view()["decision"].clone();
-    assert_eq!(view["type"], "c146_claim_pair");
-    assert_eq!(view["available_pairs"].as_array().map(Vec::len), Some(1));
-    let id = view["decision_id"].as_u64().unwrap();
-    assert!(session
-        .resolve_decision(&json!({"decision_id": id, "pair_index": 5}))
-        .is_err());
-    session
-        .resolve_decision(&json!({"decision_id": id, "pair_index": 0}))
-        .unwrap();
-    let owner = &session.game.public.players[0];
-    assert!(owner.supply.stone > stone_before);
-}
-
-#[test]
-fn b137_web_owner_answers_the_animal_placement() {
-    use crate::pending::{Continuation, PendingDecision, PendingKind};
-
-    fn session_with_boar() -> Session {
-        let mut session = Session::new(Config {
-            players: 3,
-            seed: 137,
-            additional_action_space_enabled: false,
-        })
-        .unwrap();
-        session.game.public.players[0].played_cards.push("B137".into());
-        session.game.pending = Some(PendingDecision {
-            id: 7001,
-            player: 0,
-            kind: PendingKind::ChooseAnimalPlacement {
-                source_card: "B137".into(),
-                animal: Animal::Boar,
-                amount: 1,
-            },
-            state_hash_before: session.game.state_hash(),
-            context: json!({}),
-            continuation: Continuation::None,
-        });
-        session
-    }
-
-    // Offered through the ordinary animal-placement view, labelled with B137.
-    let session = session_with_boar();
-    let view = session.view()["decision"].clone();
-    assert_eq!(view["type"], "c147_animal_placement");
-    assert_eq!(view["source_card"], "B137");
-    assert_eq!(view["animal"], "boar");
-    let id = view["decision_id"].as_u64().unwrap();
-    let options = view["options"].as_array().cloned().unwrap_or_default();
-    assert!(!options.is_empty(), "the owner gets placement options");
-
-    // The paused state survives the save/restore round trip the client uses.
-    let saved = session.export_save().unwrap();
-    let mut restored = session.clone();
-    restored.import_save(&saved).unwrap();
-    assert_eq!(restored.view()["decision"], view);
-
-    // Another seat cannot answer the owner's placement.
-    let mut foreign = restored.clone();
-    if let Some(pending) = foreign.game.pending.as_mut() {
-        pending.player = 1;
-    }
-    assert!(foreign
-        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
-        .is_err());
-
-    // Keeping the boar on the farm pet slot is answerable.
-    let mut kept = restored.clone();
-    kept.resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
-        .unwrap();
-    assert!(kept.game.pending().is_none());
-    assert_ne!(kept.game.public.players[0].animal_count(Animal::Boar), 0);
-
-    // Returning it to the general supply is the last offered option.
-    let mut returned = restored.clone();
-    let discard_index = options.len() - 1;
-    returned
-        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_index}))
-        .unwrap();
-    assert!(returned.game.pending().is_none());
-    assert_eq!(returned.game.public.players[0].animal_count(Animal::Boar), 0);
 fn a015_build_stable_web_offer_and_resolution() {
     use crate::model::{Config, Game, Good};
 
@@ -13988,4 +13841,154 @@ fn b128_web_quotes_discounted_material_and_reed_before_confirmation() {
     let owner = &session.game.public.players[0];
     assert_eq!(owner.house, House::Clay);
     assert_eq!((owner.supply.clay, owner.supply.reed), (0, 0));
+}
+
+#[test]
+fn c146_web_placement_and_claim_round_trip() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+
+    let mut session = Session::new(Config {
+        players: 3,
+        seed: 146,
+        additional_action_space_enabled: false,
+    })
+    .unwrap();
+    // Fixture setup: C146 already in play, and the placement offer the engine
+    // raises on play injected directly so the Web view/answer path is isolated.
+    session.game.public.players[0]
+        .played_cards
+        .push("C146".into());
+    let pairs = vec![(Good::Wood, Good::Clay), (Good::Reed, Good::Stone)];
+    session.game.pending = Some(PendingDecision {
+        id: 6001,
+        player: 0,
+        kind: PendingKind::PlaceResourcePairsOnCard {
+            source_card: "C146".into(),
+            candidate_pairs: pairs.clone(),
+            count: 1,
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_place_pairs");
+    assert_eq!(view["count"], 1);
+    assert_eq!(
+        view["candidate_pairs"].as_array().map(Vec::len),
+        Some(pairs.len())
+    );
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "pair_indexes": [0]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [9]}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_indexes": [1]}))
+        .unwrap();
+    let placed = session
+        .game
+        .public
+        .card_storage(0, "C146")
+        .map(|storage| storage.pairs.clone())
+        .unwrap_or_default();
+    assert_eq!(placed, vec![pairs[1]]);
+
+    // The retrieval offer shows the placed pair and pays it into the supply.
+    let stone_before = session.game.public.players[0].supply.stone;
+    session.game.pending = Some(PendingDecision {
+        id: 6002,
+        player: 0,
+        kind: PendingKind::ClaimPlacedResourcePair {
+            source_card: "C146".into(),
+            available_pairs: placed.clone(),
+        },
+        state_hash_before: session.game.state_hash(),
+        context: json!({}),
+        continuation: Continuation::None,
+    });
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c146_claim_pair");
+    assert_eq!(view["available_pairs"].as_array().map(Vec::len), Some(1));
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 5}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "pair_index": 0}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert!(owner.supply.stone > stone_before);
+}
+
+#[test]
+fn b137_web_owner_answers_the_animal_placement() {
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+
+    fn session_with_boar() -> Session {
+        let mut session = Session::new(Config {
+            players: 3,
+            seed: 137,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        session.game.public.players[0].played_cards.push("B137".into());
+        session.game.pending = Some(PendingDecision {
+            id: 7001,
+            player: 0,
+            kind: PendingKind::ChooseAnimalPlacement {
+                source_card: "B137".into(),
+                animal: Animal::Boar,
+                amount: 1,
+            },
+            state_hash_before: session.game.state_hash(),
+            context: json!({}),
+            continuation: Continuation::None,
+        });
+        session
+    }
+
+    // Offered through the ordinary animal-placement view, labelled with B137.
+    let session = session_with_boar();
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "c147_animal_placement");
+    assert_eq!(view["source_card"], "B137");
+    assert_eq!(view["animal"], "boar");
+    let id = view["decision_id"].as_u64().unwrap();
+    let options = view["options"].as_array().cloned().unwrap_or_default();
+    assert!(!options.is_empty(), "the owner gets placement options");
+
+    // The paused state survives the save/restore round trip the client uses.
+    let saved = session.export_save().unwrap();
+    let mut restored = session.clone();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], view);
+
+    // Another seat cannot answer the owner's placement.
+    let mut foreign = restored.clone();
+    if let Some(pending) = foreign.game.pending.as_mut() {
+        pending.player = 1;
+    }
+    assert!(foreign
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
+        .is_err());
+
+    // Keeping the boar on the farm pet slot is answerable.
+    let mut kept = restored.clone();
+    kept.resolve_decision(&json!({"decision_id": id, "c147_animal_option": 0}))
+        .unwrap();
+    assert!(kept.game.pending().is_none());
+    assert_ne!(kept.game.public.players[0].animal_count(Animal::Boar), 0);
+
+    // Returning it to the general supply is the last offered option.
+    let mut returned = restored.clone();
+    let discard_index = options.len() - 1;
+    returned
+        .resolve_decision(&json!({"decision_id": id, "c147_animal_option": discard_index}))
+        .unwrap();
+    assert!(returned.game.pending().is_none());
+    assert_eq!(returned.game.public.players[0].animal_count(Animal::Boar), 0);
 }
