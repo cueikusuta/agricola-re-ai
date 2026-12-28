@@ -3085,9 +3085,9 @@ fn d158_real_saved_food_reserve_must_match_logged_replay() {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Space};
 
-    let set = card_set_for_game(2, true);
+    let set = card_set_for_game(4, true);
     assert!(set.definition("D158").is_some());
-    let mut hands = vec![vec!["D158".to_owned()], vec![]];
+    let mut hands = vec![vec!["D158".to_owned()], vec![], vec![], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
             .definitions
@@ -3104,7 +3104,7 @@ fn d158_real_saved_food_reserve_must_match_logged_replay() {
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
         Config {
-            players: 2,
+            players: 4,
             seed: 158,
             additional_action_space_enabled: false,
         },
@@ -3137,6 +3137,8 @@ fn d158_real_saved_food_reserve_must_match_logged_replay() {
     let initial = reserve(&game);
     assert!(initial <= 1);
     work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Fishing, Detail::None);
+    work(&mut game, 3, Space::Grove, Detail::None);
     assert_eq!(reserve(&game), initial);
     work(&mut game, 0, Space::Forest, Detail::None);
     let stored = reserve(&game);
@@ -3163,11 +3165,16 @@ fn d158_real_saved_food_reserve_must_match_logged_replay() {
     assert!(error.contains("saved D158 food reserve"), "{error}");
 
     work(&mut game, 1, Space::GrainSeeds, Detail::None);
+    work(&mut game, 2, Space::ReedBank, Detail::None);
+    work(&mut game, 3, Space::Hollow, Detail::None);
+    assert_eq!(game.public.round, 2);
     let food = game.public.players[0].supply.food;
     work(&mut game, 0, Space::Forest, Detail::None);
     if stored == 1 {
         assert_eq!(reserve(&game), 2);
         work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 2, Space::Fishing, Detail::None);
+        work(&mut game, 3, Space::Grove, Detail::None);
         work(&mut game, 0, Space::ReedBank, Detail::None);
     }
     assert_eq!(reserve(&game), 0);
