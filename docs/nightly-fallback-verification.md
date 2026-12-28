@@ -38,9 +38,9 @@ gh run view <FALLBACK_RUN_ID> --repo cueikusuta/agricola-re-ai --log \
 
 ```bash
 gh run list --repo cueikusuta/agricola-re-ai --workflow g0-gate.yml \
-  --branch main --limit 3 --json databaseId,createdAt,event,status,conclusion
+  --branch main --limit 3 --json databaseId,createdAt,event,status,conclusion,headSha
 gh run list --repo cueikusuta/agricola-re-ai --workflow mode-verification.yml \
-  --branch main --limit 3 --json databaseId,createdAt,event,status,conclusion
+  --branch main --limit 3 --json databaseId,createdAt,event,status,conclusion,headSha
 ```
 
 `event=workflow_dispatch`、結論が `success` であることを確認する。dispatch 後に main が進むのは正常な race なので、`headSha` が現在の main HEAD と一致しなくても異常扱いしない。確認時点の main HEAD ではなく、fallback が dispatch した時点の main として `createdAt` と `headSha` を記録する。claim tag は `gh api repos/cueikusuta/agricola-re-ai/git/matching-refs/tags/ci-nightly-gates` で確認できる。
