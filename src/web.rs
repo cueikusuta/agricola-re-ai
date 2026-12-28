@@ -1429,7 +1429,7 @@ fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<Pend
     .flatten()
 }
 
-// A CPU C147 answer is exactly the native mandatory market-placement default.
+// A CPU C147 / B137 answer is exactly the native mandatory market-placement default.
 fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player == 0 {
         return None;
@@ -1458,11 +1458,15 @@ fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<Pendi
         return None;
     };
     let owner = game.public.players.get(pending.player)?;
-    if source_card != "C147"
-        || *animal != Animal::Cattle
-        || completion.action.space != Space::CattleMarket
-        || !owner.played_cards.iter().any(|id| id == source_card)
-    {
+    let market_matches = match source_card.as_str() {
+        "C147" => *animal == Animal::Cattle && completion.action.space == Space::CattleMarket,
+        "B137" => {
+            (*animal == Animal::Boar && completion.action.space == Space::PigMarket)
+                || (*animal == Animal::Cattle && completion.action.space == Space::CattleMarket)
+        }
+        _ => false,
+    };
+    if !market_matches || !owner.played_cards.iter().any(|id| id == source_card) {
         return None;
     }
     let answer = pending.headless_default_resolution()?;
@@ -3753,11 +3757,16 @@ impl Session {
                 }
             }
             if worker != 0
-                && action.space == Space::CattleMarket
-                && self.game.public.players[worker]
-                    .played_cards
-                    .iter()
-                    .any(|id| id == "C147")
+                && ((action.space == Space::CattleMarket
+                    && self.game.public.players[worker]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "C147" || id == "B137"))
+                    || (action.space == Space::PigMarket
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "B137")))
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)

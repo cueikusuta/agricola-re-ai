@@ -56,9 +56,7 @@
 // Spec: data/bga-card-specs/B137.json; contract: data/bga-card-tests/B137.json.
 
 use crate::card_stack::CardStackToken;
-use crate::cards::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination,
-};
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
 use crate::model::{Animal, Good, Space};
 
 /// The card id, shared by the definition and the tests.
@@ -268,10 +266,7 @@ mod tests {
         assert_eq!(
             takes,
             vec![
-                (
-                    Space::VegetableSeeds,
-                    CardStackToken::Good(Good::Vegetable)
-                ),
+                (Space::VegetableSeeds, CardStackToken::Good(Good::Vegetable)),
                 (Space::PigMarket, CardStackToken::Animal(Animal::Boar)),
                 (Space::EasternQuarry, CardStackToken::Good(Good::Stone)),
                 (Space::CattleMarket, CardStackToken::Animal(Animal::Cattle)),
@@ -288,15 +283,9 @@ mod tests {
 
         // 2-player games never deal a MinimumPlayers(3) card.
         let set_2p: CardSet = card_set_for_game(2, true);
-        assert!(!set_2p
-            .definitions
-            .iter()
-            .any(|card| card.id == CARD_ID));
+        assert!(!set_2p.definitions.iter().any(|card| card.id == CARD_ID));
         let set_3p: CardSet = card_set_for_game(3, true);
-        assert!(set_3p
-            .definitions
-            .iter()
-            .any(|card| card.id == CARD_ID));
+        assert!(set_3p.definitions.iter().any(|card| card.id == CARD_ID));
     }
 
     #[test]
@@ -355,10 +344,61 @@ mod tests {
     fn b137_real_eastern_quarry_takes_the_stone_token() {
         let mut game = game_with_b137(0);
         play_b137(&mut game);
-        // Cattle Market and Eastern Quarry are both stage-4 cards, so the
-        // shuffled deck reveals them on round spaces 10 and 11: only at round
-        // 11 is Eastern Quarry guaranteed to be face up.
+        // Stage-2 Western Quarry sits on round spaces 5-7, not 8-11: using it
+        // pays only its own accumulated stone and leaves all four B137 tokens
+        // untouched.
+        advance_to(&mut game, 7);
+        let west_accum = game
+            .public
+            .accumulations
+            .get(&Space::WesternQuarry)
+            .copied()
+            .unwrap_or(0);
+        let stone_before_west = supply(&game.public.players[0], Good::Stone);
+        game.apply(Action {
+            space: Space::WesternQuarry,
+            detail: Detail::None,
+        })
+        .expect("use Western Quarry");
+        assert_eq!(
+            supply(&game.public.players[0], Good::Stone) - stone_before_west,
+            west_accum,
+            "Western Quarry must not pay B137's stone token"
+        );
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 4);
+        assert!(tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Stone)));
+
+        // Another seat using a round 8-11 space never consumes seat 0's B137 tokens.
         advance_to(&mut game, 11);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("seat 0 takes Forest");
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .expect("seat 1 takes Vegetable Seeds");
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 4);
+        assert!(tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Vegetable)));
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("seat 2 takes Clay Pit");
+        assert_eq!(game.public.active_player, 0);
+
+        // Cattle Market and Eastern Quarry are both stage-4 cards (round spaces
+        // 10-11), so at round 11 Eastern Quarry is guaranteed face up and pays
+        // its own accumulation plus B137's stone token.
+        let east_accum = game
+            .public
+            .accumulations
+            .get(&Space::EasternQuarry)
+            .copied()
+            .unwrap_or(0);
         let stone_before = supply(&game.public.players[0], Good::Stone);
         game.apply(Action {
             space: Space::EasternQuarry,
@@ -366,11 +406,13 @@ mod tests {
         })
         .expect("use Eastern Quarry");
         let gained = supply(&game.public.players[0], Good::Stone) - stone_before;
-        assert!(gained >= 1, "the quarry's own stone is gained");
+        assert_eq!(
+            gained,
+            east_accum + 1,
+            "Eastern Quarry pays its own accumulated stone plus 1 from B137"
+        );
         assert_eq!(tokens_on_card(&game, CARD_ID).len(), 3);
         assert!(!tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Stone)));
-        // Eastern Quarry sits on round space 10-11; the stage-2 Western Quarry
-        // is not one of the four and is not consumed.
         assert!(tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Vegetable)));
     }
 

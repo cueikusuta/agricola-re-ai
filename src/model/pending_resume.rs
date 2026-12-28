@@ -283,7 +283,7 @@ impl Game {
         )
     }
 
-    /// Stop the real C147 market continuation before manual harvest.
+    /// Stop the real C147 / B137 market continuation before manual harvest.
     pub(crate) fn preview_resume_c147_animal(
         &mut self,
         resolution: PendingResolution,
@@ -303,7 +303,10 @@ impl Game {
         if !exact_order
             && (!matches!(&pending.kind, PendingKind::ChooseAnimalPlacement {
                 source_card, animal, amount: 1,
-            } if source_card == "C147" && *animal == expected_animal)
+            } if (source_card == "C147"
+                || (source_card == "B137"
+                    && matches!(space, Space::PigMarket | Space::CattleMarket)))
+                && *animal == expected_animal)
                 || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
                     if completion.action.space == space))
         {
