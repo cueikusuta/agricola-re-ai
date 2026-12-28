@@ -213,7 +213,15 @@ def bot_breakdown(runs: list[dict]) -> list[dict]:
 
 
 def pr_critical_path(runs: list[dict], top: int = 10) -> dict:
-    """Group PR-linked runs by ``(pr, head sha)`` and measure the final head."""
+    """Measure the span of Actions runs on each PR's last-observed head.
+
+    Runs are grouped by ``(pr, head sha)``; a head's span is the earliest
+    ``created_at`` to the latest ``updated_at`` among its observed runs.  The
+    head kept for a PR is the one whose span starts latest (the head first
+    observed last inside the window).  ``complete`` only means every observed
+    run on that head reached a conclusion; it does not mean the PR's current
+    head, a required check, or the CI outcome succeeded.
+    """
     groups: dict[tuple[int, str], list[dict]] = defaultdict(list)
     for run in runs:
         sha = run.get("head_sha") or ""
@@ -331,11 +339,10 @@ def _fetch_window(since: datetime, until: datetime, depth: int = 0) -> list[dict
     if len(items) < RESULT_CAP:
         return items
     if depth >= MAX_SPLIT_DEPTH:
-        print(
-            f"warning: {iso(since)}..{iso(until)} returned {RESULT_CAP}+ runs; results may be truncated",
-            file=sys.stderr,
+        raise RuntimeError(
+            f"{iso(since)}..{iso(until)} returned {RESULT_CAP}+ runs even after "
+            f"{MAX_SPLIT_DEPTH} halvings; refusing to produce an incomplete report"
         )
-        return items
     mid = since + (until - since) / 2
     merged: dict[int, dict] = {}
     for run in _fetch_window(since, mid, depth + 1) + _fetch_window(mid, until, depth + 1):
@@ -426,7 +433,13 @@ def render_markdown(report: dict, top: int = 10) -> str:
         lines.append("")
 
     path = report["pr_critical_path"]
-    lines.append("## PR critical path（最終 head の run 群）")
+    lines.append("## PR critical path（最後に観測した head の run 群）")
+    lines.append("")
+    lines.append(
+        "PR ごとに、観測した run の中で最も遅く最初の run が作成された head を選び、"
+        "その head の全 run の最初の作成から最後の完了までの経過を示す。"
+        "PR の現在の head、必要チェックの合格、マージ可否は示さない。"
+    )
     lines.append("")
     lines.append(
         f"- PR 数: {path['prs']}（完了 {path['complete_prs']} / 実行中 {path['incomplete_prs']}）"

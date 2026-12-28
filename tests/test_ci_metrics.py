@@ -176,6 +176,37 @@ class CriticalPathTests(unittest.TestCase):
         self.assertEqual(metrics.percentile([5, 1, 3, 2, 4], 0.5), 3)
         self.assertEqual(metrics.percentile([5, 1, 3, 2, 4], 0.9), 5)
 
+    def test_head_with_latest_first_run_wins_and_failure_still_completes(self):
+        runs = [
+            # Head A is first observed at 0 and has a later run at 30.
+            run(start=0, minutes=5, sha="a" * 40, prs=(1,), run_id=1),
+            run(start=30, minutes=5, sha="a" * 40, prs=(1,), run_id=2),
+            # Head B is first observed at 10 and fails; no ci.yml run exists.
+            run(
+                workflow="Pipeline Gates",
+                path=".github/workflows/pipeline-gates.yml",
+                conclusion="failure",
+                start=10,
+                minutes=5,
+                sha="b" * 40,
+                prs=(1,),
+                run_id=3,
+            ),
+        ]
+        path = metrics.pr_critical_path(runs)
+        head = path["slowest"][0]
+        self.assertEqual(head["head_sha"], "b" * 40)
+        self.assertEqual(head["run_count"], 1)
+        self.assertFalse(head["ci_included"])
+        self.assertTrue(head["complete"])
+        self.assertAlmostEqual(path["median_minutes"], 5.0)
+
+    def test_cancelled_only_head_is_still_complete(self):
+        runs = [run(conclusion="cancelled", start=0, minutes=3, sha="c" * 40, prs=(2,), run_id=1)]
+        path = metrics.pr_critical_path(runs)
+        self.assertEqual(path["complete_prs"], 1)
+        self.assertEqual(path["slowest"][0]["minutes"], 3.0)
+
 
 class SummaryAndRenderTests(unittest.TestCase):
     def test_totals_events_and_markdown(self):
@@ -273,6 +304,14 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(len(calls), 3)
         self.assertEqual(len({item["id"] for item in items}), 2)
         self.assertEqual(calls[0], (BASE, BASE + timedelta(hours=6)))
+
+    def test_depth_cap_fails_closed_instead_of_truncating(self):
+        def always_capped(start, end):
+            return [{"id": index} for index in range(metrics.RESULT_CAP)]
+
+        with patch.object(metrics, "_fetch_chunk", side_effect=always_capped):
+            with self.assertRaises(RuntimeError):
+                metrics._fetch_window(BASE, BASE + timedelta(hours=6))
 
 
 if __name__ == "__main__":
