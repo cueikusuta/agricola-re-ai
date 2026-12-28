@@ -8741,3 +8741,89 @@ fn c068_only_the_owner_gains_when_another_seat_plays_an_occupation() {
         "the acting seat does not own C068"
     );
 }
+
+// ---------------- D025 魔女の踊り場: role-counted prerequisites ----------------
+
+/// A probe card whose only effect is one printed prerequisite, so the
+/// Replace-phase re-check can be observed in isolation.
+fn d025_prerequisite_set(rule: crate::cards::CardRequirement) -> CardSet {
+    let mut definitions = crate::cards::verified_band_c_cards();
+    definitions.push(CardDefinition {
+        use_limit: None,
+        id: "d025_probe".into(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::Prerequisite { rule }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    });
+    CardSet { definitions }
+}
+
+fn d025_dispatch_probe(c: &mut Ctx, set: &CardSet) -> Result<(), String> {
+    let mut market = vec![];
+    let mut well = BTreeMap::new();
+    let mut pending = None;
+    dispatch_play(
+        set,
+        0,
+        "d025_probe",
+        0,
+        &mut c.cards,
+        &mut c.players,
+        &mut market,
+        &mut well,
+        1,
+        &BTreeSet::new(),
+        &mut c.budget,
+        &mut c.uses,
+        &c.limits,
+        &mut pending,
+        false,
+    )
+}
+
+#[test]
+fn d025_defers_role_counted_prerequisites_to_the_play_validator() {
+    // The printed prerequisite gates the play for every other owner: the
+    // Replace phase reports it instead of silently dropping it.
+    let set = d025_prerequisite_set(crate::cards::CardRequirement::MinimumOccupations(1));
+    let mut other = Ctx::new();
+    let error = d025_dispatch_probe(&mut other, &set).expect_err("no occupation is played");
+    assert!(
+        error.contains("prerequisite failed for card d025_probe"),
+        "unexpected error: {error}"
+    );
+
+    // D025 魔女の踊り場 stands in for the occupation, and the play validator
+    // already accepted the play on that reading, so the post-play re-check
+    // defers instead of rejecting a paid, moved card.
+    let mut c = Ctx::new();
+    c.players[0].played_cards.push("D025".into());
+    d025_dispatch_probe(&mut c, &set)
+        .expect("D025 counts as the occupation the validator accepted");
+
+    // Role-counted field and major-improvement prerequisites follow the same
+    // rule ...
+    for rule in [
+        crate::cards::CardRequirement::MinimumFields(1),
+        crate::cards::CardRequirement::MinimumMajorImprovements(1),
+        crate::cards::CardRequirement::MaximumOccupations(0),
+    ] {
+        let set = d025_prerequisite_set(rule);
+        let mut c = Ctx::new();
+        c.players[0].played_cards.push("D025".into());
+        d025_dispatch_probe(&mut c, &set)
+            .expect("D025 defers the role-counted prerequisite");
+    }
+
+    // ... while prerequisites that do not count a D025 role stay enforced.
+    let set = d025_prerequisite_set(crate::cards::CardRequirement::MinimumRound(9));
+    let mut c = Ctx::new();
+    c.players[0].played_cards.push("D025".into());
+    let error = d025_dispatch_probe(&mut c, &set).expect_err("round 1 is not round 9");
+    assert!(
+        error.contains("prerequisite failed for card d025_probe"),
+        "unexpected error: {error}"
+    );
+}

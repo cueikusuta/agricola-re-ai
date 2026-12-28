@@ -45,6 +45,30 @@ pub(super) fn handle_prerequisite(
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
+    // D025 魔女の踊り場 (Witch's Dance Floor) counts as a field, an occupation
+    // AND a major improvement. The play-time validator
+    // (`cards::play_cost::prerequisites_met_in_context`) tries all three roles
+    // and accepts the play when any one of them covers the printed
+    // prerequisite, but the role the owner used is recorded nowhere in the
+    // state, so this post-play re-check cannot reproduce that reading.
+    // Prerequisites counted from those three roles therefore defer to the
+    // validator, which already ran before payment (the `MinimumGrainFields`
+    // and `MinimumPlayers` deferral pattern). Without the deferral a legal
+    // play — C006 石の畑 「職業1以上」 with D025 standing in for the played
+    // occupation — was rejected here after the card had already been paid for
+    // and moved, aborting the whole action (observed as a benchmark abort in
+    // `--benchmark-cards ... --additional-action-space`).
+    if p.played_cards.iter().any(|id| id == "D025")
+        && matches!(
+            rule,
+            crate::cards::CardRequirement::MinimumOccupations(_)
+                | crate::cards::CardRequirement::MaximumOccupations(_)
+                | crate::cards::CardRequirement::MinimumFields(_)
+                | crate::cards::CardRequirement::MinimumMajorImprovements(_)
+        )
+    {
+        return Ok(EffectResult::Resolved);
+    }
     let ok = match rule {
         crate::cards::CardRequirement::HasLShapedFields(_) => {
             crate::pass_left_special_ops::has_l_shaped_three_fields(p)
