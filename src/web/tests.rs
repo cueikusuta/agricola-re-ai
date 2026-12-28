@@ -13190,11 +13190,7 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
 /// A card-field minor improvement in seat 0's hand with dummy printed
 /// occupations/minors for both seats, so the scenario plays ordinary real
 /// actions instead of injecting a played card or a planted card field.
-fn card_field_web_game(
-    card: &str,
-    seed: u64,
-    prefix: &str,
-) -> Game {
+fn card_field_web_game(card: &str, seed: u64, prefix: &str) -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
 
     let actual = card_set_for_game(2, true)
@@ -13375,13 +13371,18 @@ fn card_field_answer_harvest(session: &mut Session, feeding: FeedingPlan) {
     session.harvest(&json!({"feeding": feeding})).unwrap();
     let breeding = match &session.pending {
         Some(PendingHarvest::Breeding(action, plans)) => {
-            let preview = action.preview(&session.game, Some(plans.as_slice())).unwrap();
+            let preview = action
+                .preview(&session.game, Some(plans.as_slice()))
+                .unwrap();
             BreedingPlan::simple(&preview.players[0])
         }
         _ => panic!("the Web harvest pauses for breeding"),
     };
     session.harvest(&json!({"breeding": breeding})).unwrap();
-    assert!(session.pending.is_none(), "the Web harvest is fully answered");
+    assert!(
+        session.pending.is_none(),
+        "the Web harvest is fully answered"
+    );
 }
 
 #[test]
