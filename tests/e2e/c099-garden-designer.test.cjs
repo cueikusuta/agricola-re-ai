@@ -7,7 +7,7 @@ const { chromium } = require("playwright-core");
 const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
 const url = path => new URL(path, base).href;
 
-test("C099: place food through the normal final-harvest UI, then reload", { timeout: 120000 }, async t => {
+test("C099: place food through the normal final-harvest UI, then reload", { timeout: 120000 }, async t => { try {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   const page = await browser.newPage({ locale: "ja-JP" });
   t.after(async () => {
@@ -181,4 +181,5 @@ test("C099: place food through the normal final-harvest UI, then reload", { time
     const restored = await load(await save());
     assert.deepEqual(restored.public, after.public);
   }
+} catch (e) { console.log("::error title=C099E2EDBG::"+String((e&&e.stack)||e).replace(/\n/g,"%0A").slice(0,1800)); throw e; }
 });
