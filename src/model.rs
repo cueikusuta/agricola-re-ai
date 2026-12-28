@@ -3451,6 +3451,7 @@ impl Game {
                 matches!(
                     effect,
                     CardEffect::OnPlayFirstOccupationImprovementBonus
+                        | CardEffect::AfterAnyWorkerBonusPoints { .. }
                         | CardEffect::OnPlayUnstartedStageBonus
                 )
             });
@@ -3463,6 +3464,21 @@ impl Game {
                 .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // A deferred Fishing skip alters future rotation, but special_ops is
+        // outside the legacy hash. The log must reconstruct the exact debt,
+        // including absence on a player who did not trigger D134.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, replayed)| {
+                saved.special_ops.d134_skip_next_placements
+                    != replayed.special_ops.d134_skip_next_placements
+            })
+        {
+            return Err("saved D134 skip debt differs from logged action replay".into());
         }
         // Animal acquisition scores live outside bonus_points and the legacy
         // v5 hash. Compare the score and the once-only ledger, as either can
@@ -4462,6 +4478,127 @@ mod load_json_fast_path_tests {
         assert!(Arc::ptr_eq(&loaded.card_set, &loaded.log.card_set));
         assert_eq!(loaded.state_hash(), game.state_hash());
         assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+    }
+
+    #[test]
+    fn d134_real_fishing_skip_debt_must_match_logged_replay() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![vec!["D134".to_owned()], Vec::new(), Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "D134");
+            for hand in &mut hands {
+                let have = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 134,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "D134".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 2);
+        assert_eq!(game.public.players[0].bonus_points, 1);
+        assert_eq!(
+            game.public.players[0].special_ops.d134_skip_next_placements,
+            1
+        );
+
+        let saved = game.save_json().unwrap();
+        let mut restored = Game::load_json(&saved).unwrap();
+        assert_eq!(restored.public, game.public);
+        for (seat, count) in [(0, 0), (0, 2), (1, 1)] {
+            let mut forged = restored.clone();
+            forged.public.players[seat]
+                .special_ops
+                .d134_skip_next_placements = count;
+            assert_eq!(forged.state_hash(), restored.state_hash());
+            assert_eq!(forged.integrity_hash(), restored.integrity_hash());
+            let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+            assert!(error.contains("D134 skip debt"), "{error}");
+        }
+
+        let mut forged = restored.clone();
+        forged.public.players[0].bonus_points = 0;
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("bonus points"), "{error}");
+
+        for (space, next) in [(Space::Forest, 1), (Space::Grove, 2), (Space::ClayPit, 0)] {
+            restored
+                .apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            assert_eq!(restored.public.active_player, next);
+            assert_eq!(restored.public.workers_placed[0], 1);
+            assert_eq!(
+                restored.public.players[0]
+                    .special_ops
+                    .d134_skip_next_placements,
+                0
+            );
+        }
+        restored
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert_eq!(restored.public.round, 2);
+        assert_eq!(
+            restored.public.players[0]
+                .special_ops
+                .d134_skip_next_placements,
+            0
+        );
+        assert_eq!(
+            Game::load_json(&restored.save_json().unwrap())
+                .unwrap()
+                .public,
+            restored.public
+        );
+    }
+
+    #[test]
+    fn d134_legacy_v5_fixture_rejects_injected_skip_without_integrity_stamp() {
+        let fixture = include_str!("../tests/fixtures/v5/cards_2p_seed7_r3.json");
+        let mut game = Game::load_json(fixture).unwrap();
+        assert!(game.log.integrity_hash.is_none());
+        let hash = game.state_hash();
+        game.public.players[1].special_ops.d134_skip_next_placements = 1;
+        assert_eq!(game.state_hash(), hash);
+        // save_json would add an integrity stamp to this legacy save.
+        let error = Game::load_json(&serde_json::to_string(&game).unwrap()).unwrap_err();
+        assert!(error.contains("D134 skip debt"), "{error}");
     }
 
     #[test]
