@@ -3607,6 +3607,12 @@ impl Game {
             return Err("saved D126 stack differs from logged action replay".into());
         }
         if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E123")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E123")
+        }) {
+            return Err("saved E123 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
             result.public.card_storage(seat, "D124") != replayed.public.card_storage(seat, "D124")
         }) {
             return Err("saved D124 storage differs from logged action replay".into());
