@@ -2519,3 +2519,117 @@ fn b055_organic_food_reserve_matches_logged_replay_before_and_after_draw() {
     }
     panic!("House Redevelopment must be revealed by the end of stage 2");
 }
+
+#[test]
+fn b021_organic_saved_reserve_cannot_forge_the_last_growth_trigger() {
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+    let set = b021_game_set();
+    let hands = b021_forced_hands(&set);
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 21,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, space, detail| {
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(&mut game, Space::Forest, Detail::None);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 2);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 3);
+    let saved = game.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
+
+    for (good, quantity) in [
+        (Good::Food, Some(1)),
+        (Good::Food, Some(4)),
+        (Good::Food, None),
+        (Good::Wood, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let reserve = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("B021")
+            .unwrap();
+        if let Some(amount) = quantity {
+            reserve.insert(good, amount);
+        } else {
+            reserve.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved B021 counters"), "{error}");
+    }
+
+    // A forged spent latch suppresses the legitimate future family growth
+    // even when the card reserve and historical v5 hash remain unchanged.
+    let key = "B021:empty_trigger:Food:0".to_owned();
+    assert!(!game.public.card_uses_game.contains_key(&key));
+    let mut forged = game.clone();
+    forged.public.card_uses_game.insert(key, 1);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved B021 growth latch"), "{error}");
+
+    game = Game::load_json(&saved).unwrap();
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 3);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 2);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 2);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 4);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.card_accumulations[&0]["B021"][&Good::Food], 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    assert_eq!(game.public.round, 5);
+    work(&mut game, Space::GrainSeeds, Detail::None);
+    assert_eq!(game.public.players[0].family, 3);
+    let key = "B021:empty_trigger:Food:0";
+    assert_eq!(game.public.card_uses_game.get(key), Some(&1));
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    let mut forged = game.clone();
+    forged.public.card_uses_game.remove(key);
+    assert_eq!(forged.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved B021 growth latch"), "{error}");
+}
