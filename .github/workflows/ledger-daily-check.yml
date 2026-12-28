@@ -1,4 +1,4 @@
-name: Ledger Sync
+name: Ledger Daily Check
 
 # 台帳は PR の Ledger pre-merge gate で同期される。
 # ここでは日次で read-only の drift チェックだけを行い、自動 PR は作らない。
