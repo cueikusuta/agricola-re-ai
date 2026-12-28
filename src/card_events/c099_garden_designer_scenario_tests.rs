@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 
 use crate::cards::{all_per_card_definitions, CardDefinition, CardKind, CardSet};
-use crate::harvest_window_and_adjacency::{HarvestDecisionChoice, HarvestSubStage};
+use crate::harvest_window_and_adjacency::HarvestSubStage;
 use crate::model::{Config, Game, Good, Space};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 
@@ -199,6 +199,11 @@ fn c099_resolution(placements: &BTreeMap<usize, u32>) -> PendingResolution {
     }
 }
 
+fn c099_decline() -> PendingResolution {
+    PendingResolution::Custom {
+        payload: serde_json::json!({ "placements": null }),
+    }
+}
 
 #[test]
 fn c099_final_harvest_placement_scores_each_field_once() {
@@ -229,4 +234,109 @@ fn c099_final_harvest_placement_scores_each_field_once() {
     let standings = crate::score::standings_for_game(&game).unwrap();
     let again = crate::score::standings_for_game(&game).unwrap();
     assert_eq!(again.scores[0], standings.scores[0]);
+}
+
+#[test]
+fn c099_mixed_and_non_threshold_amounts_follow_the_contract() {
+    // C099-mixed-amounts-per-field: 4 (+2) and 1 (+1) on different fields.
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (fields, food_before, bonus_before) = c099_offer(&game);
+    let placements = BTreeMap::from([(fields[0], 4), (fields[1], 1)]);
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Food), food_before - 5);
+    assert_eq!(owner.bonus_points, bonus_before + 3);
+    assert_eq!(owner.garden_designer_food_on_fields, placements);
+
+    // C099-non-threshold-amount: 2 food spends the food, scores nothing,
+    // and still counts as planted for the empty-field count.
+    let mut game = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut game, false, true);
+    let last = c099_up_to_last_worker(&mut game, false, true);
+    assert!(matches!(
+        game.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (fields, food_before, bonus_before) = c099_offer(&game);
+    let placements = BTreeMap::from([(fields[0], 2)]);
+    game.resolve_pending_and_resume(c099_resolution(&placements))
+        .unwrap();
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.get(Good::Food), food_before - 2);
+    assert_eq!(owner.bonus_points, bonus_before);
+    assert_eq!(owner.garden_designer_food_on_fields, placements);
+    assert!(
+        !crate::bonus_scoring_ops::empty_field_indices(owner).contains(&fields[0]),
+        "placed food is considered planted"
+    );
+}
+
+#[test]
+fn c099_decline_keeps_everything_and_matches_the_headless_default() {
+    let mut interactive = c099_dealt_game(0, false);
+    c099_play_to_round_14(&mut interactive, false, true);
+    let last = c099_up_to_last_worker(&mut interactive, false, true);
+    assert!(matches!(
+        interactive.apply_with_decisions(last).unwrap(),
+        Transition::Paused(_)
+    ));
+    let (_fields, food_before, bonus_before) = c099_offer(&interactive);
+
+    interactive
+        .resolve_pending_and_resume(c099_decline())
+        .unwrap();
+    assert!(interactive.public.finished && !interactive.has_pending());
+    let owner = &interactive.public.players[0];
+    assert_eq!(
+        owner.supply.get(Good::Food),
+        food_before,
+        "a decline spends nothing"
+    );
+    assert_eq!(owner.bonus_points, bonus_before);
+    assert!(owner.garden_designer_food_on_fields.is_empty());
+    let declined_score = crate::score::standings_for_game(&interactive)
+        .unwrap()
+        .scores[0]
+        .clone();
+
+    // The one-shot headless path declines the optional placement through
+    // the shared default and reaches the identical finished state: the
+    // CPU/headless path never places food on the owner's behalf.
+    let mut headless = c099_dealt_game(0, false);
+    while headless.public.round < 14 {
+        let last = c099_up_to_last_worker(&mut headless, false, true);
+        headless
+            .apply(crate::engine::Action {
+                space: last.space,
+                detail: last.detail,
+            })
+            .unwrap();
+    }
+    let last = c099_up_to_last_worker(&mut headless, false, true);
+    headless
+        .apply(crate::engine::Action {
+            space: last.space,
+            detail: last.detail,
+        })
+        .unwrap();
+    assert!(headless.public.finished && !headless.has_pending());
+    assert_eq!(
+        headless.state_hash(),
+        interactive.state_hash(),
+        "the interactive decline and the headless default agree"
+    );
+    assert_eq!(
+        crate::score::standings_for_game(&headless).unwrap().scores[0],
+        declined_score
+    );
+    assert!(headless.public.players[0]
+        .garden_designer_food_on_fields
+        .is_empty());
 }
