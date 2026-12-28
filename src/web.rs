@@ -1899,6 +1899,34 @@ fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     let PendingKind::BuildStable {
         source_card,
         valid_sites,
+
+
+/// A015 大工の手斧: stable site selection for the Carpenter's Axe.
+/// Presents the valid farm sites and wood cost, and accepts a site index.
+fn build_stable_view(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::BuildStable {
+        source_card,
+        valid_sites,
+        wood_cost,
+        ..,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "A015" {
+        return None;
+    }
+    Some(json!({
+        "type": "build_stable",
+        "decision_id": id,
+        "source_card": source_card,
+        "valid_sites": valid_sites,
+        "wood_cost": wood_cost,
+    ))
+}
         wood_cost,
         trigger_space,
     } = &pending.kind
@@ -1916,6 +1944,34 @@ fn build_stable_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
         "wood_cost": wood_cost,
         "trigger_space": trigger_space,
     }))
+}
+
+
+
+/// A015 大工の手斧: answer for the Carpenter's Axe stable site selection.
+/// Validates and processes the site index selection.
+fn build_stable_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if pending.player != 0 {
+        return Err("現在の厩建設の選択ではありません。".into());
+    }
+    let offer = build_stable_view(pending, id).ok_or("現在の厩建設の選択ではありません。".into())?;
+    let valid_sites = offer["valid_sites"].as_array().ok_or("有効な建設場所が見つかりません。".into())?;
+    let site_index: Option<usize> = match input.get("build_stable_site") {
+        Some(Value::Null) => None,
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|index| *index < valid_sites.len())
+            .map(Some)
+            .ok_or("提示された建設場所を選んでください。".into())?,
+        None => return Err("提示された建設場所を選んでください。".into()),
+    };
+    Ok(PendingResolution::BuildStable { site_index })
 }
 
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
@@ -2148,6 +2204,9 @@ fn before_worker_gain_or_exchange_answer(
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(view) = build_stable_view(decision, id) {
+        return Some(view);
+    }
     if let Some(offer) = before_worker_gain_or_exchange_offer(decision, id) {
         return Some(offer);
     }
@@ -4222,6 +4281,7 @@ impl Session {
                 {
                     build_stable_before_space_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::BuildStable { .. } => build_stable_answer(input, pending, pending.id)?
                 PendingKind::BuildStable { .. }
                     if build_stable_offer(pending, pending.id).is_some() =>
                 {
