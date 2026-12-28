@@ -1890,6 +1890,40 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     }))
 }
 
+/// Card-triggered optional renovation (`PendingKind::Renovate`): the owner
+/// confirms or declines a renovation whose payment needs no further choice.
+/// B128 配管工, A013 改築事業所 and the other `OnPlayRenovate` /
+/// `AfterWorkerSpaceGrantRenovation` cards hand out this pending; before this
+/// view the Web game stopped with `{"type":"unsupported"}` and the turn could
+/// not continue. The interactive payment variant (`RenovationPayment`, the
+/// reed-for-wood substitution) keeps its own route, and D002 住居計画 keeps its
+/// staged `dwelling_plan_renovation` construction offer, which also moves the
+/// traveling card — this view never shadows either of them.
+fn renovate_offer_view(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Renovate {
+        source_card,
+        cost,
+        target_house,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if crate::on_play_real_actions::is_dwelling_plan_pending(game, pending, 0) {
+        return None;
+    }
+    Some(json!({
+        "type": "renovate_offer",
+        "player": 0,
+        "decision_id": id,
+        "source_card": source_card,
+        "cost": cost,
+        "target_house": target_house,
+    }))
+}
+
 fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -4556,6 +4590,11 @@ impl Session {
                     })
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
+                PendingKind::Renovate { .. }
+                    if renovate_offer_view(&self.game, pending, pending.id).is_some() =>
+                {
+                    renovate_offer_view(&self.game, pending, pending.id).unwrap_or(Value::Null)
+                }
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
                     returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
                 _ => json!({"type": "unsupported"}),
@@ -7024,6 +7063,33 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("renovate_confirmed") {
+            let confirmed = value
+                .as_bool()
+                .ok_or("改築するか辞退するかを指定してください。")?;
+            if self.pending.is_some() {
+                return Err("現在の改築の選択ではありません。".into());
+            }
+            let pending = self
+                .game
+                .pending()
+                .filter(|pending| {
+                    pending.player == 0
+                        && input.get("decision_id").and_then(Value::as_u64) == Some(pending.id)
+                })
+                .ok_or("現在の改築の選択ではありません。")?;
+            if !matches!(&pending.kind, PendingKind::Renovate { .. })
+                || crate::on_play_real_actions::is_dwelling_plan_pending(&self.game, pending, 0)
+            {
+                return Err("現在の改築の選択ではありません。".into());
+            }
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Renovate { confirmed })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

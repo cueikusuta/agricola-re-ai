@@ -13666,3 +13666,107 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+/// Issue #3917: a card-triggered optional renovation (`PendingKind::Renovate`)
+/// reaches the human through the Web layer. A013 改築事業所 grants a free
+/// renovation at play time, so seat 0's MeetingPlace play pauses on the plain
+/// offer; the Web view must name it and both answers must resolve it.
+fn a013_web_renovation_offer_game() -> (Config, Game) {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let config = Config {
+        players: 2,
+        seed: 13,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    assert!(
+        set.definition("A013").is_some(),
+        "A013 must be in the 2-player pool"
+    );
+    let named = ["A013"];
+    let mut hands = vec![vec!["A013".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut cards = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+        for hand in &mut hands {
+            let have = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            hand.extend(cards.by_ref().take(7 - have).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+        .expect("A013 Web fixture");
+    game.public.active_player = 0;
+    game.public.players[0].supply.set(Good::Wood, 4);
+    game.public.players[0].supply.set(Good::Reed, 1);
+    (config, game)
+}
+
+#[test]
+fn a013_web_card_renovation_offer_confirms_and_declines() {
+    use crate::engine::{Action, Detail};
+    use crate::model::House;
+
+    let (config, mut game) = a013_web_renovation_offer_game();
+    assert_eq!(game.public.players[0].house, House::Wood);
+    assert_eq!(game.public.players[0].rooms(), 2);
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A013".to_owned(),
+            },
+        })
+        .expect("A013 is playable at the MeetingPlace");
+    assert!(
+        matches!(transition, crate::pending::Transition::Paused(_)),
+        "A013's optional renovation must pause for the owner"
+    );
+    assert!(game
+        .pending()
+        .is_some_and(|pending| matches!(&pending.kind, PendingKind::Renovate { .. })));
+
+    let mut session = Session::new(config).expect("web session");
+    session.game = game;
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "renovate_offer");
+    assert_eq!(decision["source_card"], "A013");
+    assert_eq!(decision["player"], 0);
+    assert_eq!(decision["cost"], serde_json::json!("free_building_resources"));
+    let id = decision["decision_id"].as_u64().expect("decision id");
+    let before = session.game.public.players[0].supply.clone();
+
+    for bad in [
+        json!({"decision_id": id + 1, "renovate_confirmed": true}),
+        json!({"decision_id": id, "renovate_confirmed": "yes"}),
+    ] {
+        let mut rejected = session.clone();
+        assert!(rejected.resolve_decision(&bad).is_err());
+        assert_eq!(rejected.game.public.players[0].supply, before);
+        assert_eq!(rejected.game.public.players[0].house, House::Wood);
+    }
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "renovate_confirmed": true}))
+        .expect("confirming the card renovation resolves");
+    assert_eq!(accept.game.public.players[0].house, House::Clay);
+    // A013 pays no building resources and no reed for this renovation.
+    assert_eq!(accept.game.public.players[0].supply, before);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "renovate_confirmed": false}))
+        .expect("declining the card renovation resolves");
+    assert_eq!(decline.game.public.players[0].house, House::Wood);
+    assert_eq!(decline.game.public.players[0].supply, before);
+    assert!(decline.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|card| card == "A013"));
+}
