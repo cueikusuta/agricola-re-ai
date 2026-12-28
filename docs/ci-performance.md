@@ -87,6 +87,13 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - G0とMode-wideの自動既定値は`schedule`イベントでも従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
 
+## Script test suites のカード専用プロファイル（2026-12-28）
+
+- `script-tests.yml` はカード系パス（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）だけを変更した PR で `scripts/run_script_tests.py --profile card` を実行する。`card` プロファイルはカードデータ・台帳・仕様・`src/cards` を読むモジュール（`scripts/run_script_tests.py` の `CARD_PROFILE`、34 モジュール・317 テスト）だけを回し、収集件数の下限と全モジュールの存在確認は従来どおり fail closed。
+- `scripts/**`・`tests/**`・`tests_harness/**`・`Cargo.toml`・`.github/**` のいずれかを変更した PR と `workflow_dispatch` は従来どおり `--profile full` で `tests/test_*.py` 全件を実行する。どのモジュールをカード専用にするかは `CARD_PROFILE` に明示列挙し、モジュールが消えた場合はエラーにする。
+- 実測（2026-12-27T02:00Z〜2026-12-28T02:00Z の Actions API）: Script test suites は 651 run（pull_request 633、workflow_dispatch 18）、うち cancelled 61・failure 33。実行時間は合計 2,466 runner 分、中央値 3.25 分、p90 5.77 分。直近 100 PR の changed files では約 30% がカード系パスのみだった。
+- ローカル実測（Windows）: full 128 秒、card 106 秒（主な重いモジュール `test_bga_card_spec_cost_gate`・`test_card_impl_diff`・`test_bga_card_spec_bidirectional_tests` はカードデータを読むため card プロファイルにも残る）。削減幅はテストステップの約 17%。CI の Python unittest discovery ジョブ（テスト実行 63 秒）でも同じ比率なら 1 PR あたり約 10 秒、633 run/24h 換算で約 100 分/日の削減見込み。
+
 ## テストトポロジの自動選択（single / split / split3）
 
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
