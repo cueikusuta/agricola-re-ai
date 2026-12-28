@@ -52,3 +52,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p test_card_catalog_validator.py -v
           python3 -m unittest discover -s tests -p test_card_verification_blockers.py -v
+      # docs/ の相対リンク・参照パス切れを報告のみ（既存PRを落とさない）。
+      - name: Report docs link issues (report-only, non-blocking)
+        continue-on-error: true
+        run: python3 scripts/check_docs_links.py --annotate --summary "$GITHUB_STEP_SUMMARY"

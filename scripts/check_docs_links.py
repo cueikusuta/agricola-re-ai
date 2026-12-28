@@ -183,6 +183,10 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--summary", type=Path, default=None,
+                        help="append a Markdown summary to this file (for GITHUB_STEP_SUMMARY)")
+    parser.add_argument("--annotate", action="store_true",
+                        help="emit a GitHub Actions warning annotation when issues are found")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -196,6 +200,24 @@ def main(argv=None) -> int:
         for issue in issues:
             print(f"{issue['file']}:{issue['line']}: {issue['kind']}: {issue['target']} -> {issue['resolved']}")
         print(f"issues: {len(issues)}")
+    if args.annotate and issues:
+        print(f"::warning title=Docs link check::docs link/path issues: {len(issues)} (report-only, non-blocking)")
+    if args.summary is not None:
+        lines = ["### Docs relative links and path references (report-only, non-blocking)", ""]
+        if issues:
+            lines.append(f"Found {len(issues)} issue(s):")
+            lines.append("")
+            lines.append("```")
+            for issue in issues[:50]:
+                lines.append(f"{issue['file']}:{issue['line']}: {issue['kind']}: {issue['target']} -> {issue['resolved']}")
+            if len(issues) > 50:
+                lines.append(f"... and {len(issues) - 50} more")
+            lines.append("```")
+        else:
+            lines.append("Clean: 0 issues.")
+        lines.append("")
+        with args.summary.open("a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
     return 1 if issues else 0
 
 
