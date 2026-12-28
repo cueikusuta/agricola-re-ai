@@ -13843,3 +13843,123 @@ fn b128_web_quotes_discounted_material_and_reed_before_confirmation() {
     assert_eq!(owner.house, House::Clay);
     assert_eq!((owner.supply.clay, owner.supply.reed), (0, 0));
 }
+
+#[test]
+fn c015_write_browser_fixtures() {
+    if let Some(dir) = std::env::var_os("AGRICOLA_C015_FIXTURE_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        for (name, final_worker) in [("normal", false), ("final", true)] {
+            let game = crate::cards::per_card_generated::c015::real_game_for_test(final_worker);
+            let mut session = Session::new(game.config.clone()).unwrap();
+            session.game = game;
+            let save = session.export_save().unwrap();
+            std::fs::write(
+                dir.join(format!("{name}.json")),
+                serde_json::to_vec(&save).unwrap(),
+            )
+            .unwrap();
+            let mut restored = Session::new(session.game.config.clone()).unwrap();
+            restored.import_save(&save).unwrap();
+            assert_eq!(restored.game.public, session.game.public);
+        }
+    }
+}
+
+#[test]
+fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
+    use crate::engine::AnimalPlan;
+    use crate::model::Animal;
+    let game = crate::cards::per_card_generated::c015::real_game_for_test(true);
+    let count = game.public.animal_accumulations[&Space::PigMarket];
+    let wood = game.public.players[0].supply.wood;
+    let mut plan = AnimalPlan::discard_all(Animal::Boar, count - 1);
+    plan.pet = true;
+    let action = json!({
+        "space": Space::PigMarket,
+        "detail": Detail::Animals(plan),
+    });
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.game.save_json().unwrap();
+    session.play(&action).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "c015_fences");
+    assert_eq!(offer["source_card"], "C015");
+    assert_eq!(offer["cancellable"], true);
+    assert!(session.export_save().is_err());
+    let stale_id = offer["decision_id"].clone();
+    session
+        .resolve_decision(&json!({"decision_id":stale_id,"cancel":true}))
+        .unwrap();
+    assert_eq!(session.game.save_json().unwrap(), before);
+    session.play(&action).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_ne!(offer["decision_id"], stale_id);
+    let mut rejected = session.clone();
+    assert!(rejected
+        .resolve_decision(&json!({"decision_id":stale_id,"detail":null}))
+        .is_err());
+    assert_eq!(rejected.view()["decision"], offer);
+    for confirmed in [false, true] {
+        let mut branch = session.clone();
+        let detail = confirmed.then(|| Detail::Fence {
+            pastures: vec![vec![1]],
+        });
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"], "detail": detail,
+            }))
+            .unwrap();
+        if confirmed {
+            let placement = branch.view()["decision"].clone();
+            assert_eq!(placement["type"], "c015_market_placement");
+            assert_eq!(placement["amount"], count);
+            assert_eq!(
+                placement["player_projection"]["pastures"][0]["cells"],
+                json!([1])
+            );
+            assert_ne!(placement["decision_id"], offer["decision_id"]);
+            assert_eq!(branch.game.save_json().unwrap(), before);
+            let mut plan = AnimalPlan::discard_all(Animal::Boar, count - 1);
+            plan.to_pastures = vec![(0, 1)];
+            assert!(branch
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"plan":plan}))
+                .is_err());
+            assert_eq!(branch.view()["decision"], placement);
+            branch
+                .resolve_decision(&json!({"decision_id":placement["decision_id"],"plan":plan}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C015 must finish the original final worker before manual feeding");
+        };
+        let preview = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            preview.players[0].supply.wood,
+            wood - if confirmed { 4 } else { 0 }
+        );
+        assert_eq!(preview.players[0].pastures.len(), usize::from(confirmed));
+        assert_eq!(preview.players[0].animal_count(Animal::Boar), 1);
+        assert_eq!(branch.game.save_json().unwrap(), before);
+        assert!(branch.export_save().is_err());
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 10);
+        assert_eq!(
+            branch.game.public.players[0].pastures.len(),
+            usize::from(confirmed)
+        );
+        let save = branch.export_save().unwrap();
+        let mut restored = Session::new(branch.game.config.clone()).unwrap();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.public, branch.game.public);
+    }
+}

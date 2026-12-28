@@ -4337,6 +4337,12 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// C015 Trellis: before the owner uses Pig Market, optionally take one
+    /// ordinary Build Fences action. The before-work continuation guarantees
+    /// that payment and fence placement resolve before the boars are taken.
+    BeforeWorkerSpaceBuildFences {
+        space: Space,
+    },
 }
 
 impl CardEffect {
