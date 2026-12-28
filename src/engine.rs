@@ -4051,6 +4051,11 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::Custom { payload, .. }
                                 if payload["type"] == "before_worker_gain_or_exchange"
+                        ))
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::PlaceTriggeredReservedStable { .. }
                         )))
             {
                 return Ok(step);

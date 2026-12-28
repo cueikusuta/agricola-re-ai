@@ -1890,6 +1890,46 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     }))
 }
 
+fn e148_place_triggered_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::PlaceTriggeredReservedStable {
+        source_card,
+        trigger_space,
+        valid_sites,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "e148_place_triggered_reserved_stable",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "trigger_space": trigger_space,
+        "valid_sites": valid_sites,
+    }))
+}
+
+fn e148_place_triggered_answer(
+    input: &Value,
+    id: u64,
+    valid_sites: &[usize],
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("提示された厩の建設場所を選んでください。".into());
+    }
+    let site_index = input
+        .get("site_index")
+        .and_then(Value::as_u64)
+        .and_then(|index| usize::try_from(index).ok())
+        .filter(|index| *index < valid_sites.len())
+        .ok_or("提示された厩の建設場所を選んでください。")?;
+    Ok(PendingResolution::PlaceTriggeredReservedStable { site_index })
+}
+
 fn c060_before_bake_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 {
         return None;
@@ -2244,6 +2284,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = c152_offer(game, decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e148_place_triggered_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = c138_offer(decision, id) {
         return Some(offer);
     }
@@ -2439,6 +2482,12 @@ impl Session {
             }
             if game
                 .pending()
+                .is_some_and(|p| matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. }))
+            {
+                return Err("無料の厩建設は辞退できません。建設先を選んでください。".into());
+            }
+            if game
+                .pending()
                 .and_then(crate::paper_knife::web_offer)
                 .is_some()
             {
@@ -2528,6 +2577,17 @@ impl Session {
                 game.pending().ok_or("人形使いの選択がありません。")?,
                 *id,
             )?,
+            Some("e148_place_triggered_reserved_stable") => {
+                let pending = game
+                    .pending()
+                    .ok_or("怠け者の厩建設選択がありません。")?;
+                let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } =
+                    &pending.kind
+                else {
+                    return Err("怠け者の厩建設選択がありません。".into());
+                };
+                e148_place_triggered_answer(input, *id, valid_sites)?
+            }
             Some("c138_day_laborer_choice") => c138_answer(
                 input,
                 game.pending().ok_or("日雇いの選択がありません。")?,
@@ -3409,6 +3469,46 @@ impl Session {
                 return Ok(());
             }
         }
+        // E148's other-player interrupt belongs to the human owner, not to
+        // the CPU actor. Preserve that pause instead of letting the live Web
+        // boundary consume its deterministic first-site default. The same
+        // staged form is required before a final worker's harvest.
+        let e148_reserved_trigger = self.game.public.active_player != 0
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E148")
+            && self.game.public.players[0]
+                .e148_reserved_spaces
+                .contains(&action.space);
+        if e148_reserved_trigger {
+            if let Ok((step, _)) = self.game.probe_action(&action) {
+                if matches!(&step, Transition::Paused(p) if p.player == 0 && matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })) {
+                    if self.game.will_harvest_after_work() {
+                        let mut staged = self.game.clone();
+                        let Transition::Paused(p) = staged.apply_with_decisions(action.clone())?
+                        else {
+                            return Err("怠け者の厩建設選択を再現できません。".into());
+                        };
+                        if p.player != 0
+                            || !matches!(&p.kind, PendingKind::PlaceTriggeredReservedStable { .. })
+                        {
+                            return Err("怠け者の厩建設選択を再現できません。".into());
+                        }
+                        self.pending = Some(PendingHarvest::PostWorkSequence {
+                            game: Box::new(staged),
+                            action,
+                            answers: Vec::new(),
+                            offer_id: None,
+                        });
+                        self.bind_stage_id();
+                    } else {
+                        self.game.apply_with_decisions(action)?;
+                    }
+                    return Ok(());
+                }
+            }
+        }
         if self.stage_e167_final_worker(&action)? {
             return Ok(());
         }
@@ -4275,6 +4375,11 @@ impl Session {
                 },
                 PendingKind::C152PuppeteerInterrupt { .. } =>
                     c152_offer(&self.game,pending,pending.id).unwrap_or(Value::Null),
+                PendingKind::PlaceTriggeredReservedStable { .. }
+                    if e148_place_triggered_offer(pending, pending.id).is_some() =>
+                {
+                    e148_place_triggered_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if a156_buyer_offer(pending, pending.id).is_some() => {
                     a156_buyer_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
@@ -7812,6 +7917,14 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } = &pending.kind {
+            let answer = e148_place_triggered_answer(input, pending.id, valid_sites)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

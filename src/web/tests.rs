@@ -13666,3 +13666,113 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+fn e148_web_game() -> Game {
+    use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
+
+    let actual = card_set_for_game(4, true)
+        .definition("E148")
+        .unwrap()
+        .clone();
+    let mut definitions = vec![actual];
+    let mut hands = vec![Vec::new(); 4];
+    hands[0].push("E148".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if kind == CardKind::Occupation && seat == 0 {
+                6
+            } else {
+                7
+            };
+            for index in 0..count {
+                let id = format!("E148_WEB_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
+            }
+        }
+    }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 3922,
+            additional_action_space_enabled: false,
+        },
+        CardSet { definitions },
+        hands,
+        0,
+    )
+    .unwrap()
+}
+
+#[test]
+fn e148_web_place_triggered_reserved_stable_choice() {
+    let mut game = e148_web_game();
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E148".into(),
+            },
+        })
+        .unwrap();
+    assert!(matches!(transition, Transition::Paused(_)));
+    game.resolve_pending_and_resume(PendingResolution::ReserveStablesOnActionSpaces {
+        spaces: vec![Space::DayLaborer],
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 1);
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    }));
+    session.advance_cpu().unwrap();
+
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "e148_place_triggered_reserved_stable");
+    assert_eq!(view["source_card"], "E148");
+    assert_eq!(view["trigger_space"], json!(Space::DayLaborer));
+    assert_eq!(view["player"], 0);
+    let sites = view["valid_sites"].as_array().unwrap();
+    assert!(!sites.is_empty());
+    let site_index = sites.len() - 1;
+    let cell = sites[site_index].as_u64().unwrap() as usize;
+    let id = view["decision_id"].as_u64().unwrap();
+    assert!(!session.game.public.players[0]
+        .e148_reserved_spaces
+        .contains(&Space::DayLaborer));
+
+    let saved = session.export_save().unwrap();
+    let mut restored = Session::new(session.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.view()["decision"], view);
+    for invalid in [
+        json!({"decision_id": id + 1, "site_index": site_index}),
+        json!({"decision_id": id, "site_index": sites.len()}),
+        json!({"decision_id": id, "site_index": null}),
+        json!({"decision_id": id, "cancel": true}),
+    ] {
+        assert!(restored.resolve_decision(&invalid).is_err());
+        assert_eq!(restored.view()["decision"], view);
+    }
+
+    let mut branch = restored.clone();
+    branch
+        .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))
+        .unwrap();
+    let owner = &branch.game.public.players[0];
+    assert!(owner.farm[cell].stable);
+    assert_eq!(owner.occupied_stables(), 1);
+    assert_eq!(owner.available_stables(), 3);
+    assert!(!owner.e148_reserved_spaces.contains(&Space::DayLaborer));
+}
