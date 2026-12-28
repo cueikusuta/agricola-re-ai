@@ -13316,6 +13316,7 @@ fn a015_final_forest_choice_precedes_manual_harvest_and_replays() {
             .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
             .unwrap();
         assert_eq!(branch.game.public.round, 5);
+        assert_eq!(branch.game.public.players[0].occupied_stables(), expected);
         let mut restored = session.clone();
         restored
             .import_save(&branch.export_save().unwrap())
