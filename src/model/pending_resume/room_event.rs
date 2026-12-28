@@ -9,6 +9,10 @@ impl Game {
         resolution: PendingResolution,
         room_source: RoomEventSource<'_>,
     ) -> Result<Transition, String> {
+        // A144 係争物取り扱い人: snapshot farm counts before the resume runs
+        // so milestone claims settle on the final state below (see
+        // `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         // Validate BEFORE touching the stored decision.
         let Some(pending) = self.pending.as_ref() else {
             return Err("no pending decision".into());
@@ -152,6 +156,8 @@ impl Game {
         let apply_result = self
             .apply_pending_with_field_gains(&pending, &resolution, &state_snapshot)
             .and_then(|()| {
+                // A confirmed farm change earns the milestone before any remaining effects.
+                crate::a144_milestone::settle(self, &a144_before);
                 let room_event =
                     self.settle_a149_room_event(&state_snapshot, &pending, room_source)?;
                 // Finish the saved suffix in the same rollback boundary as the
@@ -180,6 +186,7 @@ impl Game {
                         self.run_ordered_effects(&pending, order)?;
                     }
                 }
+                crate::a144_milestone::settle(self, &a144_before);
                 Ok(room_event)
             });
         let room_event = match apply_result {
@@ -666,6 +673,7 @@ impl Game {
         // The resolution event spans the whole resume, so it is logged last:
         // before == the paused hash the event chain already reached, after ==
         // the final (resumed) state.
+        crate::a144_milestone::settle(self, &a144_before);
         if let RoomEventSource::Replay { expected_after, .. } = room_source {
             if self.state_hash() != expected_after {
                 *self = state_snapshot;

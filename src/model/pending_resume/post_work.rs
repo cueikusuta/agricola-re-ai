@@ -1042,6 +1042,7 @@ impl Game {
         next.public.card_uses = card_uses;
         next.public.card_uses_game = card_uses_game;
         next.pending = pending; // Should remain None
+        crate::a144_milestone::settle(&mut next, &crate::a144_milestone::snapshot(self));
         crate::card_events::settle_family_growth(
             &mut next,
             player,
@@ -1323,6 +1324,7 @@ impl Game {
             player,
             self.public.players[player].family,
         )?;
+        crate::a144_milestone::settle(&mut next, &crate::a144_milestone::snapshot(self));
         let logged_before = next.state_hash();
         // Match commit_pause_decision: the resume contract re-derives trigger
         // order, so the bypass marker does not survive this boundary.
