@@ -1716,6 +1716,19 @@ if(decision.type==="b097_play"){
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
+ }else if(decision.type==="renovation_payment"){
+  $("notice").textContent="改築の支払い方法を選んでください。確定するまで保存はできません。";
+  if(decision.ordinary){
+   const b=document.createElement("button");b.id="renovateOrdinaryDecision";b.textContent="通常支払いで改築する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true});
+   $("actions").append(b);
+  }
+  const bw=document.createElement("button");bw.id="renovateWoodDecision";bw.textContent="木材を使って改築する";
+  bw.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:true,with_wood:true});
+  $("actions").append(bw);
+  const dec=document.createElement("button");dec.id="renovateDeclineDecision";dec.textContent="辞退する";
+  dec.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:false});
+  $("actions").append(dec);
  }else if(decision.type==="site_manager_purchase"){
   $("notice").textContent="現場監督：建てる大きい進歩と支払いを選んでください。";
   const b=document.createElement("button");b.type="button";b.id="siteManagerDecision";b.textContent="現場監督：進歩と支払いを選ぶ";b.onclick=openSiteManager;$("actions").append(b);

@@ -13186,3 +13186,60 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+#[test]
+fn renovation_payment_web_view_and_answer() {
+    let config = Config {
+        players: 3,
+        seed: 3921,
+        additional_action_space_enabled: false,
+    };
+    let mut session = Session::new_with_config(config, EvaluationPolicy::Default);
+    let player = &mut session.game.public.players[0];
+    player.house = House::Wood;
+    player.supply.clay = 2;
+    player.supply.reed = 1;
+    player.supply.wood = 2;
+
+    let pending_id = 42;
+    let pending = PendingDecision {
+        id: pending_id,
+        player: 0,
+        kind: PendingKind::RenovationPayment {
+            source_card: "B128".into(),
+            cost: crate::cards::RenovateCost::Ordinary,
+            target_house: Some(House::Clay),
+            ordinary: true,
+        },
+        context: Value::Null,
+        resume: crate::pending::PendingResume::None,
+    };
+    session.game.pending = Some(pending);
+    let view = session.state_json()["decision"].clone();
+    assert_eq!(view["type"], "renovation_payment");
+    assert_eq!(view["decision_id"], pending_id);
+    assert_eq!(view["player"], 0);
+    assert_eq!(view["source_card"], "B128");
+    assert_eq!(view["ordinary"], true);
+
+    assert!(session
+        .answer_pending(&json!({"decision_id": pending_id + 1, "confirmed": true}))
+        .is_err());
+    assert!(session
+        .answer_pending(&json!({"decision_id": pending_id}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .answer_pending(&json!({"decision_id": pending_id, "confirmed": false}))
+        .unwrap();
+    assert!(declined.game.pending.is_none());
+    assert_eq!(declined.game.public.players[0].house, House::Wood);
+
+    let mut ordinary = session.clone();
+    ordinary
+        .answer_pending(&json!({"decision_id": pending_id, "confirmed": true}))
+        .unwrap();
+    assert!(ordinary.game.pending.is_none());
+    assert_eq!(ordinary.game.public.players[0].house, House::Clay);
+}
