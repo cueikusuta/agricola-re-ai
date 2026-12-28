@@ -38,8 +38,8 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: m13-puct-mcts-release
       - run: cargo build --release --locked --bin paired_eval
@@ -90,7 +90,7 @@ jobs:
           PY
       - name: Preserve match records and shard metadata, even on failure
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: shard-${{ matrix.shard }}
           path: results/shard-${{ matrix.shard }}/
@@ -106,8 +106,8 @@ jobs:
     env:
       SHARD_RESULT: ${{ needs.shard.result }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: shard-*
           path: results
@@ -184,7 +184,7 @@ jobs:
           echo "250 seed blocks / 1000 games per arm / 2000 total, fixed simulations." >> "$GITHUB_STEP_SUMMARY"
       - name: Save complete formal report even if checking fails
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: m13-direct-formal-report
           path: results/report.json
