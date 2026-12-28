@@ -13549,7 +13549,10 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
             "detail": Detail::PlayMinorCostOption { card_id: "B048".into(), cost_option: 1 }
         }))
         .unwrap();
-    assert_eq!(stone_branch.game.public.players[0].supply.get(Good::Stone), 0);
+    assert_eq!(
+        stone_branch.game.public.players[0].supply.get(Good::Stone),
+        0
+    );
     assert_eq!(
         stone_branch.game.public.players[0].supply.get(Good::Wood),
         wood_before

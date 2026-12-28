@@ -35,7 +35,10 @@ fn card_food(s: &Scenario) -> u32 {
 }
 
 fn seed_card_food(s: &mut Scenario, amount: u32) {
-    assert!(amount > 0, "Game::validate rejects zero counters; omit the key");
+    assert!(
+        amount > 0,
+        "Game::validate rejects zero counters; omit the key"
+    );
     s.game
         .public
         .card_accumulations
@@ -198,7 +201,11 @@ fn b048_play_pays_two_wood_and_places_two_food_on_card() {
         },
     );
 
-    assert_eq!(s.good(0, Good::Wood), 0, "the first printed option pays 2 wood");
+    assert_eq!(
+        s.good(0, Good::Wood),
+        0,
+        "the first printed option pays 2 wood"
+    );
     assert_eq!(s.good(0, Good::Stone), 1, "stone is untouched");
     assert_eq!(s.good(0, Good::Food), 0, "card food comes from the supply");
     assert_eq!(card_food(&s), 2);
@@ -220,7 +227,11 @@ fn b048_play_pays_one_stone_when_wood_is_short() {
         },
     );
 
-    assert_eq!(s.good(0, Good::Stone), 0, "the second printed option pays 1 stone");
+    assert_eq!(
+        s.good(0, Good::Stone),
+        0,
+        "the second printed option pays 1 stone"
+    );
     assert_eq!(s.good(0, Good::Wood), 0);
     assert_eq!(card_food(&s), 2);
     assert!(s.player(0).played_cards.iter().any(|id| id == CARD));
@@ -401,7 +412,10 @@ fn b048_real_play_counter_replays_from_log() {
         Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
             .unwrap();
     let play = |game: &mut Game, space: Space, detail: Detail| {
-        assert!(game.legal_spaces().contains(&space), "{space:?} unavailable");
+        assert!(
+            game.legal_spaces().contains(&space),
+            "{space:?} unavailable"
+        );
         game.apply(Action { space, detail }).unwrap();
     };
     let fill = |game: &mut Game| {
