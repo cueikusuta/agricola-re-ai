@@ -336,7 +336,9 @@ def strip_cfg_test_and_comments(code: str) -> str:
                 out.append(code[start:raw_end])
                 i = raw_end
             else:
-                out.append(token)
+                # `r#type` is a raw identifier, not a raw string: keep the `r`
+                # and let the next scan pass handle the following `#...`.
+                out.append(code[start])
                 i = start + 1
         else:
             i = _skip_attributed_item(code, start + len("#[cfg(test)]"))
