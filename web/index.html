@@ -1192,6 +1192,21 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
+ }else if(decision.type==="after_bake_bread_optional_exchange"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：パンを焼いた後、"+(goods[decision.give]||decision.give)+decision.give_amount+"を"+(goods[decision.receive]||decision.receive)+decision.receive_amount+"と交換できます"+(decision.bonus_points?"（ボーナス点+"+decision.bonus_points+"）":"")+"。交換するか、辞退してください。";
+  for(const [id,label,body] of [
+   ["afterBakeExchangeAccept","交換する",{confirmed:true}],
+   ["afterBakeExchangeDecline","辞退する",{confirmed:false}],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
+   $("actions").append(b);
+  }
+  if(decision.cancellable){
+   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+   $("actions").append(cancel);
+  }
  }else if(decision.type==="before_worker_gain_or_exchange"){
   $("notice").textContent="森の労役者：木材2を得るか、木材を葦に交換するか、辞退してください。";
   const gain=document.createElement("button");gain.type="button";gain.textContent="木材2を得る";

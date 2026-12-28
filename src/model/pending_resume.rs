@@ -167,6 +167,33 @@ impl Game {
         )
     }
 
+    /// A030/C061's after-bake optional exchange precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_after_bake_bread_optional_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterBakeBreadOptionalExchange { .. }
+        ) {
+            return Err("expected the recorded after-bake exchange choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(
@@ -5234,7 +5261,9 @@ impl Game {
             }
             (
                 PendingKind::SpendResource {
-                    options, optional, ..
+                    source_card,
+                    options,
+                    optional,
                 },
                 PendingResolution::SpendResource { option_index },
             ) => {
@@ -5247,8 +5276,31 @@ impl Game {
                 let option = options
                     .get(*idx)
                     .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                // The frozen D137 option credits grain only after its full
+                // payment and placement succeed. This is gross receipt, not
+                // a net supply delta.
+                let grain = if source_card == "D137" {
+                    option
+                        .gain_goods
+                        .iter()
+                        .filter(|(good, _)| *good == Good::Grain)
+                        .try_fold(0u32, |total, (_, amount)| {
+                            total.checked_add(*amount).ok_or("grain receipt overflow")
+                        })?
+                } else {
+                    0
+                };
                 let player = &mut self.public.players[pending.player];
-                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)?;
+                if grain > 0 {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterWorkerPlaceStoneBuildFences {
