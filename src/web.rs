@@ -3113,7 +3113,9 @@ fn after_bake_bread_exchange_view(
 }
 
 fn after_bake_bread_exchange_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
-    check_construction_id(input, id)?;
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
+        return Err("現在のパン焼き後の交換選択ではありません。".into());
+    }
     if !input.as_object().is_some_and(|v| v.len() == 2) {
         return Err("交換するか辞退してください。".into());
     }

@@ -6892,6 +6892,159 @@ fn check_c016_harvest(session: Session, toolbox: bool) {
     }
 }
 
+fn c061_before_baking(owner: usize, last: bool) -> Session {
+    use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
+    let mut set = verified_basic_card_set(2).unwrap();
+    if set.definition("C061").is_none() {
+        let card = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C061")
+            .unwrap();
+        set.definitions.push(card);
+    }
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[owner].push("C061".to_owned());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.id != "C061" && card.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = 7 - usize::from(seat == owner && kind == CardKind::MinorImprovement);
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 2,
+        seed: 0xA030,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, owner).unwrap();
+    let mut work = |space, detail| game.apply(Action { space, detail }).unwrap();
+    work(Space::ClayPit, Detail::None);
+    work(Space::Fishing, Detail::None);
+    work(
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "C061".into(),
+        },
+    );
+    work(Space::Forest, Detail::None);
+    work(Space::GrainSeeds, Detail::None);
+    work(Space::Fishing, Detail::None);
+    work(Space::DayLaborer, Detail::None);
+    work(Space::Forest, Detail::None);
+    work(Space::GrainSeeds, Detail::None);
+    work(Space::Fishing, Detail::None);
+    work(Space::ClayPit, Detail::None);
+    if last {
+        work(Space::MeetingPlace, Detail::None);
+        work(Space::Fishing, Detail::None);
+    } else {
+        work(Space::Forest, Detail::None);
+    }
+    work(
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: crate::model::Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    );
+    work(Space::Forest, Detail::None);
+    assert_eq!(game.public.active_player, owner);
+    assert_eq!(game.will_harvest_after_work(), last);
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session
+}
+
+fn c061_bake_action() -> Action {
+    Action {
+        space: Space::GrainUtilization,
+        detail: Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        },
+    }
+}
+
+#[test]
+fn c061_live_exchange_replays_and_rejects_changed_terms() {
+    let mut session = c061_before_baking(0, false);
+    session.play(&json!(c061_bake_action())).unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["source_card"], "C061");
+    let save = session.export_save().unwrap();
+    let mut changed = session.game.clone();
+    let PendingKind::AfterBakeBreadOptionalExchange { bonus_points, .. } =
+        &mut changed.pending.as_mut().unwrap().kind
+    else {
+        panic!("expected an exchange");
+    };
+    *bonus_points += 1;
+    assert!(Game::load_json(&changed.save_json().unwrap()).is_err());
+    for confirmed in [false, true] {
+        session.import_save(&save).unwrap();
+        assert_eq!(session.view()["decision"], offer);
+        session
+            .resolve_decision(&json!({"decision_id":offer["decision_id"],"confirmed":confirmed}))
+            .unwrap();
+        let player = &session.game.public.players[0];
+        assert_eq!(player.bonus_points, i32::from(confirmed));
+        assert_eq!(player.supply.grain, u32::from(!confirmed));
+    }
+}
+
+#[test]
+fn c061_final_bake_allows_cancel_and_cpu_declines_before_harvest() {
+    for owner in [0, 1] {
+        let mut session = c061_before_baking(owner, true);
+        let before = session.game.public.clone();
+        if owner == 0 {
+            let action = json!(c061_bake_action());
+            session.play(&action).unwrap();
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["cancellable"], true);
+            assert!(session.export_save().is_err());
+            session
+                .resolve_decision(&json!({"decision_id":offer["decision_id"],"cancel":true}))
+                .unwrap();
+            assert_eq!(session.game.public, before);
+            session.play(&action).unwrap();
+            let id = session.view()["decision"]["decision_id"].clone();
+            session
+                .resolve_decision(&json!({"decision_id":id,"confirmed":true}))
+                .unwrap();
+        } else {
+            session.queue_or_apply(c061_bake_action()).unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("manual feeding must follow baking");
+        };
+        let preview = work.preview(&session.game, None).unwrap();
+        assert_eq!(preview.players[owner].supply.grain, owner as u32);
+        assert_eq!(session.game.public, before);
+        session
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding must follow feeding");
+        };
+        let fed = work.preview(&session.game, Some(feeding)).unwrap();
+        session
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(session.game.public.round, 5);
+        assert_eq!(
+            session.game.public.players[owner].bonus_points,
+            i32::from(owner == 0)
+        );
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+    }
+}
+
 fn a030_web_session() -> Session {
     use crate::cards::{verified_basic_card_set, CardKind};
 
