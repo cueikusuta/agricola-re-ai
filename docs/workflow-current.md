@@ -30,7 +30,7 @@ flowchart LR
 | マージ | 最新 HEAD の `CI required` と適用対象チェックの成功、独立レビュー（必要な場合）と重大指摘への対応が揃ったらマージ。未実行・待機・中断・旧 SHA の結果では代替しない。crew 運用ではマージは Captain/人の都度確認。2026-12-25 時点で `main` にブランチ保護ルールは未設定で、`CI required` の成功は運用上のゲート。 | `AGENTS.md` 第18項、[reviewer.md](agents/reviewer.md) 第16項 |
 | 事後整合 | カード実装 PR は `python3 scripts/card_impl_diff.py --check` 等で台帳・仕様 JSON・コードの整合を確認。`main` への push で `Card implementation report` が差分レポートを生成。台帳は `data/bga-card-base-ledger.csv` と `data/bga-card-specs/*.json`。 | [ci-performance.md](ci-performance.md)、[operations-policy.md](agents/operations-policy.md) |
 
-その他の常設ワークフロー（`.github/workflows/`）: `pipeline-gates.yml`（仕様・カタログ・ブロッカー）、`script-tests.yml`（Python unittest）、`card-audits.yml`、`card-catalog-audit.yml`、`bga-card-contract.yml`、`ledger-sync.yml`、`card-implementation-report.yml`、`perf-baseline.yml`、`web-e2e.yml`、`web-full-game.yml`、`paired-eval.yml`、`m8-evidence.yml`、`episode-data.yml`、`mass-batch-smoke.yml`、`m13-direct-puct-mcts.yml` など。
+その他の常設ワークフロー（`.github/workflows/`）: `pipeline-gates.yml`（仕様・カタログ・ブロッカー）、`script-tests.yml`（Python unittest）、`card-audits.yml`、`card-catalog-audit.yml`、`bga-card-contract.yml`、`ledger-sync.yml`、`card-implementation-report.yml`、`perf-baseline.yml`、`web-e2e.yml`（Browser UI E2E + Full Game）、`paired-eval.yml`、`m8-evidence.yml`、`episode-data.yml`、`mass-batch-smoke.yml`、`m13-direct-puct-mcts.yml` など。
 
 ## 3. 現行運用で既知の未解決課題
 

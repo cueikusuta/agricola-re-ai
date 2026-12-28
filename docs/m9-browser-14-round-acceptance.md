@@ -1,12 +1,12 @@
 # M9 ブラウザ14ラウンド受入試験（Issue #92）
 
-更新: 2026-11-07（2026-11-08 に保存・復元の節を追記）。対象: `tests/e2e/full-game.cjs`、`tests/e2e/save-restore.test.cjs`、`.github/workflows/web-full-game.yml`。
+更新: 2026-11-07（2026-11-08 に保存・復元の節を追記、2026-12-28 にブラウザUIワークフロー統合を反映）。対象: `tests/e2e/full-game.cjs`、`tests/e2e/save-restore.test.cjs`、`.github/workflows/web-e2e.yml`。
 
-**本ドキュメントは受入試験の契約と、ローカル実行が環境要因で成立しなかった事実の記録。14ラウンド完走の実ブラウザ確認は CI（`Browser UI Full Game`）で実施する。**
+**本ドキュメントは受入試験の契約と、ローカル実行が環境要因で成立しなかった事実の記録。14ラウンド完走の実ブラウザ確認は CI（`Browser UI E2E + Full Game`）で実施する。**
 
 ## 1. 位置付け
 
-`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ジョブで、`web-full-game.yml` が `tests/e2e/full-game.cjs` の変更時に自動実行される。
+`docs/roadmap-m7-onward.md` M9 の受入条件は「Playwright で2人戦の14ラウンド完走を必須とし、4人戦もサポート対象モードで実行。フリーアクション、不正入力、保存復帰、相手手札の秘匿を確認」。通常CIの軽量スモーク（`tests/e2e/smoke.test.cjs`）とは別ワークフローで、`web-e2e.yml` が `tests/e2e/full-game.cjs` の変更時にも自動実行される。E2E スモークと Full Game は同じビルド済みサーバーとブラウザセットアップを共有する。
 
 ## 2. 既存からの拡張点
 
@@ -54,7 +54,8 @@ assert.deepEqual(
 CI（推奨）:
 
 ```sh
-gh workflow run web-full-game.yml
+gh workflow run web-e2e.yml
+# E2E スモークと Full Game の両方を実行する
 ```
 
 ローカル:
