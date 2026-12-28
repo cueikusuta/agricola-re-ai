@@ -623,8 +623,8 @@ mod tests {
         // reproduce; the settle gains themselves run inside the ordinary
         // apply funnel that replay also drives.)
         game.validate().expect("integrated A144 game stays valid");
-        if game.public.round == 6 { return; } // probe
         let saved = game.save_json().expect("save");
+        if game.public.round == 6 { return; } // probe
         assert_eq!(Game::load_json(&saved).unwrap().public, game.public);
     }
 }
