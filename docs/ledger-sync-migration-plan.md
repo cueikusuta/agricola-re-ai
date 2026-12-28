@@ -199,3 +199,77 @@ dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --c
 ### 結論
 
 長期案は有力だが、`implementation_status` の書き戻しはカード受入・検証・レポートの広い範囲に組み込まれており、直ちに置き換えるものではない。まず段階1の観測と段階2のスコープ付き必須化で自動PRのコストを抑え、並行して導出APIのプロトタイプを別PRで検証するのが現実的。標本検証の結果は [ledger-sync-derivation-prototype.md](ledger-sync-derivation-prototype.md) を参照。
+
+## 4. 段階3: Ledger Sync 自動PR停止の提案（承認待ち）
+
+段階2の required gate（`Ledger pre-merge gate`）が有効になったため、main へ入る変更は PR 時点で対象カードの台帳・仕様JSON差分を検査される。次の段階として、post-merge の `Ledger Sync` 自動PR生成を停止し、日次 schedule の read-only チェックだけを保険として残す。
+
+### 4.1 停止前の前提
+
+- main の現在の台帳 drift を解消する。2026-12-28 06:22Z 時点の main は A081 が `not_started -> in_progress` の drift を1枚持ち、既存の `ledger-sync/auto` PR #4155 が更新中。停止前に #4155 をマージするか、同等の最終同期を1回通して `python3 scripts/sync_card_ledger.py --check` が rc=0 になることを確認する。
+- override 適用（marker rc=3）は「承認された drift 例外」であり台帳 clean の根拠にしない。`ledger-sync:override` でマージされた PR の Tracking Issue を棚卸しし、残っている台帳負債を停止前に通常PRで解消する。未解消の負債がある間は停止しない。
+- gate の required *mode*（workflow が `vars.LEDGER_PRE_MERGE_REQUIRED=true` で rc=1/2 を job fail にする）と、GitHub の実必須チェック設定は別物として確認する。2026-12-28 06:32Z に当環境から読み戻した値: branch protection の required checks は `["CI required", "Ledger pre-merge gate"]`、`strict=true`、`enforce_admins=false`。ruleset 一覧にも `main: CI required` (active) がある。停止前に正規担当が同じ値を読み戻し、管理者バイパス・merge queue 等の合流経路も含めて「main に入る変更が gate を通る」ことを確認する。
+- required gate が直近の実 PR で正常に動作していることを確認する（2026-12-28 06:05–06:21Z の required 実行 14件: rc=0 4件、rc=2 8件（すべて `base branch main advanced` の fail closed）、テスト PR の rc=1 override なし1件・override 有効 rc=3 1件。通常カードPRの drift 検出はまだ0件）。
+
+### 4.2 変更案（`ledger-sync.yml`）
+
+自動PR生成を止めるため、`push` と `workflow_run` トリガーおよび `sync` ジョブ（App トークン、同期PRの作成・更新）を削除し、日次の read-only check ジョブだけを残す。
+
+```yaml
+name: Ledger Sync
+
+on:
+  schedule:
+    - cron: '0 15 * * *'  # 日次保険チェック（UTC 15:00 = JST 0:00）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ledger-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+      - name: Self checks
+        run: |
+          python3 scripts/sync_card_ledger.py --self-test
+          python3 scripts/ledger_sync_ci_gate.py --self-test
+      - name: Report ledger drift (read-only)
+        run: |
+          set +e
+          python3 scripts/sync_card_ledger.py --check > "$RUNNER_TEMP/ledger-check.txt" 2>&1
+          status=$?
+          set -e
+          echo "LEDGER_SYNC_DAILY_CHECK rc=$status"
+          if [ "$status" -eq 1 ]; then
+            echo "### Ledger sync drift detected (read-only; no auto PR)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "### Ledger sync check error (read-only)" >> "$GITHUB_STEP_SUMMARY"
+            head -n 80 "$RUNNER_TEMP/ledger-check.txt" >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          fi
+          echo "ledger sync check clean (rc=0)" >> "$GITHUB_STEP_SUMMARY"
+```
+
+- `sync` ジョブと `wake` ジョブ、GitHub App トークン設定、`ledger-sync/auto` ブランチの自動更新を削除する。
+- 日次チェックが drift を検出した場合は job を失敗させて通知し、自動では PR を作らない。修正は通常の PR で `python3 scripts/sync_card_ledger.py --cards <ID>` を実行して行う。検出時の修復担当は T3 統合担当（またはその時点の台帳 owner）とし、Tracking Issue を起票して通常PRで解消する。
+- 既存の `ledger-sync/auto` ブランチ・PR は削除しない。停止後も誰も更新しなくなるため、open のままなら監査対象として扱う。
+
+### 4.3 影響の見積もり
+
+- 2026-12-28 00:00–06:21Z の `Ledger Sync` は 76 run（push 55 / workflow_run 21、success 71 / cancelled 5）。直近の run 52238445861 は毎回 A081 の同期コミットを生成して既存 PR #4155 を更新しており、台帳が main で clean になれば大半は no-op になる見込み。従来ベースライン（移行設計時点）は 405 run/日 + 同期ブランチ CI 227 run/日で、停止によりこの範囲を削減できる。
+- required gate の負荷・失敗: 上記 14件中、通常 PR の drift 失敗は0件。rc=2 の8件はすべて main 先着による更新待ちで、strict branch protection の想定動作。停止後も同じ strict 動作が残るため、PR が古い場合は `main` 取り込みで再実行が必要。
+- 保険チェックのコスト: 1 run/日（約4.6秒/回のローカル実測、CI では数十秒）で、自動PR生成・同期ブランチ CI を不要にできる。
+
+### 4.4 実行手順とロールバック
+
+1. #4155（または最終同期PR）をマージし、main で `python3 scripts/sync_card_ledger.py --check` が rc=0 であることを確認する。
+2. 本節の `ledger-sync.yml` 変更を適用する PR を作成・マージする（設定変更や自動PR停止を含むため `atelier:hold` を付け、承認後にマージする）。
+3. 日次 schedule を `workflow_dispatch` で1回実行して `LEDGER_SYNC_DAILY_CHECK rc=0` を確認したうえで、少なくとも1回の実際の schedule 発火（cron 由来の run）が走り rc=0 であることを観測する。単発の workflow_dispatch 成功だけでは日次実証としない。
+4. ロールバック: `ledger-sync.yml` の変更を git revert して push/workflow_run トリガーと `sync` ジョブを復元する。GitHub App のシークレット・変数は削除しないため、復元後は元の自動同期が再開できる。`ledger-sync/auto` ブランチと既存PRは削除せず保持する。
