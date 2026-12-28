@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -141,6 +142,7 @@ def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
         if add.returncode != 0:
             raise GateError(f"git worktree add failed: {add.stderr.strip()[:300]}")
         try:
+            shutil.copyfile(SYNC_SCRIPT, worktree / "scripts" / "sync_card_ledger.py")
             return _run_report_json(worktree)
         finally:
             subprocess.run(
