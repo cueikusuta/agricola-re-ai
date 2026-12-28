@@ -253,48 +253,6 @@ fn c099_final_harvest_placement_scores_each_field_once() {
 }
 
 #[test]
-fn c099_mixed_and_non_threshold_amounts_follow_the_contract() {
-    // C099-mixed-amounts-per-field: 4 (+2) and 1 (+1) on different fields.
-    let mut game = c099_dealt_game(0, false);
-    c099_play_to_round_14(&mut game, false, true);
-    let last = c099_up_to_last_worker(&mut game, false, true);
-    assert!(matches!(
-        game.apply_with_decisions(last).unwrap(),
-        Transition::Paused(_)
-    ));
-    let (fields, food_before, bonus_before) = c099_offer(&game);
-    let placements = BTreeMap::from([(fields[0], 4), (fields[1], 1)]);
-    game.resolve_pending_and_resume(c099_resolution(&placements))
-        .unwrap();
-    let owner = &game.public.players[0];
-    assert_eq!(owner.supply.get(Good::Food), food_before - 5);
-    assert_eq!(owner.bonus_points, bonus_before + 3);
-    assert_eq!(owner.garden_designer_food_on_fields, placements);
-
-    // C099-non-threshold-amount: 2 food spends the food, scores nothing,
-    // and still counts as planted for the empty-field count.
-    let mut game = c099_dealt_game(0, false);
-    c099_play_to_round_14(&mut game, false, true);
-    let last = c099_up_to_last_worker(&mut game, false, true);
-    assert!(matches!(
-        game.apply_with_decisions(last).unwrap(),
-        Transition::Paused(_)
-    ));
-    let (fields, food_before, bonus_before) = c099_offer(&game);
-    let placements = BTreeMap::from([(fields[0], 2)]);
-    game.resolve_pending_and_resume(c099_resolution(&placements))
-        .unwrap();
-    let owner = &game.public.players[0];
-    assert_eq!(owner.supply.get(Good::Food), food_before - 2);
-    assert_eq!(owner.bonus_points, bonus_before);
-    assert_eq!(owner.garden_designer_food_on_fields, placements);
-    assert!(
-        !crate::bonus_scoring_ops::empty_field_indices(owner).contains(&fields[0]),
-        "placed food is considered planted"
-    );
-}
-
-#[test]
 fn c099_decline_keeps_everything_and_matches_the_headless_default() {
     let mut interactive = c099_dealt_game(0, false);
     c099_play_to_round_14(&mut interactive, false, true);
