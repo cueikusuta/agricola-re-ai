@@ -40,7 +40,6 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 - 2026-12-27: `needs` に `lint` が入ったことで、`lint` がスキップされる data-only PR では `needs.lint.result == 'skipped'` の分岐に入らず `test` 全体がスキップされ、`CI required` が失敗していた（#3696）。スキップされた依存ジョブは自動的に後続もスキップするため、`test` の `if` に `always()` を付けて data-specs-only 経路を実行させる（`always() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && ...`）。
 - 2026-12-27: `GITHUB_TOKEN` の push では `pull_request` の CI が起動せず、`workflow_dispatch` で回しても PR の必須チェックには数えられない。`ledger-sync.yml` はリポジトリ専用 GitHub App（`vars.LEDGER_SYNC_APP_CLIENT_ID` / `secrets.LEDGER_SYNC_APP_PRIVATE_KEY`）のトークンで checkout・commit・PR 作成を行い、通常の `pull_request` CI が自動で走るようにする（未設定時は `GITHUB_TOKEN` にフォールバック）。`ci.yml` の `workflow_dispatch` 入力 `data_specs_only=true` は手動のデータ限定 CI 用に残す。
 - `CI required` の判定は変えていない。`lint` が失敗すると後続はスキップされ、`CI required` が「rustfmt & clippy did not pass」を出して失敗する。
-- 2026-12-28: `ledger-sync.yml` の `workflow_run` ウェイクを、5 つの PR ワークフロー完了ごとではなく最長の必須チェックである `Rust CI` 完了時だけに限定した。App トークンで通常の `pull_request` を起動する既存方式は、必須の `CI required` を PR に紐づけるため維持している。
 
 ## rustfmt 自動整形（PR ブランチへの bot コミット）
 
@@ -48,11 +47,11 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 - 対象: `pull_request`（opened / synchronize / reopened / ready_for_review、`**/*.rs` 変更時）。head が fork（`head.repo.full_name != github.repository`）の PR と、head がデフォルトブランチの場合は実行しない。権限は `contents: write` と `actions: write` のみ。
 - ループ防止: 整形差分がなければ push しない。HEAD が既に `chore(fmt): apply rustfmt` で始まる場合は処理を飛ばす。push は fast-forward のみで、実行中にブランチが進んで reject された場合は次の push 実行に任せる。
-- トークン: bot コミットは常に `GITHUB_TOKEN`（`github.token`）で push し、`[skip ci]` を付ける。これにより bot push で発生する pull_request ワークフロー全体（`action_required` を含む）の再トリガーを防ぐ。代わりに push 後に `gh workflow run ci.yml --ref <head>` で新しい HEAD の ci.yml を一度だけ起動する（同じ SHA の ci.yml run が既にあれば起動しない）。旧 `RUSTFMT_AUTOFIX_TOKEN` の PAT 経路は全 workflow を再トリガーするため廃止した。
+- トークン: 既定は `GITHUB_TOKEN`（`github.token`）。この場合 bot コミットに `[skip ci]` を付け、bot push で発生する pull_request ワークフロー（actor が `github-actions[bot]` として承認待ちの `action_required` になる）を抑制する。代わりに push 後に `gh workflow run ci.yml --ref <head>` で新しい HEAD の ci.yml を一度だけ起動する（同じ SHA の ci.yml run が既にあれば起動しない）。リポジトリ Secret `RUSTFMT_AUTOFIX_TOKEN`（PAT 等）が設定されている場合は `[skip ci]` を付けずにそのトークンで push し、通常の pull_request イベントで CI を走らせる（workflow_dispatch は使わない）。
 - concurrency: `rustfmt-autofix-<PR番号>` で同じ PR の自動整形ワークフローのみを直列化・キャンセルする。ci.yml の `rust-ci-<PR番号>` と同じグループにすると、差分がない場合でも ci.yml をキャンセルしてしまうため分けている。
 - 注意点: 自動修正コミットは HEAD を進めるため、進行中の独立レビュー・自動レビューの対象 HEAD は新しい SHA に読み替える必要がある。ドラフト PR も対象。既存の `rustfmt & clippy` チェックはそのまま残る。
-- opt-in の clippy 自動修正: 手動実行のみ `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true` で `cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features` と `cargo fmt --all` を実行し、差分があれば `chore(clippy): apply clippy fixes [skip ci]` を push する。通常の PR push では起動せず、MachineApplicable な提案だけを適用する目的の限定的な修復手段として扱う。push 後は既存の rustfmt 経路と同じく `ci.yml` を1回だけ dispatch し、残る clippy 警告やテストは CI で検証する。
-- 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。この表示上の制約より、bot push による全 workflow の連鎖を止めることを優先する。
+- opt-in の clippy 自動修正: 手動実行のみ `gh workflow run rustfmt-autofix.yml --ref <branch> -f apply_clippy_fixes=true` で `cargo clippy --fix --locked --allow-dirty --allow-staged --all-targets --all-features` と `cargo fmt --all` を実行し、差分があれば `chore(clippy): apply clippy fixes`（`GITHUB_TOKEN` 経路では `[skip ci]` 付き）を push する。通常の PR push では起動せず、MachineApplicable な提案だけを適用する目的の限定的な修復手段として扱う。push 後は既存の rustfmt 経路と同じく `ci.yml` を1回だけ dispatch し、残る clippy 警告やテストは CI で検証する。
+- 既定の `GITHUB_TOKEN` 経路では、ci.yml を `workflow_dispatch` で起動するため check run は commit に付くが、PR のチェック一覧（`statusCheckRollup`）に表示されない場合がある（2026-12-27 に PR #3788 の bot コミットで確認）。PR 画面のチェック表示を確実にしたい場合は `RUSTFMT_AUTOFIX_TOKEN` を設定する。
 - 運用上の注意: 失敗 run の所要は中央値 12 秒（2026-12-26 の実測）で検出自体は既に速い。このワークフローの目的は検出の高速化ではなく、失敗 run と修正の往復そのものを減らすことにある。
 
 ## 重いカードなし評価ワークフローの起動条件
@@ -61,7 +60,7 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 - 除外されるのはカード定義とカード効果ハンドラだけの変更。カード実装PRでもエンジン・AI・評価・Cargo定義に触れる変更が含まれれば`src/**`等の肯定パターンに一致し、従来どおり起動する。
 - カード定義のコンパイル・ルールテスト・台帳整合はPRの`ci.yml`とカード系ワークフローで検証し、`workflow_dispatch`による手動実行は引き続き可能。
-- `concurrency`は`cancel-in-progress: true`とし、main の新しい push では古い SHA の実行をキャンセルする。手動 `workflow_dispatch` は `run_id` で別グループに分け、意図した評価実行を push と競合させない。`mode-verification` と `mass-batch-smoke`、`episode-data` の PR 実行も同じ方針で古い実行をキャンセルする。
+- `concurrency`の`cancel-in-progress: false`は維持する（実行中のG0証拠をキャンセルしないため）。
 
 ## テストトポロジの自動選択（single / split / split3）
 
@@ -159,17 +158,6 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 
 公式の参考: [GitHub 必須チェックのスキップ仕様](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)、[dorny/paths-filter](https://github.com/dorny/paths-filter)、[Rust cache](https://github.com/Swatinem/rust-cache)、[Cargo test --release](https://doc.rust-lang.org/cargo/commands/cargo-test.html)。
 
-## 無駄打ち削減の計測（2026-12-28）
-
-2026-12-27T00:40Z〜2026-12-28T00:40Z の Actions API（1000 実行）を基準値として記録した。
-
-- 総実行数: 1000（`cancelled` 130、キャンセル率 13.0%）
-- 実行時間合計（`run_started_at`〜`updated_at`、実ランナー分数ではない近似）: 2772.7 分
-- `Ledger Sync` の `workflow_run` 起動: 29 件 / 10 head（1 head あたり最大 5 件）
-- `Rust CI` 172 件、`Script test suites` 109 件、`Rustfmt autofix` 105 件、`Card and player audits` 115 件、`BGA Card Spec Contract` 99 件
-
-変更後の実測はマージ後の同じ 24 時間窓で Actions API から取得する。この変更では上記のうち `workflow_run` 相当の `Ledger Sync` 起動を head あたり 1 件へ減らし、`Rustfmt autofix` の bot commit は全 workflow を再起動せず `ci.yml` だけを起動する。`g0-gate`・`mode-verification`・`mass-batch-smoke`・`episode-data` は古い push をキャンセルする。
-
 ## PR 検証の Actions 逃がし（2026-11-17）
 
 ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
@@ -177,3 +165,21 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 - Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
 - scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
 - Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
+
+
+## 無駄打ち削減の計測（2026-12-28）
+
+Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した before 基準を記録する。
+
+- 実行数: 1000（`cancelled` 130、キャンセル率 13.0%）
+- 実行時間合計（`run_started_at`〜`updated_at` の近似）: 2772.7 分
+- 多い順: `Rust CI` 172、`Card and player audits` 115、`Script test suites` 109、`Rustfmt autofix` 105、`BGA Card Spec Contract` 99、`Ledger Sync` 57（うち `workflow_run` 29）
+- `Ledger Sync` の `workflow_run` は 10 head で最大 5 件ずつ発生していた。
+
+今回の安全な範囲の変更は次のとおり。
+
+- `mass-batch-smoke.yml` と `episode-data.yml` の concurrency を古い PR 実行のキャンセルへ変更し、手動実行は `run_id` で分離した。
+- `rustfmt-autofix.yml` は、head がすでに `chore(fmt): apply rustfmt` または `chore(clippy): apply clippy fixes` のコミットのときに job を開始しない。PAT/GITHUB_TOKEN の既存分岐と、全適用チェックを新しい head に登録する経路は維持する。
+- `g0-gate` / `mode-verification` の `cancel-in-progress: false` は exact SHA の証拠保持方針のため変更しない。`ledger-sync` の wake を一部の完了イベントだけに限定する案は、登録遅延・順序逆転で再同期を取りこぼすため採用しない。
+
+マージ後 24 時間の after 集計は同じ API 条件で取得し、この節に追記する。

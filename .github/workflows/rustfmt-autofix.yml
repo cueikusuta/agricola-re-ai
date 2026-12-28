@@ -3,9 +3,9 @@ name: Rustfmt autofix
 # Same-repository PRs only. Formats Rust changes with cargo fmt and pushes a
 # bot commit back to the PR branch. Fork PRs are skipped (no head write access
 # and no secrets). Never force-pushes: if the branch moved during the run the
-# push is rejected and the next push retries. Bot commits always carry
-# "[skip ci]" and use github.token, so they do not trigger the full pull_request
-# workflow fan-out; this workflow dispatches only ci.yml once for the new head.
+# push is rejected and the next push retries. With GITHUB_TOKEN the bot
+# commit carries "[skip ci]" so no approval-gated pull_request runs are
+# created; the workflow dispatches ci.yml once for the new head instead.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -35,7 +35,9 @@ jobs:
     name: rustfmt autofix
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref != github.event.repository.default_branch
+      github.event.pull_request.head.ref != github.event.repository.default_branch &&
+      !startsWith(github.event.pull_request.head.commit.message, 'chore(fmt): apply rustfmt') &&
+      !startsWith(github.event.pull_request.head.commit.message, 'chore(clippy): apply clippy fixes')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -43,6 +45,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.head_ref }}
+          token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
       - name: Format Rust sources
         id: fmt
         shell: bash
@@ -61,6 +64,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
           GH_TOKEN: ${{ github.token }}
+          AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
         run: |
           set -euo pipefail
           # Avoid an endless loop when the bot commit is already at HEAD.
@@ -71,14 +75,23 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -u
-          git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            # A PAT push triggers the normal pull_request workflows.
+            git commit -m 'chore(fmt): apply rustfmt'
+          else
+            # GITHUB_TOKEN pushes would create approval-gated pull_request runs
+            # (action_required) that duplicate the explicit dispatch below.
+            git commit -m 'chore(fmt): apply rustfmt [skip ci]'
+          fi
           NEW_SHA=$(git rev-parse HEAD)
           git push origin "HEAD:${HEAD_REF}"
-          # Dispatch ci.yml once for the new head unless a run already exists.
-          EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
-            --limit 1 --json databaseId --jq 'length')
-          if [ "$EXISTING" = "0" ]; then
-            gh workflow run ci.yml --ref "$HEAD_REF"
+          if [ -z "$AUTOFIX_TOKEN" ]; then
+            # Dispatch ci.yml once for the new head unless a run already exists.
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
           fi
 
   clippy-opt-in:
@@ -91,6 +104,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ github.ref_name }}
+          token: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN || github.token }}
       - name: Apply clippy fixes
         shell: bash
         run: |
@@ -106,6 +120,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
+          AUTOFIX_TOKEN: ${{ secrets.RUSTFMT_AUTOFIX_TOKEN }}
         run: |
           set -euo pipefail
           if git diff --quiet; then
@@ -118,11 +133,17 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -u
-          git commit -m 'chore(clippy): apply clippy fixes [skip ci]'
+          if [ -n "$AUTOFIX_TOKEN" ]; then
+            git commit -m 'chore(clippy): apply clippy fixes'
+          else
+            git commit -m 'chore(clippy): apply clippy fixes [skip ci]'
+          fi
           NEW_SHA=$(git rev-parse HEAD)
           git push origin "HEAD:${HEAD_REF}"
-          EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
-            --limit 1 --json databaseId --jq 'length')
-          if [ "$EXISTING" = "0" ]; then
-            gh workflow run ci.yml --ref "$HEAD_REF"
+          if [ -z "$AUTOFIX_TOKEN" ]; then
+            EXISTING=$(gh run list --workflow=ci.yml --commit "$NEW_SHA" \
+              --limit 1 --json databaseId --jq 'length')
+            if [ "$EXISTING" = "0" ]; then
+              gh workflow run ci.yml --ref "$HEAD_REF"
+            fi
           fi

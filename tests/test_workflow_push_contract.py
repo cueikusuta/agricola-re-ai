@@ -46,7 +46,10 @@ class WorkflowPushContract(unittest.TestCase):
             text,
             r"git commit -m ['\"]chore\(fmt\): apply rustfmt \[skip ci\]['\"]",
         )
-        self.assertNotIn("RUSTFMT_AUTOFIX_TOKEN", text)
+        self.assertIn(
+            "startsWith(github.event.pull_request.head.commit.message, 'chore(fmt): apply rustfmt')",
+            text,
+        )
 
     def test_every_workflow_declares_concurrency(self):
         missing = [

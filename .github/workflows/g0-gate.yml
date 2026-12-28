@@ -151,8 +151,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: g0-gate-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || github.ref }}
-  cancel-in-progress: true
+  group: g0-gate-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   EPISODES: ${{ github.event_name == 'push' && '1000' || inputs.episodes }}

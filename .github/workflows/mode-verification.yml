@@ -58,8 +58,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: mode-verification-${{ github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id) || github.ref }}
-  cancel-in-progress: true
+  group: mode-verification-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   aggregator:
