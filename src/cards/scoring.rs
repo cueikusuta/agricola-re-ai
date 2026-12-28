@@ -795,7 +795,28 @@ pub fn end_game_bonus_for_definitions(
         .unwrap_or(0)
     };
 
-    base + stone_house_bonus
+    // Counter-scoring effects read the authoritative public reserve, not the
+    // personal supply or an event-time bonus. E038 skips ordinal tokens
+    // 1/4/7/10; count only the excluded ordinals actually present.
+    let mut counter_bonus = 0;
+    for card in player.played_cards.iter().filter_map(definition) {
+        for effect in &card.effects {
+            if let CardEffect::EndGameScoreFromCard {
+                good,
+                exclude_counts,
+                points_per,
+            } = effect
+            {
+                let count = input.card_counter(&card.id, *good);
+                let excluded = exclude_counts
+                    .iter()
+                    .filter(|&&position| position > 0 && position <= count)
+                    .count() as u32;
+                counter_bonus += count.saturating_sub(excluded).saturating_mul(*points_per) as i32;
+            }
+        }
+    }
+    base + stone_house_bonus + counter_bonus
 }
 
 /// C135 qualification on the effective scoring state.

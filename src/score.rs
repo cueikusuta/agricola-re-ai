@@ -332,12 +332,17 @@ impl std::error::Error for ScoringInputError {}
 pub struct ScoringInput<'a> {
     player: &'a Player,
     hand_len: usize,
+    card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
 }
 
 impl<'a> ScoringInput<'a> {
     /// Construct a scoring input with an explicit hand card count (including zero).
     pub fn new(player: &'a Player, hand_len: usize) -> Self {
-        Self { player, hand_len }
+        Self {
+            player,
+            hand_len,
+            card_counters: None,
+        }
     }
 
     /// Build a table with the same explicit hand count for every seat.
@@ -351,6 +356,23 @@ impl<'a> ScoringInput<'a> {
 
     pub fn hand_len(self) -> usize {
         self.hand_len
+    }
+
+    fn with_card_counters(
+        mut self,
+        counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
+    ) -> Self {
+        self.card_counters = counters;
+        self
+    }
+
+    /// Public card reserve for this seat, excluding the personal supply.
+    pub(crate) fn card_counter(self, card_id: &str, good: Good) -> u32 {
+        self.card_counters
+            .and_then(|cards| cards.get(card_id))
+            .and_then(|goods| goods.get(&good))
+            .copied()
+            .unwrap_or(0)
     }
 }
 
@@ -373,7 +395,10 @@ pub fn scoring_inputs_for_game(game: &Game) -> Result<Vec<ScoringInput<'_>>, Sco
                 actual: player.id,
             });
         }
-        inputs.push(ScoringInput::new(player, hand.len()));
+        inputs.push(
+            ScoringInput::new(player, hand.len())
+                .with_card_counters(game.public.card_accumulations.get(&seat)),
+        );
     }
     Ok(inputs)
 }
@@ -403,7 +428,8 @@ pub fn scoring_input_for_game_player(
             actual: player.id,
         });
     }
-    Ok(ScoringInput::new(player, hands[player_id].len()))
+    Ok(ScoringInput::new(player, hands[player_id].len())
+        .with_card_counters(game.public.card_accumulations.get(&player_id)))
 }
 
 /// Build validated per-seat scoring inputs from an [`Observation`].
@@ -441,7 +467,10 @@ pub fn scoring_inputs_for_observation(
                 actual: player.id,
             });
         }
-        inputs.push(ScoringInput::new(player, hand_len));
+        inputs.push(
+            ScoringInput::new(player, hand_len)
+                .with_card_counters(obs.public.card_accumulations.get(&seat)),
+        );
     }
     Ok(inputs)
 }
@@ -479,7 +508,8 @@ pub fn scoring_input_for_observer(
             hand_count,
         });
     }
-    Ok(ScoringInput::new(player, hand_count))
+    Ok(ScoringInput::new(player, hand_count)
+        .with_card_counters(obs.public.card_accumulations.get(&obs.player_id)))
 }
 
 /// Full public score when a declared implemented card set is in use.
@@ -547,7 +577,9 @@ pub fn standings_with_cards(
         .zip(cross_player_bonuses)
         .enumerate()
         .map(|(seat, (p, cross_player_bonus))| {
-            let mut result = score_with_cards(ScoringInput::new(p, inputs[seat].hand_len()), cards);
+            let input = ScoringInput::new(p, inputs[seat].hand_len())
+                .with_card_counters(inputs[seat].card_counters);
+            let mut result = score_with_cards(input, cards);
             if let Some(allocations) = &allocations {
                 result.tiebreak_resources = allocations[seat].remaining.building_total();
                 let points = allocations[seat].points;
@@ -583,7 +615,9 @@ pub fn standings_with_cards(
     let adjusted_inputs: Vec<_> = adjusted_players
         .iter()
         .zip(inputs)
-        .map(|(player, input)| ScoringInput::new(player, input.hand_len()))
+        .map(|(player, input)| {
+            ScoringInput::new(player, input.hand_len()).with_card_counters(input.card_counters)
+        })
         .collect();
     let cross_bonuses =
         crate::cards::compute_cross_player_end_game_bonuses(&adjusted_inputs, &cards.definitions);
