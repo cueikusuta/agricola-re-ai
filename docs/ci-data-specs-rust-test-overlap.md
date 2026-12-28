@@ -1,0 +1,61 @@
+# data-specs-only 経路の Rust テストと Python 契約チェック: 重複分析と縮小見積り（2026-12-28）
+
+## 対象
+
+`data/bga-card-specs/**` のみを変更した PR では `ci.yml` の `changes` が `rust=false` / `data_specs=true` を返し、`cargo test` ジョブが `scripts/run_spec_tests.py` を実行する。本稿はこの経路の費用と、Python 側 `bga-spec-contract` との検証重複を切り分け、縮小できる範囲を見積もる。
+
+## 24h の実測
+
+- 2026-12-27〜12-28 にマージされた PR の Actions API 実測。`data/bga-card-specs/**` を触り、`src/`・`tests/`・`scripts/`・`Cargo.toml` を触らない PR の `cargo test` は **48 実行・合計 18,462 job 秒（5.1 job 時間/日）・平均 385 秒/回**。非 src PR の重いジョブの中で最大。
+- 1 実行の内訳（job 161379347131 のログ、ジョブ全体 527 秒）:
+
+| フェーズ | 秒 | 内容 |
+| --- | ---: | --- |
+| 統合テスト 5 ターゲットのビルド | 173 | `--test a006_storage_barn --test ch02_b_onplay_simple --test ch03_onplay_per_count --test ch07_animal_holding_contracts --test e078_sleight_of_hand_activation` |
+| 統合テストの実行 | 0.8 | 118 tests |
+| `--lib` ユニットテストのビルド | 270 | `cargo nextest run --lib` |
+| `--lib` ユニットテストの実行 | 81.4 | 4,558 tests |
+| セットアップ・後処理 | ~2 | checkout / rust-cache / nextest |
+
+**費用の支配要因はテスト実行ではなくビルド（443 秒 / 527 秒）** で、テストを何本落としてもビルドが残る限り削減幅は小さい。
+
+## Python 側 `bga-spec-contract` との検証範囲
+
+Python 側（`scripts/validate_bga_card_specs.py` は Pipeline Gates と `bga-card-contract` の push で実行、`test_bga_card_specs_builder.py` は後者）:
+
+- spec JSON の JSON Schema 検証、base ledger 840 行との整合（ID・名称・kind・cost・printed_points・eligibility・review_status）
+- `review.test_case_ids` の参照整合、`bga_checked` の未解決フィールド禁止
+- `check_implementation_status`: base ledger・spec・Rust ソースの `implementation_status` 三者一致
+- builder の再現性
+
+Rust 側:
+
+- `--lib` 4,558 件（うち spec 名を含むテスト 298 件、`const SPEC = include_str!(…/bga-card-specs/…)` 30 か所）: Rust の `CardDefinition`（cost / prerequisites / points / effects）と spec JSON の一致を assert
+- 統合テスト 5 ターゲット 118 件: ゲームプレイ実行に加え、spec JSON の値（eligibility・printed_points・cost parity など）を直接 assert
+
+重複の切り分け:
+
+| 検証項目 | Python | Rust |
+| --- | --- | --- |
+| schema・型・必須フィールド | ○ | − |
+| cost vs base ledger | ○ | − |
+| eligibility | ○（ledger 照合） | 統合テストが同じ値をハードコードで二重に固定 |
+| test_case_ids の参照 | ○ | lib テストが spec と contract のケース一致を assert |
+| `implementation_status` の整合 | ○（Rust ソースを読む） | lib テストが `== "tested"` 等を直接 assert |
+| Rust の `CardDefinition` vs spec のゲームデータ | − | ○ |
+| ゲームプレイ挙動 | − | ○（統合・lib） |
+
+Python と完全に重複するのは「spec JSON の値をそのまま固定する assert」だけで、それらは 5 ファイルの統合テストと多数の per-card lib テストに散在する。**テスト本数を絞ってもビルド 443 秒は変わらないため、重複削除による費用対効果はほぼない。**
+
+## 縮小案と見積り
+
+| 案 | 削減/回 | 24h 換算 | 評価 |
+| --- | ---: | ---: | --- |
+| A. `--lib` を落とす | 351 秒 (66.6%) | 16,848 job 秒 (4.7h) | Rust 定義 vs spec の一致が PR で走らなくなる。`tests/test_ci_data_specs_unit_tests.py` の回帰契約（#3681→#3690 の main 失敗）に反するため不可 |
+| B. 統合テスト 5 ターゲットを落とす | 174 秒 (33.0%) | 8,352 job 秒 (2.3h) | ゲームプレイ・spec parity が PR で走らなくなるため不可 |
+| C. 2 回の nextest 呼び出しを 1 回に統合（本 PR で実装） | 見込み 100〜170 秒 | 見込み 4,800〜8,160 job 秒 | テスト範囲は不変。統合側ビルドが lib テストのビルドと並列化され、直列だった 173 秒の一部が隠れる。実測はマージ後の最初の data-specs PR で確認する |
+| D. lib テストを dev プロファイルで実行 | 未計測 | 未計測 | ビルドは速いが実行が遅く、profile 追加と全 per-card テストの再検証が必要。別途判断 |
+
+## 本 PR の変更
+
+`scripts/run_spec_tests.py` の `__main__` を 1 回の nextest 呼び出し（`--test …` 群 + `--lib`）にまとめる。実行対象テスト・回帰契約（`--lib` と `--test` を両方含む）は変えない。この変更自体は `scripts/**` のみのため、PR の CI では data-specs 経路は走らず、`tests/test_run_spec_tests.py` と `tests/test_ci_data_specs_unit_tests.py` のローカル実行で選択ロジックを確認した。
