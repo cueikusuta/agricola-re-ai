@@ -250,8 +250,8 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-deps-v1
-          add-job-id-key: 'true'
+          shared-key: ci-test-deps-v2
+          add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
       # rust-cache prunes the sparse registry index. Restore a separate
@@ -316,8 +316,8 @@ jobs:
       # without uploading 245 MB of workspace crates per PR.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-fast-deps-v1
-          add-job-id-key: 'true'
+          shared-key: ci-test-fast-deps-v2
+          add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
       - name: Restore Cargo registry index
@@ -363,7 +363,7 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-deps-v1
+          shared-key: ci-test-deps-v2
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
