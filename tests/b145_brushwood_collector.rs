@@ -857,3 +857,40 @@ fn clay_and_stone_room_and_second_upgrade() {
         }
     }
 }
+
+#[test]
+fn e052_counts_a_real_room_inside_the_ordinary_cost_envelope() {
+    let mut base = owner_game(4, 0);
+    for a in [
+        no(Forest),
+        occupation("B126"),
+        no(Forest),
+        minor("E052"),
+        no(Forest),
+        no(ReedBank),
+    ] {
+        play(&mut base, a);
+    }
+    assert!(materials(&base).1 >= 2);
+    let sites = room_list(&base);
+    let plain = rooms(&sites[..1]);
+    let wrapped = Action {
+        space: FarmExpansion,
+        detail: Detail::WithCostSubstitution {
+            detail: Box::new(plain.detail.clone()),
+            plan: CostSubstitutionPlan::default(),
+        },
+    };
+    let mut ordinary = base.clone();
+    let mut quoted = base;
+    ordinary.apply(plain).unwrap();
+    quoted.validate_action(&wrapped).unwrap();
+    quoted.apply(wrapped).unwrap();
+    assert_eq!(ordinary.public.players[0].rooms(), 3);
+    assert_eq!(quoted.public.players[0].rooms(), 3);
+    assert_eq!(materials(&ordinary), materials(&quoted));
+    assert_eq!(ordinary.public.card_accumulations[&0]["E052"][&Good::Food], 1);
+    assert_eq!(quoted.public.card_accumulations[&0]["E052"][&Good::Food], 1);
+    replay(&ordinary);
+    replay(&quoted);
+}

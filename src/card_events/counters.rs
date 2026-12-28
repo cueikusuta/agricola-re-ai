@@ -6,11 +6,7 @@ pub(super) fn room_count_in_detail(detail: Option<&Detail>) -> u32 {
     match detail {
         Some(Detail::Build { rooms, .. }) => rooms.len() as u32,
         Some(Detail::WithCostSubstitution { detail, .. })
-            if matches!(detail.as_ref(), Detail::WithConstructionPayment { .. }) =>
-        {
-            room_count_in_detail(Some(detail))
-        }
-        Some(Detail::WithConstructionPayment { detail, .. }) => room_count_in_detail(Some(detail)),
+        | Some(Detail::WithConstructionPayment { detail, .. }) => room_count_in_detail(Some(detail)),
         _ => 0,
     }
 }
