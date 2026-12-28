@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
 PUSH_MARKER = "git push"
@@ -47,9 +49,30 @@ class WorkflowPushContract(unittest.TestCase):
             r"git commit -m ['\"]chore\(fmt\): apply rustfmt \[skip ci\]['\"]",
         )
         self.assertIn(
-            "startsWith(github.event.pull_request.head.commit.message, 'chore(fmt): apply rustfmt')",
+            "startsWith(github.event.workflow_run.head_commit.message, 'chore(fmt): apply rustfmt')",
             text,
         )
+
+    def test_rustfmt_autofix_is_gated_after_a_same_repo_failed_pr_run(self):
+        workflow = yaml.safe_load(
+            (WORKFLOW_DIR / "rustfmt-autofix.yml").read_text(encoding="utf-8")
+        )
+        # YAML 1.1 loads the `on:` key as True.
+        triggers = workflow.get("on", workflow.get(True))
+        self.assertIn("workflow_run", triggers)
+        self.assertEqual(["Rust CI"], triggers["workflow_run"]["workflows"])
+        condition = workflow["jobs"]["rustfmt"]["if"]
+        for required in (
+            "github.event_name == 'workflow_run'",
+            "github.event.workflow_run.event == 'pull_request'",
+            "github.event.workflow_run.conclusion == 'failure'",
+            "github.event.workflow_run.head_repository.full_name == github.repository",
+        ):
+            self.assertIn(required, condition)
+        # A fork run with the same branch name must not cancel the real PR run.
+        group = workflow["concurrency"]["group"]
+        self.assertIn("github.event.workflow_run.head_repository.full_name", group)
+        self.assertIn("github.repository", group)
 
     def test_every_workflow_declares_concurrency(self):
         missing = [
