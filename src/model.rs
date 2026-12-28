@@ -3520,20 +3520,25 @@ impl Game {
                 .iter()
                 .any(|effect| matches!(effect, CardEffect::AfterRoomBuildPlaceOnCard { .. }))
         });
-        if has_cubbyhole
-            && (0..result.public.players.len()).any(|seat| {
+        // Compare every good, including missing or extra entries after restamping.
+        let counters_differ = |id: &str| {
+            (0..result.public.players.len()).any(|seat| {
                 result
                     .public
                     .card_accumulations
                     .get(&seat)
-                    .and_then(|cards| cards.get("E052"))
+                    .and_then(|cards| cards.get(id))
                     != replayed
                         .public
                         .card_accumulations
                         .get(&seat)
-                        .and_then(|cards| cards.get("E052"))
+                        .and_then(|cards| cards.get(id))
             })
-        {
+        };
+        if counters_differ("B048") {
+            return Err("saved B048 counters differ from logged action replay".into());
+        }
+        if has_cubbyhole && counters_differ("E052") {
             return Err("saved E052 counters differ from logged action replay".into());
         }
         // The historical state hash excludes the reservation ledger. New

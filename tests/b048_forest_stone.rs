@@ -14,7 +14,7 @@ use agricola_re_ai::cards::{
     PostPlayDestination,
 };
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, RoundCard, Space};
+use agricola_re_ai::model::{Good, Space};
 use harness::Scenario;
 
 const CARD: &str = "B048";
@@ -359,19 +359,14 @@ fn b048_wood_accumulation_spaces_move_one_food_from_card_to_supply() {
 
 #[test]
 fn b048_stone_accumulation_spaces_add_two_food_to_card() {
-    for (space, round, quarry_card, seed, expected) in [
-        (Space::WesternQuarry, 5, RoundCard::WesternQuarry, 0, 2),
-        (Space::EasternQuarry, 10, RoundCard::EasternQuarry, 1, 3),
-    ] {
+    for (space, seed, expected) in [(Space::WesternQuarry, 0, 2), (Space::EasternQuarry, 1, 3)] {
         let mut s = Scenario::new(4);
-        s.set_round(round)
-            .reveal_round_card(quarry_card)
-            .place_played_card(0, CARD);
+        s.set_round(12).place_played_card(0, CARD);
         if seed > 0 {
             seed_card_food(&mut s, seed);
         }
 
-        assert!(s.game.legal_spaces().contains(&space));
+        until(&mut s, 0, space);
         s.must_apply(space, Detail::None);
         assert_eq!(
             card_food(&s),
@@ -383,7 +378,6 @@ fn b048_stone_accumulation_spaces_add_two_food_to_card() {
 
 #[test]
 fn b048_real_play_counter_replays_from_log() {
-    use agricola_re_ai::cards::CardKind;
     use agricola_re_ai::engine::Action;
     use agricola_re_ai::model::{Config, Game};
 
@@ -423,7 +417,6 @@ fn b048_real_play_counter_replays_from_log() {
         let pick = [
             Space::DayLaborer,
             Space::Fishing,
-            Space::Forest,
             Space::ClayPit,
             Space::ReedBank,
             Space::GrainSeeds,
@@ -458,7 +451,7 @@ fn b048_real_play_counter_replays_from_log() {
         },
     );
     fill(&mut game);
-    fill(&mut game);
+    play(&mut game, Space::Forest, Detail::None);
     fill(&mut game);
     assert_eq!(game.public.round, 2);
 
@@ -487,30 +480,25 @@ fn b048_real_play_counter_replays_from_log() {
         food_before + 1
     );
 
-    // Advance through ordinary play to the quarry stage.
-    for _ in 0..40 {
-        if game.public.round >= 5 {
-            break;
-        }
-        fill(&mut game);
-    }
-    assert_eq!(game.public.round, 5);
-
-    // Round 5: bring the real Western Quarry round card into play and use it.
-    let quarry = RoundCard::WesternQuarry;
-    if !game.public.revealed.contains(&quarry) {
-        let pos = game
-            .hidden_round_deck
-            .iter()
-            .position(|&card| card == quarry)
-            .expect("Western Quarry in the hidden deck");
-        let swapped = game.public.revealed[0];
-        game.public.revealed[0] = quarry;
-        game.hidden_round_deck[pos] = swapped;
-    }
+    // Keep the seed's stage order and wait for the natural quarry reveal.
     until_turn(&mut game, Space::WesternQuarry);
     play(&mut game, Space::WesternQuarry, Detail::None);
     assert_eq!(game.public.card_accumulations[&0][CARD][&Good::Food], 3);
+
+    for (good, amount) in [(Good::Food, 2), (Good::Food, 4), (Good::Wood, 1)] {
+        let mut forged = game.clone();
+        forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut(CARD)
+            .unwrap()
+            .insert(good, amount);
+        let stamped = forged.save_json().unwrap();
+        let error = Game::load_json(&stamped).expect_err("forged stock");
+        assert!(error.contains("saved B048 counters"), "{error}");
+    }
 
     let saved = game.save_json().unwrap();
     let loaded = Game::load_json(&saved).unwrap();
@@ -529,8 +517,7 @@ fn b048_real_play_counter_replays_from_log() {
 #[test]
 fn b048_growth_minor_cost_option_pays_once_and_grows_family() {
     let mut s = Scenario::new(2);
-    s.set_round(5)
-        .reveal_round_card(RoundCard::FamilyGrowthWithRoom)
+    s.set_round(8)
         .set_rooms(0, 3)
         .add_played_occupations(0, 1, &[])
         .give_hand_card(0, CARD)
