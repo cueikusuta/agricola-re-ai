@@ -72,7 +72,7 @@ git grep -n 'implementation_status"' -- src tests
 
 - `CI required` が success になった最新 HEAD でマージする。
 - 同期で `implementation_status` が変わったカードの per-card Rust テストが旧 status を assert していないか確認し、壊れるものは同じ PR で期待値を更新する（例: #3696 の C137 `not_started` → `in_progress`）。
-- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行う。
+- 同期は静的な証拠だけで `tested`/`implemented` へ昇格させず、最大 `in_progress` にとどまる。乖離の解消は別途の受入操作で行い、受入条件は [カード受入ポリシー](../card-acceptance-policy.md) による。
 - bot ブランチに main の取り込みやテスト修正を積むと workflow の履歴検証に合わなくなる。修正した場合は最新 HEAD で CI を通してマージし、ブランチは自動削除に任せる。
 
 ### pre-merge 同期（report-only 計測中）
