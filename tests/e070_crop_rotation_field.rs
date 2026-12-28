@@ -458,29 +458,26 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
             let owner = &game.public.players[0];
             let e070_played = owner.played_cards.iter().any(|id| id == "E070");
             let e070_rem = card_field_planting(&game).map(|p| p.remaining);
+            let farm_grain = owner
+                .farm
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        c.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Grain),
+                            remaining
+                        } if remaining > 0
+                    )
+                })
+                .count();
             let grain_fields_ok = if trigger_card == "E025" {
-                let farm_grain = owner
-                    .farm
-                    .iter()
-                    .filter(|c| {
-                        matches!(
-                            c.tile,
-                            Tile::Field {
-                                crop: Some(Crop::Grain),
-                                remaining
-                            } if remaining > 0
-                        )
-                    })
-                    .count();
-                let card_grain = usize::from(
-                    card_field_planting(&game)
-                        .is_some_and(|p| p.crop == CardFieldCrop::Grain && p.remaining > 0),
-                );
-                farm_grain + card_grain >= 2
+                farm_grain >= 2
             } else {
                 true
             };
-            let occs_ok = occupation_count(&game, 0) >= 2;
+            let occs_needed = if trigger_card == "C072" { 2 } else { 1 };
+            let occs_ok = occupation_count(&game, 0) >= occs_needed;
             let food_ok = trigger_card != "C072" || owner.supply.food >= 1;
             let non_harvest_round = !HARVEST_ROUNDS.contains(&game.public.round);
             let ready = non_harvest_round
@@ -496,87 +493,85 @@ fn prepare_immediate_e070_turn(trigger_card: &str, seed: u64) -> Game {
             }
             // Sow E070 in stage 2 (round >= 5) so harvests at rounds 7 and 9
             // leave E070 at remaining=1 in round 10, after VegetableSeeds
-            // (stage 3, rounds 8-9) has opened.
-            let grain_needed = if trigger_card == "E025" { 2 } else { 1 };
-            let harvest_soon = HARVEST_ROUNDS.contains(&game.public.round) && owner.supply.food < 4;
-            let action = if harvest_soon && legal.contains(&Space::Fishing) {
-                Action {
-                    space: Space::Fishing,
-                    detail: Detail::None,
-                }
-            } else if harvest_soon && legal.contains(&Space::DayLaborer) {
-                Action {
-                    space: Space::DayLaborer,
-                    detail: Detail::None,
-                }
-            } else if occupation_count(&game, 0) < 2 && legal.contains(&Space::Lessons) {
-                let id = format!("E070_IMM_{trigger_card}_Occupation_0_{occ}");
-                occ += 1;
-                Action {
-                    space: Space::Lessons,
-                    detail: Detail::PlayOccupation { card_id: id },
-                }
-            } else if !e070_played
-                && occupation_count(&game, 0) >= 1
-                && legal.contains(&Space::MeetingPlace)
-            {
-                Action {
-                    space: Space::MeetingPlace,
-                    detail: Detail::PlayMinor {
-                        card_id: "E070".to_owned(),
-                    },
-                }
-            } else if trigger_card == "E025" && plowed < 1 && legal.contains(&Space::Farmland) {
-                let cell = plow_cells[plowed];
-                plowed += 1;
-                Action {
-                    space: Space::Farmland,
-                    detail: Detail::Plow { cell },
-                }
-            } else if !sown_e070
-                && e070_played
-                && owner.supply.grain < grain_needed
-                && legal.contains(&Space::GrainSeeds)
-            {
-                Action {
-                    space: Space::GrainSeeds,
-                    detail: Detail::None,
-                }
-            } else if !sown_e070
-                && game.public.round >= 5
-                && e070_played
-                && owner.supply.grain >= grain_needed
-                && (trigger_card != "E025" || plowed >= 1)
-                && legal.contains(&Space::GrainUtilization)
-            {
-                sown_e070 = true;
-                let mut plantings = vec![Plant {
-                    cell: card_field_sow_cell(0, 0),
-                    crop: Crop::Grain,
-                    extra: false,
-                }];
-                if trigger_card == "E025" {
-                    plantings.push(Plant {
-                        cell: plow_cells[0],
+            // (stage 3, rounds 8-9) has opened. For E025 (requires 2 board
+            // grain fields), plow cells 10 and 11 and sow them together with
+            // E070.
+            let grain_needed = if trigger_card == "E025" { 3 } else { 1 };
+            let plows_needed = if trigger_card == "E025" { 2 } else { 0 };
+            let action =
+                if occupation_count(&game, 0) < occs_needed && legal.contains(&Space::Lessons) {
+                    let id = format!("E070_IMM_{trigger_card}_Occupation_0_{occ}");
+                    occ += 1;
+                    Action {
+                        space: Space::Lessons,
+                        detail: Detail::PlayOccupation { card_id: id },
+                    }
+                } else if !e070_played
+                    && occupation_count(&game, 0) >= 1
+                    && legal.contains(&Space::MeetingPlace)
+                {
+                    Action {
+                        space: Space::MeetingPlace,
+                        detail: Detail::PlayMinor {
+                            card_id: "E070".to_owned(),
+                        },
+                    }
+                } else if plowed < plows_needed && legal.contains(&Space::Farmland) {
+                    let cell = plow_cells[plowed];
+                    plowed += 1;
+                    Action {
+                        space: Space::Farmland,
+                        detail: Detail::Plow { cell },
+                    }
+                } else if !sown_e070
+                    && e070_played
+                    && owner.supply.grain < grain_needed
+                    && legal.contains(&Space::GrainSeeds)
+                {
+                    Action {
+                        space: Space::GrainSeeds,
+                        detail: Detail::None,
+                    }
+                } else if !sown_e070
+                    && game.public.round >= 5
+                    && e070_played
+                    && owner.supply.grain >= grain_needed
+                    && plowed >= plows_needed
+                    && legal.contains(&Space::GrainUtilization)
+                {
+                    sown_e070 = true;
+                    let mut plantings = vec![Plant {
+                        cell: card_field_sow_cell(0, 0),
                         crop: Crop::Grain,
                         extra: false,
-                    });
-                }
-                Action {
-                    space: Space::GrainUtilization,
-                    detail: Detail::Sow { plantings, bake: 0 },
-                }
-            } else if sown_e070
-                && owner.supply.vegetable == 0
-                && legal.contains(&Space::VegetableSeeds)
-            {
-                Action {
-                    space: Space::VegetableSeeds,
-                    detail: Detail::None,
-                }
-            } else {
-                filler(&legal)
-            };
+                    }];
+                    if trigger_card == "E025" {
+                        plantings.push(Plant {
+                            cell: plow_cells[0],
+                            crop: Crop::Grain,
+                            extra: false,
+                        });
+                        plantings.push(Plant {
+                            cell: plow_cells[1],
+                            crop: Crop::Grain,
+                            extra: false,
+                        });
+                    }
+                    Action {
+                        space: Space::GrainUtilization,
+                        detail: Detail::Sow { plantings, bake: 0 },
+                    }
+                } else if sown_e070
+                    && owner.supply.vegetable == 0
+                    && legal.contains(&Space::VegetableSeeds)
+                {
+                    Action {
+                        space: Space::VegetableSeeds,
+                        detail: Detail::None,
+                    }
+                } else {
+                    filler(&legal)
+                };
             game.apply_with_harvest_policy(action, &policy)
                 .expect("setup action succeeds");
         } else {
