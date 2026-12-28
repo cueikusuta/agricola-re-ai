@@ -88,9 +88,12 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B055".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
+            cost: vec![],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(2),
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 3,
