@@ -4,6 +4,9 @@ name: Rust CI build-once experiment
 # partitioned shards without recompiling the library. Compare wall time and
 # runner minutes against the normal ci.yml split/split3 integration topology.
 on:
+  push:
+    branches:
+      - ci/build-once-shard-run-experiment
   workflow_dispatch:
 
 permissions:
