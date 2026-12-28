@@ -3782,6 +3782,9 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
