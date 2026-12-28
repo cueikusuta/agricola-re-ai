@@ -215,7 +215,6 @@ fn c099_resolution(placements: &BTreeMap<usize, u32>) -> PendingResolution {
     }
 }
 
-
 #[test]
 fn c099_final_harvest_placement_scores_each_field_once() {
     let mut game = c099_dealt_game(0, false);
@@ -246,4 +245,3 @@ fn c099_final_harvest_placement_scores_each_field_once() {
     let again = crate::score::standings_for_game(&game).unwrap();
     assert_eq!(again.scores[0], standings.scores[0]);
 }
-
