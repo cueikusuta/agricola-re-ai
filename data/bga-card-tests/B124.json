@@ -109,7 +109,7 @@
           "goods_delta": {}
         }
       },
-      "notes": "Resolved under BGA-precedence policy: capped at once per work phase (pending V01 once_per_work_phase engine support)"
+      "notes": "Resolved under BGA-precedence policy: capped at once per work phase"
     }
   ]
 }

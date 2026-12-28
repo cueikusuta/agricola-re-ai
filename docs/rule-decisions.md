@@ -1466,7 +1466,8 @@ AI の強さの正式計測は「4人戦・10-7ドラフト」を前提として
 - **確定した解釈**:
   - **発動対象**: 柵で新たな農場スペースを1マス以上囲って牧場を作った（または広げた）直後に石材2を得る。既存牧場の内部仕切り（分割）、畑の耕作、部屋や厩の建設では発動しない（BGA バグ報告 `#149263`・`#157946` で開発者確認済み）。
   - **出典間の差異と確定方針**: Unofficial Compendium v4.1（英語版）には回数上限の記載がない一方、BGA アグリコラカード情報 wiki（`?p=3133`）および台帳は**「各労働フェイズに1回まで（once per work phase）」**の上限を記載している。2026-12-04 のプロジェクト方針（出典同士が食い違う場合は BGA 優先）に基づき、**各労働フェイズ1回まで**を確定解釈とする（一次出典による確定ではなくプロジェクト方針による確定として区別して記録）。
-- **残存ブロッカー（`needs_resolution` 維持）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装。
+- **残存ブロッカー（当時）**: V01 語彙・基盤不足。`frequency: "once_per_work_phase"` は当時 `docs/bga-card-effect-vocabulary.md` の V01 提案段階であり、現行確定語彙・エンジンで未実装だった。
+- **解消（2026-12-28）**: `frequency: "once_per_work_phase"` を確定語彙に昇格し、`src/card_events/conditions.rs` と `src/card_events/resolve/build_and_card_hooks.rs` で労働フェイズ1回の上限を記録・検証する実装を追加。`B124.json` は `bga_checked`/`tested`、台帳は `bga_checked`/`tested` へ昇格。
 - **出典**:
   - BGA アグリコラカード情報 wiki（B124）: https://agricola.cloudfree.jp/?p=3133
   - Agricola Revised Edition Unofficial Compendium v4.1（B124 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1
@@ -3217,3 +3218,14 @@ C094 の anytime 裁定のうち、他者手番での使用を実装した。収
 - **テスト**: 非アクティブな所有者が他者手番に厩1を建設でき、アクティブプレイヤーは対象外であることを `band_c_tests` に追加した。
 - **残課題**: 収穫中・ラウンド間の窓は pending decision 中に free action を拒否する現行 `apply_free` ガードのため未配線。`data/bga-card-specs/C094.json` の `unresolved_fields` に残す。
 - **検証**: Rust の検証は GitHub Actions の `CI required` で行う。ローカル Cargo は実行しない。
+
+## 2026-12-28 カード受入の裁定：`implemented→tested` と Web 本人選択の正準経路
+
+2026-12-28 の受入同期 PR（cueikusuta/agricola-re-ai#4164）で、`implemented` から `tested` へ status だけを上げる提案に対し、独立レビューが P1 を出し、所有者が PR を撤回した。専用テストの存在やテスト本数だけでは受入を保証できず、通常の Web 本人対局で本人の選択が提示・回答されない、preview と実決済が一致しない、自動効果が印刷条件より広い、といった差分が実際に確認されたため、判断を次のとおり一本化する。
+
+- **裁定**: `tested` の受入条件に、Web 本人選択の正準経路の検証を含める。所有者の任意選択・配置などを伴う効果は、通常の Web 対局で `src/web.rs` のビューと `web/index.html` の描画・回答分岐を通じて本人が選択でき、正準のエンジン経路で決済されることを要する。回帰テストは、提示される view、本人の受諾と辞退、誤所有者の回答拒否、preview と実決済の一致、保存→再読込→再演の一致、headless／CPU の既定解決が本人の選択を代行しないことを固定する。
+- **未配線の扱い**: Web 未配線のまま、または意図的に Web 対応を保留する場合は、`data/bga-card-specs/{ID}.json` の `review.unresolved_fields` に追跡先を記録し、`tested` にはせず `implemented` 以下に留める。テスト専用の直接呼び出しや専用フックだけで駆動する実装も `tested` にしない。
+- **自動効果**: 本人選択を伴わない効果も、発動条件の成立・不成立の両方と、印刷条件を広げる近似がないことを、正準経路の実テストで確認する。
+- **機械的整合との区別**: `scripts/check_bga_card_status_consistency.py` と `scripts/sync_card_ledger.py` の `tested` 判定は専用テストの存在だけを見る機械的整合であり、受入の証明ではない。自動同期は最大 `in_progress` までとする既存方針を維持する。
+- **正本**: 条件と確認手順は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) に定める。既存の `tested` を一括で降格せず、カード実装再開後の新規昇格と受入同期 PR から適用する。
+- **注記**: 本節はカードの挙動を受け入れるかどうかのプロジェクト決定であり、ゲームルール自体の解釈を変更するものではない。

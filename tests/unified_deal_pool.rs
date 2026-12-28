@@ -80,7 +80,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
         for id in [
-            "A090", "A151", "B135", "C064", "C003", "D160", "E160",
+            "A090", "A151", "B135", "C064", "D160", "E160",
         ] {
             assert!(
                 registry.get_by_external(id).is_some(),

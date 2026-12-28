@@ -1241,6 +1241,13 @@ impl PendingDecision {
             if source_card == "C022" && payload["type"] == "c022_move_first_person")
     }
 
+    /// C003 馬車旅行 (Carriage Trip): the optional on-play immediate extra
+    /// placement offered while playing during the work phase.
+    pub(crate) fn is_c003_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "C003" && payload["type"] == "c003_extra_placement")
+    }
+
     /// E053 ボアスピア (Boar Spear): true for the engine's optional
     /// 「新たに得た猪を1頭につき食料4に変換」 offer (the E053 post-work hook
     /// in `src/engine/card_hooks.rs`). The payload carries the number of
@@ -1476,6 +1483,14 @@ impl PendingDecision {
         // the one-shot headless path (the B130 precedent), so simulations
         // never vacate the first person's space without a decision.
         if self.is_c022_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // C003 馬車旅行: the printed 「配置することができる」 is DECLINED on
+        // the one-shot headless path (the C022 precedent), so simulations
+        // never take the extra placement without a decision.
+        if self.is_c003_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -2049,6 +2064,19 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": false }),
                 })
             }
+            // C003 馬車旅行: the printed optional extra placement is DECLINED
+            // on the one-shot headless path (the C022 precedent).
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "C003"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("c003_extra_placement") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
             // on the one-shot headless path (the B094/B017 precedent), so
             // simulations never spend the food without a decision.
@@ -2336,6 +2364,7 @@ impl PendingDecision {
             }
             (
                 PendingKind::PlowFields {
+                    source_card,
                     valid_sites,
                     amount,
                     ..
@@ -2343,12 +2372,16 @@ impl PendingDecision {
                 PendingResolution::PlowFields { site_indices },
             ) => {
                 // An empty choice declines the optional effect (spec A018 is
-                // `optional: true`). Otherwise exactly `amount` sites must be
-                // chosen, all offered and without duplicates.
+                // `optional: true`). Otherwise the required number is exact,
+                // except C019's printed "up to 2" which accepts 1..=amount.
                 if site_indices.is_empty() {
                     return Ok(());
                 }
-                if site_indices.len() != *amount as usize {
+                if source_card == "C019" {
+                    if site_indices.len() > *amount as usize {
+                        return Err("cannot choose more fields than offered".into());
+                    }
+                } else if site_indices.len() != *amount as usize {
                     return Err("must choose exactly the required number of fields to plow".into());
                 }
                 // Check all chosen sites are in valid_sites

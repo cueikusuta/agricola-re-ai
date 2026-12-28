@@ -363,6 +363,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         | CardEffect::StartRoundGainFromCard { .. }
+        | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
         | CardEffect::StartRoundCardChoice { .. } => resolve_start_round(
             ctx,
             player,

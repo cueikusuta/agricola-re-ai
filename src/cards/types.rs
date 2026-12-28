@@ -1511,6 +1511,13 @@ pub enum PassiveRule {
     /// An immutable minor-card oven capability, read from the actual played
     /// card definition; never converted into a physical market piece.
     MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
+    /// A130 ママっ子 (Mummy's Boy): once per round, while placing the owner's
+    /// 3rd-or-later person, the space occupied by the owner's own 2nd person
+    /// of the round may be used again. Read live from the played area by the
+    /// engine shared-space gates (`engine::a130_shared_space`); the per-round
+    /// used marker is derived from `RoundPlacementHistory`, so no Player state
+    /// is stored. Appended at the enum tail for serde stability.
+    ReuseOwnSecondPersonSpaceOncePerRound,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -2015,6 +2022,13 @@ pub enum CardRequirement {
     /// existing variants' serialized representation and saved-game bytes
     /// are unchanged.
     MaximumFamilyMembers(u8),
+    /// C003 馬車旅行 (Carriage Trip): the owner must still have at least one
+    /// unplaced person at play time (`has_unplaced_person`). Judged by the
+    /// play validator from the public state (`work_quota - workers_placed`);
+    /// the boardless context reports `None` and fails closed. Appended at the
+    /// enum tail so existing variants' serialized representation and
+    /// saved-game bytes are unchanged.
+    HasUnplacedPerson,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

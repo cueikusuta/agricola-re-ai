@@ -887,12 +887,35 @@ function renderAuxiliary(){
   if(!list.children.length){const item=document.createElement("li");item.textContent="履歴はまだありません";list.append(item);}
 }
 
+function appendDecisionButton(actions,decision,id,label,answer){
+ const button=document.createElement("button");
+ button.type="button";button.id=id;button.textContent=label;
+ button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...answer});
+ actions.append(button);
+}
+function renderC138DayLaborerChoice(decision,actions){
+ $("notice").textContent="家畜餌やり：日雇いに追加する品物を1つ選ぶか、辞退してください。";
+ const labels={sheep:"羊",grain:"小麦",buy_boar:"猪",buy_cattle:"牛"};
+ for(const {choice,amount,food} of decision.options){
+  const label=labels[choice]+amount+(food?"を食料"+food+"で買う":"を得る");
+  appendDecisionButton(actions,decision,"c138_"+choice,label,{choice});
+ }
+ appendDecisionButton(actions,decision,"c138Decline","辞退する",{choice:"none"});
+}
+function renderC060BeforeBakeBuild(decision,actions){
+ $("notice").textContent="陶工の小窯：パン焼きの前に、クレイの窯または石の窯を通常の費用で建てられます。";
+ const labels={clay_oven:"クレイの窯",stone_oven:"石の窯"};
+ for(const oven of decision.options){
+  appendDecisionButton(actions,decision,"c060Build_"+oven,labels[oven]+"を建てる",{c060_build:oven});
+ }
+ appendDecisionButton(actions,decision,"c060Decline","建てずにパン焼きを続ける",{c060_build:null});
+}
 function render(){
 if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c016_fences","b130_fences"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c016_fences","b130_fences","b026_fences"].includes(decision?.type)&&decision.cancellable;
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
 const freePlow=decision?.type==="additional_plow";
@@ -1081,9 +1104,10 @@ if(decision.type==="b097_play"){
     pick.push([cell,box]); $("actions").append(label);
    }
    const accept=document.createElement("button");accept.type="button";
-   accept.textContent=`選んだ${decision.amount}マスを耕す`;accept.disabled=true;
+   const upto=decision.source_card==="C019";
+   accept.textContent=upto?"選んだマスを耕す":`選んだ${decision.amount}マスを耕す`;accept.disabled=true;
    const chosen=()=>pick.filter(([,box])=>box.checked).map(([cell])=>cell);
-   for(const [,box] of pick)box.onchange=()=>{accept.disabled=chosen().length!==decision.amount;};
+   for(const [,box] of pick)box.onchange=()=>{const n=chosen().length;accept.disabled=upto?(n<1||n>decision.amount):n!==decision.amount;};
    accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cells:chosen()});
    $("actions").append(accept);
   }
@@ -1294,17 +1318,7 @@ if(decision.type==="b097_play"){
    $("actions").append(b);
   }
  }else if(decision.type==="c138_day_laborer_choice"){
-  $("notice").textContent="家畜餌やり：日雇いに追加する品物を1つ選ぶか、辞退してください。";
-  const labels={sheep:"羊",grain:"小麦",buy_boar:"猪",buy_cattle:"牛"};
-  for(const option of decision.options){
-   const b=document.createElement("button");b.type="button";b.id="c138_"+option.choice;
-   b.textContent=labels[option.choice]+option.amount+(option.food?"を食料"+option.food+"で買う":"を得る");
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:option.choice});
-   $("actions").append(b);
-  }
-  const decline=document.createElement("button");decline.type="button";decline.id="c138Decline";decline.textContent="辞退する";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"none"});
-  $("actions").append(decline);
+  renderC138DayLaborerChoice(decision,$("actions"));
  }else if(decision.type==="a156_buyer"){
   $("notice").textContent="買い付け人：相手に食料1を渡して、同じ品物1つを共通のストックから得ますか？";
   for(const accept of [true,false]){
@@ -1325,17 +1339,7 @@ if(decision.type==="b097_play"){
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,build_stable_site:null});
   $("actions").append(decline);
  }else if(decision.type==="c060_before_bake_build"){
-  $("notice").textContent="陶工の小窯：パン焼きの前に、クレイの窯または石の窯を通常の費用で建てられます。";
-  const labels={clay_oven:"クレイの窯",stone_oven:"石の窯"};
-  for(const oven of decision.options){
-   const b=document.createElement("button");b.type="button";b.id="c060Build_"+oven;
-   b.textContent=labels[oven]+"を建てる";
-   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c060_build:oven});
-   $("actions").append(b);
-  }
-  const decline=document.createElement("button");decline.type="button";decline.id="c060Decline";decline.textContent="建てずにパン焼きを続ける";
-  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c060_build:null});
-  $("actions").append(decline);
+  renderC060BeforeBakeBuild(decision,$("actions"));
  }else if(decision.type==="d093_return_placed_person_home"){
   $("notice").textContent="羊調査員：羊"+decision.sheep_cost+"と食料"+decision.food_cost+"を払って、配置済みの別の人物を家に戻せます。";
   for(const space of decision.candidates){
@@ -1575,11 +1579,12 @@ if(decision.type==="b097_play"){
   });
   const d=document.createElement("button");d.textContent="購入を辞退する";
   d.onclick=()=>choose(null);$("actions").append(d);
- }else if(decision.type==="c016_fences"||decision.type==="b130_fences"){
+ }else if(decision.type==="c016_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
   const sibling=decision.type==="b130_fences";
-  $("notice").textContent=sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
-  const b=document.createElement("button");b.id=sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
-  b.onclick=()=>{openEditor(sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
+  const agrarian=decision.type==="b026_fences";
+  $("notice").textContent=agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
+  const b=document.createElement("button");b.id=agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
+  b.onclick=()=>{openEditor(agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",agrarian?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);
@@ -1760,6 +1765,13 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="c003_extra_placement"){
+  $("notice").textContent="馬車旅行：未配置の人物をすぐに1人配置しますか？";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"配置する":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
  }else $("notice").textContent="追加のカード選択を完了してください。現在のWeb操作ではこの選択を扱えません。";
  return;
 }
@@ -1784,10 +1796,13 @@ const explicitMinorPayments={
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
+const explicitMinorCostOptions={
+ B048:["木2","石1"]
+};
 function minorPaymentField(minor,buyKind=null){
  const cost=select("小改善の支払い","coopPayment",[["","資材を選ぶ"]],"");
  const refresh=()=>{
-  const payments=explicitMinorPayments[minor.value];
+  const payments=explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value];
   const visible=Boolean(payments)&&(!buyKind||buyKind.value==="minor");
   cost.parentElement.style.display=visible?"":"none";
   const choices=[["","資材を選ぶ"],...(visible?payments.map((label,index)=>[String(index),label]):[])];
@@ -1803,6 +1818,11 @@ function ordinaryMinorDetail(space){
   const choice=$("coopPayment")?.value;
   if(!choice)throw Error("小改善の支払いを選んでください。");
   return {PlayMinorChoice:{card_id:id,option:Number(choice)}};
+ }
+ if(explicitMinorCostOptions[id]){
+  const choice=$("coopPayment")?.value;
+  if(!choice)throw Error("小改善の支払いを選んでください。");
+  return {PlayMinorCostOption:{card_id:id,cost_option:Number(choice)}};
  }
  return space==="family_growth_with_room"||space==="modest_family_growth"
   ?{GrowWithMinor:{card_id:id}}:{PlayMinor:{card_id:id}};
@@ -1891,7 +1911,7 @@ function woodExpertPaymentField(quotes){
  function refresh(){
   const isMinor=minor&&(!kind||kind.value==="minor");
   let cap=isMinor?quotes.minor[minor.value]??0:quotes.major[buy?.value]??0;
-  if(isMinor&&explicitMinorPayments[minor.value]&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
+  if(isMinor&&(explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value])&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
   if(!isMinor&&mode?.value.startsWith("exchange_"))cap=0;
   const options=[new Option("代用しない","0")];
   for(let amount=1;amount<=cap;amount++)options.push(new Option("食料1で木材"+amount+"を代用",String(amount)));
@@ -2702,7 +2722,7 @@ function editorPayload(){
   }
   if(mode==="c016_fences"){
     const decision=state?.decision;
-    if(!["c016_fences","b130_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
+    if(!["c016_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
     return {decision_id:decision.decision_id,detail:decision.type==="b130_fences"?workDetail("fencing"):workDetailWithPayments("fencing")};
   }
   if(mode==="a073_sow"){

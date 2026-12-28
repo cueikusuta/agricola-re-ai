@@ -1122,6 +1122,61 @@ mod tests {
     }
 
     #[test]
+    fn c140_house_redevelopment_keeps_mandatory_renovation_and_bakes() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        game.public.revealed = vec![crate::model::RoundCard::HouseRedevelopment];
+        let player = &mut game.public.players[seat];
+        player.played_cards.push("C140".to_owned());
+        player.improvements.push(Improvement::Fireplace2);
+        player.supply.grain = 1;
+        player.supply.clay = 2;
+        player.supply.reed = 1;
+        let food_before = player.supply.food;
+
+        game.apply(Action {
+            space: Space::HouseRedevelopment,
+            detail: Detail::SubstituteBakeBread,
+        })
+        .expect("C140 House Redevelopment substitution must renovate and bake");
+
+        let player = &game.public.players[seat];
+        assert_eq!(player.house, crate::model::House::Clay);
+        assert_eq!(player.supply.clay, 0);
+        assert_eq!(player.supply.reed, 0);
+        assert_eq!(player.supply.grain, 0);
+        assert_eq!(player.supply.food, food_before + 2);
+    }
+
+    #[test]
+    fn c140_substitute_rejects_a_stored_rule_without_the_played_card() {
+        let mut game = Game::new(Config {
+            players: 3,
+            seed: 1,
+            additional_action_space_enabled: false,
+        });
+        let seat = game.public.active_player;
+        game.public.players[seat].supply.grain = 1;
+        game.public.players[seat]
+            .improvements
+            .push(Improvement::Fireplace2);
+        register_alternative_action_rule(
+            &mut game.public.players[seat],
+            AlternativeActionRule::c140_packaging_artist(),
+        );
+        assert!(game
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::SubstituteBakeBread,
+            })
+            .is_err());
+    }
+
+    #[test]
     fn c140_substitute_is_rejected_without_the_rule() {
         let mut game = Game::new(Config {
             players: 3,

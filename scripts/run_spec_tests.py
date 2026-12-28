@@ -34,11 +34,12 @@ def lib_args() -> list[str]:
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Push and use GitHub Actions for Rust tests.")
-    integration = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
-                   *test_args(Path("tests"))]
-    print("Running", integration, flush=True)
-    subprocess.run(integration, check=True)
-    lib = ["cargo", "nextest", "run", "--cargo-profile", "ci-test", "--locked",
-           *lib_args()]
-    print("Running", lib, flush=True)
-    subprocess.run(lib, check=True)
+    # One cargo invocation builds the spec integration targets and the lib test
+    # binary in parallel; two invocations paid two sequential builds (measured
+    # 2026-12-28: 173s for the integration targets, then 270s for --lib). The
+    # ci-test-unit profile (opt-level 0) trades test runtime for build time:
+    # measured 93s build + 112s run here vs 261s build + 60s run with ci-test.
+    command = ["cargo", "nextest", "run", "--cargo-profile", "ci-test-unit", "--locked",
+               *test_args(Path("tests")), *lib_args()]
+    print("Running", command, flush=True)
+    subprocess.run(command, check=True)

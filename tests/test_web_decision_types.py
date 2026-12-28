@@ -35,6 +35,12 @@ class WebDecisionTypesTest(unittest.TestCase):
         missing = check.check(root)
         self.assertEqual([name for name, _ in missing], ["new_view"])
 
+    def test_unhandled_type_in_decisions_module_is_reported(self):
+        root = self.make_tree(
+            "", "", extra_files={"src/web/decisions.rs": 'json!({"type":"new_view"})'}
+        )
+        self.assertEqual(check.check(root), [("new_view", "src/web/decisions.rs:1")])
+
     def test_client_optional_chain_and_inequality_are_handled(self):
         root = self.make_tree(
             'json!({"type": "new_view"})',
