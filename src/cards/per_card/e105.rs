@@ -1226,18 +1226,20 @@ mod tests {
                 .find(|card| card.id == "E167")
                 .expect("E167 must be defined in the per-card pool"),
         ];
-        for index in 0..14 {
-            definitions.push(filler_def(
-                format!("E105_TEST_FILLER_OCC_{index}"),
-                CardKind::Occupation,
-                vec![],
-            ));
-            definitions.push(filler_def(
-                format!("E105_TEST_FILLER_MIN_{index}"),
-                CardKind::MinorImprovement,
-                vec![(Good::Wood, 1)],
-            ));
-        }
+        definitions.extend((0..14).flat_map(|index| {
+            [
+                filler_def(
+                    format!("E105_TEST_FILLER_OCC_{index}"),
+                    CardKind::Occupation,
+                    vec![],
+                ),
+                filler_def(
+                    format!("E105_TEST_FILLER_MIN_{index}"),
+                    CardKind::MinorImprovement,
+                    vec![(Good::Wood, 1)],
+                ),
+            ]
+        }));
         let set = crate::cards::CardSet { definitions };
         set.validate(2).expect("the E105/E167 test set must be valid");
         let hands: Vec<Vec<String>> = (0..2)

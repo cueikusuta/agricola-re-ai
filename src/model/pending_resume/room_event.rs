@@ -438,8 +438,8 @@ impl Game {
                     // the remaining queue stays on the opened decision.
                     let stamp = crate::pending::Continuation::PostWork {
                         player,
-                        resume: resume.clone(),
-                        completion: completion.clone(),
+                        resume,
+                        completion,
                     };
                     queued_handed_off = true;
                     let transition = if self.pending.is_some() {
@@ -960,7 +960,7 @@ impl Game {
         let mut entries = queued.into_iter();
         let head = entries
             .next()
-            .ok_or_else(|| "no queued on-play choice to open".to_owned())?;
+            .ok_or_else(|| "no queued on-play choice to open".to_string())?;
         let mut context = serde_json::json!({
             "card": head.source_card.clone(),
             "phase": "OnPlay",
