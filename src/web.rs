@@ -2553,8 +2553,7 @@ impl Session {
                     PendingKind::C152PuppeteerInterrupt { .. }
                         | PendingKind::ClaimPlacedResourcePair { .. }
                 )
-            })
-            {
+            }) {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
             if game
@@ -2661,11 +2660,9 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
-            Some("c146_place_pairs" | "c146_claim_pair") => c146_answer(
-                input,
-                game.pending().ok_or("missing C146 decision")?,
-                *id,
-            )?,
+            Some("c146_place_pairs" | "c146_claim_pair") => {
+                c146_answer(input, game.pending().ok_or("missing C146 decision")?, *id)?
+            }
             Some("e167_dairy_crier") => e167_answer(
                 input,
                 game.pending().ok_or("酪農家の選択がありません。")?,
