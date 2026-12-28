@@ -1,6 +1,6 @@
 name: G0 gate (real data)
 
-# A nightly schedule on main (or explicit manual dispatch) produces every artifact
+# A daily fallback dispatch on main (or explicit manual dispatch) produces every artifact
 # the M14 G0 gate needs at the exact triggering commit:
 #
 #   M8 evidence  -> tests actually executed (rule expectations, legal detail API,
@@ -21,8 +21,6 @@ name: G0 gate (real data)
 #
 # Cost: standard GitHub-hosted CPU runners only. No GPU, no paid runner.
 on:
-  schedule:
-    - cron: '0 18 * * *'
   workflow_dispatch:
     inputs:
       episodes:
@@ -126,23 +124,23 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EPISODES: ${{ github.event_name == 'schedule' && '1000' || inputs.episodes }}
-  DATASET_SHARDS: ${{ github.event_name == 'schedule' && '4' || inputs.dataset_shards }}
-  DATASET_POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.dataset_policy }}
-  DATASET_SEED_START: ${{ github.event_name == 'schedule' && '920000' || inputs.dataset_seed_start }}
-  TRAIN_RANGE: ${{ github.event_name == 'schedule' && '920000:920249' || inputs.train_range }}
-  VALIDATION_RANGE: ${{ github.event_name == 'schedule' && '920250:920399' || inputs.validation_range }}
-  TEST_RANGE: ${{ github.event_name == 'schedule' && '920400:920999' || inputs.test_range }}
-  PLAYERS: ${{ github.event_name == 'schedule' && '2' || inputs.players }}
-  BLOCKS: ${{ github.event_name == 'schedule' && '500' || inputs.blocks }}
-  EVAL_SEED_START: ${{ github.event_name == 'schedule' && '920500' || inputs.eval_seed_start }}
-  CANDIDATE: ${{ github.event_name == 'schedule' && 'eval' || inputs.candidate }}
-  BASELINE: ${{ github.event_name == 'schedule' && 'random' || inputs.baseline }}
-  OPPONENT: ${{ github.event_name == 'schedule' && 'greedy' || inputs.opponent }}
-  CARDS: ${{ github.event_name == 'schedule' && 'none' || inputs.cards }}
-  EXTRA: ${{ github.event_name == 'schedule' && 'false' || inputs.extra }}
-  SEARCH_MODE: ${{ github.event_name == 'schedule' && 'simulation-capped' || inputs.search_mode }}
-  DECISION_BUDGET_MS: ${{ github.event_name == 'schedule' && '0' || inputs.decision_budget_ms }}
+  EPISODES: ${{ inputs.episodes }}
+  DATASET_SHARDS: ${{ inputs.dataset_shards }}
+  DATASET_POLICY: ${{ inputs.dataset_policy }}
+  DATASET_SEED_START: ${{ inputs.dataset_seed_start }}
+  TRAIN_RANGE: ${{ inputs.train_range }}
+  VALIDATION_RANGE: ${{ inputs.validation_range }}
+  TEST_RANGE: ${{ inputs.test_range }}
+  PLAYERS: ${{ inputs.players }}
+  BLOCKS: ${{ inputs.blocks }}
+  EVAL_SEED_START: ${{ inputs.eval_seed_start }}
+  CANDIDATE: ${{ inputs.candidate }}
+  BASELINE: ${{ inputs.baseline }}
+  OPPONENT: ${{ inputs.opponent }}
+  CARDS: ${{ inputs.cards }}
+  EXTRA: ${{ inputs.extra }}
+  SEARCH_MODE: ${{ inputs.search_mode }}
+  DECISION_BUDGET_MS: ${{ inputs.decision_budget_ms }}
 
 jobs:
   m8-evidence:
@@ -156,7 +154,7 @@ jobs:
     outputs:
       shard_indices: ${{ steps.plan.outputs.shard_indices }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - id: plan
         shell: bash
         run: |
@@ -180,8 +178,8 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.dataset-plan.outputs.shard_indices) }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked --bins
       - name: Generate and replay-verify the shard
         shell: bash
@@ -200,7 +198,7 @@ jobs:
             --inspect-binary ./target/release/episode_inspect "${FLAGS[@]}"
       - name: Save shard data and logs, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: episode-data-shard-${{ matrix.shard }}
           path: results/episode-data-shard-${{ matrix.shard }}/
@@ -213,11 +211,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked --bin episode_inspect
       # Default v4 artifact source is this run: no external run-id/repository.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: episode-data-shard-*
           path: results
@@ -247,7 +245,7 @@ jobs:
           PY
       - name: Save the learning dataset for the gate
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: g0-dataset
           path: gate/
@@ -263,8 +261,8 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3]
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked --bin paired_eval
       - name: Evaluate distinct complete seed blocks
         shell: bash
@@ -292,7 +290,7 @@ jobs:
             --output "results/shard-$INDEX/matches.jsonl"
       - name: Save matches, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: g0-matches-${{ matrix.shard }}
           path: results/shard-${{ matrix.shard }}/
@@ -305,21 +303,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo build --release --locked --bin dataset_split
       # Default v4 artifact source is this run: no external run-id/repository.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: g0-matches-*
           path: results
       # Default v4 artifact source is this run: no external run-id/repository.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: g0-dataset
           path: gate
       # Default v4 artifact source is this run: no external run-id/repository.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: m8-evidence
           path: m8
@@ -380,7 +378,7 @@ jobs:
             --out gate/report.json
       - name: Save the G0 report, evidence and checks
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: g0-report
           path: |

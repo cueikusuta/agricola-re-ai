@@ -1461,9 +1461,8 @@ impl Game {
         // feeding so converted food can feed the family.
         if self.card_set.enabled() {
             execute_harvest_spend_resources(
-                &mut self.public.players,
+                self,
                 feeding,
-                &self.card_set,
                 crate::cards::SpendResourceTrigger::HarvestFeeding,
             )?;
         }
@@ -1498,9 +1497,8 @@ impl Game {
         // grain gained there to pay E132 at the same later boundary.
         if self.card_set.enabled() {
             execute_harvest_spend_resources(
-                &mut self.public.players,
+                self,
                 plans,
-                &self.card_set,
                 crate::cards::SpendResourceTrigger::HarvestFeeding,
             )?;
         }
@@ -1510,9 +1508,8 @@ impl Game {
         // C041 農産店: the same post-feeding window as the live path above.
         if self.card_set.enabled() {
             execute_harvest_spend_resources(
-                &mut self.public.players,
+                self,
                 plans,
-                &self.card_set,
                 crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
             )?;
         }
@@ -2059,9 +2056,8 @@ impl Game {
             // above so a resumed harvest cannot apply them twice.
             if self.card_set.enabled() {
                 execute_harvest_spend_resources(
-                    &mut self.public.players,
+                    self,
                     feeding,
-                    &self.card_set,
                     crate::cards::SpendResourceTrigger::HarvestStart,
                 )?;
             }
@@ -2336,9 +2332,8 @@ impl Game {
             // fields yield and before the A118 exchanges.
             if self.card_set.enabled() {
                 execute_harvest_spend_resources(
-                    &mut self.public.players,
+                    self,
                     feeding,
-                    &self.card_set,
                     crate::cards::SpendResourceTrigger::HarvestFieldPhase,
                 )?;
             }
@@ -2436,9 +2431,8 @@ impl Game {
             // resolves to nothing.
             if self.card_set.enabled() {
                 execute_harvest_spend_resources(
-                    &mut self.public.players,
+                    self,
                     feeding,
-                    &self.card_set,
                     crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
                 )?;
             }
@@ -3661,53 +3655,66 @@ fn execute_harvest_feeding_exchanges(
 /// card whose option became unaffordable between plan construction and
 /// execution declines instead of failing the harvest.
 fn execute_harvest_spend_resources(
-    players: &mut [Player],
+    game: &mut Game,
     plans: &[FeedingPlan],
-    card_set: &crate::cards::CardSet,
     expected: crate::cards::SpendResourceTrigger,
 ) -> Result<()> {
     if plans.is_empty() {
         return Ok(());
     }
-    for definition in &card_set.definitions {
-        for effect in &definition.effects {
-            let CardEffect::SpendResource {
-                trigger, options, ..
-            } = effect
-            else {
-                continue;
-            };
-            if *trigger != expected {
-                continue;
-            }
+    // Use indexes so the borrow of each definition ends before the actual
+    // receipt is settled against the whole game (including growth listeners).
+    for definition_index in 0..game.card_set.definitions.len() {
+        let effect_count = game.card_set.definitions[definition_index].effects.len();
+        for effect_index in 0..effect_count {
             for (player_index, plan) in plans.iter().enumerate() {
-                // C108 居候: the owner skips the whole harvest (field,
-                // feeding, and breeding phases), so no harvest spend-choice
-                // resolves for them - matching every sibling feeding-phase
-                // handler. Without this the post-feeding C041 exchange (and
-                // the pre-feeding D133/D155 exchanges) would fire for a
-                // player who has no feeding phase this harvest.
-                if players[player_index].c108_next_harvest_skip.armed {
-                    continue;
-                }
-                if !players[player_index].played_cards.contains(&definition.id) {
-                    continue;
-                }
-                let Some(&choice) = plan.spend_choices.get(definition.id.as_str()) else {
-                    continue;
+                let resolved = {
+                    let definition = &game.card_set.definitions[definition_index];
+                    let CardEffect::SpendResource {
+                        trigger, options, ..
+                    } = &definition.effects[effect_index]
+                    else {
+                        continue;
+                    };
+                    if *trigger != expected {
+                        continue;
+                    }
+                    let player = &game.public.players[player_index];
+                    if player.c108_next_harvest_skip.armed
+                        || !player.played_cards.contains(&definition.id)
+                    {
+                        continue;
+                    }
+                    let Some(&choice) = plan.spend_choices.get(definition.id.as_str()) else {
+                        continue;
+                    };
+                    let Some(option) = options.get(choice) else {
+                        continue;
+                    };
+                    let resolved = option.resolve(player, None);
+                    if !resolved.is_affordable(player) {
+                        continue;
+                    }
+                    resolved
                 };
-                let Some(option) = options.get(choice) else {
-                    // Invalid index: decline (never abort the harvest).
-                    continue;
-                };
-                let resolved = option.resolve(&players[player_index], None);
-                if !resolved.is_affordable(&players[player_index]) {
-                    continue;
-                }
+                let grain = resolved
+                    .gain_goods
+                    .iter()
+                    .filter(|(good, _)| *good == Good::Grain)
+                    .try_fold(0_u32, |sum, (_, amount)| {
+                        sum.checked_add(*amount)
+                            .ok_or("harvest grain receipt overflow")
+                    })?;
                 crate::card_events::apply_resolved_spend_option(
-                    &mut players[player_index],
+                    &mut game.public.players[player_index],
                     &resolved,
-                    card_set,
+                    &game.card_set,
+                )?;
+                crate::card_events::settle_game_grain_receipt(
+                    game,
+                    player_index,
+                    grain,
+                    crate::trigger_phase::GainSource::CardEffect,
                 )?;
             }
         }
@@ -3778,7 +3785,7 @@ pub(crate) fn a061_winnowing_fan_terms(player: &Player, card_set: &CardSet) -> O
             _ => None,
         })
     })?;
-    (crate::engine::can_bake_bread(player) && player.supply.grain >= pay_grain)
+    (crate::engine::can_bake_registered(card_set, player) && player.supply.grain >= pay_grain)
         .then_some((pay_grain, gain_food))
 }
 
@@ -3821,10 +3828,10 @@ fn apply_c107_baker(
                     .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
             })
         });
-        if !owns || !crate::engine::can_bake_bread(player) {
+        if !owns || !crate::engine::can_bake_registered(card_set, player) {
             continue;
         }
-        let _ = crate::engine::bake_bread_max(player);
+        let _ = crate::engine::bake_registered_max(card_set, player);
     }
     Ok(())
 }

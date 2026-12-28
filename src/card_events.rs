@@ -545,7 +545,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;

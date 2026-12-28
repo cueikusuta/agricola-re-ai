@@ -1,21 +1,23 @@
 name: Browser UI E2E + Full Game
 
-# Tiered heavy browser gate: opt-in on PRs with the ci:heavy label, post-merge
-# on main, nightly on main, and manual dispatch. Default PRs keep the lightweight
-# required CI gate only.
+# Tiered heavy browser gate: automatically on PRs that touch web paths, post-merge
+# on main (web paths), nightly on main, and explicit workflow_dispatch. PRs that
+# do not touch web paths create no run. To re-run a PR branch manually:
+#   gh workflow run web-e2e.yml --ref <branch>
 # The full-game 14-round check shares the built server and browser setup with
 # the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
-  # Tiered heavy browser gate: opt-in on PRs by label, post-merge on main,
-  # nightly on main, and manual dispatch. Default PRs use the lightweight
-  # required CI gate only.
-  # No paths filter here: ci:heavy must be able to opt in from any PR, and
-  # the job-level label guard keeps non-labelled PR runs skipped.
+  # Path-filtered: GitHub creates no run at all for PRs that do not touch these
+  # paths, and this job has no label guard, so matching PRs always run.
   pull_request:
-    # No `opened`/`ready_for_review`: a heavy PR is always opted in by adding
-    # the ci:heavy label (the `labeled` event), so previewing those events only
-    # created skipped runs. `synchronize` keeps a labelled PR's heavy check fresh.
-    types: [labeled, synchronize, reopened]
+    paths:
+      - 'web/**'
+      - 'src/web.rs'
+      - 'src/web/**'
+      - '!src/web/tests.rs'
+      - 'tests/e2e/**'
+      - 'package.json'
+      - '.github/workflows/web-e2e.yml'
   push:
     branches: [main]
     paths:
@@ -40,15 +42,14 @@ concurrency:
 jobs:
   browser-ui:
     name: Browser UI E2E + Full Game
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:heavy') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: web-e2e
       - name: Install Japanese UI fonts for screenshot evidence

@@ -6,11 +6,9 @@ pub(super) fn room_count_in_detail(detail: Option<&Detail>) -> u32 {
     match detail {
         Some(Detail::Build { rooms, .. }) => rooms.len() as u32,
         Some(Detail::WithCostSubstitution { detail, .. })
-            if matches!(detail.as_ref(), Detail::WithConstructionPayment { .. }) =>
-        {
+        | Some(Detail::WithConstructionPayment { detail, .. }) => {
             room_count_in_detail(Some(detail))
         }
-        Some(Detail::WithConstructionPayment { detail, .. }) => room_count_in_detail(Some(detail)),
         _ => 0,
     }
 }
@@ -43,15 +41,42 @@ pub(crate) fn react_to_stock_receipt(
     event: crate::trigger_phase::PhaseEvent,
 ) -> Result<bool, String> {
     use crate::trigger_phase::PhaseEvent;
-    if !matches!(
-        event,
-        PhaseEvent::AfterGoodGain {
-            good: Good::Grain,
-            amount: 1..,
-            ..
+    let PhaseEvent::AfterGoodGain {
+        good: Good::Grain,
+        amount,
+        ..
+    } = event
+    else {
+        return Ok(false);
+    };
+    if amount == 0 {
+        return Ok(false);
+    }
+
+    // C120 pays one clay for EACH grain credited into the owner's supply,
+    // not each receipt event or each sow action. Keep B021's per-receipt
+    // semantics independent.
+    if amount > 0 && player.played_cards.iter().any(|card| card == "C120") {
+        let seat = player.id;
+        let current = get_card_counter(card_accumulations, seat, "C120", Good::Clay);
+        let received = current.min(amount);
+        if received > 0 {
+            let clay = player
+                .supply
+                .clay
+                .checked_add(received)
+                .ok_or("resource overflow")?;
+            set_card_counter(
+                card_accumulations,
+                seat,
+                "C120",
+                Good::Clay,
+                current - received,
+            );
+            player.supply.set(Good::Clay, clay);
         }
-    ) || !player.played_cards.iter().any(|card| card == "B021")
-    {
+    }
+    if !player.played_cards.iter().any(|card| card == "B021") {
         return Ok(false);
     }
     let seat = player.id;
@@ -295,6 +320,16 @@ pub(super) fn handle_after_worker_gain_from_card(
             .checked_add(removed)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+        if *good == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                removed,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -931,14 +966,15 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
         // Actually plow the fields on the farmyard (up to available tiles, permissive).
-        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
-        // Consume the field tiles from the card.
+        let placed = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume only the real field placements. If the farm has fewer legal
+        // sites than the allowance, unplaced tiles stay on the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,
             card_id,
             Good::Food,
-            to_plow,
+            placed,
         );
     }
     Ok(EffectResult::Resolved)
