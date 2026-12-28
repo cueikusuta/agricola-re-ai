@@ -3344,3 +3344,98 @@ fn e110_real_saved_wood_reserve_must_match_logged_replay() {
     let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
     assert!(error.contains("saved E110 wood reserve"), "{error}");
 }
+
+#[test]
+fn e031_real_saved_reed_reserve_must_match_logged_replay() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["E031", "E052"];
+    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                5
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 31,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let reserve = |game: &Game| {
+        game.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("E031"))
+            .and_then(|goods| goods.get(&Good::Reed))
+            .copied()
+            .unwrap_or(0)
+    };
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E031".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 0, "its own play does not count");
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 2);
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E052".into(),
+        },
+    );
+    // This is the existing later-improvement trigger, without changing
+    // its separate optional-payment or scoring-cap semantics.
+    assert_eq!(reserve(&game), 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    *forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("E031")
+        .unwrap()
+        .get_mut(&Good::Reed)
+        .unwrap() = 2;
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved E031 reed reserve"), "{error}");
+}
