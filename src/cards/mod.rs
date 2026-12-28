@@ -5100,6 +5100,20 @@ pub(crate) fn apply_on_play_with_receipts(
                     safe_gain(player, opt.good, amount)?;
                 }
             }
+            CardEffect::OnPlayChoiceAndBonusGain {
+                options,
+                bonus_good,
+                bonus_amount,
+            } => {
+                safe_gain(player, *bonus_good, *bonus_amount)?;
+                if let Some(opt) = options.first() {
+                    let amount = match opt.per_animal {
+                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
+                        None => opt.amount,
+                    };
+                    safe_gain(player, opt.good, amount)?;
+                }
+            }
             // A006 納屋 (Storage Barn): gain 1 of the paired good for each
             // paired major improvement already built in front of the owner
             // (spec `gain_matching_improvement` pairs). Owned-pair check only,
@@ -6411,6 +6425,11 @@ pub fn external_to_card_id(external_id: &str) -> Option<CardId> {
 
 /// Convert CardId to external ID using the default registry.
 pub fn card_id_to_external(card_id: CardId) -> Option<String> {
+    default_registry()
+        .external_id(card_id)
+        .map(|s| s.to_string())
+}
+ card_id_to_external(card_id: CardId) -> Option<String> {
     default_registry()
         .external_id(card_id)
         .map(|s| s.to_string())
