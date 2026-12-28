@@ -365,7 +365,7 @@ jobs:
         with:
           shared-key: ci-test-deps-v2
           add-job-id-key: 'false'
-          cache-workspace-crates: 'false'
+          cache-workspace-crates: 'true'
           cache-on-failure: 'true'
       - name: Restore Cargo registry index
         uses: actions/cache@v4
