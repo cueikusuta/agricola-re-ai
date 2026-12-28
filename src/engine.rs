@@ -3984,6 +3984,7 @@ impl Game {
                         || crate::returning_home::is_d102_minor_child(pending)
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
+                        || pending.is_c099_garden_designer_offer()
                         || pending.c071_sow_options().is_some())
                 {
                     return Ok(current);
