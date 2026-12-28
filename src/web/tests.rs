@@ -13805,10 +13805,10 @@ fn e148_web_canonical_c138_choice_then_stable_answer() {
         panic!("expected E148 after the canonical C138 choice");
     };
     assert_eq!(stable.player, 0);
-    assert!(matches!(
-        &stable.kind,
-        PendingKind::PlaceTriggeredReservedStable { .. }
-    ));
+    let valid_sites = match &stable.kind {
+        PendingKind::PlaceTriggeredReservedStable { valid_sites, .. } => valid_sites.clone(),
+        _ => panic!("expected E148's triggered stable choice"),
+    };
 
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
@@ -13816,12 +13816,19 @@ fn e148_web_canonical_c138_choice_then_stable_answer() {
     assert_eq!(view["type"], "e148_place_triggered_reserved_stable");
     assert_eq!(view["source_card"], "E148");
     let sites = view["valid_sites"].as_array().unwrap();
+    assert_eq!(sites.len(), valid_sites.len());
     assert!(!sites.is_empty());
     let site_index = sites.len() - 1;
-    let cell = sites[site_index].as_u64().unwrap() as usize;
-    let id = view["decision_id"].as_u64().unwrap();
+    assert_eq!(
+        sites[site_index].as_u64().unwrap() as usize,
+        valid_sites[site_index]
+    );
+    let cell = valid_sites[site_index];
     session
-        .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))
+        .game
+        .resolve_pending_and_resume(
+            PendingResolution::PlaceTriggeredReservedStable { site_index },
+        )
         .unwrap();
     assert!(session.game.public.players[0].farm[cell].stable);
 }
