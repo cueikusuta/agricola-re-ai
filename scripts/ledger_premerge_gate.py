@@ -160,8 +160,39 @@ def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
         return _run_report_json(worktree)
 
 
-def check_up_to_date(repo: str, base_sha: str, head_sha: str) -> None:
-    output = subprocess.check_output(
+def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> None:
+    pr_output = subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/pulls/{pr}"],
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    pr_data = json.loads(pr_output)
+    pr_head = ((pr_data.get("head") or {}).get("sha")) or ""
+    base_ref = ((pr_data.get("base") or {}).get("ref")) or ""
+    if pr_head != head_sha:
+        raise GateError(
+            f"PR head changed since the check snapshot ({pr_head or 'missing'} != {head_sha})"
+        )
+    if not base_ref:
+        raise GateError("PR metadata has no base ref")
+    ref_output = subprocess.check_output(
+        [
+            "gh", "api",
+            f"repos/{repo}/git/ref/heads/{base_ref}",
+            "--jq", "{sha:.object.sha}",
+        ],
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    current_base = (json.loads(ref_output) or {}).get("sha") or ""
+    if current_base != base_sha:
+        raise GateError(
+            f"base branch {base_ref} advanced ({base_sha} -> {current_base or 'unknown'}); "
+            "update the branch and re-run before merging"
+        )
+    compare_output = subprocess.check_output(
         [
             "gh", "api",
             f"repos/{repo}/compare/{base_sha}...{head_sha}",
@@ -171,7 +202,7 @@ def check_up_to_date(repo: str, base_sha: str, head_sha: str) -> None:
         encoding="utf-8",
         errors="replace",
     )
-    data = json.loads(output)
+    data = json.loads(compare_output)
     if data.get("behind_by") != 0 or data.get("status") not in ("ahead", "identical"):
         raise GateError(
             "PR head is not up to date with base "
@@ -364,9 +395,11 @@ def main(argv: list[str] | None = None) -> int:
                     f"{args.head_sha or 'missing'}"
                 )
         if args.require_up_to_date:
-            if not args.repo or not args.base_sha or not args.head_sha:
-                raise GateError("--require-up-to-date needs --repo, --base-sha, and --head-sha")
-            check_up_to_date(args.repo, args.base_sha, args.head_sha)
+            if not args.repo or args.pr is None or not args.base_sha or not args.head_sha:
+                raise GateError(
+                    "--require-up-to-date needs --repo, --pr, --base-sha, and --head-sha"
+                )
+            check_up_to_date(args.repo, args.pr, args.base_sha, args.head_sha)
         scope = load_scope(args)
         rc, verdict = evaluate(scope, args)
     except (GateError, OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:

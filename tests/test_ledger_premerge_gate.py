@@ -330,22 +330,35 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("types: [opened, synchronize, reopened, edited, labeled, unlabeled]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
 
-    def test_check_up_to_date_fails_closed_for_stale_or_diverged_pr(self):
-        for payload, ok in (
-            ({"status": "ahead", "behind_by": 0}, True),
-            ({"status": "identical", "behind_by": 0}, True),
-            ({"status": "diverged", "behind_by": 2}, False),
-            ({"status": "behind", "behind_by": 1}, False),
-            ({"status": "ahead", "behind_by": 1}, False),
+    def _check(self, pr_head=HEAD, current_base=BASE, compare=None, status=None):
+        pr_meta = {"head": {"sha": pr_head}, "base": {"ref": "main", "sha": BASE}}
+        ref = {"sha": current_base}
+        compare = compare or {"status": "ahead", "behind_by": 0}
+        with mock.patch.object(
+            module.subprocess,
+            "check_output",
+            side_effect=[json.dumps(pr_meta), json.dumps(ref), json.dumps(compare)],
         ):
-            with self.subTest(payload=payload), mock.patch.object(
-                module.subprocess, "check_output", return_value=json.dumps(payload)
-            ):
+            if status is None:
+                return module.check_up_to_date("o/r", 7, BASE, HEAD)
+            with self.assertRaises(module.GateError):
+                module.check_up_to_date("o/r", 7, BASE, HEAD)
+
+    def test_check_up_to_date_fails_closed_for_stale_or_diverged_pr(self):
+        for kwargs, ok in (
+            ({}, True),
+            ({"compare": {"status": "identical", "behind_by": 0}}, True),
+            ({"compare": {"status": "diverged", "behind_by": 2}}, False),
+            ({"compare": {"status": "behind", "behind_by": 1}}, False),
+            ({"compare": {"status": "ahead", "behind_by": 1}}, False),
+            ({"pr_head": "c" * 40}, False),
+            ({"current_base": "c" * 40}, False),
+        ):
+            with self.subTest(**kwargs):
                 if ok:
-                    module.check_up_to_date("o/r", BASE, HEAD)
+                    self._check(**kwargs)
                 else:
-                    with self.assertRaises(module.GateError):
-                        module.check_up_to_date("o/r", BASE, HEAD)
+                    self._check(**kwargs, status=False)
 
 
 if __name__ == "__main__":
