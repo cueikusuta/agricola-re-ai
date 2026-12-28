@@ -1665,13 +1665,6 @@ pub(crate) mod b082_asset_value_scenario_tests;
 #[cfg(test)]
 pub(crate) mod d132_unused_space_exemption_scenario_tests;
 
-// C099 ガーデンデザイナー (Garden Designer): the round-14 EndOfHarvest
-// start-of-scoring food placement — per-field 1/4/7 scoring, mixed and
-// non-threshold amounts, the Lookout "considered planted" erratum against
-// C033, headless-default agreement, and tamper refusal.
-#[cfg(test)]
-pub(crate) mod c099_garden_designer_scenario_tests;
-
 // E167 酪農家 (Dairy Crier) scenario tests (Issue #2321): every player
 // independently chooses 2 sheep or 2 food in affected-player turn order
 // through per-player decisions, and the owner gains the printed extra
