@@ -186,7 +186,16 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         for name in ("web-e2e.yml", "web-full-game.yml"):
             with self.subTest(workflow=name):
                 content = self.workflow(name)
-                self.assertIn("  pull_request:\n    types: [labeled, synchronize, reopened, ready_for_review]\n", content)
+                lines = content.splitlines()
+                start = lines.index("  pull_request:")
+                block = []
+                for line in lines[start + 1:]:
+                    if line and not line.startswith("    "):
+                        break
+                    block.append(line)
+                trigger = "\n".join(block)
+                self.assertIn("    types: [opened, labeled, synchronize, reopened, ready_for_review]", trigger)
+                self.assertNotIn("    paths:", trigger)
                 self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:heavy')", content)
 
     def test_web_e2e_runs_post_merge_on_main_and_nightly(self):
