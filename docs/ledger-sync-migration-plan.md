@@ -6,16 +6,16 @@
 
 ### 対象
 
-`.github/workflows/card-audits.yml` の `Resolve PR card scope` と `Report sync_card_ledger status` の2 step。PR の `Card:` 行と changed files からカードIDを抽出し、`sync_card_ledger.py --check --cards <ids>` を実行する。スコープが空の PR では check を実行せず `ledger scope: none` を記録する。結果を次の3つに分類して job summary と annotation に出す。
+`.github/workflows/card-audits.yml` の `Resolve PR card scope` と `Report sync_card_ledger status` の2 step。
 
 - 抽出処理: `scripts/ledger_pr_scope.py`（Card: 行 + 変更パス中の `[A-E][0-9]{3}`）
-- PR 本文と changed files の取得には `pull-requests: read` 権限を使用
-
-- `clean`: rc=0（drift なし）
-- `Ledger sync drift`: rc=1（台帳・仕様の生成差分あり）
-- `Ledger sync check error`: rc>=2（欠落入力・読み込み失敗・スクリプト例外）
-
-いずれも `exit 0` のため必須チェックは落とさない。
+- PR 本文と changed files の取得には `pull-requests: read` 権限を使用。イベント head と API 応答の head を前後で照合し、files API の件数が PR の `changed_files` と一致しない場合もエラーにする
+- `scope_kind` は次の4つに分類する:
+  - `cards`: 抽出したカードIDがある（カード単位の `--check --cards` を実行）
+  - `shared`: カードIDのない `src/`, `tests/`, `scripts/` または台帳CSVへの変更がある（unknown/shared として全体の `--check` を実行し、T3 集約対象にする）
+  - `none`: カードにも shared path にも該当しない（対象外。check を実行しない）
+  - `error`: API 失敗・head 不一致・ファイル件数不足など（計測せずエラーとして記録）
+- 結果は rc に応じて `clean` / `Ledger sync drift` / `Ledger sync check error` に分類し、非ブロッキング annotation と summary に出す。いずれも `exit 0` のため必須チェックは落とさない。
 
 ### 観測期間と記録先
 
@@ -32,12 +32,14 @@ python scripts/ci_metrics.py --hours 24 --json > work/ci-metrics.json
 gh run list --repo cueikusuta/agricola-re-ai --workflow card-audits.yml \
   --limit 200 --json databaseId,headSha,createdAt,conclusion > work/card-audits-runs.json
 
-# 各 run のログから step の分類を数える（例。件数が多い日は対象 run を絞る）
+# 各 run のログから、実際に完了したチェックの機械markerだけを数える
 gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
-  | grep -E "Ledger sync drift|Ledger sync check error|sync_card_ledger --check: clean"
+  | grep -E "LEDGER_SYNC_SCOPE_RESULT kind=|Ledger scope extraction error"
 ```
 
 - `Card and player audits` の step が実行された run を分母にする（パス条件で workflow 自体が起動しない PR は含めない）。
+- 観測区分は `scope_kind`（cards / shared / none / error）と `rc`（clean / drift / checker error）を分けて記録する。`shared` はスコープ外ではなく未特定の全体チェック対象として数える。
+- `LEDGER_SYNC_SCOPE_RESULT kind=<kind> cards=<ids> rc=<rc>` の1行を実測値として使い、エラーは `Ledger scope extraction error` で別集計する。
 - `ci_metrics.py` の `workflows[name="Card and player audits"]` から `runs` / `avg_minutes` / `total_minutes` を、`Ledger Sync` 行と `events` から参考として run 数を記録する。
 - step の実測時間は run の job log の step 表示、または `card-audits` の平均時間の前後差で見る。ローカル実測は約18.1秒/回（2026-12-28）。
 

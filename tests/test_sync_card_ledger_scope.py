@@ -69,6 +69,10 @@ class SyncCardLedgerScopeTests(unittest.TestCase):
         self.assertEqual(_run_main(["--check", "--cards", "B002"], rows), 1)
         self.assertEqual(_run_main(["--check"], rows), 1)
 
+    def test_report_with_cards_is_allowed_and_read_only(self):
+        rows = [{"card_id": "A001", "implementation_status": "in_progress"}]
+        self.assertEqual(_run_main(["--report", "--cards", "A001"], rows), 0)
+
     def test_cards_rejected_with_non_sync_modes(self):
         cases = [
             ["--self-test", "--cards", ""],

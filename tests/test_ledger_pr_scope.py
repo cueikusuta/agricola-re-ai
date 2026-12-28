@@ -2,9 +2,12 @@
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("ledger_pr_scope", ROOT / "scripts" / "ledger_pr_scope.py")
@@ -44,6 +47,71 @@ class LedgerPrScopeTests(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(module.main(["--body-file", str(body), "--changed-files-file", str(files)]), 0)
             self.assertEqual(out.getvalue().strip(), "A001,B002")
+
+    def test_shared_paths_mark_unknown_scope(self):
+        scope = module.classify_scope(
+            "",
+            ["src/model/pending_resume.rs", "src/web.rs", "src/web/tests.rs", "web/index.html"],
+        )
+        self.assertEqual(scope["kind"], "shared")
+        self.assertEqual(scope["cards"], [])
+        self.assertIn("src/model/pending_resume.rs", scope["shared_paths"])
+
+    def test_unrelated_paths_are_out_of_scope(self):
+        scope = module.classify_scope("", [".github/workflows/card-audits.yml", "docs/design.md"])
+        self.assertEqual(scope, {"kind": "none", "cards": [], "shared_paths": []})
+
+    def test_github_scope_checks_head_and_file_count(self):
+        meta = {"head": {"sha": "a" * 40}, "changed_files": 1, "body": "Card: A001\n"}
+
+        def gh_side_effect(command, *args, **kwargs):
+            if "pulls/7/files" in " ".join(command):
+                return json.dumps([[{"filename": "src/cards/per_card/b002.rs"}]])
+            return json.dumps(meta)
+
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            subprocess, "check_output", side_effect=gh_side_effect
+        ):
+            base = Path(temp_dir)
+            output = base / "output.txt"
+            summary = base / "summary.md"
+            self.assertEqual(
+                module.resolve_github_pr_scope("o/r", 7, "a" * 40, output, summary),
+                0,
+            )
+            self.assertIn("scope_kind=cards", output.read_text(encoding="utf-8"))
+            self.assertIn("cards=A001,B002", output.read_text(encoding="utf-8"))
+            self.assertIn("ledger scope kind: cards", summary.read_text(encoding="utf-8"))
+
+    def test_github_scope_rejects_head_mismatch_and_incomplete_files(self):
+        for meta_after, files, expected_reason in [
+            (
+                {"head": {"sha": "b" * 40}, "changed_files": 2, "body": ""},
+                [[{"filename": "src/x.rs"}, {"filename": "src/y.rs"}]],
+                "head mismatch",
+            ),
+            (
+                {"head": {"sha": "a" * 40}, "changed_files": 2, "body": ""},
+                [[{"filename": "src/x.rs"}]],
+                "files API returned 1 of 2",
+            ),
+        ]:
+            def gh_side_effect(command, *args, **kwargs):
+                if "pulls/8/files" in " ".join(command):
+                    return json.dumps(files)
+                if not hasattr(gh_side_effect, "called"):
+                    gh_side_effect.called = True
+                    return json.dumps({"head": {"sha": "a" * 40}, "changed_files": 2, "body": ""})
+                return json.dumps(meta_after)
+
+            with self.subTest(expected_reason=expected_reason), tempfile.TemporaryDirectory() as temp_dir, \
+                    mock.patch.object(subprocess, "check_output", side_effect=gh_side_effect):
+                base = Path(temp_dir)
+                output = base / "output.txt"
+                summary = base / "summary.md"
+                self.assertEqual(module.resolve_github_pr_scope("o/r", 8, "a" * 40, output, summary), 0)
+                self.assertIn("scope_kind=error", output.read_text(encoding="utf-8"))
+                self.assertIn(expected_reason, summary.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
