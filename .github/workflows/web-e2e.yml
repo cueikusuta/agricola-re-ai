@@ -12,7 +12,10 @@ on:
   # No paths filter here: ci:heavy must be able to opt in from any PR, and
   # the job-level label guard keeps non-labelled PR runs skipped.
   pull_request:
-    types: [opened, labeled, synchronize, reopened, ready_for_review]
+    # No `opened`/`ready_for_review`: a heavy PR is always opted in by adding
+    # the ci:heavy label (the `labeled` event), so previewing those events only
+    # created skipped runs. `synchronize` keeps a labelled PR's heavy check fresh.
+    types: [labeled, synchronize, reopened]
   push:
     branches: [main]
     paths:
