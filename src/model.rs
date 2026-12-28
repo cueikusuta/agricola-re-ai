@@ -3564,6 +3564,9 @@ impl Game {
         if counters_differ("B055") {
             return Err("saved B055 counters differ from logged action replay".into());
         }
+        if counters_differ("D020") {
+            return Err("saved D020 field tiles differ from logged action replay".into());
+        }
         if counters_differ("D156") {
             return Err("saved D156 reserve differs from logged action replay".into());
         }
