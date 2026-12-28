@@ -167,6 +167,33 @@ impl Game {
         )
     }
 
+    /// A030/C061's after-bake optional exchange precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_after_bake_bread_optional_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterBakeBreadOptionalExchange { .. }
+        ) {
+            return Err("expected the recorded after-bake exchange choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(
@@ -308,6 +335,25 @@ impl Game {
     ) -> Result<Transition, String> {
         if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
             return Err("expected an A108 wood accumulation space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Stop at manual feeding after a stable choice on the last placement.
+    pub(crate) fn preview_resume_build_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("stable decision is not pending")?;
+        let PendingKind::BuildStable { trigger_space, .. } = &pending.kind else {
+            return Err("expected a stable choice".into());
+        };
+        if *trigger_space != space {
+            return Err("expected a stable choice for this placement".into());
         }
         self.resume_pending_with_room_event(
             resolution,

@@ -3353,6 +3353,18 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        let after_bake_exchange = |decision: &crate::pending::PendingDecision| {
+            matches!(
+                &decision.kind,
+                crate::pending::PendingKind::AfterBakeBreadOptionalExchange { .. }
+            )
+        };
+        if (result.pending().is_some_and(after_bake_exchange)
+            || replayed.pending().is_some_and(after_bake_exchange))
+            && result.pending != replayed.pending
+        {
+            return Err("saved after-bake exchange differs from logged action replay".into());
+        }
         // A genuine Bake Bread grant may accept either physical or minor
         // typed allocations. Never allow saved data to substitute its source
         // or continuation, regardless of whether minor ovens are registered.
@@ -3784,6 +3796,21 @@ impl Game {
         }
         if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
             return Err("saved A018 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E146") != replayed.public.card_uses_game.get("E146") {
+            return Err("saved E146 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("A017") != replayed.public.card_uses_game.get("A017") {
+            return Err("saved A017 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E092") != replayed.public.card_uses_game.get("E092") {
+            return Err("saved E092 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
+            return Err("saved E151 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
         }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
