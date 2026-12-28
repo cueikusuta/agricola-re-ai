@@ -4,7 +4,12 @@ name: Rust CI
 # Keep the workflow running on documentation-only PRs so required checks are reported.
 on:
   push:
-    branches: [main, develop]
+    branches: [develop]
+  # main の Rust CI はマージごとの push ではなく 30 分バッチで検証する。
+  # 起動しても HEAD が前回成功した schedule run の head_sha から変わっていなければ
+  # changes ジョブが rust/runtime を false にして重いジョブを省略する。
+  schedule:
+    - cron: '7,37 * * * *'
   pull_request:
   merge_group:
   workflow_dispatch:
@@ -28,13 +33,38 @@ jobs:
     name: Detect changed files
     runs-on: ubuntu-24.04
     outputs:
-      rust: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
+      rust: ${{ ((github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || (github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ (steps.special.outputs.data_specs == 'true' || steps.verified_data_specs.outputs.verified == 'true') && 'true' || 'false' }}
-      runtime: ${{ ((github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      runtime: ${{ ((github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || (github.event_name == 'workflow_dispatch' && steps.verified_data_specs.outputs.verified != 'true') || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
+      # main の 30 分バッチ: main は schedule だけで起動する。直近の「完了した」
+      # schedule run が同じ HEAD で success のときだけ重いジョブを省略する。
+      # 直前の run が失敗・キャンセル・未登録・API 異常なら省略せず実行する。
+      - name: Decide whether this scheduled main batch needs to run
+        id: main_batch
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&branch=main&status=completed&per_page=1"
+          if ! last="$(gh api "$query" 2>/dev/null)"; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Actions API lookup failed; running the full verification"
+            exit 0
+          fi
+          read -r last_sha last_conclusion <<<"$(python3 -c 'import json, sys; d = json.load(sys.stdin); r = (d.get("workflow_runs") or [{}])[0] or {}; print(r.get("head_sha") or "", r.get("conclusion") or "")' <<<"$last")"
+          if [[ "$last_sha" == "$GITHUB_SHA" && "$last_conclusion" == "success" ]]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "HEAD $GITHUB_SHA already passed the last completed scheduled main batch"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Running verification: last completed schedule run was ${last_sha:-none} (${last_conclusion:-none})"
+          fi
       # An explicit input is not authorization to skip Rust/runtime checks.
       # Only the status-only ledger bot branch may use this dispatch path.
       - name: Require canonical ledger dispatch ref
@@ -136,7 +166,7 @@ jobs:
       # fewer than 2 slots are free, because single compiles lib(test) at
       # opt-level 1 and takes 430-500s vs ~240s for split).
       - name: Checkout adaptive planner script
-        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
+        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
         uses: actions/checkout@v6
         with:
           sparse-checkout: |
@@ -144,7 +174,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Plan adaptive test build topology
         id: build_plan
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || (github.event_name == 'schedule' && steps.main_batch.outputs.needed == 'true') || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
