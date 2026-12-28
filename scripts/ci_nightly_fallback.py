@@ -16,10 +16,10 @@ import sys
 import time
 
 
-WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-sync.yml")
-# ledger-sync.yml previously ran on main pushes; only count post-stop daily
-# workflow_dispatch runs so legacy push runs do not suppress the first check.
-EVENT_FILTERS = {"ledger-sync.yml": "workflow_dispatch"}
+WORKFLOW_FILES = ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml")
+# The daily ledger check runs only via workflow_dispatch; this workflow file was
+# introduced after the auto-PR stop so its history contains only read-only runs.
+EVENT_FILTERS = {"ledger-daily-check.yml": "workflow_dispatch"}
 TAG_PREFIX = "ci-nightly-gates"
 DEFAULT_MIN_INTERVAL_SECONDS = 24 * 60 * 60
 DEFAULT_VERIFY_TIMEOUT_SECONDS = 45

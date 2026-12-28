@@ -103,7 +103,7 @@ class NightlyFallbackTests(unittest.TestCase):
         self.assertNotIn("  schedule:", content)
 
     def test_ledger_daily_check_ignores_legacy_push_runs(self):
-        self.assertEqual("workflow_dispatch", fallback.EVENT_FILTERS.get("ledger-sync.yml"))
+        self.assertEqual("workflow_dispatch", fallback.EVENT_FILTERS.get("ledger-daily-check.yml"))
         with mock.patch.object(
             fallback.subprocess,
             "run",
@@ -112,12 +112,12 @@ class NightlyFallbackTests(unittest.TestCase):
                 {"databaseId": 2, "createdAt": "2026-12-27T07:00:00Z", "status": "completed", "conclusion": "success", "event": "workflow_dispatch"},
             ])),
         ):
-            runs = fallback.latest_runs("o/r", "ledger-sync.yml")
+            runs = fallback.latest_runs("o/r", "ledger-daily-check.yml")
             self.assertEqual([2], [run["databaseId"] for run in runs])
 
     def test_dispatcher_targets_both_heavy_gates(self):
         self.assertEqual(
-            ("g0-gate.yml", "mode-verification.yml", "ledger-sync.yml"),
+            ("g0-gate.yml", "mode-verification.yml", "ledger-daily-check.yml"),
             fallback.WORKFLOW_FILES,
         )
         self.assertEqual(86400, fallback.DEFAULT_MIN_INTERVAL_SECONDS)
