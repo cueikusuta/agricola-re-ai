@@ -2633,3 +2633,111 @@ fn b021_organic_saved_reserve_cannot_forge_the_last_growth_trigger() {
     let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
     assert!(error.contains("saved B021 growth latch"), "{error}");
 }
+
+#[test]
+fn d118_organic_saved_wood_reserve_matches_actual_card_plays() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    let featured = ["D118", "A111", "B055"];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let reserved = if seat == 0 {
+                if kind == CardKind::Occupation {
+                    2
+                } else {
+                    1
+                }
+            } else {
+                0
+            };
+            hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 118,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, space, detail| {
+        assert!(game.legal_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "D118".into(),
+        },
+    );
+    let reserve = |game: &Game| game.public.card_accumulations[&0]["D118"][&Good::Wood];
+    assert_eq!(reserve(&game), 5);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    work(&mut game, Space::Forest, Detail::None);
+    work(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.round, 2);
+    assert_eq!(reserve(&game), 5);
+    let before = game.public.players[0].supply.wood;
+    work(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 4);
+    assert_eq!(game.public.players[0].supply.wood, before + 1);
+    work(&mut game, Space::Fishing, Detail::None);
+    let before_minor = game.public.players[0].supply.wood;
+    work(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B055".into(),
+        },
+    );
+    assert_eq!(reserve(&game), 3);
+    assert_eq!(game.public.players[0].supply.wood, before_minor + 1);
+    assert_eq!(game.public.card_accumulations[&0]["B055"][&Good::Food], 3);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+    for (good, quantity) in [
+        (Good::Wood, Some(5)),
+        (Good::Wood, Some(1)),
+        (Good::Wood, None),
+        (Good::Food, Some(1)),
+    ] {
+        let mut forged = game.clone();
+        let counter = forged
+            .public
+            .card_accumulations
+            .get_mut(&0)
+            .unwrap()
+            .get_mut("D118")
+            .unwrap();
+        if let Some(amount) = quantity {
+            counter.insert(good, amount);
+        } else {
+            counter.remove(&good);
+        }
+        assert_eq!(forged.state_hash(), game.state_hash());
+        let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+        assert!(error.contains("saved D118 wood reserve"), "{error}");
+    }
+}
