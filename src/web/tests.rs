@@ -381,13 +381,16 @@ fn c140_web_e152_round_space_offers_bake_substitute() {
     // 1 food on hand - 1 E152 deposit + 2 food from baking 1 grain.
     assert_eq!(player.supply.food, 2);
     assert_eq!(session.game.cards.hands[0], ["D067", "A014"]);
+    // The E152 deposit adds 1 food to the Traveling Players accumulation.
     assert_eq!(
         session
             .game
             .public
             .accumulations
-            .get(&Space::TravelingPlayers),
-        Some(&4)
+            .get(&Space::TravelingPlayers)
+            .copied()
+            .unwrap_or(0),
+        travelers_before + 1
     );
 }
 
@@ -2614,25 +2617,7 @@ fn a095_paper_knife_and_harpooner_complete_in_both_fishing_trigger_orders() {
         let choose = session.view()["decision"].clone();
         assert_eq!(choose["type"], "a003_granted_purchase");
         let index = choose["options"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .position(|option| option["card_id"] == "A003")
-            .unwrap();
-        session
-            .resolve_decision(&json!({"decision_id":choose["decision_id"],"option":index}))
-            .unwrap();
-        let select = session.view()["decision"].clone();
-        assert_eq!(select["type"], "a003_select");
-        let selected: Vec<_> = select["eligible"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .take(3)
-            .cloned()
-            .collect();
-        session
-            .resolve_decision(&json!({"decision_id":select["decision_id"],
+            .as_ar({"decision_id":select["decision_id"],
             "paper_knife":{"answer":"select","cards":selected}}))
             .unwrap();
         let saved = session.export_save().unwrap();
@@ -13549,6 +13534,22 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
     assert_eq!(decision["type"], "build_stable_before_space");
     let id = decision["decision_id"].as_u64().unwrap();
     let site = decision["valid_sites"][0].as_u64().unwrap();
+
+    let mut accept = session.clone();
+    accept
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": site}))
+        .unwrap();
+    assert_eq!(accept.game.public.players[0].supply.wood, 0);
+    assert_eq!(accept.game.public.players[0].occupied_stables(), 1);
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "build_stable_site": null}))
+        .unwrap();
+    assert_eq!(decline.game.public.players[0].supply.wood, 1);
+    assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
+}
+alid_sites"][0].as_u64().unwrap();
 
     let mut accept = session.clone();
     accept
