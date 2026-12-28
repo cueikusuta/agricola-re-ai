@@ -558,7 +558,7 @@ mod tests {
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.players[1].pastures.len(), 2);
         assert_eq!(pool_of(&game, 0), (3, 4), "no claim before a threshold is reached");
-        return; // probe
+        if game.public.round == 2 { return; } // probe
 
         // Round 3: the third pasture crosses 3 pastures mid-action and the
         // settle hook pays the reed pool to seat 1 (not the owner).
