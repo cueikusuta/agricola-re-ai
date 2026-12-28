@@ -1186,7 +1186,10 @@ fn preview_resume_animal_purchase(
 /// Mandatory ops (Gain/GainIf/GrantToOthers/ExtraAction/WorkerlessSpaceUse/
 /// GainPointsPerNewbornFromSpace) never pause, so they never reach here,
 /// but the variants are still named so the wiring check sees coverage.
-fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Option<Value> {
+fn returning_home_decision_view(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> Option<Value> {
     use crate::returning_home::ReturningHomeOp;
     if pending.player != 0 || !crate::returning_home::is_returning_home_decision(pending) {
         return None;
@@ -1202,9 +1205,13 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
             serde_json::to_value(candidate_spaces).ok()?
         }
         ReturningHomeOp::ApiarySowOneField { options } => serde_json::to_value(options).ok()?,
-        ReturningHomeOp::CopyRoundSpace { .. }
-        | ReturningHomeOp::OptionalPayment { .. }
-        | ReturningHomeOp::PaidFarmlandUse { .. } => op["options"].clone(),
+        // Issue #3907: the copied space itself is the single option. The
+        // op payload carries no `options` field (only `space`), so expose
+        // `[space]` here instead of a null placeholder.
+        ReturningHomeOp::CopyRoundSpace { space } => json!([space]),
+        ReturningHomeOp::OptionalPayment { .. } | ReturningHomeOp::PaidFarmlandUse { .. } => {
+            op["options"].clone()
+        }
         ReturningHomeOp::Gain { .. }
         | ReturningHomeOp::GainIf { .. }
         | ReturningHomeOp::GrantToOthers { .. }
@@ -1212,14 +1219,53 @@ fn returning_home_decision_view(pending: &crate::pending::PendingDecision) -> Op
         | ReturningHomeOp::WorkerlessSpaceUse { .. }
         | ReturningHomeOp::GainPointsPerNewbornFromSpace { .. } => serde_json::json!([]),
     };
-    Some(json!({
+    let mut view = json!({
         "type": "returning_home_decision",
         "player": 0,
         "decision_id": pending.id,
         "source_card": effect.card_id,
         "op": op,
         "options": options,
-    }))
+    });
+    // Issue #3907: accepting a copy offer supplies the ordinary action
+    // `Detail` for the copied space. The normal play editor reads its
+    // per-space hints from the top-level `detail_hints` map, which is
+    // only populated on the human's work turn, so attach the hints for
+    // the copied space to this decision view instead.
+    if let ReturningHomeOp::CopyRoundSpace { space } = &effect.op {
+        view["detail_hints"] = copy_round_space_detail_hints(game, *space);
+    }
+    Some(view)
+}
+
+/// Detail hints for the space an A151 copy offer would use, computed as
+/// if the deciding player (player 0 in the Web view) were the active
+/// player: `detail_hints` keys its payer off `active_player`, which is
+/// not necessarily the offer owner during the returning-home phase.
+fn copy_round_space_detail_hints(
+    game: &crate::model::Game,
+    space: crate::model::Space,
+) -> Value {
+    let mut projected = game.clone();
+    projected.public.active_player = 0;
+    let hints = projected.detail_hints(space);
+    let mut value = serde_json::to_value(&hints).unwrap_or(Value::Null);
+    let player = &projected.public.players[0];
+    let set = &projected.card_set;
+    let quote = match space {
+        Space::HouseRedevelopment | Space::FarmRedevelopment => {
+            crate::engine::renovation_quote(player, set)
+        }
+        Space::FarmExpansion => crate::engine::room_quote(player, 0, set),
+        _ => None,
+    };
+    if let Some(quote) = quote {
+        value["payment"] = json!(quote);
+    }
+    if matches!(space, Space::HouseRedevelopment | Space::FarmRedevelopment) {
+        value["renovation_payments"] = json!(projected.worker_renovation_quotes(space));
+    }
+    value
 }
 
 fn animal_teacher_offer(game: &Game, id: u64) -> Option<Value> {
@@ -4557,7 +4603,7 @@ impl Session {
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
-                    returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
+                    returning_home_decision_view(&self.game, pending).unwrap_or_else(|| json!({"type": "unsupported"})),
                 _ => json!({"type": "unsupported"}),
             }),
         };

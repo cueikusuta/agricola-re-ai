@@ -732,6 +732,57 @@ fn returning_home_generic_web_view_and_decline_round_trip() {
         .resolve_decision(&json!({"decision_id": id, "returning_home_response": 0}))
         .unwrap();
     assert_eq!(session.game.public.players[0].bonus_points, 1);
+
+    // CopyRoundSpace (Issue #3907): the view names the copied space,
+    // exposes it as the single option, and carries the detail hints the
+    // play editor needs. Accepting supplies the space's ordinary detail
+    // (here a major-improvement purchase); declining changes nothing.
+    for accept in [false, true] {
+        let (mut session, id) = session_with_op(ReturningHomeOp::CopyRoundSpace {
+            space: Space::MajorImprovement,
+        });
+        session.game.public.revealed = vec![crate::model::RoundCard::MajorImprovement];
+        session.game.public.players[0].supply.set(crate::model::Good::Clay, 9);
+        let view = session.view()["decision"].clone();
+        assert_eq!(view["type"], "returning_home_decision");
+        assert_eq!(view["op"]["op"], "copy_round_space");
+        assert_eq!(view["op"]["space"], "major_improvement");
+        assert_eq!(view["options"], json!(["major_improvement"]));
+        assert!(view["detail_hints"]["improvements"].is_array());
+        assert!(session
+            .resolve_decision(
+                &json!({"decision_id": id + 1, "returning_home_response": "None"})
+            )
+            .is_err());
+        let response = if accept {
+            json!({"Buy": {"improvement": "fireplace2", "instant_bake": 0}})
+        } else {
+            Value::Null
+        };
+        session
+            .resolve_decision(
+                &json!({"decision_id": id, "returning_home_response": response}),
+            )
+            .unwrap();
+        assert_eq!(
+            session.game.public.players[0]
+                .improvements
+                .contains(&Improvement::Fireplace2),
+            accept
+        );
+    }
+
+    // A copied accumulation space accepts the plain `None` detail the
+    // ordinary play editor would submit for it.
+    let (mut session, id) = session_with_op(ReturningHomeOp::CopyRoundSpace {
+        space: Space::WesternQuarry,
+    });
+    session.game.public.revealed = vec![crate::model::RoundCard::WesternQuarry];
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["op"]["space"], "western_quarry");
+    session
+        .resolve_decision(&json!({"decision_id": id, "returning_home_response": "None"}))
+        .unwrap();
 }
 
 #[test]
