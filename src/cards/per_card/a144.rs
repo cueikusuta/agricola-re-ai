@@ -94,7 +94,7 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
-#[cfg(any())]
+#[cfg(test)]
 mod tests {
     use super::card_definition;
     use crate::a144_milestone::{settle, snapshot};
@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(game.public.players[2].supply.clay, clay_before + 4);
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
         assert!(
-            game.public.card_accumulations.get(&0).is_none(),
+            !game.public.card_accumulations.contains_key(&0),
             "empty pool entries are removed from the ledger"
         );
     }

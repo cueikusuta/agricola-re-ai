@@ -43,17 +43,13 @@
 use crate::model::{Game, Good};
 
 /// 対象カードID。
-#[allow(dead_code)]
 pub(crate) const A144_CARD_ID: &str = "A144";
 /// 牧場の達成閾値（印刷本文「牧場3」）。
-#[allow(dead_code)]
 pub(crate) const PASTURE_THRESHOLD: u32 = 3;
 /// 畑タイルの達成閾値（印刷本文「畑タイル5」）。
-#[allow(dead_code)]
 pub(crate) const FIELD_TILE_THRESHOLD: u32 = 5;
 
 /// 農場が変わりうる入口の実行前に取る席毎の (牧場数, 物理畑タイル数)。
-#[allow(dead_code)]
 pub(crate) fn snapshot(game: &Game) -> Vec<(u32, u32)> {
     game.public
         .players
@@ -63,7 +59,6 @@ pub(crate) fn snapshot(game: &Game) -> Vec<(u32, u32)> {
 }
 
 /// カード上の供託金残高を読む。
-#[allow(dead_code)]
 fn pool(game: &Game, owner: usize, good: Good) -> u32 {
     game.public
         .card_accumulations
@@ -75,7 +70,6 @@ fn pool(game: &Game, owner: usize, good: Good) -> u32 {
 }
 
 /// 供託金を台帳から取り除く（`set_card_counter` と同じ掃除規約）。
-#[allow(dead_code)]
 fn drain_pool(game: &mut Game, owner: usize, good: Good) {
     let remove_owner = {
         let Some(cards) = game.public.card_accumulations.get_mut(&owner) else {
@@ -98,7 +92,6 @@ fn drain_pool(game: &mut Game, owner: usize, good: Good) {
 /// 閾値を跨いだ席へ供託金を払う。供給上限で溢れる受け取りは行わず、
 /// 供託金は台帳に残す（通常のゲームでは発生しない防御）。払出は作業
 /// フェーズの建設資源獲得には数えない（`set_uncounted`）。
-#[allow(dead_code)]
 fn claim(game: &mut Game, owner: usize, seat: usize, good: Good) {
     let amount = pool(game, owner, good);
     if amount == 0 {
@@ -117,5 +110,31 @@ fn claim(game: &mut Game, owner: usize, seat: usize, good: Good) {
 
 /// `before`（入口時点のスナップショット）と現在の農場状態を比べ、
 /// 牧場3 / 畑タイル5 を跨いだ席へ A144 の供託金を払う。
-#[allow(dead_code)]
-pub(crate) fn settle(_game: &mut Game, _before: &[(u32, u32)]) {}
+pub(crate) fn settle(game: &mut Game, before: &[(u32, u32)]) {
+    let player_count = game.public.players.len();
+    if before.len() != player_count {
+        return;
+    }
+    for owner in 0..player_count {
+        if !game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|card| card == A144_CARD_ID)
+        {
+            continue;
+        }
+        for seat in 0..player_count {
+            let (pastures_before, fields_before) = before[seat];
+            if pastures_before < PASTURE_THRESHOLD
+                && game.public.players[seat].pastures.len() as u32 >= PASTURE_THRESHOLD
+            {
+                claim(game, owner, seat, Good::Reed);
+            }
+            if fields_before < FIELD_TILE_THRESHOLD
+                && game.public.players[seat].farm_fields() as u32 >= FIELD_TILE_THRESHOLD
+            {
+                claim(game, owner, seat, Good::Clay);
+            }
+        }
+    }
+}
