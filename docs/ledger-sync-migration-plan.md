@@ -48,9 +48,17 @@ gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
 
 | 日 (UTC) | 観測 run | scope cards | scope shared | scope none | scope error | clean | drift | checker error | step 時間中央値 (秒) | card-audits 平均分 | Ledger Sync run/日 | 備考 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| 2026-12-28（例） |  |  |  |  |  |  |  |  |  |  |  | 開始日 |
+| 2026-12-28 部分（02:16–04:30Z） | 44 | 0 | 44 | 0 | 0 | 0 | 44 | 0 | scope 1.9 / check 2.9 | 未集計 | 59（00:00–04:30Z、push 38 / workflow_run 21） | #4189 01:58Z・#4203 03:07Z マージ後。44 unique head |
 |  |  |  |  |  |  |  |  |  |  |  |  |  |
-|  |  |  |  |  |  |  |  |  |  |  |  |  |
+
+2026-12-28 部分観測の内訳（取得 2026-12-28T04:35Z、`card-audits.yml` の run 100件のログを `gh run view --log` で取得し `LEDGER_SYNC_SCOPE` / `LEDGER_SYNC_SCOPE_RESULT` の確定値だけを計数）:
+
+- マーカーのある run は 44、すべて `LEDGER_SYNC_SCOPE kind=shared` かつ `LEDGER_SYNC_SCOPE_RESULT rc=1`。clean 0 / drift 44 / checker error 0。scope `cards` は 0 で、CI 上では scoped check が一度も実行されていない（単体テストのみ）。
+- 全件が `shared` になる原因は `ledger_pr_scope.py` の分類が「カード固有パス以外の `src/`・`tests/`・`scripts/`・`data/bga-card-base-ledger.csv` が1つでもあれば `shared` に畳む」ため。カード実装PRは `src/engine.rs`・`src/model.rs`・`src/lib.rs`・台帳CSV のいずれかを必ず触る (例: head `15ea7fa6` の A144 PR は `data/bga-card-base-ledger.csv`, `src/engine.rs`, `src/lib.rs`, `src/model.rs`, `src/model/pending_resume/room_event.rs`)。scope マーカーのある 43 run 中 32 run で `cards` が非空なのに `shared` 扱いになっている。
+- 44/44 drift の直接原因は main 側の既存乖離。`main` の `sync_card_ledger.py --report` は A081 のみ `not_started -> in_progress` を検出する（ローカル 2026-12-28、約4.6秒）。`shared` 判定で全体 `--check` を走らせるため、PR と無関係な A081 の未同期だけで全 PR が rc=1 になる。
+- step 実行時間はログの step 開始–マーカー出力の差（31 run で計測）: scope 解決の中央値 1.9 秒（最大 3.8 秒）、scoped/full check の中央値 2.9 秒（最大 5.1 秒）。ローカル単体実行の約18秒より短いのは CI の checkout が浅く、コマンドが同じ job 内で直前に走った処理の影響を受けるためで、設計上の見積もりにはローカル値と CI 中央値の両方を併記する。
+- この時点で現行の `shared` 全件チェックを必須化すると、観測対象 44 run の 100%（44/44）が落ちる。main の A081 を同期しても、PR が触ったカード以外の未同期が生じるたびに同じことが起きるため、必須化の前提として下記 2.3 の「base との差分」判定が必要。
+- 同日 00:00–04:30Z の `Ledger Sync` は 59 run（success 54 / cancelled 5、push 38 / workflow_run 21）。参考として report-only 44 run × 約4.8秒 = 約3.5ランナー分/2h14m の追加コストに対し、Ledger Sync は 59 run × 平均（未計測）で推移している。
 
 ### 段階2へ進む判断材料
 
@@ -89,6 +97,77 @@ gh run view <RUN_ID> --repo cueikusuta/agricola-re-ai --log \
 2. 保護された受入契約（既存 hold）は逃がさず、規約どおり個別レビューで扱う。
 3. T3 統合担当が発行する明示的な上書きラベル（例: `ledger-sync:override`）と理由・追跡Issueの記録を用意する。上書きはマージ時に削除し、常設の無条件スキップにはしない。
 4. スクリプトのバグが原因なら、ラベルで逃がす前に回帰テストを追加して修正する。
+
+## 2.1 段階2実装の確定仕様（案A: pre-merge 必須チェック）
+
+段階2は「PR が持ち込んだ状態についてだけ」台帳の一致を必須化する。既存の post-merge `Ledger Sync` は必須チェックが安定するまで保険として残し、最後に自動PR作成だけを止める。
+
+### 2.1.1 対象カード限定の fail-closed API（実装済みの確認）
+
+`scripts/sync_card_ledger.py` の `--cards` は `#4203` で実装済みで、次の契約を満たす（`tests/test_sync_card_ledger_scope.py` で担保）:
+
+- `--check --cards <IDS>`: 指定カードの台帳CSVまたは仕様JSONに差分があれば rc=1、なければ rc=0。指定カード以外は判定しない。
+- `--report --cards <IDS>`: 読み取り専用で常に rc=0。内訳と変更カードだけを表示する。
+- 書き込みモード `--cards <IDS>`: 指定カードの行と `data/bga-card-specs/<ID>.json` だけを更新する。スコープ外ファイルは読み書きしない。
+- fail closed: `--cards` が空文字列、カンマ区切りに空要素がある、ID が重複、または台帳に存在しない ID を含む場合は何も書かず **rc=2**。`--report`/`--check`/書き込み以外のモードとの併用も argparse エラー（exit 2）。`--check` は入力不備や例外でも 2 を返す。
+- 入力値は `A-E + 3桁` の ID として台帳集合と照合する。大文字小文字の正規化はしない（現行実装どおり小文字は unknown として rc=2）。
+
+CI からは `--check --cards <PRのカード集合>` を呼ぶ。検査対象のカード集合は `Card:` 行と changed files のカードIDの和集合とし、**カード ID が1つも抽出できないのにカード固有パスを変更している場合は scope error として失敗させる**。ただし docs だけの PR 等、カードに無関係な変更は `none` として pass 扱い（skip ではなく「チェック対象なし」の成功を明示記録する）。
+
+### 2.1.2 scope 分類の変更（必須化前に必要な修正）
+
+現行 `scripts/ledger_pr_scope.py` は `cards` と `shared` を排他的に分類するため、カード実装PRのほぼ全件が `shared` に落ち、全体 `--check` が走って無関係な既存 drift で落ちる（観測 44 run の全件）。段階2では次のように変更する。
+
+- 出力を独立した2軸に分ける: `cards`（PRが変更・参照するカードIDの集合）と `shared_paths`（カード固有ファイル以外の変更パス）。`kind` は後方観測用に残すが、判定には `cards` と `shared_paths` を併用する。
+- `shared_paths` の扱いを細分化する:
+  - 台帳変更 `data/bga-card-base-ledger.csv` と `data/bga-card-specs/<ID>.json` は、変更行の `card_id` / ファイル名の ID が `cards` に含まれていれば「スコープ内の台帳更新」として扱い、`shared` に数えない。含まれない ID の台帳・仕様を変更している場合は fail closed（`scope error`）。
+  - `src/cards/per_card/<id>.rs` や `src/cards/...` のカード固有ファイルは cards のみ。
+  - `src/`・`tests/`・`scripts/`・`web/` の共有ファイルは `shared_paths`。
+- 抽出検証は現行どおり: PR 本文スナップショットファイル必須、files API 前後での head/base 一致、`changed_files` 件数と取得ファイル数の一致、非 `pull_request` イベントは `scope error`。いずれも fail closed。
+- `scope_kind` の意味は観測用に `cards`（cards 非空・shared 空）、`shared`（shared 非空）、`none`、`error` のまま維持し、判定ロジックは `cards` と `shared_paths` を直接参照する。
+
+### 2.1.3 必須チェックの判定手順（gate スクリプト）
+
+新規 `scripts/ledger_premerge_gate.py` が scope 出力を受け取り、次を順に判定する。終了値は 0（pass）、1（drift）、2（checker/scope error）、3（override 適用で pass を明示記録）とし、1・2 は必須チェックを落とす。
+
+1. scope 抽出結果が `error` の場合は rc=2。`cards` が空で `shared_paths` も空（docs のみ等）なら pass（summary に `no ledger scope` を記録）。
+2. `cards` が非空なら `python3 scripts/sync_card_ledger.py --check --cards <CSV>` を実行する。
+   - rc=0: ここまで pass。
+   - rc=1: drift。summary にカードIDと `--report --cards` の差分を出す。
+   - rc>=2: checker error として即 fail。
+3. `shared_paths` が非空なら、共有ファイル変更が他カードの導出状態を変えうるため full 判定を行う。ただし既存 drift と区別するため **base との差分**で判定する:
+   - merge-base（PR の base SHA）と PR head の2つの checkout で `python3 scripts/sync_card_ledger.py --report --json` を実行し、`changed` ∪ `spec_changed` のカードID集合を得る。`--report --json` は新設し、`{"changed": [{"card_id","before","after"}], "spec_changed": [...], "review_queue": int}` を stdout に1 JSON 返す。JSON が壊れている、または rc>=2 の場合は fail closed（rc=2）。
+   - `new_drift = head_drift - base_drift` を計算する。`new_drift` が空なら pass（main の既存 drift は落とさない）。`new_drift` が `cards` の部分集合なら step 2 の scoped 結果で既に検出しているので pass か drift の別判定に委ねる。`new_drift` にスコープ外カードが含まれる場合は rc=1 で、対象カードIDと「PR に台帳同期を含めるか T3 集約へ回す」旨を出す。
+   - base が取得できない・merge-base が解決できない場合は fail closed（rc=2）。
+4. すべての判定結果を summary と `LEDGER_PR_GATE_RESULT kind=... cards=... rc=... base_sha=... head_sha=...` の機械マーカーで出す。ゲートは report モード（`--mode report`、常に rc=0）と required モード（`--mode required`）を持ち、CI の必須チェック化は required モードでだけ行う。
+
+dry-run 検証手段: `python3 scripts/ledger_premerge_gate.py --mode report --changed-files-file work/changed.txt --body-file work/pr-body.txt --base-sha <sha>` をローカルで実行し、CI と同じ判定 JSON を得られるようにする。
+
+### 2.1.4 誤検知時の逃げ道（常設スキップを作らない担保）
+
+1. まず `python3 scripts/sync_card_ledger.py --report --cards <IDS>` と gate の summary を確認し、自分のスコープ外の drift なら required check を外すのではなく、そのカードの owner / T3 統合担当へ移管する。スコープ内 drift は PR 内で `--cards <IDS>` の同期結果（台帳・仕様JSON）を同梱して直す。
+2. 保護された受入契約（既存 hold / `protected_status_contract` / `historical_acceptance_disputed`）は逃がさず、規約どおり個別レビューで扱う。台帳の `implementation_status` を手作業で書き換えて drift を消さない。
+3. T3 統合担当だけが使える明示的な上書きラベル `ledger-sync:override` を用意する。ゲートはラベルの存在だけで pass にはしない:
+   - PR コメントに `Agent: t3-integrator | model: <model>` で始まる記録があり、`Ledger override: <理由>` と `Tracking: #<Issue番号>` の両方を含むことを GitHub API（`pull-requests: read`）で確認する。ラベルだけ・理由なし・追跡 Issue なしは fail closed（rc=2）。
+   - override は PR 単位。マージ実行者はマージ前にラベルを削除し、PR 本文またはマージ記録に理由・追跡 Issue・担当を残す。マージ後の定期監査（日次 schedule）で `ledger-sync:override` が付いた open PR を列挙し、24時間を超えたものを T3 へ差し戻す。
+   - リポジトリ設定で恒久的にスキップできる変数・パス除外リストは作らない。`vars.LEDGER_PRE_MERGE_REQUIRED` はゲート全体の有効化フラグで、true のときに required モードを有効にするだけ（skip 用途には使わない）。緊急停止は変数を false に戻し、必須チェック設定を外す手順として記録する。
+4. スクリプトのバグが原因なら、ラベルで逃がす前に回帰テストを追加して修正する。gate の rc=2 が続く場合は `ledger_pr_scope` / `sync_card_ledger` の self-test とログの marker を確認する。
+
+### 2.1.5 有効化・ロールバック手順（ユーザー承認後）
+
+1. 本設計の実装PR（gate スクリプト、scope v2、`--report --json`、テスト、workflow への report モード追加）をマージする。実装PRでは required モードを有効にしない。
+2. report モードで最低3日（可能なら5営業日）観測し、checker/scope error が 0、override が 0、scoped チェックの clean 率が十分であることを確認する。観測表へ追記する。
+3. ユーザー承認を得て、リポジトリ変数 `LEDGER_PRE_MERGE_REQUIRED=true` を設定し、branch protection の必須チェックに gate の job を追加する。設定後の PR で required モードが drift を正しく落とすことを1件試験する。
+4. 必須化後、main の `Ledger Sync` が一定期間 no-op（生成差分なし）であることを確認し、`ledger-sync.yml` の `sync` ジョブの自動PR作成を停止する。保険として日次の `--check --report` は残す。
+5. ロールバック: 変数を false に戻し、branch protection の必須チェックから gate を外す。自動PR停止は `ledger-sync.yml` の切り戻しPRで復旧する。
+
+### 2.1.6 テスト・受入条件
+
+- `tests/test_ledger_premerge_gate.py`: scope error / cards clean / cards drift / rc>=2 / shared 変更で `new_drift` が空・スコープ内・スコープ外 / base 取得失敗 / override ラベルの記述検証（理由・追跡Issue・署名の有無）/ override なし / `--mode report` は常に 0、を単体テストで固定する。
+- `tests/test_ledger_pr_scope.py` に scope v2 の2軸出力と台帳行 ID 照合のテストを追加する。
+- `tests/test_sync_card_ledger_scope.py` に `--report --json` の出力契約と異常時の rc=2 を追加する。
+- CI: 既存 `Card and player audits` に report モードの gate step を追加し、report-only の判定結果を marker と summary に出す。required モードは `vars.LEDGER_PRE_MERGE_REQUIRED` が true のときだけ同じ job の必須チェックとして有効化する。ローカルで Cargo/rustc は実行せず、最新 HEAD の GitHub Actions で確認する。
+- 受入条件: (a) 既存 drift（A081 など）だけの PR が落ちない、(b) スコープ内 drift の PR は必ず落ちる、(c) checker error と scope error は必ず落ちる、(d) ラベルだけの override は効かず、記録付き override のみ通る、(e) 常設スキップの設定が存在しない。
 
 ## 3. 長期案: 台帳を生成物にしない（読み出し時に導出）
 
