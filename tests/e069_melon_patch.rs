@@ -26,9 +26,14 @@ use agricola_re_ai::harvest::{FeedingPlan, FeedSource, HarvestDetailPolicy};
 use agricola_re_ai::model::{Crop, Observation, Space, Tile};
 use agricola_re_ai::{Config, Game};
 
-/// The owner's answer to the printed optional plow: accept every harvest that
-/// still holds a vegetable on the card (the harvest hook must ignore the
-/// non-last ones) or never accept.
+/// The owner's answer to the printed optional plow: accept every harvest once
+/// the card is in play (the harvest hook must ignore the non-last vegetables)
+/// or never accept.
+///
+/// The plan is built from the pre-harvest field phase (`Game::apply` plans from
+/// a preview that already ran `harvest_fields`), so the decision cannot depend
+/// on what is still standing on the card; it only names the cell. The hook
+/// itself decides whether this harvest removed the LAST vegetable.
 struct MelonPlow {
     accept: bool,
     cell: usize,
@@ -51,16 +56,11 @@ impl HarvestDetailPolicy for MelonPlow {
             FeedSource::Vegetables,
         ];
         let owner = &obs.public.players[0];
-        let has_vegetable = obs.player_id == 0
-            && owner.card_fields.iter().any(|field| {
-                field.spec.card_id == "E069"
-                    && field.slots.iter().flatten().any(|planting| {
-                        planting.crop == CardFieldCrop::Vegetable && planting.remaining > 0
-                    })
-            });
+        let card_in_play = obs.player_id == 0
+            && owner.played_cards.iter().any(|id| id == "E069");
         FeedingPlan {
             priorities,
-            e069_plow_field: (self.accept && has_vegetable).then_some(self.cell),
+            e069_plow_field: (self.accept && card_in_play).then_some(self.cell),
             ..FeedingPlan::default()
         }
     }
