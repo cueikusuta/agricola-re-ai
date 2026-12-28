@@ -564,6 +564,7 @@ fn b048_real_play_counter_replays_from_log() {
 fn b048_growth_minor_cost_option_pays_once_and_grows_family() {
     let mut s = Scenario::new(2);
     s.set_round(8)
+        .reveal_round_card(RoundCard::FamilyGrowthWithRoom)
         .set_rooms(0, 3)
         .add_played_occupations(0, 1, &[])
         .give_hand_card(0, CARD)
