@@ -115,10 +115,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1].steps[0] (V04): baking-improvement capability registration (modify_cooking_or_baking with max_uses_per_action=1, minor-improvement slot in BakeAllocation, and counts_as_baking_improvement tag for E062/E067/C137) is proposed V04 vocabulary not yet finalized in the confirmed core vocabulary/engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E063-on-play-bake",
       "E063-normal-bake",
@@ -126,7 +124,7 @@
     ],
     "checked_by": "AI primary-source verification (C4-4)",
     "checked_on": "2026-12-14",
-    "implementation_status": "in_progress",
-    "notes": "Rule semantics resolved via BGA wiki (?p=2690), Compendium v4.1, and 2016 Appendix p.2: 3 stone cost, 2 VP, no prereq, counts as a baking improvement; optional immediate Bake Bread on play; adds an optional 1 grain -> 6 food baking slot (max 1x per Bake Bread action, combinable with other ovens rather than replacing them). Removed stale V01/V05 tags; stays needs_resolution solely for V04 baking-capability vocabulary/BakeAllocation engine support."
+    "implementation_status": "tested",
+    "notes": "Rule semantics resolved via BGA wiki (?p=2690), Compendium v4.1, and 2016 Appendix p.2: 3 stone cost, 2 VP, no prereq, counts as a baking improvement; optional immediate Bake Bread on play; adds an optional 1 grain -> 6 food baking slot (max 1x per Bake Bread action, combinable with other ovens rather than replacing them). Removed stale V01/V05 tags. 2026-12-28 (Issue #4150): the V04 baking-capability vocabulary is finalized in the engine — MinorBakingSlot::IronOven is registered, reachable through quote_baking with the 1-grain-per-action cap, and the granted on-play Bake Bread route is live — and the registry normal-distribution hold was released, so E063 returns to the deal pool. Owning regression tests e063_definition_matches_the_ledger_and_the_spec / e063_is_collected_and_dealt_through_the_normal_pool / e063_quote_baking_caps_one_grain_per_action lock the definition, the deal and the cap; unresolved_fields is cleared and implementation_status is synchronized to tested."
   }
 }

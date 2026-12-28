@@ -1076,7 +1076,7 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 ## 2026-12-28追補：A060 東洋かまど — effects 記入と bga_checked 昇格
 
 ### 追加した `operation: other` の kind
-- `minor_baking_slot`（`name`, `grain_to_food`, `batch`）: 小進歩のパン焼き設備。パン焼きアクションで小麦をいくつでも 2 食料ずつに替えられる（`MinorBakingSlot::OrientalFireplace`）。
+- `minor_baking_slot`（`name`, `grain_to_food`, `batch`）: 小進歩のパン焼き設備。パン焼きアクションで小麦を換える（`MinorBakingSlot::OrientalFireplace` / `EarthOven` は無制限・1小麦→食料2、`IronOven` / `SimpleOven` は1小麦まで）。2026-12-28 追補（Issue #4150）で E063 鉄窯・E064 簡易窯 も通常配布に戻り、全4スロットが live 経路に乗った。
 - `card_roles`（`roles`, `one_role_per_check`）: multi_type カードの役割。1回の判定につき小進歩1枚または大進歩1枚のどちらかだけとして数え、2枚分には数えない。
 
 ### 実装と受け入れ
@@ -1113,4 +1113,14 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `BakingSource::Minor(MinorBakingSlot::EarthOven)`（external id `D059`）を追加（`src/baking_capability.rs`）。プロファイルは小麦無制限・1 小麦→食料 2・cooking symbol あり（いつでも野菜・家畜を食料に替える施設である点を A060 `OrientalFireplace` と同じ読みで揃えた）。
 - `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
 - D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
-- E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。
+- E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っていたが、registry の通常配布 hold と保護 fixture の整理は別スコープとして残していた（以下で解除）。
+
+## 2026-12-28追補：E063 鉄窯・E064 簡易窯 — MinorBakingSlot 配布 hold の解除（Issue #4150）
+
+### 解除した保留
+- `src/registry.rs` の `has_unwired_gameplay_effect` が `PassiveRule::MinorBakingSlot(_)` を理由に E063/E064 を通常配布から保留していた枠を解除し、両カードを通常の配札プールへ戻した（A060 東洋かまど・D059 掘り土窯はそもそもこの枠の対象外だった）。
+- 保護 fixture を「通常セットに含まれる」前提へ更新: `src/baking_capability.rs` の `real_oven_game_for_owner`・A024 真対局・B130 系 fixture と `src/web/tests.rs` の E064 手動 push 3 箇所（B130 系・oven purchase 系・major-via-minor-oven 系）で、手動 push をやめて通常セットからの取得に改めた。
+
+### 追加したテストと受入同期
+- per-card テストを追加: `e063_definition_matches_the_ledger_and_the_spec` / `e063_is_collected_and_dealt_through_the_normal_pool` / `e063_quote_baking_caps_one_grain_per_action`、`e064_*` も同等（定義・通常配札・`quote_baking` の上限1小麦/アクション）。
+- `data/bga-card-specs/E063.json` / `E064.json` を `bga_checked`・`unresolved_fields: []`・`implementation_status: tested` に同期し、台帳 `data/bga-card-base-ledger.csv` も `tested` へ同期した。V04 パン焼き施設語彙は `MinorBakingSlot` の登録・`quote_baking` 経路・on-play grant が engine に確定したことで解消する。

@@ -143,22 +143,11 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
-            // The typed oven capability and allocation kernel exist, but the
-            // ordinary work/granted on-play routes are not yet complete.
-            // Keep these definitions catalog-visible and out of normal deals.
-            // D059 掘り土窯 keeps its minor-card-back deal from Issue #3983 and
-            // its own Earth Oven slot, so it stays out of this hold.
-            if self.external_id != "A060"
-                && self.external_id != "D059"
-                && matches!(
-                    effect,
-                    Passive {
-                        rule: crate::cards::PassiveRule::MinorBakingSlot(_)
-                    }
-                )
-            {
-                return true;
-            }
+            // Issue #4150: the typed oven capability, allocation kernel, quote
+            // path and granted on-play bake route are all live, so the
+            // MinorBakingSlot hold (E063 鉄窯 / E064 簡易窯) is released and
+            // these definitions return to the normal deal pool. A060 東洋かまど
+            // and D059 掘り土窯 were never held by this rule.
             if let Passive {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
