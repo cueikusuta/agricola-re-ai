@@ -59,7 +59,8 @@ def _step_script() -> str:
 class LedgerPremergeReportOnlyTests(unittest.TestCase):
     def test_card_audits_classifies_clean_drift_and_checker_error(self):
         script = _step_script()
-        self.assertIn("python3 scripts/sync_card_ledger.py --check", script)
+        self.assertIn('args=(--check --cards "$LEDGER_CARDS")', script)
+        self.assertIn('python3 scripts/sync_card_ledger.py "${args[@]}"', script)
         for rc, expected, forbidden in [
             (0, None, "::warning"),
             (1, "Ledger sync drift", "Ledger sync check error"),
@@ -77,6 +78,9 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                         os.environ,
                         RUNNER_TEMP=temp,
                         GITHUB_STEP_SUMMARY=summary.as_posix(),
+                        LEDGER_SCOPE_KIND="cards",
+                        LEDGER_CARDS="A001",
+                        PR_HEAD_SHA="a" * 40,
                     ),
                     check=False,
                 )
@@ -105,6 +109,16 @@ class LedgerPremergeReportOnlyTests(unittest.TestCase):
                 self.assertEqual(module.main(["--check"]), 2)
         with mock.patch.object(module, "collect_sources", side_effect=RuntimeError("boom")):
             self.assertEqual(module.main(["--check"]), 2)
+
+    def test_workflow_extracts_pr_scope_before_scoped_check(self):
+        self.assertIn("id: ledger-scope", WORKFLOW)
+        self.assertIn("scripts/ledger_pr_scope.py", WORKFLOW)
+        self.assertIn('--expected-head "${{ github.event.pull_request.head.sha }}"', WORKFLOW)
+        self.assertIn("outputs.scope_kind == 'cards'", WORKFLOW)
+        self.assertIn("outputs.scope_kind == 'shared'", WORKFLOW)
+        self.assertIn('--cards "$LEDGER_CARDS"', WORKFLOW)
+        self.assertIn('LEDGER_SYNC_SCOPE_RESULT', WORKFLOW)
+        self.assertIn("pull-requests: read", WORKFLOW)
 
     def test_docs_describe_read_only_measurement_and_ownership_gate(self):
         for text in ("--report", "report-only", "無関係", "必須化", "自動PR停止"):

@@ -2,6 +2,8 @@
 
 CI の run 数・成功率・所要時間・キャンセル率・bot 起点 run・PR critical path の計測手順と指標定義は [ci-metrics.md](ci-metrics.md) を参照してください。
 
+赤いチェックからの復旧手順は [ci-runbook.md](ci-runbook.md) を参照してください。
+
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
@@ -17,7 +19,7 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 
 | ワークフロー（ファイル） | 主な起動条件 | PR での扱い | 備考 |
 | --- | --- | --- | --- |
-| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
+| Rust CI（`ci.yml`） | 全 PR、`main`/`develop` への push、`merge_group`、`workflow_dispatch` | 全 PR で実行（変更パスにより一部ジョブを省略） | `CI required` を出す必須ゲート。main push は changes → lint → unit のみ。詳細は「変更ファイルごとの判定」「テストトポロジの自動選択」 |
 | Pipeline Gates（`pipeline-gates.yml`） | 全 PR、`merge_group`、main push（限定パス）、`workflow_dispatch` | 全 PR で実行 | spec validator・blocked-card register・card catalog audit。PR の Python validator の単一所有者 |
 | Script test suites（`script-tests.yml`） | 変更パスつき PR（`scripts/**`・`tests/**`・`tests_harness/*.rs`・`Cargo.toml`・`.github/workflows/**`・`src/cards/**`・`src/registry*`・`data/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）、`workflow_dispatch` | パス一致時のみ | `python3 scripts/run_script_tests.py`。ローカル実行も同じコマンド |
 | Card and player audits（`card-audits.yml`） | 変更パスつき PR（`src/**/*.rs`、`scripts/**`、カード系 data、対象テスト等）、`workflow_dispatch` | パス一致時のみ | player field / card reachability / status drift / report-only ledger check |
@@ -33,11 +35,22 @@ PR の必須ゲートは `ci.yml` の集約チェック `CI required`（lint / t
 
 ワークフロー定義の正本は `.github/workflows/*.yml` です。この表と定義が食い違う場合は workflow 定義を優先し、この表を更新してください。
 
+## main push の Rust CI 軽量経路（2026-12-28）
+
+- 2026-12-28 の #4175 は main への merge ごとの Rust CI を 30 分間隔の `schedule` に移したが、GitHub Actions の scheduled workflow は実際には発火せず（`event=schedule` の run が 0 件）、#4202 で main push トリガーを復旧した。
+- 本変更では、main push の Rust CI を `changes` → `lint` → `cargo test (unit)` に限定する。`test-integration` と `benchmark` は PR、`merge_group`、`workflow_dispatch`、`develop` への push でのみ実行する。
+- main push の unit は既存の `test-unit` ジョブを使い、`--lib` を `ci-test-unit` プロファイルで実行する。main push では `test`（single の全テスト）と `test-integration` をスキップし、`CI required` は `changes` success、`lint` success、`test-unit` success、残り skipped を正常とする。`data/bga-card-specs/**` のみの main 変更は従来どおり `test` の data-specs 経路を実行する。
+- `workflow_dispatch` は concurrency group を `rust-ci-dispatch-<ref>` に分離する。main push（`rust-ci-refs/heads/main`）の `cancel-in-progress` が手動の全検証をキャンセルしないようにする。
+- `CI required` の gate は `validation_scope=main-unit-only|full|data-specs-only|docs-only` をログと step summary に記録し、軽量 main と全検証の成功を区別できるようにする。
+- **失う検証範囲**: main マージ後の integration テストと性能ベンチマークを CI が自動では回さない。PR CI は個々のブランチで完全な検証を行うが、複数 PR が個別には green でも統合すると壊れる意味的マージ競合は main では検出されない。必要なら merge queue（`merge_group`）を使うか、分離された concurrency group の `workflow_dispatch` で手動実行する。
+- 根拠: 2026-12-28 の 24 時間で main push の Rust CI は 240 run / 1,020 分、うち 169 run / 538 分が concurrency によるキャンセルだった。main push の作業を lint + unit に絞ると、integration と benchmark の分だけ削減できる。1,020 分は run 時間ベースの観測値、削減率は個別 run の job 時間からの推計であり、ランナー消費額の実測値ではない。数値の定義と測り方は [ci-metrics.md](ci-metrics.md)。
+
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
 - 60秒は達成目標であり、現状値ではない。2026-12-26 の計測では `split` 約240秒・`split3` 約208秒・`single` 432〜508秒で、通常のRust変更PRは目標を定常的に超えている（下記「テストトポロジの自動選択」）。
 - 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
+
 
 ## 開発支援スクリプトの検証
 リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
@@ -101,6 +114,13 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
 - G0とMode-wideの自動既定値は`schedule`イベントでも従来の固定値（1,000エピソード/1,000試合等）を使い、`workflow_dispatch`入力の不正値は自動補正しない。
 - `concurrency`の`cancel-in-progress: false`はG0/Modeで維持する（実行中の証拠をキャンセルしないため）。
+
+## Script test suites のカード専用プロファイル（2026-12-28）
+
+- `script-tests.yml` は PR の全 changed files（rename は元パスと先パスの両方）が明示カード allowlist（`data/**`・`src/cards/**`・`src/registry.rs`・`src/registry/**`・`docs/card-catalog-ae-*.csv`・`build.rs`）内で、head と base（sha・ref）がイベントと前後で一致し、files API 件数が `changed_files` と完全一致したときだけ `scripts/run_script_tests.py --profile card` を実行する。判定は `scripts/script_tests_profile.py`（`CARD_PATH_PATTERNS` + `classify_profile`）が行い、混在パス・allowlist 外・API 失敗・件数不一致・head/base 不一致・空リスト・空白や制御文字やバックスラッシュを含む曖昧なパス・`..` や絶対パス、rename なのに `previous_filename` が欠落した files 応答はすべて `full` に倒す（fail closed）。パスは判定前に strip や区切り置換をしない。`$GITHUB_OUTPUT` には `profile=card|full` の enum だけを書き、理由（パス名や例外文字列を含み得る）はログに JSON で出す。
+- `card` は `run_script_tests.py` の `CARD_PROFILE`（カードデータ・台帳・仕様・`src/cards` を読む 34 モジュール）だけを実行し、`FULL_ONLY_REASONS` に全 full 専用モジュールと理由を明示列挙する。未分類の新規 `tests/test_*.py` は card 実行時にエラーになり、分類を強制する。`scripts/**`・`tests/**`・`tests_harness/**`・`Cargo.toml`・`.github/**` の変更や `workflow_dispatch` は従来どおり `--profile full` で `tests/test_*.py` 全件。
+- 実測（2026-12-27T02:00Z〜2026-12-28T02:00Z の Actions API）: Script test suites は 651 run（pull_request 633、workflow_dispatch 18）、cancelled 61、failure 33。合計 2,466 runner 分、中央値 3.25 分、p90 5.77 分。直近 100 PR の changed files では約 30% がカード系パスのみだった。
+- ローカル実測（Windows）: full 128 秒、card 106 秒（重い `test_bga_card_spec_cost_gate`・`test_card_impl_diff`・`test_bga_card_spec_bidirectional_tests` はカードデータを読むので card にも残る）。削減幅はテストステップの約 17%。CI のテスト実行ステップは約 63 秒なので、同じ比率ならカード系 PR 1 件あたり約 10 秒。約 30% の PR が card に切り替わる前提で 633 run/24h の約 30% × 10 秒 ≒ 約 32 分/日の削減見込み（全 PR 適用の上限は約 105 分/日）。
 
 ## テストトポロジの自動選択（single / split / split3）
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
