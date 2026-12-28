@@ -327,7 +327,18 @@ class ReportHonestyTests(unittest.TestCase):
                 # is wired by played-card id through src/cards/per_card/d130.rs
                 # and the work-phase-end dispatch rather than as a CardEffect.
                 "D130",
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
+                # E069 スイカ畑 / E070 輪作畑 (#4316): both now have per-card
+                # definitions whose only CardEffect is the printed
+                # prerequisite, while the spec records the played card's
+                # virtual field and the optional last-good follow-up
+                # (plow_field / re-sow). Those hooks are wired by played-card
+                # id in card_zones::play_from_hand_in_round and the harvest
+                # field phase (FeedingPlan::e069_plow_field / e070_resow)
+                # because the CardEffect vocabulary cannot express them yet;
+                # the gap is deliberate and fail-closed, and the card-field,
+                # harvest and Web scenario tests cover both cards.
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E069", "E070",
+                "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.

@@ -427,8 +427,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
             &mut field_pending,
         )?;
         // Then the crops themselves (plus field stones, card fields and
-        // the D126/E072 inline hooks).
-        let (grain, stack_grain) = crate::harvest::yield_field_phase_for_player(
+        // the D126/E072/E068 inline hooks).
+        let yielded = crate::harvest::yield_field_phase_for_player_with_events(
             &mut players[player],
             player,
             card_set,
@@ -439,10 +439,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             card_accumulations,
             card_uses_game,
             round,
-            grain,
+            yielded.grain,
             crate::trigger_phase::GainSource::HarvestField,
         )?;
-        for _ in 0..stack_grain {
+        for _ in 0..yielded.stack_grain {
             settle_grain_receipt(
                 &mut players[player],
                 card_accumulations,
@@ -452,36 +452,22 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 crate::trigger_phase::GainSource::CardEffect,
             )?;
         }
-        // Candidates are computed AFTER the field phase, so a major or
-        // minor the yielded crops can pay for is offered. The printed
-        // action is mandatory: with candidates the owner cannot decline,
-        // and with none the effect resolves without pausing (A023/A095
-        // precedent).
-        let options = super::super::worker::major_or_minor_improvement_options(
+        // Any optional card-field follow-up from the immediate field phase
+        // (E069 last-vegetable plow / E070 last-crop opposite re-sow) resolves
+        // first, then C072's mandatory Major-or-Minor improvement action is
+        // computed on the post-follow-up board and supply.
+        let trigger_space = played_on_space.unwrap_or(Space::MajorImprovement);
+        stamp_immediate_field_phase_pending(
             card_set,
+            player,
             &players[player],
             &cards.hands[player],
             improvement_market,
             round,
+            &yielded.card_field_events,
+            Some((new_card_id, trigger_space)),
+            pending,
         );
-        if !options.is_empty() {
-            // The granting space is informational on this decision kind:
-            // the play's own space when the caller knows it, else the
-            // canonical Major-or-Minor action space.
-            let trigger_space = played_on_space.unwrap_or(Space::MajorImprovement);
-            *pending = Some(PendingDecision::new(
-                0,
-                player,
-                crate::pending::PendingKind::MajorOrMinorImprovementAction {
-                    source_card: new_card_id.to_string(),
-                    options,
-                    trigger_space,
-                    declinable: false,
-                },
-                String::new(),
-                serde_json::json!({ "card": new_card_id, "space": trigger_space }),
-            ));
-        }
     }
     // E025 Bumper Crop: on play, immediately run the owner-only field phase
     // (no feeding/breeding, no granted improvement action; C072 sibling
@@ -510,7 +496,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
             card_use_limits,
             &mut field_pending,
         )?;
-        let (grain, stack_grain) = crate::harvest::yield_field_phase_for_player(
+        let yielded = crate::harvest::yield_field_phase_for_player_with_events(
             &mut players[player],
             player,
             card_set,
@@ -521,10 +507,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             card_accumulations,
             card_uses_game,
             round,
-            grain,
+            yielded.grain,
             crate::trigger_phase::GainSource::HarvestField,
         )?;
-        for _ in 0..stack_grain {
+        for _ in 0..yielded.stack_grain {
             settle_grain_receipt(
                 &mut players[player],
                 card_accumulations,
@@ -534,6 +520,17 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 crate::trigger_phase::GainSource::CardEffect,
             )?;
         }
+        stamp_immediate_field_phase_pending(
+            card_set,
+            player,
+            &players[player],
+            &cards.hands[player],
+            improvement_market,
+            round,
+            &yielded.card_field_events,
+            None,
+            pending,
+        );
     }
     // E095 restricts the normal purchase action to baking majors.
     use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
@@ -1543,4 +1540,141 @@ pub fn dispatch_play_with_board_spaces<'a>(
         }
     }
     Ok(())
+}
+
+/// Stamp the pending decision (if any) triggered by an immediate field phase
+/// (`E025` 豊作 / `C072` 収穫祭計画):
+///
+/// 1. `E069` スイカ畑: harvesting the last vegetable from `E069` offers an
+///    optional 1-field plow when at least one farm cell is legal.
+/// 2. `E070` 輪作畑: removing the last grain or vegetable from `E070` offers
+///    an optional normal re-sow of the opposite crop when the owner holds at
+///    least 1 of that opposite crop in their supply (`docs/rule-decisions.md`
+///    #728).
+/// 3. `after_c072`: when present (`C072`), queues the mandatory Major-or-Minor
+///    improvement action after any `E069`/`E070` follow-up resolves (or
+///    immediately when neither `E069` nor `E070` triggers).
+#[allow(clippy::too_many_arguments)]
+fn stamp_immediate_field_phase_pending(
+    card_set: &CardSet,
+    player: usize,
+    owner: &crate::model::Player,
+    hand: &[String],
+    improvement_market: &[crate::model::Improvement],
+    round: u8,
+    card_field_events: &[crate::card_field::CardFieldHarvestEvent],
+    after_c072: Option<(&str, Space)>,
+    pending: &mut Option<PendingDecision>,
+) {
+    let e069_cells = if card_set.enabled()
+        && owner.played_cards.iter().any(|id| id == "E069")
+        && card_set.definition("E069").is_some()
+        && card_field_events.iter().any(|event| {
+            event.card_id == "E069"
+                && event.crop == crate::card_field::CardFieldCrop::Vegetable
+                && event.removed_last_good
+        }) {
+        let cells = crate::engine::legal_plow_cells(owner);
+        (!cells.is_empty()).then_some(cells)
+    } else {
+        None
+    };
+
+    let e070_offer = if card_set.enabled()
+        && owner.played_cards.iter().any(|id| id == "E070")
+        && card_set.definition("E070").is_some()
+    {
+        card_field_events.iter().find_map(|event| {
+            if event.card_id != "E070" || !event.removed_last_good || event.amount == 0 {
+                return None;
+            }
+            let opposite = event.crop.opposite_standard_crop()?;
+            if owner.supply.get(opposite.to_good()) < 1 {
+                return None;
+            }
+            Some((event.slot_index, opposite))
+        })
+    } else {
+        None
+    };
+
+    let c072_context = after_c072.map(|(source_card, trigger_space)| {
+        serde_json::json!({
+            "source_card": source_card,
+            "trigger_space": trigger_space,
+        })
+    });
+
+    if let Some(valid_cells) = e069_cells {
+        let mut context = serde_json::json!({ "card": "E069", "type": "e069_immediate_plow" });
+        if let Some((slot_index, opposite)) = e070_offer {
+            context["next_e070_resow"] = serde_json::json!({
+                "slot_index": slot_index,
+                "opposite": opposite,
+            });
+        }
+        if let Some(c072) = c072_context {
+            context["after_c072_improvement"] = c072;
+        }
+        *pending = Some(PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E069".to_string(),
+                payload: serde_json::json!({
+                    "type": "e069_immediate_plow",
+                    "valid_cells": valid_cells,
+                }),
+            },
+            String::new(),
+            context,
+        ));
+        return;
+    }
+
+    if let Some((slot_index, opposite)) = e070_offer {
+        let mut context = serde_json::json!({ "card": "E070", "type": "e070_immediate_resow" });
+        if let Some(c072) = c072_context {
+            context["after_c072_improvement"] = c072;
+        }
+        *pending = Some(PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E070".to_string(),
+                payload: serde_json::json!({
+                    "type": "e070_immediate_resow",
+                    "slot_index": slot_index,
+                    "opposite": opposite,
+                }),
+            },
+            String::new(),
+            context,
+        ));
+        return;
+    }
+
+    if let Some((source_card, trigger_space)) = after_c072 {
+        let options = super::super::worker::major_or_minor_improvement_options(
+            card_set,
+            owner,
+            hand,
+            improvement_market,
+            round,
+        );
+        if !options.is_empty() {
+            *pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                    source_card: source_card.to_string(),
+                    options,
+                    trigger_space,
+                    declinable: false,
+                },
+                String::new(),
+                serde_json::json!({ "card": source_card, "space": trigger_space }),
+            ));
+        }
+    }
 }

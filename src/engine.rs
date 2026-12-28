@@ -5161,6 +5161,23 @@ pub(crate) fn plow_at(p: &mut Player, i: usize, adjacent: bool) -> Result<()> {
     Ok(())
 }
 
+/// Every farmyard cell `p` could plow right now, in cell order.
+///
+/// Read-only: each candidate is probed on a clone, so [`plow_at`]'s rules
+/// (empty tile, no stable, the Farmland adjacency rule once the player has any
+/// field, `future_site_locked` reservations and C037 住居の塚's per-tile food
+/// cost) apply exactly as they do at execution. Cards that let the owner
+/// choose the plow site (E069 スイカ畑) and the Web hint that lists the legal
+/// answers both read this one definition.
+pub(crate) fn legal_plow_cells(p: &Player) -> Vec<usize> {
+    (0..FARM_CELLS)
+        .filter(|&cell| {
+            let mut probe = p.clone();
+            plow_at(&mut probe, cell, true).is_ok()
+        })
+        .collect()
+}
+
 /// Deterministic on-play field placement for `CardEffect::OnPlayPlowField`
 /// (A002 移動耕作 / B068 マメ畑 / C017 新しい畑). Cells are scanned in index
 /// order and the first legal one is used: empty, no stable, and — unless

@@ -13962,3 +13962,398 @@ fn c015_last_pig_market_fences_before_manual_harvest_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+/// A card-field minor improvement in seat 0's hand with dummy printed
+/// occupations/minors for both seats, so the scenario plays ordinary real
+/// actions instead of injecting a played card or a planted card field.
+fn card_field_web_game(card: &str, seed: u64, prefix: &str) -> Game {
+    use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
+
+    let actual = card_set_for_game(2, true)
+        .definition(card)
+        .expect("the card joins the distribution pool")
+        .clone();
+    let mut definitions = vec![actual];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for seat in 0..2 {
+            for index in 0..7 {
+                definitions.push(CardDefinition {
+                    id: format!("{prefix}_{kind:?}_{seat}_{index}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                    use_limit: None,
+                });
+            }
+        }
+    }
+    let hands = (0..2)
+        .map(|seat| {
+            (0..7)
+                .flat_map(|index| {
+                    [
+                        format!("{prefix}_Occupation_{seat}_{index}"),
+                        if seat == 0 && index == 0 {
+                            card.to_owned()
+                        } else {
+                            format!("{prefix}_MinorImprovement_{seat}_{index}")
+                        },
+                    ]
+                })
+                .collect()
+        })
+        .collect();
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed,
+            additional_action_space_enabled: false,
+        },
+        CardSet::new(definitions),
+        hands,
+        0,
+    )
+    .expect("the card-field Web scenario starts")
+}
+
+fn planted_on_card(game: &Game, card: &str) -> Option<crate::card_field::CardFieldPlanting> {
+    game.public.players[0]
+        .card_fields
+        .iter()
+        .find(|field| field.spec.card_id == card)
+        .and_then(|field| field.slots.first().copied().flatten())
+}
+
+fn printed_occupations(game: &Game, seat: usize) -> usize {
+    game.public.players[seat]
+        .played_cards
+        .iter()
+        .filter(|id| {
+            game.card_set
+                .definition(id)
+                .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+        })
+        .count()
+}
+
+fn web_filler(game: &Game) -> Action {
+    let legal = game.legal_spaces();
+    let space = [
+        Space::DayLaborer,
+        Space::Forest,
+        Space::Fishing,
+        Space::ClayPit,
+    ]
+    .into_iter()
+    .find(|space| legal.contains(space))
+    .expect("a filler space stays open");
+    Action {
+        space,
+        detail: Detail::None,
+    }
+}
+
+/// Printed shape of the card-field scenario: which card, how many occupations
+/// its prerequisite needs, where its seed crop comes from and the id prefix of
+/// the dummy hand cards.
+struct CardFieldScript {
+    card: &'static str,
+    occupations_needed: usize,
+    seed_space: Space,
+    crop: crate::model::Crop,
+    prefix: &'static str,
+}
+
+/// The human's scripted real action: occupations at Lessons, the card at
+/// Meeting Place once its printed prerequisite holds, one seed crop from the
+/// printed seed space and the ordinary Sow onto the card field.
+fn card_field_human_action(
+    game: &Game,
+    script: &CardFieldScript,
+    occupations_played: &mut usize,
+    sown: &mut bool,
+) -> Action {
+    let card = script.card;
+    let occupations_needed = script.occupations_needed;
+    let seed_space = script.seed_space;
+    let crop = script.crop;
+    let occupation_prefix = script.prefix;
+    let legal = game.legal_spaces();
+    let played = game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == card);
+    if !played
+        && printed_occupations(game, 0) < occupations_needed
+        && legal.contains(&Space::Lessons)
+    {
+        let card_id = format!("{occupation_prefix}_Occupation_0_{occupations_played}");
+        *occupations_played += 1;
+        return Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation { card_id },
+        };
+    }
+    if !played
+        && printed_occupations(game, 0) >= occupations_needed
+        && legal.contains(&Space::MeetingPlace)
+    {
+        return Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: card.to_owned(),
+            },
+        };
+    }
+    let in_supply = match crop {
+        crate::model::Crop::Grain => game.public.players[0].supply.grain,
+        crate::model::Crop::Vegetable => game.public.players[0].supply.vegetable,
+    };
+    if !*sown && planted_on_card(game, card).is_none() {
+        if in_supply == 0 && legal.contains(&seed_space) {
+            return Action {
+                space: seed_space,
+                detail: Detail::None,
+            };
+        }
+        if in_supply > 0 && legal.contains(&Space::GrainUtilization) {
+            *sown = true;
+            let index = game.public.players[0]
+                .card_fields
+                .iter()
+                .position(|field| field.spec.card_id == card)
+                .expect("the played card is a card field");
+            return Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: crate::engine::card_field_sow_cell(index, 0),
+                        crop,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            };
+        }
+    }
+    web_filler(game)
+}
+
+/// Answer the paused harvest exactly as the Web form does: the feeding plan,
+/// then the simplest legal breeding plan for the same projected board.
+fn card_field_answer_harvest(session: &mut Session, feeding: FeedingPlan) {
+    session.harvest(&json!({"feeding": feeding})).unwrap();
+    let breeding = match &session.pending {
+        Some(PendingHarvest::Breeding(action, plans)) => {
+            let preview = action
+                .preview(&session.game, Some(plans.as_slice()))
+                .unwrap();
+            BreedingPlan::simple(&preview.players[0])
+        }
+        _ => panic!("the Web harvest pauses for breeding"),
+    };
+    session.harvest(&json!({"breeding": breeding})).unwrap();
+    assert!(
+        session.pending.is_none(),
+        "the Web harvest is fully answered"
+    );
+}
+
+#[test]
+fn e069_web_plow_choice_is_presented_answered_and_replayed() {
+    use crate::model::{Crop, HARVEST_ROUNDS};
+
+    let script = CardFieldScript {
+        card: "E069",
+        occupations_needed: 2,
+        seed_space: Space::VegetableSeeds,
+        crop: Crop::Vegetable,
+        prefix: "E069_WEB",
+    };
+    let mut game = card_field_web_game(script.card, 2386, script.prefix);
+    let mut occupations = 0usize;
+    let mut sown = false;
+    let mut session = None;
+    while !game.public.finished && game.public.round <= 14 {
+        let round = game.public.round;
+        let last_vegetable = HARVEST_ROUNDS.contains(&round)
+            && planted_on_card(&game, "E069").is_some_and(|planting| planting.remaining == 1);
+        if last_vegetable {
+            // The harvest that empties the card field is answered through the
+            // Web form, so its last worker action is submitted by the session.
+            let mut web = Session::new(game.config.clone()).unwrap();
+            web.game = game;
+            for _ in 0..2 {
+                assert_eq!(web.game.public.active_player, 0);
+                let action =
+                    card_field_human_action(&web.game, &script, &mut occupations, &mut sown);
+                assert!(web.try_cpu_candidate(&action), "{action:?}");
+                assert_eq!(web.game.public.active_player, 1);
+                let action = web_filler(&web.game);
+                assert!(web.try_cpu_candidate(&action), "{action:?}");
+            }
+            session = Some(web);
+            break;
+        }
+        for _ in 0..2 {
+            assert_eq!(game.public.active_player, 0);
+            let action = card_field_human_action(&game, &script, &mut occupations, &mut sown);
+            game.apply(action).unwrap();
+            assert_eq!(game.public.active_player, 1);
+            let action = web_filler(&game);
+            game.apply(action).unwrap();
+        }
+    }
+    let session = session.expect("the last-vegetable harvest is reached");
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    assert_eq!(session.game.public.players[0].farm_fields(), 0);
+    let hints = session.view()["feeding_hints"].clone();
+    let cells = hints["e069_plow_fields"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the plow choice is offered: {hints}"));
+    assert!(
+        cells.iter().any(|cell| cell.as_u64() == Some(10)),
+        "cell 10 is presented as a legal plow site: {hints}"
+    );
+
+    // An out-of-range cell is rejected by the Web plan validation.
+    let mut rejected = session.clone();
+    assert!(rejected
+        .harvest(&json!({"feeding": {"e069_plow_field": crate::model::FARM_CELLS}}))
+        .is_err());
+
+    // Declining keeps the farm unchanged.
+    let mut declined = session.clone();
+    card_field_answer_harvest(&mut declined, FeedingPlan::default());
+    assert_eq!(declined.game.public.players[0].farm_fields(), 0);
+
+    // Accepting plows exactly the cell the owner named.
+    let mut accepted = session.clone();
+    card_field_answer_harvest(
+        &mut accepted,
+        FeedingPlan {
+            e069_plow_field: Some(10),
+            ..FeedingPlan::default()
+        },
+    );
+    let owner = &accepted.game.public.players[0];
+    assert!(planted_on_card(&accepted.game, "E069").is_none());
+    assert_eq!(owner.farm_fields(), 1);
+    assert!(matches!(
+        owner.farm[10].tile,
+        crate::model::Tile::Field {
+            crop: None,
+            remaining: 0
+        }
+    ));
+
+    let saved = accepted.export_save().unwrap();
+    let mut restored = Session::new(accepted.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, accepted.game.public);
+}
+
+#[test]
+fn e070_web_resow_choice_is_presented_answered_and_replayed() {
+    use crate::model::{Crop, HARVEST_ROUNDS};
+
+    let script = CardFieldScript {
+        card: "E070",
+        occupations_needed: 1,
+        seed_space: Space::GrainSeeds,
+        crop: Crop::Grain,
+        prefix: "E070_WEB",
+    };
+    let mut game = card_field_web_game(script.card, 728, script.prefix);
+    let mut occupations = 0usize;
+    let mut sown = false;
+    let mut session = None;
+    while !game.public.finished && game.public.round <= 14 {
+        let round = game.public.round;
+        let last_crop = HARVEST_ROUNDS.contains(&round)
+            && planted_on_card(&game, "E070").is_some_and(|planting| planting.remaining == 1);
+        if last_crop {
+            let mut web = Session::new(game.config.clone()).unwrap();
+            web.game = game;
+            for _ in 0..2 {
+                assert_eq!(web.game.public.active_player, 0);
+                let action = if sown
+                    && web.game.public.players[0].supply.vegetable == 0
+                    && web.game.legal_spaces().contains(&Space::VegetableSeeds)
+                {
+                    Action {
+                        space: Space::VegetableSeeds,
+                        detail: Detail::None,
+                    }
+                } else {
+                    card_field_human_action(&web.game, &script, &mut occupations, &mut sown)
+                };
+                assert!(web.try_cpu_candidate(&action), "{action:?}");
+                assert_eq!(web.game.public.active_player, 1);
+                let action = web_filler(&web.game);
+                assert!(web.try_cpu_candidate(&action), "{action:?}");
+            }
+            session = Some(web);
+            break;
+        }
+        for _ in 0..2 {
+            assert_eq!(game.public.active_player, 0);
+            let action = if sown
+                && game.public.players[0].supply.vegetable == 0
+                && game.legal_spaces().contains(&Space::VegetableSeeds)
+            {
+                Action {
+                    space: Space::VegetableSeeds,
+                    detail: Detail::None,
+                }
+            } else {
+                card_field_human_action(&game, &script, &mut occupations, &mut sown)
+            };
+            game.apply(action).unwrap();
+            assert_eq!(game.public.active_player, 1);
+            let action = web_filler(&game);
+            game.apply(action).unwrap();
+        }
+    }
+    let session = session.expect("the last-crop harvest is reached");
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    let hints = session.view()["feeding_hints"].clone();
+    assert_eq!(
+        hints["e070_resow"], "vegetable",
+        "the opposite crop is offered when seat 0 holds it in supply: {hints}"
+    );
+
+    // Declining leaves the card field empty and preserves supply.
+    let mut declined = session.clone();
+    card_field_answer_harvest(&mut declined, FeedingPlan::default());
+    assert!(planted_on_card(&declined.game, "E070").is_none());
+    let declined_veg = declined.game.public.players[0].supply.vegetable;
+    assert!(
+        declined_veg >= 1,
+        "declining keeps the vegetable taken at Vegetable Seeds"
+    );
+
+    // Accepting spends 1 vegetable from personal supply and places 2 on E070.
+    let mut accepted = session.clone();
+    card_field_answer_harvest(
+        &mut accepted,
+        FeedingPlan {
+            e070_resow: true,
+            ..FeedingPlan::default()
+        },
+    );
+    let planting = planted_on_card(&accepted.game, "E070").expect("the card re-sowed vegetables");
+    assert_eq!(planting.crop, crate::card_field::CardFieldCrop::Vegetable);
+    assert_eq!(planting.remaining, 2);
+    assert_eq!(
+        accepted.game.public.players[0].supply.vegetable,
+        declined_veg - 1
+    );
+
+    let saved = accepted.export_save().unwrap();
+    let mut restored = Session::new(accepted.game.config.clone()).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, accepted.game.public);
+}

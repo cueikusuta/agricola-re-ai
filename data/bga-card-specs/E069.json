@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-28",
+        "note": "third-party BGA wiki English list row re-checked for the printed effect wording (unofficial)"
       }
     ]
   },
@@ -109,19 +115,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "Card-field event dispatch and the owner decision/target-selection path for optional plowing are not implemented in this non-Rust contract.",
-      "BGA eligibility remains unknown; no minimum-player rule is inferred from the engine convention."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E069-nonlast-vegetable-no-plow",
       "E069-last-vegetable-plow-optional",
       "E069-decline-optional-plow"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "The ledger says the owner can plow 1 field when the last vegetable is harvested. The effect is optional and owner-decided; the runtime decision channel remains unimplemented."
+    "checked_on": "2026-12-28",
+    "implementation_status": "in_progress",
+    "notes": "Free cost; prerequisite 2 occupations; 0 printed points (ledger card_text and the third-party BGA wiki agree; unofficial cross-check, not Lookout verification). The played card itself is one vegetable-only virtual card field (CardFieldSpec::vegetable_only: counts/plants as 1, vegetables only, vegetable stack sizes), registered once per play in card_zones::play_from_hand_in_round, and the printed last-vegetable plow is wired both in the regular harvest field phase (FeedingPlan::e069_plow_field, answered through the Web harvest feeding form with the legal cells listed as e069_plow_fields) and in immediate field phases (E025 Bumper Crop / C072 Harvest Festival Planning via PendingKind::Custom e069_immediate_plow with save/replay and Web UI). A non-last vegetable, another card field and a non-harvest removal never plow, and accepting with an illegal cell fails closed. BGA player-count eligibility stays 'unknown' in bga.eligibility; no minimum-player rule is inferred. Implementation status is owned by scripts/sync_card_ledger.py."
   }
 }

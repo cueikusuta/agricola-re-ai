@@ -31,6 +31,7 @@ use on_play::*;
 mod worker;
 pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
+pub(crate) use worker::major_or_minor_improvement_options;
 use worker::*;
 pub use worker::{
     apply_after_worker_optional_decision, apply_resolved_spend_option, decide_hand_discard,
