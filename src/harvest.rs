@@ -1972,7 +1972,12 @@ impl Game {
 
     /// One entry point for projections from the pre-field harvest boundary.
     pub(crate) fn project_prepared_harvest_feeding(&mut self, plans: &[FeedingPlan]) -> Result<()> {
-        if plans.iter().any(|plan| !plan.e142_exchanges.is_empty()) {
+        // C049 uses the full feeding exchange sequence, including the live
+        // count of empty unfenced stables and the grain left by earlier cards.
+        if plans
+            .iter()
+            .any(|plan| !plan.e142_exchanges.is_empty() || plan.c049_buys > 0)
+        {
             return self.project_harvest_through_feeding(plans);
         }
         self.apply_before_harvest_plans(plans)?;
