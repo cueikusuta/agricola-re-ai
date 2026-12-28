@@ -13186,3 +13186,124 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+// Issue #3911: the D051 アーチ道 relocation offer
+// (`ReturningHomeOp::RelocateArchwayWorker`) reaches the client through the
+// generic `returning_home_decision` channel. This pins the wiring on a real
+// two-player path — play D051, let the human stand on Archway and let the
+// opponent's last worker close the work phase — so the owner sees the frozen
+// candidate list, rejected answers change nothing, declining keeps the person
+// home, and accepting a candidate moves that person and runs the target space
+// once.
+#[test]
+fn d051_web_archway_relocation_presents_candidates_and_answers() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![vec!["D051".to_owned()], Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D051")
+            .map(|card| card.id.clone());
+        let reserved = usize::from(kind == CardKind::MinorImprovement);
+        hands[0].extend(pool.by_ref().take(7 - reserved));
+        hands[1].extend(pool.take(7));
+    }
+    let cfg = Config {
+        players: 2,
+        seed: 3911,
+        additional_action_space_enabled: false,
+    };
+    let mut game = Game::with_cards_and_hands_with_start_player(cfg, set, hands, 0).unwrap();
+    // Play D051 with the human's first worker so the all-player Archway space
+    // exists, then let the human's second worker stand on it.
+    game.public.players[0].supply.clay = 2;
+    let card_id = "D051".to_owned();
+    let play = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor { card_id },
+    };
+    game.apply(play).unwrap();
+    let space = game.public.card_action_spaces.space_for_card("D051");
+    assert_eq!(space, Some(Space::Archway), "D051 reveals Archway");
+    for (space, detail) in [
+        (Space::DayLaborer, Detail::None),
+        (Space::Archway, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    let occupant = game.public.card_action_spaces.get("D051").unwrap();
+    assert_eq!(occupant.occupied_by, Some(0));
+    let food_on_archway = game.public.players[0].supply.get(Good::Food);
+    // The opponent's last worker closes the work phase and opens the
+    // just-before-returning-home window.
+    let last = Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    };
+    let step = game.apply_with_decisions(last).unwrap();
+    assert!(
+        matches!(step, Transition::Paused(_)),
+        "the archway window must pause"
+    );
+    assert_eq!(game.pending().map(|pending| pending.player), Some(0));
+
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session.pending = None;
+    let view = session.view()["decision"].clone();
+    assert_eq!(view["type"], "returning_home_decision");
+    assert_eq!(view["source_card"], "D051");
+    assert_eq!(view["op"]["op"], "relocate_archway_worker");
+    let id = view["decision_id"].as_u64().expect("archway decision id");
+    let options = view["options"].as_array().expect("candidate spaces");
+    let fishing = json!("fishing");
+    let forest = json!("forest");
+    let archway = json!("archway");
+    assert!(options.contains(&fishing), "free spaces are offered");
+    assert!(!options.contains(&forest), "occupied spaces stay out");
+    assert!(!options.contains(&archway), "the source stays out");
+
+    // A stale decision id, an occupied target and a non-space value are all
+    // refused without touching the board.
+    let mut rejected = session.clone();
+    let before = rejected.game.save_json().unwrap();
+    let stale = json!({"decision_id": id + 1, "returning_home_response": fishing});
+    let occupied = json!({"decision_id": id, "returning_home_response": forest});
+    let not_a_space = json!({"decision_id": id, "returning_home_response": 3});
+    assert!(rejected.resolve_decision(&stale).is_err());
+    assert!(rejected.resolve_decision(&occupied).is_err());
+    assert!(rejected.resolve_decision(&not_a_space).is_err());
+    assert_eq!(
+        rejected.game.save_json().unwrap(),
+        before,
+        "rejected answers change nothing"
+    );
+
+    // Declining keeps the person at home: no target space runs.
+    let mut declined = session.clone();
+    let decline = json!({"decision_id": id, "returning_home_response": null});
+    declined.resolve_decision(&decline).unwrap();
+    assert_eq!(
+        declined.game.public.players[0].supply.get(Good::Food),
+        food_on_archway,
+        "declining keeps only Archway food"
+    );
+    let after_decline = declined.view()["decision"].clone();
+    assert_ne!(after_decline["op"]["op"], "relocate_archway_worker");
+
+    // Accepting Fishing moves the person and runs that space once.
+    let mut accepted = session;
+    let food_before_accept = accepted.game.public.players[0].supply.get(Good::Food);
+    let accept = json!({"decision_id": id, "returning_home_response": fishing});
+    accepted.resolve_decision(&accept).unwrap();
+    assert_eq!(
+        accepted.game.public.players[0].supply.get(Good::Food),
+        food_before_accept + 1,
+        "the moved person takes Fishing food"
+    );
+    let after_accept = accepted.view()["decision"].clone();
+    assert_ne!(after_accept["op"]["op"], "relocate_archway_worker");
+}
