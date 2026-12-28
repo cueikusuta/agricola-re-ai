@@ -560,9 +560,9 @@ mod tests {
         assert_eq!(pool_of(&game, 0), (3, 4));
         work(&mut game, 1, Space::Fencing, Detail::Fence { pastures: vec![vec![1]] });
         work(&mut game, 2, Space::DayLaborer, Detail::None);
-        if game.public.round == 1 { return; } // probe
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 10 });
+        if game.public.round == 1 { return; } // probe
         work(&mut game, 2, Space::Fishing, Detail::None);
 
         // Round 2: second pasture (adjacent) and second field tile.
