@@ -760,4 +760,178 @@ mod tests {
             assert!(error.contains("saved A144"), "{error}");
         }
     }
+
+    #[test]
+    fn a144_c018_real_free_plow_claims_the_fifth_field_and_replays() {
+        use crate::engine::{AnytimePayload, FreeAction, Plant};
+        use crate::model::Crop;
+        use Space::*;
+
+        let mut set = card_set_for_game(3, true);
+        // If the normal verified pool excludes C018, the test uses its
+        // canonical definition as an explicitly supplemental test deal.
+        if set.definition("C018").is_none() {
+            set.definitions.push(crate::cards::card_definition("C018").unwrap());
+        }
+        assert!(set.definition(ID).is_some());
+        let mut hands = vec![vec![ID.to_owned()], vec!["C018".to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|d| {
+                d.kind == kind && d.id != ID && d.id != "C018"
+            });
+            for hand in &mut hands {
+                let have = hand.iter()
+                    .filter(|id| set.definition(id).is_some_and(|d| d.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|d| d.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 3, seed: 144, ..Config::default() },
+            set, hands, 0,
+        ).unwrap();
+        let work = |game: &mut Game, seat: usize, space: Space, detail: Detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {} seat {seat} {space:?}: {err}", game.public.round));
+        };
+        let take = |game: &mut Game, seat, space| work(game, seat, space, Detail::None);
+        work(&mut game, 0, Lessons, Detail::PlayOccupation { card_id: ID.into() });
+        take(&mut game, 1, Forest);
+        take(&mut game, 2, Fishing);
+        take(&mut game, 0, ClayPit);
+        work(&mut game, 1, MeetingPlace, Detail::PlayMinor { card_id: "C018".into() });
+        take(&mut game, 2, DayLaborer);
+        for cell in [10, 11, 12, 13] {
+            take(&mut game, 1, GrainSeeds);
+            take(&mut game, 2, Fishing);
+            take(&mut game, 0, ClayPit);
+            work(&mut game, 1, Farmland, Detail::Plow { cell });
+            take(&mut game, 2, DayLaborer);
+            take(&mut game, 0, Forest);
+        }
+        while game.public.players[1].supply.grain < 3 {
+            assert!(game.public.round < 12);
+            take(&mut game, 1, GrainSeeds);
+            take(&mut game, 2, Fishing);
+            take(&mut game, 0, ClayPit);
+            take(&mut game, 1, DayLaborer);
+            take(&mut game, 2, Grove);
+            take(&mut game, 0, Forest);
+        }
+        assert_eq!(game.public.players[1].farm_fields(), 4);
+        work(&mut game, 1, GrainUtilization, Detail::Sow {
+            plantings: [10, 11, 12].into_iter().map(|cell| Plant {
+                cell, crop: Crop::Grain, extra: false,
+            }).collect(),
+            bake: 0,
+        });
+        take(&mut game, 2, Fishing);
+        take(&mut game, 0, ClayPit);
+        let action = FreeAction::CardAnytime {
+            card_id: "C018".into(),
+            effect_index: 0,
+            payload: AnytimePayload::FieldClearAndPlow {
+                clear_field: 10, plow_cell: 14,
+            },
+        };
+        assert_eq!(pool_of(&game, 0), (3, 4));
+        assert!(game.legal_anytime_actions(1).contains(&action));
+        let clay = game.public.players[1].supply.clay;
+        let workers = game.public.workers_placed[1];
+        game.apply_free(1, action).unwrap();
+        assert_eq!(game.public.players[1].farm_fields(), 5);
+        assert_eq!(game.public.players[1].supply.clay, clay + 4);
+        assert_eq!(game.public.workers_placed[1], workers);
+        assert_eq!(pool_of(&game, 0), (3, 0));
+        game.validate().unwrap();
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+    #[test]
+    fn a144_a017_real_pending_plow_claims_only_on_confirmation() {
+        use crate::engine::AnimalPlan;
+        use crate::model::Animal;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use Space::*;
+
+        let mut set = card_set_for_game(3, true);
+        if set.definition("A017").is_none() {
+            // Canonical supplemental test deal if A017 is excluded from the pool.
+            set.definitions.push(crate::cards::card_definition("A017").unwrap());
+        }
+        let mut hands = vec![vec![ID.to_owned()], vec!["A017".to_owned()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = set.definitions.iter().filter(|d| {
+                d.kind == kind && d.id != ID && d.id != "A017"
+            });
+            for hand in &mut hands {
+                let have = hand.iter()
+                    .filter(|id| set.definition(id).is_some_and(|d| d.kind == kind))
+                    .count();
+                hand.extend(pool.by_ref().take(7 - have).map(|d| d.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 3, seed: 144, ..Config::default() },
+            set, hands, 0,
+        ).unwrap();
+        let work = |game: &mut Game, seat: usize, space: Space, detail: Detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {} seat {seat} {space:?}: {err}", game.public.round));
+        };
+        let take = |game: &mut Game, seat, space| work(game, seat, space, Detail::None);
+        work(&mut game, 0, Lessons, Detail::PlayOccupation { card_id: ID.into() });
+        take(&mut game, 1, Forest);
+        take(&mut game, 2, Fishing);
+        take(&mut game, 0, ClayPit);
+        work(&mut game, 1, MeetingPlace, Detail::PlayMinor { card_id: "A017".into() });
+        take(&mut game, 2, DayLaborer);
+        for cell in [10, 11, 12, 13] {
+            work(&mut game, 1, Farmland, Detail::Plow { cell });
+            let market = game.legal_spaces().contains(&SheepMarket);
+            if market {
+                let n = game.public.animal_accumulations[&SheepMarket];
+                work(&mut game, 2, SheepMarket, Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, n)));
+            } else {
+                take(&mut game, 2, Fishing);
+            }
+            take(&mut game, 0, ClayPit);
+            take(&mut game, 1, DayLaborer);
+            take(&mut game, 2, if market { Fishing } else { ReedBank });
+            take(&mut game, 0, Forest);
+        }
+        assert_eq!(game.public.players[1].farm_fields(), 4);
+        assert_eq!(pool_of(&game, 0), (3, 4));
+        assert_eq!(game.public.animal_accumulations[&SheepMarket], 1);
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, 0);
+        plan.pet = true;
+        let Transition::Paused(offer) = game.apply_with_decisions(Action {
+            space: SheepMarket,
+            detail: Detail::Animals(plan),
+        }).unwrap() else {
+            panic!("A017 must offer the optional field");
+        };
+        assert_eq!(offer.player, 1);
+        let PendingKind::PlowFields { source_card, valid_sites, .. } = &offer.kind else {
+            panic!("A017 field offer expected");
+        };
+        assert_eq!(source_card, "A017");
+        let index = valid_sites.iter().position(|&cell| cell == 14).unwrap();
+        let clay = game.public.players[1].supply.clay;
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+        for confirmed in [false, true] {
+            let mut branch = game.clone();
+            let site_indices = if confirmed { vec![index] } else { vec![] };
+            assert_eq!(branch.resolve_pending_and_resume(PendingResolution::PlowFields {
+                site_indices,
+            }).unwrap(), Transition::Completed);
+            assert_eq!(branch.public.players[1].farm_fields(), if confirmed { 5 } else { 4 });
+            assert_eq!(branch.public.players[1].supply.clay, clay + if confirmed { 4 } else { 0 });
+            assert_eq!(pool_of(&branch, 0), (3, if confirmed { 0 } else { 4 }));
+            branch.validate().unwrap();
+            assert_eq!(Game::load_json(&branch.save_json().unwrap()).unwrap().public, branch.public);
+        }
+    }
 }
