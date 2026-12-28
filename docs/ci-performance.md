@@ -286,7 +286,8 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 
 ## Card and player audits の重複削減（2026-12-28）
 
-- `card-audits.yml` の PR 実行では、同一 HEAD の Script test suites の `Python unittest discovery` が完了済みかつ成功している場合に限り、重複する3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を skip する。Script test suites が未発火・実行中・失敗・取得失敗の場合は Card audits 側で3テストを実行する（fail-closed）。
-- 判定には GitHub Checks API で同一 head SHA の完了成功を確認し、`checks: read` を付与する。nightly schedule（04:45 JST）と `workflow_dispatch` では常に3テストを実行する。
+- `card-audits.yml` の PR 実行では、同じ PR の同一 head/base（マージツリー）に対する Script test suites の `Python unittest discovery` が完了・成功している場合に限り、重複する3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を skip する。Script test suites が未発火・実行中・失敗・別 base・取得失敗の場合は Card audits 側で3テストを実行する（fail-closed）。
+- 判定は `scripts/card_audit_script_suite_proof.py` が GitHub Checks/Actions API で確認する: 成功した check run の details URL から Actions run と job を引き、PR 番号・head SHA・base SHA・workflow path・job 名・成功結論が一致した場合だけ true を返す。API 失敗や不一致は false になる。`checks: read` と `actions: read` を付与する。
+- nightly schedule（04:45 JST）と `workflow_dispatch` では常に3テストを実行する。
 - report-only の ledger drift と sync_card_ledger の2ステップは、PR ごとの scoped report-only 観測を行う #4203 と競合するため、PR 実行のまま維持する。移動は観測完了後の別変更で判断する。
 - 直近の card-audits 成功 20 run ではジョブ平均 0.33 分。3 unittest の skip が成立した PR では約 3.7 秒/PR の短縮になるが、Script test suites の完了が Card audits より遅い場合は短縮されない。マージ後の実測で確認する。

@@ -28,19 +28,22 @@ def paths_after(lines: list[str], marker: str) -> list[str]:
 
 
 class CardAuditsWorkflowTests(unittest.TestCase):
-    def test_duplicate_unit_tests_require_same_head_script_suite_success(self):
+    def test_duplicate_unit_tests_require_same_pr_tree_script_suite_success(self):
         content = CARD_AUDITS.read_text(encoding="utf-8")
         self.assertEqual(content.count("steps.script_suite.outputs.triggered != 'true'"), 3)
         self.assertIn("  checks: read\n", content)
+        self.assertIn("  actions: read\n", content)
+        self.assertIn("scripts/card_audit_script_suite_proof.py", content)
         self.assertIn("github.event.pull_request.head.sha", content)
-        self.assertIn('check_name=Python%20unittest%20discovery', content)
-        self.assertIn('.status == "completed" and .conclusion == "success"', content)
+        self.assertIn("github.event.pull_request.base.sha", content)
+        self.assertIn("verified=false", content)
         for filename in UNIT_TESTS:
             self.assertIn(
                 f"python3 -m unittest discover -s tests -p {filename} -v",
                 content,
             )
             self.assertTrue((ROOT / "tests" / filename).is_file())
+        self.assertTrue((ROOT / "scripts" / "card_audit_script_suite_proof.py").is_file())
 
     def test_script_test_suites_cover_the_delegated_python_changes(self):
         script_lines = SCRIPT_TESTS.read_text(encoding="utf-8").splitlines()
