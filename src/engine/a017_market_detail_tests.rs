@@ -221,7 +221,9 @@ fn a017_real_saved_game_use_must_match_logged_replay() {
         assert_eq!(resolved.public.players[0].animal_count(Animal::Sheep), 1);
         assert_eq!(resolved.public.card_uses_game.get("A017"), Some(&1));
         assert_eq!(
-            Game::load_json(&resolved.save_json().unwrap()).unwrap().public,
+            Game::load_json(&resolved.save_json().unwrap())
+                .unwrap()
+                .public,
             resolved.public
         );
 
