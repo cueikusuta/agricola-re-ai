@@ -61,9 +61,10 @@ def resolve_gate_result(
     expected_base: str,
 ) -> tuple[int, str]:
     if scope_rc != 0:
-        return scope_rc, f"scope failed with rc={scope_rc}"
+        return 2, f"scope failed with rc={scope_rc}"
     if gate_exit_rc != 0:
-        return gate_exit_rc, f"gate process failed with rc={gate_exit_rc}"
+        normalized = 1 if gate_exit_rc == 1 else 2
+        return normalized, f"gate process failed with rc={gate_exit_rc}"
     lines = [line.strip() for line in gate_output.splitlines() if line.strip().startswith("LEDGER_PR_GATE_RESULT ")]
     if len(lines) != 1:
         return 2, f"expected exactly one gate result marker, found {len(lines)}"

@@ -32,6 +32,21 @@ class GateResultTests(unittest.TestCase):
         rc, reason = module.resolve_gate_result(0, 1, marker(0), HEAD, BASE)
         self.assertEqual(rc, 1)
         self.assertTrue(reason)
+        for scope_rc, gate_exit_rc, out in (
+            (0, 3, marker(0)),
+            (0, 3, ""),
+            (0, 3, marker(3, "valid")),
+            (3, 0, marker(3, "valid")),
+            (3, 0, ""),
+            (0, 127, marker(0)),
+            (0, -9, marker(0)),
+        ):
+            with self.subTest(scope_rc=scope_rc, gate_exit_rc=gate_exit_rc, out=out):
+                rc, reason = module.resolve_gate_result(
+                    scope_rc, gate_exit_rc, out, HEAD, BASE
+                )
+                self.assertEqual(rc, 2)
+                self.assertTrue(reason)
 
     def test_missing_multiple_or_mismatched_marker_is_error(self):
         cases = (
@@ -105,6 +120,27 @@ class PublishTests(unittest.TestCase):
                     "o/r", 7, 0, 0, marker(0), "summary", HEAD, BASE, "main"
                 )
         create.assert_called_once()
+        self.assertEqual(create.call_args.args[2], 2)
+
+    def test_publish_unknown_exit3_with_fake_valid_marker_writes_failure(self):
+        view, ref = self._identity()
+        with mock.patch.object(
+            module, "_gh_json", side_effect=[view, ref]
+        ), mock.patch.object(module, "create_check_run") as create:
+            result = module.publish(
+                "o/r",
+                7,
+                0,
+                3,
+                marker(3, "valid"),
+                "summary",
+                HEAD,
+                BASE,
+                "main",
+            )
+        self.assertEqual(result["action"], "failure")
+        create.assert_called_once()
+        self.assertEqual(create.call_args.args[1], HEAD)
         self.assertEqual(create.call_args.args[2], 2)
 
     def test_publish_fails_closed_on_api_error_without_success(self):
