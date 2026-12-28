@@ -3302,6 +3302,16 @@ impl Game {
         {
             return Err("saved animal placement offer differs from logged action replay".into());
         }
+        let c015_fence = |decision: &crate::pending::PendingDecision| {
+            matches!(&decision.kind, crate::pending::PendingKind::GrantedAction { source_card, .. }
+                if source_card == "C015")
+                || decision.is_c015_market_placement()
+        };
+        if (result.pending().is_some_and(c015_fence) || replayed.pending().is_some_and(c015_fence))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C015 fencing choice differs from logged action replay".into());
+        }
         let field_bonus_enabled =
             effects().any(|effect| matches!(effect, CardEffect::HarvestFieldBonusExchange { .. }));
         let final_bonus_enabled =
@@ -3352,6 +3362,18 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        let after_bake_exchange = |decision: &crate::pending::PendingDecision| {
+            matches!(
+                &decision.kind,
+                crate::pending::PendingKind::AfterBakeBreadOptionalExchange { .. }
+            )
+        };
+        if (result.pending().is_some_and(after_bake_exchange)
+            || replayed.pending().is_some_and(after_bake_exchange))
+            && result.pending != replayed.pending
+        {
+            return Err("saved after-bake exchange differs from logged action replay".into());
         }
         // A genuine Bake Bread grant may accept either physical or minor
         // typed allocations. Never allow saved data to substitute its source
@@ -3564,14 +3586,91 @@ impl Game {
         if counters_differ("B055") {
             return Err("saved B055 counters differ from logged action replay".into());
         }
+        if counters_differ("A144") {
+            return Err("saved A144 deposit differs from logged action replay".into());
+        }
+        if counters_differ("B019") {
+            return Err("saved B019 field tiles differ from logged action replay".into());
+        }
+        if counters_differ("D020") {
+            return Err("saved D020 field tiles differ from logged action replay".into());
+        }
+        if counters_differ("D156") {
+            return Err("saved D156 reserve differs from logged action replay".into());
+        }
+        if counters_differ("D158") {
+            return Err("saved D158 food reserve differs from logged action replay".into());
+        }
         if counters_differ("D118") {
             return Err("saved D118 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E110") {
+            return Err("saved E110 wood reserve differs from logged action replay".into());
+        }
+        if counters_differ("E162") {
+            return Err("saved E162 food reserve differs from logged action replay".into());
+        }
+        if counters_differ("E031") {
+            return Err("saved E031 reed reserve differs from logged action replay".into());
+        }
+        if counters_differ("C115") {
+            return Err("saved C115 reed reserve differs from logged action replay".into());
+        }
+        if counters_differ("E027") {
+            return Err("saved E027 food reserve differs from logged action replay".into());
+        }
+        if result.public.card_uses.get("E022") != replayed.public.card_uses.get("E022") {
+            return Err("saved E022 round use differs from logged action replay".into());
+        }
+        if counters_differ("E022") {
+            return Err("saved E022 food reserve differs from logged action replay".into());
         }
         if counters_differ("E051") {
             return Err("saved E051 food reserve differs from logged action replay".into());
         }
         if counters_differ("E038") {
             return Err("saved E038 wood reserve differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E040")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E040")
+        }) {
+            return Err("saved E040 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "A102")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "A102")
+        }) {
+            return Err("saved A102 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "B083")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "B083")
+        }) {
+            return Err("saved B083 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "D126")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "D126")
+        }) {
+            return Err("saved D126 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "E123")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "E123")
+        }) {
+            return Err("saved E123 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            crate::card_stack::get_stack(&result.public.card_stacks, seat, "C081")
+                != crate::card_stack::get_stack(&replayed.public.card_stacks, seat, "C081")
+        }) {
+            return Err("saved C081 stack differs from logged action replay".into());
+        }
+        if (0..result.public.players.len()).any(|seat| {
+            result.public.card_storage(seat, "D124") != replayed.public.card_storage(seat, "D124")
+        }) {
+            return Err("saved D124 storage differs from logged action replay".into());
         }
         if counters_differ("D114") {
             return Err("saved D114 stock differs from logged action replay".into());
@@ -3708,6 +3807,24 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        if result.public.card_uses_game.get("A018") != replayed.public.card_uses_game.get("A018") {
+            return Err("saved A018 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E146") != replayed.public.card_uses_game.get("E146") {
+            return Err("saved E146 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("A017") != replayed.public.card_uses_game.get("A017") {
+            return Err("saved A017 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E092") != replayed.public.card_uses_game.get("E092") {
+            return Err("saved E092 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("E151") != replayed.public.card_uses_game.get("E151") {
+            return Err("saved E151 game use differs from logged action replay".into());
+        }
+        if result.public.card_uses_game.get("D087") != replayed.public.card_uses_game.get("D087") {
+            return Err("saved D087 game use differs from logged action replay".into());
+        }
         // No save of any age holds this count; the replayed gains supply it.
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
@@ -3747,6 +3864,10 @@ impl Game {
             return Err("pending decision must be resolved before round start".into());
         }
 
+        // A144 係争物取り扱い人: snapshot farm counts before round-start
+        // effects run so a round-start plow/pasture crossing settles below
+        // (see `crate::a144_milestone`).
+        let a144_before = crate::a144_milestone::snapshot(self);
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
         // Check if the newly revealed round card is a Quarry (stone accumulation space).
@@ -4011,6 +4132,7 @@ impl Game {
                 });
             }
         }
+        crate::a144_milestone::settle(self, &a144_before);
         if matches!(
             crate::round_boundary::start_acquirer_offers(self)?,
             Transition::Paused(_)

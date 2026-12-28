@@ -126,8 +126,8 @@ impl Game {
         )
     }
 
-    /// Preview an A073 answer without starting feeding on the discarded clone.
-    pub(crate) fn preview_resume_a073_sow(
+    /// Preview a card answer without starting feeding on the discarded clone.
+    pub(crate) fn preview_resume_card_before_harvest(
         &mut self,
         resolution: PendingResolution,
         space: Space,
@@ -160,6 +160,61 @@ impl Game {
                 if source_card == "C016"))
         {
             return Err("expected a C016 fencing choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// C015 resolves its before-worker fencing choice before the Pig Market work.
+    pub(crate) fn preview_resume_c015_fences(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if space != Space::PigMarket
+            || !self.pending().is_some_and(|pending| {
+                (matches!(&pending.kind, PendingKind::GrantedAction {
+                    source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
+                    trigger_space: Space::PigMarket, optional: true,
+                } if source_card == "C015")
+                    && matches!(&resolution, PendingResolution::GrantedAction { .. })
+                    || pending.is_c015_market_placement()
+                        && matches!(&resolution, PendingResolution::Custom { .. }))
+                    && matches!(&pending.continuation,
+                        crate::pending::Continuation::BeforeWork { player, completion, .. }
+                            if *player == pending.player && completion.action.space == space)
+            })
+        {
+            return Err("expected a C015 before-work choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// A030/C061's after-bake optional exchange precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_after_bake_bread_optional_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterBakeBreadOptionalExchange { .. }
+        ) {
+            return Err("expected the recorded after-bake exchange choice".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -308,6 +363,25 @@ impl Game {
     ) -> Result<Transition, String> {
         if !matches!(space, Space::Forest | Space::Copse | Space::Grove) {
             return Err("expected an A108 wood accumulation space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Stop at manual feeding after a stable choice on the last placement.
+    pub(crate) fn preview_resume_build_stable(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("stable decision is not pending")?;
+        let PendingKind::BuildStable { trigger_space, .. } = &pending.kind else {
+            return Err("expected a stable choice".into());
+        };
+        if *trigger_space != space {
+            return Err("expected a stable choice for this placement".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -2590,6 +2664,27 @@ impl Game {
                     },
                 )
             }
+            (PendingKind::Custom { payload: offer, .. }, PendingResolution::Custom { payload })
+                if pending.is_c015_market_placement() =>
+            {
+                let plan: crate::engine::AnimalPlan = serde_json::from_value(payload.clone())
+                    .map_err(|e| format!("invalid C015 market allocation: {e}"))?;
+                let amount = self
+                    .public
+                    .animal_accumulations
+                    .get(&Space::PigMarket)
+                    .copied()
+                    .unwrap_or(0);
+                if plan.animal != Animal::Boar
+                    || offer["amount"].as_u64() != Some(u64::from(amount))
+                {
+                    return Err("invalid C015 market stock or animal".into());
+                }
+                let mut trial = self.public.players[pending.player].clone();
+                crate::engine::place_animals(&mut trial, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("invalid C015 market placement: {e}"))?;
+                Ok(())
+            }
             (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
                 if payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("before_worker_gain_or_exchange") =>
@@ -3252,13 +3347,16 @@ impl Game {
                                 Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
                             )
                     );
-                    let d138_grain_receipt = confirmed
+                    let optional_grain_receipt = confirmed
                         && matches!(
                             &pending.kind,
                             crate::pending::PendingKind::Custom { source_card, payload }
-                                if source_card == "D138"
+                                if (source_card == "D138"
                                     && payload.get("action").and_then(|v| v.as_str())
-                                        == Some("animal_space_leave_one")
+                                        == Some("animal_space_leave_one"))
+                                    || (source_card == "C102"
+                                        && payload.get("action").and_then(|v| v.as_str())
+                                            == Some("space_return_or_place_exchange"))
                         );
                     let grain_before = self.public.players[beneficiary].supply.grain;
                     let player_count = self.public.players.len();
@@ -3278,7 +3376,7 @@ impl Game {
                         confirmed,
                         payload,
                     )?;
-                    if d138_grain_receipt {
+                    if optional_grain_receipt {
                         let grain = self.public.players[beneficiary]
                             .supply
                             .grain
@@ -4773,6 +4871,30 @@ impl Game {
                 )
             }
             (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    trigger_space,
+                    optional,
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "C015" => {
+                if *action != crate::turn_flow_ops::GrantedActionKind::BuildFences
+                    || *trigger_space != Space::PigMarket
+                    || !*optional
+                    || !matches!(&pending.continuation,
+                        crate::pending::Continuation::BeforeWork { player, completion, .. }
+                            if *player == pending.player
+                                && completion.action.space == Space::PigMarket)
+                {
+                    return Err("invalid C015 before-worker fencing grant".into());
+                }
+                crate::cards::per_card_generated::c015::resolve_fences(
+                    &mut self.public.players[pending.player],
+                    detail.as_ref(),
+                )
+            }
+            (
                 PendingKind::GrantedAction { action, .. },
                 PendingResolution::GrantedAction { detail },
             ) => {
@@ -5160,7 +5282,9 @@ impl Game {
             }
             (
                 PendingKind::SpendResource {
-                    options, optional, ..
+                    source_card,
+                    options,
+                    optional,
                 },
                 PendingResolution::SpendResource { option_index },
             ) => {
@@ -5173,8 +5297,31 @@ impl Game {
                 let option = options
                     .get(*idx)
                     .ok_or_else(|| "invalid spend_resource option index".to_string())?;
+                // The frozen D137 option credits grain only after its full
+                // payment and placement succeed. This is gross receipt, not
+                // a net supply delta.
+                let grain = if source_card == "D137" {
+                    option
+                        .gain_goods
+                        .iter()
+                        .filter(|(good, _)| *good == Good::Grain)
+                        .try_fold(0u32, |total, (_, amount)| {
+                            total.checked_add(*amount).ok_or("grain receipt overflow")
+                        })?
+                } else {
+                    0
+                };
                 let player = &mut self.public.players[pending.player];
-                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)
+                crate::card_events::apply_resolved_spend_option(player, option, &self.card_set)?;
+                if grain > 0 {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterWorkerPlaceStoneBuildFences {

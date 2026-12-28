@@ -121,6 +121,7 @@ pub(super) fn resolve_effect(
         // E148: the engine's dedicated post-work scans own both halves
         // (on-play reservation pause and other-player trigger pause).
         CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
+        CardEffect::BeforeWorkerSpaceBuildFences { .. } => Ok(EffectResult::Resolved),
         #[cfg(test)]
         CardEffect::PendingProbe { options } => Ok(handle_pending_probe(
             ctx,
