@@ -1,0 +1,384 @@
+// B137 卸売業者 (Wholesaler) - per-card definition (Issue #3373).
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
+//
+// Printed text (source of truth: data/bga-card-base-ledger.csv row B137
+// `card_text`): このカードの上に、野菜1、猪1、石材1、牛1を置く。ラウンド
+// スペース8から11のアクションスペースカードを使うたびに、カードに置いた
+// 対応する品物を得る。
+// ("Place 1 vegetable, 1 wild boar, 1 stone and 1 cattle on this card. Each
+// time you use one of the action-space cards of round spaces 8 to 11, take
+// the corresponding item from this card.")
+//
+// Identity (ledger row; data/bga-card-specs/B137.json): occupation, no printed
+// cost, no prerequisite, 0 printed points, played area. The ledger records
+// 2016 Consul Dirigens eligibility 2 = no / 3-4 = yes, so the definition
+// starts with `CardRequirement::MinimumPlayers(3)` exactly like A130/A144 and
+// other 3-4-player occupations.
+//
+// Ruling sources (own words; no rulebook PDF or card image is reproduced):
+// - Official: the 2016 Lookout revised rules (recorded in the repository's
+//   spec references and docs/rule-decisions.md) require a gained animal to be
+//   accommodated on the farm, cooked with an eligible improvement, or
+//   returned to the general supply. The boar and cattle tokens therefore use
+//   the engine's normal animal-placement decision, not a bespoke rule.
+// - Unofficial / secondary: the Agricola Revised Edition Unofficial
+//   Compendium v4.1 entry and the third-party BGA card wiki page
+//   https://agricola.cloudfree.jp/?p=3120 agree that the four items map to the
+//   four action-space cards revealed on round spaces 8-11 and may be taken
+//   once each, in any later round (e.g. round 14). BGA bug #72146
+//   (https://br.boardgamearena.com/bug?id=72146) reports the same "usable in
+//   any round once revealed" reading.
+//
+// Which four spaces are they? The board's round cards are fixed by stage
+// (`crate::model::RoundCard::stage`): Vegetable Seeds and Pig Market are
+// stage 3 (round spaces 8-9), Cattle Market and Eastern Quarry are stage 4
+// (round spaces 10-11). Those are exactly the action-space cards of round
+// spaces 8-11, so the stone token belongs to EASTERN Quarry (the stage-2
+// Western Quarry sits on round spaces 5-7). docs/rule-decisions.md records an
+// older 2026-12-04 note naming the Western Quarry; that note conflicts with
+// the stage layout and with the four-space reading in same file's 2026-12-13
+// entry, and the stage layout is the engine-verifiable source, so the
+// Eastern-Quarry mapping is implemented here. This is called out in the PR
+// body as an unofficial-source discrepancy.
+//
+// Mechanism:
+// - On play `CardEffect::CardStackLoadMultiset` loads the four tokens into
+//   `PublicState::card_stacks` (the C081/D156 multiset carrier) through
+//   `Game::load_played_card_stacks`; nothing enters the personal supply.
+// - Each token has an `AfterWorkerTakeCardStackToken { space, token }` effect
+//   handled by `card_events::resolve::after_worker`. The handler requires the
+//   space's revealed slot to be 8..=11 (so a copied future space grants
+//   nothing before its reveal), removes the token, credits a good straight to
+//   the supply, and pauses on the usual `ChooseAnimalPlacement` decision for
+//   an animal. A missing token is a no-op, so a second use of the same space
+//   grants nothing.
+//
+// Registration: build.rs auto-collects this file into
+// `all_per_card_definitions()`; the per-card chain keeps it in the default
+// registry and the `MinimumPlayers(3)` prerequisite keeps it out of the
+// 2-player pool.
+//
+// Spec: data/bga-card-specs/B137.json; contract: data/bga-card-tests/B137.json.
+
+use crate::card_stack::CardStackToken;
+use crate::cards::{
+    CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination,
+};
+use crate::model::{Animal, Good, Space};
+
+/// The card id, shared by the definition and the tests.
+pub const CARD_ID: &str = "B137";
+
+/// The four tokens placed on the card at play (an unordered multiset).
+pub fn initial_tokens() -> Vec<CardStackToken> {
+    vec![
+        CardStackToken::Good(Good::Vegetable),
+        CardStackToken::Animal(Animal::Boar),
+        CardStackToken::Good(Good::Stone),
+        CardStackToken::Animal(Animal::Cattle),
+    ]
+}
+
+/// Returns the CardDefinition for B137 卸売業者 (Wholesaler).
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: CARD_ID.to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::CardStackLoadMultiset {
+                tokens: initial_tokens(),
+            },
+            CardEffect::AfterWorkerTakeCardStackToken {
+                space: Space::VegetableSeeds,
+                token: CardStackToken::Good(Good::Vegetable),
+            },
+            CardEffect::AfterWorkerTakeCardStackToken {
+                space: Space::PigMarket,
+                token: CardStackToken::Animal(Animal::Boar),
+            },
+            CardEffect::AfterWorkerTakeCardStackToken {
+                space: Space::EasternQuarry,
+                token: CardStackToken::Good(Good::Stone),
+            },
+            CardEffect::AfterWorkerTakeCardStackToken {
+                space: Space::CattleMarket,
+                token: CardStackToken::Animal(Animal::Cattle),
+            },
+        ],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{card_definition, initial_tokens, CARD_ID};
+    use crate::card_stack::{CardStackKey, CardStackToken};
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, default_registry, CardEffect, CardKind,
+        CardRequirement, CardSet, PostPlayDestination,
+    };
+    use crate::engine::{Action, AnimalPlan};
+    use crate::model::{Animal, Config, Detail, Game, Good, Player, Space};
+    use crate::pending::{PendingKind, PendingResolution};
+
+    /// Build a three-player game whose seat 0 hand contains B137 as the first
+    /// occupation. Other hands are filled with the remaining dealt cards so the
+    /// game is a normal, fully dealt game rather than a synthetic fixture.
+    fn game_with_b137(start_player: usize) -> Game {
+        let set = card_set_for_game(3, true);
+        let definitions = set.definitions.clone();
+        let occupations: Vec<String> = definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != CARD_ID)
+            .map(|card| card.id.clone())
+            .collect();
+        let mut hands = vec![vec![CARD_ID.to_owned()], vec![], vec![]];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let mut pool = occupations.iter().filter(|id| !hand.contains(id));
+            let take = if seat == 0 { 6 } else { 7 };
+            hand.extend(pool.by_ref().take(take).cloned());
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 13_137,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            start_player,
+        )
+        .expect("three-player B137 game")
+    }
+
+    fn advance_to(game: &mut Game, round: u8) {
+        while game.public.round < round {
+            game.start_round().expect("advance the round");
+        }
+        assert_eq!(game.public.round, round);
+    }
+
+    fn tokens_on_card(game: &Game, card_id: &str) -> Vec<CardStackToken> {
+        let key = CardStackKey {
+            player: 0,
+            card_id: card_id.to_owned(),
+        };
+        game.public
+            .card_stacks
+            .get(&key)
+            .map(|stack| stack.items_bottom_to_top().to_vec())
+            .unwrap_or_default()
+    }
+
+    fn play_b137(game: &mut Game) {
+        advance_to(game, 1);
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.cards.hands[0].iter().any(|id| id == CARD_ID));
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD_ID.to_owned(),
+            },
+        })
+        .expect("play B137 through the Lessons action");
+    }
+
+    fn supply(player: &Player, good: Good) -> u32 {
+        player.supply.get(good)
+    }
+
+    #[test]
+    fn b137_definition_is_a_three_player_occupation_with_four_tokens() {
+        let definition = card_definition();
+        assert_eq!(definition.id, CARD_ID);
+        assert_eq!(definition.kind, CardKind::Occupation);
+        assert!(definition.cost.is_empty());
+        assert_eq!(definition.points, 0);
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        assert!(matches!(
+            definition.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        let loaded = definition
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::CardStackLoadMultiset { tokens } => Some(tokens.clone()),
+                _ => None,
+            })
+            .expect("B137 loads its four tokens on play");
+        assert_eq!(loaded, initial_tokens());
+        let takes: Vec<(Space, CardStackToken)> = definition
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::AfterWorkerTakeCardStackToken { space, token } => {
+                    Some((*space, token.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            takes,
+            vec![
+                (
+                    Space::VegetableSeeds,
+                    CardStackToken::Good(Good::Vegetable)
+                ),
+                (Space::PigMarket, CardStackToken::Animal(Animal::Boar)),
+                (Space::EasternQuarry, CardStackToken::Good(Good::Stone)),
+                (Space::CattleMarket, CardStackToken::Animal(Animal::Cattle)),
+            ]
+        );
+
+        // Exactly one definition is collected, and the registry carries it.
+        let collected = all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == CARD_ID)
+            .count();
+        assert_eq!(collected, 1);
+        assert!(default_registry().get_by_external(CARD_ID).is_some());
+
+        // 2-player games never deal a MinimumPlayers(3) card.
+        let set_2p: CardSet = card_set_for_game(2, true);
+        assert!(!set_2p
+            .definitions
+            .iter()
+            .any(|card| card.id == CARD_ID));
+        let set_3p: CardSet = card_set_for_game(3, true);
+        assert!(set_3p
+            .definitions
+            .iter()
+            .any(|card| card.id == CARD_ID));
+    }
+
+    #[test]
+    fn b137_real_lessons_play_loads_four_tokens_and_vegetable_space_takes_one() {
+        let mut game = game_with_b137(0);
+        play_b137(&mut game);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == CARD_ID));
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 4);
+
+        // A non-matching space never touches the card.
+        advance_to(&mut game, 10);
+        let before = tokens_on_card(&game, CARD_ID).len();
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("use Forest");
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), before);
+
+        // Vegetable Seeds is one of the round-8-11 cards: the space's own
+        // vegetable plus the card's vegetable.
+        advance_to(&mut game, 11);
+        let vegetable_before = supply(&game.public.players[0], Good::Vegetable);
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .expect("use Vegetable Seeds");
+        assert_eq!(
+            supply(&game.public.players[0], Good::Vegetable),
+            vegetable_before + 2
+        );
+        let tokens = tokens_on_card(&game, CARD_ID);
+        assert_eq!(tokens.len(), 3);
+        assert!(!tokens.contains(&CardStackToken::Good(Good::Vegetable)));
+
+        // A second use of that revealed space takes nothing more.
+        advance_to(&mut game, 12);
+        let vegetable_second = supply(&game.public.players[0], Good::Vegetable);
+        game.apply(Action {
+            space: Space::VegetableSeeds,
+            detail: Detail::None,
+        })
+        .expect("use Vegetable Seeds again");
+        assert_eq!(
+            supply(&game.public.players[0], Good::Vegetable),
+            vegetable_second + 1
+        );
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 3);
+    }
+
+    #[test]
+    fn b137_real_eastern_quarry_takes_the_stone_token() {
+        let mut game = game_with_b137(0);
+        play_b137(&mut game);
+        advance_to(&mut game, 10);
+        let stone_before = supply(&game.public.players[0], Good::Stone);
+        game.apply(Action {
+            space: Space::EasternQuarry,
+            detail: Detail::None,
+        })
+        .expect("use Eastern Quarry");
+        let gained = supply(&game.public.players[0], Good::Stone) - stone_before;
+        assert!(gained >= 1, "the quarry's own stone is gained");
+        assert_eq!(tokens_on_card(&game, CARD_ID).len(), 3);
+        assert!(!tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Stone)));
+        // Eastern Quarry sits on round space 10-11; the stage-2 Western Quarry
+        // is not one of the four and is not consumed.
+        assert!(tokens_on_card(&game, CARD_ID).contains(&CardStackToken::Good(Good::Vegetable)));
+    }
+
+    #[test]
+    fn b137_real_pig_market_offers_animal_placement_and_places_the_boar() {
+        let mut game = game_with_b137(0);
+        play_b137(&mut game);
+        advance_to(&mut game, 10);
+        game.apply_with_decisions(Action {
+            space: Space::PigMarket,
+            detail: Detail::None,
+        })
+        .expect("use Pig Market");
+
+        // Resolve any decision the space itself raises, then the B137 offer.
+        let mut b137_offer = false;
+        let mut guard = 0;
+        while let Some(pending) = game.pending.clone() {
+            guard += 1;
+            assert!(guard < 8, "animal decisions terminate");
+            let PendingKind::ChooseAnimalPlacement {
+                animal,
+                amount,
+                source_card,
+            } = pending.kind.clone()
+            else {
+                panic!("unexpected pending kind {:?}", pending.kind);
+            };
+            let plan = if source_card == CARD_ID {
+                b137_offer = true;
+                AnimalPlan {
+                    animal,
+                    to_pastures: vec![],
+                    to_stables: vec![],
+                    pet: true,
+                    cook: 0,
+                    discard: 0,
+                    to_cards: vec![],
+                }
+            } else {
+                AnimalPlan::discard_all(animal, amount)
+            };
+            game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement { plan })
+                .expect("resolve animal placement");
+        }
+        assert!(b137_offer, "B137 offers the boar through the Web decision");
+        assert_eq!(game.public.players[0].pet, Some(Animal::Boar));
+        let tokens = tokens_on_card(&game, CARD_ID);
+        assert_eq!(tokens.len(), 3);
+        assert!(!tokens.contains(&CardStackToken::Animal(Animal::Boar)));
+    }
+}

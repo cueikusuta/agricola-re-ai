@@ -255,6 +255,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::AfterWorkerGainAnimal { .. }
+        | CardEffect::AfterWorkerTakeCardStackToken { .. }
         | CardEffect::AfterWorkerSpendPlowField { .. }
         | CardEffect::AfterWorkerSpendAnimalExchange { .. }
         | CardEffect::AfterWorkerScheduleFood { .. }

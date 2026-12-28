@@ -932,6 +932,11 @@
       "tag": "after_worker_spend_plow_field"
     },
     {
+      "variant": "AfterWorkerTakeCardStackToken",
+      "phase": "after",
+      "tag": "after_worker_take_card_stack_token"
+    },
+    {
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
       "phase": "after",
       "tag": "after_worker_unused_accumulation_at_least_gain"
