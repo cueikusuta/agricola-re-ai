@@ -1940,6 +1940,98 @@ fn e167_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+/// E106 急ぎの売り手 (Emergency Seller): the owner's optional sale of building
+/// resources, paused as a Custom decision by the on-play path. The view lists
+/// each sellable good under its answer key (wood/clay/reed/stone) with the
+/// stock and the food per unit, plus the shared family-size cap. The engine
+/// (`apply_e106_emergency_seller`) stays the final validator.
+fn e106_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "E106" || payload["type"] != "e106_emergency_seller" {
+        return None;
+    }
+    let cap = pending.context.get("cap")?.as_u64()?;
+    let stock = pending.context.get("available")?.as_array()?;
+    let available = [
+        ("wood", Good::Wood),
+        ("clay", Good::Clay),
+        ("reed", Good::Reed),
+        ("stone", Good::Stone),
+    ]
+    .into_iter()
+    .filter_map(|(key, good)| {
+        let good_value = serde_json::to_value(good).ok()?;
+        let entry = stock.iter().find(|entry| entry["good"] == good_value)?;
+        Some(json!({
+            "good": key,
+            "count": entry["count"].clone(),
+            "food_each": entry["food_each"].clone(),
+        }))
+    })
+    .collect::<Vec<_>>();
+    Some(json!({
+        "type": "e106_emergency_seller",
+        "decision_id": id,
+        "family_cap": cap,
+        "available": available,
+    }))
+}
+
+/// Builds the E106 resolution from `{"decision_id", "sell": {good: count}}`.
+/// Omitting `sell` (or sending `{}`) declines the optional sale. Counts are
+/// checked against the offered stock and the family cap here so the player
+/// gets a precise message; the engine re-validates the exchange on apply.
+fn e106_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    let offer = e106_offer(pending, id).ok_or("現在の急ぎの売り手の選択ではありません。")?;
+    let available = offer["available"].as_array().cloned().unwrap_or_default();
+    let cap = offer["family_cap"].as_u64().unwrap_or(0);
+    let mut sell = serde_json::Map::new();
+    let mut total = 0_u64;
+    if let Some(answer) = input.get("sell").filter(|value| !value.is_null()) {
+        let answer = answer
+            .as_object()
+            .ok_or("売る建築資材の数を入力してください。")?;
+        for (key, count) in answer {
+            let count = count
+                .as_u64()
+                .ok_or("売る数は0以上の整数で入力してください。")?;
+            if count == 0 {
+                continue;
+            }
+            let stock = available
+                .iter()
+                .find(|entry| entry["good"] == key.as_str())
+                .and_then(|entry| entry["count"].as_u64())
+                .ok_or("その建築資材は売れません。")?;
+            if count > stock {
+                return Err("売る数が手持ちの建築資材を超えています。".into());
+            }
+            total += count;
+            sell.insert(key.clone(), json!(count));
+        }
+    }
+    if total > cap {
+        return Err("売る数は家族の人数までです。".into());
+    }
+    Ok(PendingResolution::Custom {
+        payload: json!({"type": "e106_emergency_seller", "sell": sell}),
+    })
+}
+
 fn d093_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_d093_return_placed_person_home_offer() {
         return None;
@@ -4204,6 +4296,9 @@ impl Session {
                 }
                 PendingKind::Custom { .. } if e167_offer(pending, pending.id).is_some() => {
                     e167_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::Custom { .. } if e106_offer(pending, pending.id).is_some() => {
+                    e106_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
@@ -7769,6 +7864,11 @@ impl Session {
                     .ok_or("追加の品物を選んでください。")?;
                 let chosen = options.get(index).cloned().ok_or("選べない品物です。")?;
                 PendingResolution::ChooseGain { chosen }
+            }
+            PendingKind::Custom { source_card, .. }
+                if source_card == "E106" && pending.player == 0 =>
+            {
+                e106_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { source_card, .. } if source_card == "E097" => {
                 let offer = e097_web_offer(&self.game, pending, pending.id)

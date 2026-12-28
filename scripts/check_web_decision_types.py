@@ -49,7 +49,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "d093_return_placed_person_home": "existing custom pending without a Web view",
     "d159_reed_seller": "existing custom pending without a Web view",
     "day_laborer_choice": "existing custom pending without a Web view",
-    "e106_emergency_seller": "existing custom pending without a Web view",
     "e166_roastmaster": "existing custom pending without a Web view",
     "e167_dairy_crier": "existing custom pending without a Web view",
     "full_peasant_followup": "existing custom pending without a Web view",
