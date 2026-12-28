@@ -1662,14 +1662,20 @@ pub(crate) mod tests {
                         },
                     ),
                 ],
-                vec![(Space::Fishing, Detail::None), (Space::ReedBank, Detail::None)],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::ReedBank, Detail::None),
+                ],
             ),
             (
                 vec![
                     (Space::ClayPit, Detail::None),
                     (Space::DayLaborer, Detail::None),
                 ],
-                vec![(Space::Fishing, Detail::None), (Space::Forest, Detail::None)],
+                vec![
+                    (Space::Fishing, Detail::None),
+                    (Space::Forest, Detail::None),
+                ],
             ),
             (
                 vec![
