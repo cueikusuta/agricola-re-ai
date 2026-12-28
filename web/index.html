@@ -892,7 +892,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
-const choosingC016=["c016_fences","b130_fences"].includes(decision?.type)&&decision.cancellable;
+const choosingC016=["c016_fences","b130_fences","b026_fences"].includes(decision?.type)&&decision.cancellable;
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
 const freePlow=decision?.type==="additional_plow";
@@ -1556,11 +1556,12 @@ if(decision.type==="b097_play"){
   });
   const d=document.createElement("button");d.textContent="購入を辞退する";
   d.onclick=()=>choose(null);$("actions").append(d);
- }else if(decision.type==="c016_fences"||decision.type==="b130_fences"){
+ }else if(decision.type==="c016_fences"||decision.type==="b130_fences"||decision.type==="b026_fences"){
   const sibling=decision.type==="b130_fences";
-  $("notice").textContent=sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
-  const b=document.createElement("button");b.id=sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
-  b.onclick=()=>{openEditor(sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
+  const agrarian=decision.type==="b026_fences";
+  $("notice").textContent=agrarian?"耕地の垣根：種まきかパン焼きの片方の代わりに、通常の費用で柵を建てるか、辞退できます。":sibling?"汎農：食料1を払い、同じ人物を柵に移して建設するか、辞退できます。":"畑の柵：すぐに柵を建てるか、辞退してください。畑に接する柵は無料です。";
+  const b=document.createElement("button");b.id=agrarian?"b026FencesDecision":sibling?"b130FencesDecision":"c016FencesDecision";b.textContent="牧場を選ぶ";
+  b.onclick=()=>{openEditor(agrarian?"耕地の垣根：柵を建てる":sibling?"汎農：柵を建てる":"畑の柵：柵を建てる",agrarian?"通常の柵の費用を払います。牧場を選ぶか、辞退してください。":sibling?"食料1と通常の柵の費用を払います。":"畑に接する柵は無料です。牧場を選ぶか、辞退してください。","c016_fences",null);if(!sibling)fencePaymentField(decision.hints);fenceFields(decision.hints);};
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,detail:null});
   $("actions").append(b,d);
@@ -1772,10 +1773,13 @@ const explicitMinorPayments={
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
+const explicitMinorCostOptions={
+ B048:["木2","石1"]
+};
 function minorPaymentField(minor,buyKind=null){
  const cost=select("小改善の支払い","coopPayment",[["","資材を選ぶ"]],"");
  const refresh=()=>{
-  const payments=explicitMinorPayments[minor.value];
+  const payments=explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value];
   const visible=Boolean(payments)&&(!buyKind||buyKind.value==="minor");
   cost.parentElement.style.display=visible?"":"none";
   const choices=[["","資材を選ぶ"],...(visible?payments.map((label,index)=>[String(index),label]):[])];
@@ -1791,6 +1795,11 @@ function ordinaryMinorDetail(space){
   const choice=$("coopPayment")?.value;
   if(!choice)throw Error("小改善の支払いを選んでください。");
   return {PlayMinorChoice:{card_id:id,option:Number(choice)}};
+ }
+ if(explicitMinorCostOptions[id]){
+  const choice=$("coopPayment")?.value;
+  if(!choice)throw Error("小改善の支払いを選んでください。");
+  return {PlayMinorCostOption:{card_id:id,cost_option:Number(choice)}};
  }
  return space==="family_growth_with_room"||space==="modest_family_growth"
   ?{GrowWithMinor:{card_id:id}}:{PlayMinor:{card_id:id}};
@@ -1879,7 +1888,7 @@ function woodExpertPaymentField(quotes){
  function refresh(){
   const isMinor=minor&&(!kind||kind.value==="minor");
   let cap=isMinor?quotes.minor[minor.value]??0:quotes.major[buy?.value]??0;
-  if(isMinor&&explicitMinorPayments[minor.value]&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
+  if(isMinor&&(explicitMinorPayments[minor.value]||explicitMinorCostOptions[minor.value])&&(!alternative?.value||(minor.value==="C044"&&alternative.value==="1")))cap=0;
   if(!isMinor&&mode?.value.startsWith("exchange_"))cap=0;
   const options=[new Option("代用しない","0")];
   for(let amount=1;amount<=cap;amount++)options.push(new Option("食料1で木材"+amount+"を代用",String(amount)));
@@ -2690,7 +2699,7 @@ function editorPayload(){
   }
   if(mode==="c016_fences"){
     const decision=state?.decision;
-    if(!["c016_fences","b130_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
+    if(!["c016_fences","b130_fences","b026_fences"].includes(decision?.type)||!pastures("pastures").length)throw Error("牧場を選んでください。");
     return {decision_id:decision.decision_id,detail:decision.type==="b130_fences"?workDetail("fencing"):workDetailWithPayments("fencing")};
   }
   if(mode==="a073_sow"){

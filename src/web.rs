@@ -1312,6 +1312,9 @@ fn preview_resume_post_work_sequence(
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
         return game.preview_resume_c016_fences(choice, space);
     }
+    if game.pending().is_some_and(|p| b026_fences(p, 0)) {
+        return game.preview_resume_b026_fences(choice, space);
+    }
     if game
         .pending()
         .is_some_and(|p| c042_extra_accumulation_offer(game, p.id).is_some())
@@ -2265,6 +2268,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if c016_fences(decision, 0) {
         return Some(c016_view(game, id, true));
     }
+    if b026_fences(decision, 0) {
+        return Some(b026_view(game, id));
+    }
     if decision.is_c147_d164_cattle_order() {
         let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
             return None;
@@ -2503,6 +2509,7 @@ impl Session {
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("b027_workshop") => b027_workshop_answer(input, *id)?,
             Some("c016_fences") => c016_answer(input, *id)?,
+            Some("b026_fences") => b026_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
@@ -3127,6 +3134,45 @@ fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
         Some(detail)
     };
     Ok(PendingResolution::GrantedAction { detail })
+}
+
+// B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain Utilization
+// without performing both printed actions, the card offers a Build Fences
+// action at its normal cost in place of the unused one (Issue #3897). The
+// offer reuses the ordinary fencing editor, so the view carries the same
+// fence hints as the Build Fences work action and the answer is a `Detail::
+// Fence` / `FenceDetailed` (optionally wrapped in a cost substitution) or
+// `null` to decline the printed "may".
+fn b026_fences(pending: &PendingDecision, player: usize) -> bool {
+    pending.player == player
+        && matches!(&pending.kind, PendingKind::AfterWorkerBuildFencesReplacement {
+            source_card, ..
+        } if source_card == "B026")
+}
+
+fn b026_view(game: &Game, id: u64) -> Value {
+    json!({"type":"b026_fences", "player":0, "source_card":"B026", "decision_id":id,
+        "hints":Game::fence_hints_for_payer(&game.public.players[0])})
+}
+
+fn b026_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
+    if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
+        return Err("現在の耕地の垣根の選択ではありません".into());
+    }
+    let value = input
+        .get("detail")
+        .ok_or("柵を建てるか、辞退してください")?;
+    let detail = if value.is_null() {
+        None
+    } else {
+        let detail = serde_json::from_value::<Detail>(value.clone())
+            .map_err(|_| "柵を建てる牧場の持ち方が不正です")?;
+        if !crate::cards::per_card_generated::c016::is_fencing_detail(&detail) {
+            return Err("柵を建てる牧場を指定してください".into());
+        }
+        Some(detail)
+    };
+    Ok(PendingResolution::AfterWorkerBuildFencesReplacement { detail })
 }
 
 // Native C147 offers exactly one animal of the market species. Generate
@@ -4483,6 +4529,7 @@ impl Session {
                 _ if b027_workshop_view(pending, pending.id).is_some() =>
                     b027_workshop_view(pending, pending.id).unwrap_or(Value::Null),
                 _ if c016_fences(pending, 0) => c016_view(&self.game, pending.id, false),
+                _ if b026_fences(pending, 0) => b026_view(&self.game, pending.id),
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.is_c022_offer() =>
                 {
@@ -7714,12 +7761,16 @@ impl Session {
                 }
                 ReturningHomeOp::OptionalPayment { .. } => {
                     let accept = response.as_bool().ok_or("支払うか、辞退してください。")?;
-                    serde_json::to_value(if accept {
+                    let mut payment = serde_json::to_value(if accept {
                         ReturningHomeResolution::Accept
                     } else {
                         ReturningHomeResolution::Decline
                     })
-                    .map_err(|e| e.to_string())?
+                    .map_err(|e| e.to_string())?;
+                    if crate::returning_home::is_c092_family_growth_offer(pending) {
+                        payment["manual_harvest"] = json!(true);
+                    }
+                    payment
                 }
                 ReturningHomeOp::PaidFarmlandUse { .. }
                 | ReturningHomeOp::ApiarySowOneField { .. }
@@ -7803,6 +7854,7 @@ impl Session {
                 b027_workshop_answer(input, pending.id)?
             }
             _ if c016_fences(pending, 0) => c016_answer(input, pending.id)?,
+            _ if b026_fences(pending, 0) => b026_answer(input, pending.id)?,
             _ if pending.is_c138_day_laborer_offer() => c138_answer(input, pending, pending.id)?,
             _ if pending.is_d093_return_placed_person_home_offer() => {
                 d093_answer(input, pending, pending.id)?

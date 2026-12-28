@@ -6770,4 +6770,91 @@ mod c094_stable_cleaner_tests {
             assert!(result.is_err(), "C003 requires an unplaced person");
         }
     }
+
+    mod c061_engine_tests {
+        use crate::engine::action_grant_tests::draft;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Improvement, RoundCard, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        const CARD: &str = "C061";
+
+        fn game_with(grain: u32) -> Game {
+            let mut game = draft(CARD, 2);
+            game.public.active_player = 0;
+            game.public.players[0].played_cards.push(CARD.to_owned());
+            game.public.players[0]
+                .improvements
+                .push(Improvement::Fireplace2);
+            game.public.players[0].supply.grain = grain;
+            if !game.public.revealed.contains(&RoundCard::GrainUtilization) {
+                game.public.revealed.push(RoundCard::GrainUtilization);
+            }
+            game
+        }
+
+        fn bake_one(game: &mut Game) -> Transition {
+            game.apply_with_plans(
+                Action {
+                    space: Space::GrainUtilization,
+                    detail: Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    },
+                },
+                None,
+                None,
+                &crate::harvest::SimpleHarvestDetails,
+            )
+            .expect("bake bread should succeed")
+        }
+
+        #[test]
+        fn c061_after_bake_bread_confirm_and_decline() {
+            let mut confirm = game_with(2);
+            let transition = bake_one(&mut confirm);
+            assert!(matches!(transition, Transition::Paused(_)));
+            let pending = confirm.pending().expect("C061 pending decision");
+            assert!(matches!(
+                &pending.kind,
+                PendingKind::AfterBakeBreadOptionalExchange { source_card, .. }
+                    if source_card == CARD
+            ));
+            assert_eq!(
+                confirm
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: true
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(confirm.public.players[0].supply.grain, 0);
+            assert_eq!(confirm.public.players[0].supply.food, 6);
+            assert_eq!(confirm.public.players[0].bonus_points, 1);
+
+            let mut decline = game_with(2);
+            assert!(matches!(bake_one(&mut decline), Transition::Paused(_)));
+            assert_eq!(
+                decline
+                    .resolve_pending_and_resume(PendingResolution::AfterBakeBreadOptionalExchange {
+                        confirmed: false
+                    })
+                    .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(decline.public.players[0].supply.grain, 1);
+            assert_eq!(decline.public.players[0].supply.food, 4);
+            assert_eq!(decline.public.players[0].bonus_points, 0);
+        }
+
+        #[test]
+        fn c061_after_bake_bread_without_remaining_grain_has_no_offer() {
+            let mut game = game_with(1);
+            assert_eq!(bake_one(&mut game), Transition::Completed);
+            assert!(game.pending().is_none());
+            assert_eq!(game.public.players[0].supply.grain, 0);
+            assert_eq!(game.public.players[0].supply.food, 4);
+            assert_eq!(game.public.players[0].bonus_points, 0);
+        }
+    }
 }

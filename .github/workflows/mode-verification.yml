@@ -3,7 +3,7 @@ name: Mode-wide Simulator Verification
 # Issue #108 / #110: per-game verification for every supported cardless mode.
 #
 # The required PR CI only runs the short sweep in `tests/mode_verification.rs`.
-# This workflow auto-runs on relevant main changes, and remains manually runnable.
+# This workflow runs nightly on main and remains manually runnable.
 # Heavy verification never extends the 60-second pull-request CI gate.
 #
 # Every game is checked for: 14-round completion, final-state invariants,
@@ -15,26 +15,8 @@ name: Mode-wide Simulator Verification
 # triggered inputs, the six modes, every summary field and every per-game
 # record, so a missing, duplicated, empty or mismatched artifact set fails.
 on:
-  push:
-    branches: [main]
-    paths:
-      # Core game changes only; do not re-run 6,000 games for UI/draft-only work.
-      - 'src/**'
-      - '!src/web.rs'
-      - '!src/web/**'
-      - '!src/draft*.rs'
-      # Cardless verification cannot change from card definitions or card
-      # effect handlers; card-only changes stay covered by the PR CI.
-      - '!src/cards/**'
-      - '!src/card_events/**'
-      - '!src/card_events.rs'
-      - '!src/bin/**'
-      - 'src/bin/mode_verify.rs'
-      - 'scripts/mode_verify_summary.py'
-      - 'tests/mode_verification.rs'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
-      - '.github/workflows/mode-verification.yml'
+  schedule:
+    - cron: '30 18 * * *'
   workflow_dispatch:
     inputs:
       seeds:
@@ -80,9 +62,9 @@ jobs:
         players: [2, 3, 4]
         extra: [false, true]
     env:
-      SEEDS: ${{ github.event_name == 'push' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'push' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'push' && 'eval' || inputs.policy }}
+      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
+      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
+      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
       PLAYERS: ${{ matrix.players }}
       EXTRA: ${{ matrix.extra }}
     steps:
@@ -123,9 +105,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      SEEDS: ${{ github.event_name == 'push' && '1000' || inputs.seeds }}
-      SEED_START: ${{ github.event_name == 'push' && '700000' || inputs.seed_start }}
-      POLICY: ${{ github.event_name == 'push' && 'eval' || inputs.policy }}
+      SEEDS: ${{ github.event_name == 'schedule' && '1000' || inputs.seeds }}
+      SEED_START: ${{ github.event_name == 'schedule' && '700000' || inputs.seed_start }}
+      POLICY: ${{ github.event_name == 'schedule' && 'eval' || inputs.policy }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4

@@ -298,6 +298,25 @@ fn c019_organic_play_and_normal_farmland_replay_consume_tiles() {
         error.contains("saved C019 field tiles"),
         "changed card tiles must be rejected: {error}"
     );
+
+    // The v5 hash omits card_accumulations, including unrelated goods.
+    // Compare the whole card-specific map rather than just its tile token.
+    let mut forged_extra = game.clone();
+    forged_extra
+        .public
+        .card_accumulations
+        .entry(0)
+        .or_default()
+        .entry("C019".to_owned())
+        .or_default()
+        .insert(Good::Wood, 1);
+    assert_eq!(forged_extra.state_hash(), game.state_hash());
+    let error = Game::load_json(&forged_extra.save_json().expect("restamp extra good"))
+        .unwrap_err();
+    assert!(
+        error.contains("saved C019 field tiles"),
+        "forged extra good in the card ledger must be rejected: {error}"
+    );
 }
 
 #[test]

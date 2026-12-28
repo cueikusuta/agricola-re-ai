@@ -41,8 +41,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: cardless-mass-batch-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: cardless-mass-batch-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && format('manual-{0}', github.run_id)) || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit:

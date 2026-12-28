@@ -235,6 +235,22 @@ pub(super) fn resolve_start_round(
             amount,
             condition,
         } => handle_start_round_gain_from_card(ctx, player, card_id, good, *amount, *condition)?,
+        CardEffect::StartRoundMoveAllFromCardInRounds { rounds, goods } => {
+            if rounds.matches(round_now) {
+                for good in goods {
+                    // The counter handler caps the withdrawal at the stored amount.
+                    handle_start_round_gain_from_card(
+                        ctx,
+                        player,
+                        card_id,
+                        good,
+                        u32::MAX,
+                        crate::cards::RoundStartCardCondition::None,
+                    )?;
+                }
+            }
+            EffectResult::Resolved
+        }
         CardEffect::StartRoundCardChoice {
             food_move_amount,
             food_discard_amount,

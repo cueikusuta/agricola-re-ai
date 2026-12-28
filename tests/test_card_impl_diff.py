@@ -289,7 +289,11 @@ class ReportHonestyTests(unittest.TestCase):
                 "A094",  # A094 (#3606): engine-wired by id, not as a CardEffect.
                 # A130 left this list when the 2nd-person space reuse became a
                 # CardEffect::Passive (PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound).
-                "B023", "B048", "B055", "B072", "C071", "C075", "C117", "C120",
+                # B055 left this list in #4149 when its cost and prerequisite were
+                # aligned with the printed card (free cost, two occupations).
+                # B048 left this list when its printed points, prerequisite and
+                # OR cost (PlayCost 2 wood / 1 stone) matched the spec.
+                "B023", "B072", "C071", "C075", "C117", "C120",
                 # C137 炭焼き (#3335): the spec records an after_improvement
                 # reaction, but the card ships with `effects: vec![]` because
                 # the reaction cannot be expressed in the CardEffect
@@ -326,10 +330,9 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("kind-differs-from-spec", hard["C117"])
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.
-        # Counter cards B048/B055 and later bands still have cost/points diffs.
-        self.assertIn("points-differ-from-spec", hard["B048"])
-        self.assertIn("points-differ-from-spec", hard["B048"])
-        self.assertIn("cost-differs-from-spec", hard["B055"])
+        # Counter cards B048 and B055 no longer differ from the spec.
+        self.assertNotIn("B048", hard)
+        self.assertNotIn("B055", hard)
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
         self.assertIn("cost-differs-from-spec", hard["E021"])
