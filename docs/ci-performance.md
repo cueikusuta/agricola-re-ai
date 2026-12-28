@@ -284,6 +284,43 @@ Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した
 2. 人の操作分では、concurrency の cancel を再実行しない（新しい push / `ci:heavy` 付与で再実行される）、`action_required` の承認後にまとめて再実行しない運用にする。
 3. 実失敗（rustfmt）は再実行しても直らない。attempt 1 のジョブ結論は `/actions/runs/{id}/attempts/1/jobs` で確認できるので、再実行前に確認する。
 
+## 2026-12-28 変更後の CI 計測（after）
+
+計測: `python scripts/ci_metrics.py --hours 24`（窓 2026-12-27T02:41:51Z〜2026-12-28T02:41:51Z）。ベースラインは [ci-metrics.md](ci-metrics.md) の 2026-12-28 00:35Z 時点（6,110 run / 21,660 分）。同じ before 窓（12-27T00:35Z〜12-28T00:35Z）を再取得すると 6,115 run / 21,805 分だった。
+
+### 計測条件の注意
+
+- #4169〜#4211 の一連の変更は 2026-12-28 01:26〜02:38Z にマージされた。now の 24h 窓には最後の約 71 分しか含まれないため、**24h 全体の差分は主に日次変動**であり、変更の効果を純粋には表さない。
+- 変更の効果を見るため、変更後の 71 分スライス（12-28T01:25〜02:41Z）を前日同時刻（12-27T01:25〜02:41Z）と比較した。これも短時間・同時刻比較で活動量変動の影響を受ける。
+- `ci_metrics.py` の実行時間は workflow run の壁時計（`updated_at - run_started_at`）で、ランナー消費分数ではない。
+
+### 24h 全体
+
+| 指標 | before（docs 基準） | before（再取得） | now | 差分（now − 再取得） |
+| --- | ---: | ---: | ---: | ---: |
+| run | 6,110 | 6,115 | 6,108 | −7 |
+| 合計分 | 21,660 | 21,805 | 20,464 | −1,341（−6.2%） |
+| 成功 / 失敗 / キャンセル / スキップ | 4,688 / 471 / 659 / 250 | 4,701 / 473 / 661 / 250 | 4,611 / 426 / 671 / 396 | |
+
+主な減少（分）: Rust CI 8,558→8,213（−345）、Card and player audits 1,321→1,126（−195）、Script test suites 2,598→2,410（−188）、Pipeline Gates 1,190→1,014（−176）、Rustfmt autofix 993→822（−171）、BGA Card Spec Contract 672→532（−140）、Browser UI E2E 2,406→2,333（−72）、G0 gate 1,125→1,056（−68）。
+
+主な増加（分）: Browser UI E2E + Full Game 0→56（#4180 の統合で新設、65 run）、Rust CI 実験 2 本 0→15、Cardless Mass Batch Smoke 0→3、Episode Dataset 0→1、Ledger Sync 605→615（+11）。キャンセル 659→671、スキップ 250→396。
+
+### 変更後の 71 分スライス（効果の確認）
+
+| 指標 | 前日同時刻 | 変更後 |
+| --- | ---: | ---: |
+| run | 432 | 436 |
+| 合計分 | 1,669 | 429（−1,240、−74%） |
+
+減少（分）: Rust CI 573→229、Script test suites 261→75、Card and player audits 170→16、BGA Card Spec Contract 155→2、Pipeline Gates 164→16、Rustfmt autofix 136→5、G0 gate 86→0、Mode-wide Simulator Verification 48→0、Browser UI E2E 27→16、Browser UI Full Game 8→3。増: Browser UI E2E + Full Game 0→46。run 数はほぼ同じで、合計分が大幅に減っている。
+
+### まだ効果が見えていない・注意が必要な項目
+
+- Ledger Sync: 24h 605→615 分（+11）、`workflow_run` 175→184 run（193→211 分）。#4176 の効果は窓の大半が変更前のため未反映（before 基準 405 run / 624 分 → 402 run / 615 分でほぼ横ばい）。完全な after は 2026-12-28T03:00Z 以降の 24h 窓で別途取得する（[ci-metrics.md](ci-metrics.md) の手順）。
+- main の Rust CI: 30 分バッチ（#4175）は #4202（02:38Z マージ）で revert 済み。main push は 240 run / 1,033 分（キャンセル 170）→ 220 run / 975 分（キャンセル 153）でまだ差は小さい。
+- Browser UI E2E の失敗 17→21 件は draft reload のフレーク（#4211 で修正済み）。
+
 ## Card and player audits の重複削減（2026-12-28）
 
 - `card-audits.yml` の PR 実行では、同じ PR の同一 head/base（マージツリー）に対する Script test suites の `Python unittest discovery` が完了・成功している場合に限り、重複する3つの unittest（`test_player_model_growth.py`・`test_card_reachability.py`・`test_card_status_drift.py`）を skip する。Script test suites が未発火・実行中・失敗・別 base・取得失敗の場合は Card audits 側で3テストを実行する（fail-closed）。
