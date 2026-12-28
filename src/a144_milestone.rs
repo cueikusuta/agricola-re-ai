@@ -43,13 +43,17 @@
 use crate::model::{Game, Good};
 
 /// 対象カードID。
+#[allow(dead_code)]
 pub(crate) const A144_CARD_ID: &str = "A144";
 /// 牧場の達成閾値（印刷本文「牧場3」）。
+#[allow(dead_code)]
 pub(crate) const PASTURE_THRESHOLD: u32 = 3;
 /// 畑タイルの達成閾値（印刷本文「畑タイル5」）。
+#[allow(dead_code)]
 pub(crate) const FIELD_TILE_THRESHOLD: u32 = 5;
 
 /// 農場が変わりうる入口の実行前に取る席毎の (牧場数, 物理畑タイル数)。
+#[allow(dead_code)]
 pub(crate) fn snapshot(game: &Game) -> Vec<(u32, u32)> {
     game.public
         .players
@@ -113,4 +117,5 @@ fn claim(game: &mut Game, owner: usize, seat: usize, good: Good) {
 
 /// `before`（入口時点のスナップショット）と現在の農場状態を比べ、
 /// 牧場3 / 畑タイル5 を跨いだ席へ A144 の供託金を払う。
+#[allow(dead_code)]
 pub(crate) fn settle(_game: &mut Game, _before: &[(u32, u32)]) {}
