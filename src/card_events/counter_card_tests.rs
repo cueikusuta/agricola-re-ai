@@ -3521,3 +3521,99 @@ fn e027_real_saved_food_reserve_must_match_logged_replay() {
     let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
     assert!(error.contains("saved E027 food reserve"), "{error}");
 }
+
+#[test]
+fn c115_real_saved_reed_reserve_must_match_logged_replay() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Improvement, Space};
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("C115").is_some());
+    let mut hands = vec![vec!["C115".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C115");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 115,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C115".into(),
+        },
+    );
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    loop {
+        assert!(game.public.round <= 4);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::Forest, Detail::None);
+        if game.legal_spaces().contains(&Space::MajorImprovement) {
+            break;
+        }
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+    }
+    assert!(game.public.players[0].supply.clay >= 2);
+    work(
+        &mut game,
+        0,
+        Space::MajorImprovement,
+        Detail::Buy {
+            improvement: Improvement::Fireplace2,
+            instant_bake: 0,
+        },
+    );
+    assert!(game.public.players[0]
+        .improvements
+        .contains(&Improvement::Fireplace2));
+    // Compare the actual reserve created by the current engine without
+    // settling the distinct printed-placement and anytime-sow questions.
+    assert_eq!(game.public.card_accumulations[&0]["C115"][&Good::Reed], 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    *forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("C115")
+        .unwrap()
+        .get_mut(&Good::Reed)
+        .unwrap() = 2;
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved C115 reed reserve"), "{error}");
+}
