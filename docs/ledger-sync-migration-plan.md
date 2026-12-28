@@ -274,3 +274,6 @@ jobs:
 2. 本節の `ledger-sync.yml` 変更を適用する PR を作成・マージする（設定変更や自動PR停止を含むため `atelier:hold` を付け、承認後にマージする）。
 3. 日次 schedule を `workflow_dispatch` で1回実行して `LEDGER_SYNC_DAILY_CHECK rc=0` を確認したうえで、少なくとも1回の実際の schedule 発火（cron 由来の run）が走り rc=0 であることを観測する。単発の workflow_dispatch 成功だけでは日次実証としない。
 4. ロールバック: `ledger-sync.yml` の変更を git revert して push/workflow_run トリガーと `sync` ジョブを復元する。GitHub App のシークレット・変数は削除しないため、復元後は元の自動同期が再開できる。`ledger-sync/auto` ブランチと既存PRは削除せず保持する。
+
+
+ Temporary field check.
