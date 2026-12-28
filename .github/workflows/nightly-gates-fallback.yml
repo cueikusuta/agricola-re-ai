@@ -1,7 +1,7 @@
 name: Nightly Gates Fallback
 
 # GitHub Actions `schedule` is currently not firing in this repository.
-# This workflow uses a completed main-branch Rust CI run as the trigger and
+# This workflow uses a successful main-branch Rust CI run as the trigger and
 # dispatches G0 gate / Mode-wide / Ledger read-only check at most once per 24 hours via the existing
 # manual-dispatch entry points. The heavy workflows' time defaults are kept.
 on:
@@ -27,6 +27,7 @@ jobs:
       (
         github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.full_name == github.repository
       )
     runs-on: ubuntu-24.04

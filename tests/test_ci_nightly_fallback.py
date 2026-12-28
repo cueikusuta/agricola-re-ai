@@ -97,6 +97,7 @@ class NightlyFallbackTests(unittest.TestCase):
         self.assertIn("  actions: write", content)
         self.assertIn("github.event.workflow_run.event == 'push'", content)
         self.assertIn("github.event.workflow_run.head_branch == 'main'", content)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", content)
         self.assertIn("TARGET_SHA:", content)
         self.assertIn("MIN_INTERVAL_SECONDS: 86400", content)
         self.assertIn("VERIFY_TIMEOUT_SECONDS: 45", content)
