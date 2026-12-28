@@ -25,7 +25,7 @@ def pushing_workflows():
 class WorkflowPushContract(unittest.TestCase):
     def test_known_bot_push_workflows_are_scanned(self):
         names = set(pushing_workflows())
-        self.assertNotIn("ledger-sync.yml", names)
+        self.assertNotIn("ledger-daily-check.yml", names)
         self.assertIn("rustfmt-autofix.yml", names)
 
     def test_every_pushing_workflow_uses_skip_ci_or_app_token(self):
@@ -88,7 +88,7 @@ class WorkflowPushContract(unittest.TestCase):
         self.assertEqual([], missing)
 
     def test_ledger_sync_is_read_only_daily_check(self):
-        text = (WORKFLOW_DIR / "ledger-sync.yml").read_text(encoding="utf-8")
+        text = (WORKFLOW_DIR / "ledger-daily-check.yml").read_text(encoding="utf-8")
         self.assertNotIn("actions/create-github-app-token", text)
         self.assertNotIn("LEDGER_SYNC_APP_CLIENT_ID", text)
         self.assertIn("LEDGER_SYNC_DAILY_CHECK", text)

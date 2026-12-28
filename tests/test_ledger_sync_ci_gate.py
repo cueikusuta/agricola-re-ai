@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "ledger_sync_ci_gate.py"
-WORKFLOW = (ROOT / ".github" / "workflows" / "ledger-sync.yml").read_text(encoding="utf-8")
+WORKFLOW = (ROOT / ".github" / "workflows" / "ledger-daily-check.yml").read_text(encoding="utf-8")
 
 spec = importlib.util.spec_from_file_location("ledger_sync_ci_gate", HELPER)
 gate = importlib.util.module_from_spec(spec)
