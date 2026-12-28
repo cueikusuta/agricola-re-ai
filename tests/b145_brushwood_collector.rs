@@ -896,7 +896,8 @@ fn e052_counts_a_real_room_inside_the_ordinary_cost_envelope() {
     stable_only.validate_action(&stable_action).unwrap();
     stable_only.apply(stable_action).unwrap();
     assert_eq!(stable_only.public.players[0].rooms(), 2);
-    assert!(stable_only.public.players[0].stables.contains(&stable_site));
+    assert!(stable_only.public.players[0].farm[stable_site].stable);
+    assert_eq!(stable_only.public.players[0].occupied_stables(), 1);
     assert!(stable_only
         .public
         .card_accumulations
