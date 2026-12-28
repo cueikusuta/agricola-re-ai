@@ -29,8 +29,8 @@ flowchart LR
 
 | 段階 | 現行の実態 | 正本 |
 | --- | --- | --- |
-| Issue 起票 | `python scripts/ai_tasks.py queue --summary` で重複確認後、`ai_tasks.py issue` で必要事項（完了条件・触る範囲・検証・難易度）を指定して起票。1 Issue = 1 目的 = 1 ブランチ = 1 PR。カード実装は1枚単位でも起票でき、共通の仕組み・語彙を複数カードで要する場合のみバッチにまとめる（2026-12-26 改訂）。Atelier フォーム（`.github/ISSUE_TEMPLATE/atelier-task.yml`）は現存し既定で `atelier:ready` + `atelier:tier-2` を付けるが、Hermes Atelier からの新規配布と自動再開は停止中（`AGENTS.md`）。 | `AGENTS.md` 第2・19項、[operations-policy.md](agents/operations-policy.md) §1.3・§2、[ai-tasks.md](agents/ai-tasks.md) §2 |
-| 配布・実行 | 作業状態の正本は GitHub。PR ごとに独立した T3 Code スレッドと Git worktree を用意し、独立レビューは実装と別セッションで行う（Persistent は専用作業コンテキストで自律着手可）。Hermes Atelier v2 の `atelier:*` ラベル状態機械と監督プロセスによる push は停止中で、残存ラベルは互換のために残る。ワーカー・レビュー担当はローカルで Cargo/rustc を実行せず、GitHub Actions の結果で検証する。レーンBは許可ファイル限定・既存語彙のみ。 | [operations-policy.md](agents/operations-policy.md)、[card-worker.md](agents/card-worker.md) §5、`AGENTS.md` 第18項 |
+| Issue 起票 | `python scripts/ai_tasks.py queue --summary` で重複確認後、`ai_tasks.py issue` で必要事項（完了条件・触る範囲・検証・難易度）を指定して起票。1 Issue = 1 目的 = 1 ブランチ = 1 PR。カード実装は1枚単位でも起票でき、共通の仕組み・語彙を複数カードで要する場合のみバッチにまとめる（2026-12-26 改訂）。`.github/ISSUE_TEMPLATE/atelier-task.yml` は残存するが、Atelier はすでに使用しておらず新規配布しない。`atelier:*` ラベルは機械的に残る名称で、リネームは提案に留める。 | `AGENTS.md` 第2・19項、[operations-policy.md](agents/operations-policy.md) §1.3・§2、[ai-tasks.md](agents/ai-tasks.md) §2 |
+| 配布・実行 | 作業状態の正本は GitHub。PR ごとに独立した T3 Code スレッドと Git worktree を用意し、独立レビューは実装と別セッションで行う（Persistent は専用作業コンテキストで自律着手可）。Hermes Atelier はすでに使用しておらず、`atelier:*` ラベルは機械的に残る名称である（リネームは提案に留め、勝手に変更しない）。ワーカー・レビュー担当はローカルで Cargo/rustc を実行せず、GitHub Actions の結果で検証する。レーンBは許可ファイル限定・既存語彙のみ。 | [operations-policy.md](agents/operations-policy.md)、[card-worker.md](agents/card-worker.md) §5、`AGENTS.md` 第18項 |
 | PR | `.github/pull_request_template.md` の節（関連 Issue・実装内容・検証/Actions ゲート・曖昧なルールと公式典拠・独立レビュー・引き継ぎ）を埋める。置換 PR は `Supersedes #旧PR` を行頭に書く。PR 本文にレビュー対象 HEAD の Actions チェック名・結論・run URL を記録する。force push は禁止。 | `AGENTS.md` 第2・18項、[ai-tasks.md](agents/ai-tasks.md) §3 |
 | 独立レビュー | ルール・状態遷移・カード効果・非公開情報・保存復元・AI評価・基盤設計などの重要 PR は、実装担当とは別セッションの初回独立レビューが原則必須。低リスクな文書修正などの対象外は根拠を PR に残す。判定（合格 / 不合格 / 対象外）・対象 HEAD・根拠・証拠・残余リスクを `gh pr review <番号> --comment --body-file <file>` で review object に残し（作れない場合のみ PR コメント）、PR 本文にも併記する。P0/P1 の重大指摘修正・設計/広域ロジック・ルール・非公開情報・保存データ・状態整合性・再演ハッシュに影響する修正は修正差分の独立再レビュー必須。局所的な低リスク P2/P3 修正は自己レビューと対応記録・CI で完了できる。 | [reviewer.md](agents/reviewer.md) 第14〜16項・「GitHub 上の記録」 |
 | CI | `ci.yml` の集約チェック `CI required` がゲート。変更パスで Rust ジョブを省略・限定し（ドキュメントのみは Rust スキップ）、`lint`（`rustfmt & clippy`）が失敗した場合は重いジョブを起動せず早期終了する。main push は `changes` → `lint` → `cargo test (unit)` の軽量経路（2026-12-28）で、PR と `workflow_dispatch` は統合テストとベンチマークも実行する。テストは混雑状況で `single` / `split` / `split3` を自動選択（`scripts/ci_adaptive_shards.py`）。`script-tests.yml` はカード系パスのみの PR で `scripts/run_script_tests.py --profile card` を使う。目標 60 秒は**達成目標であり現状未達**（2026-12-26 計測: `split` 約240秒、`split3` 約208秒、`single` 432〜508秒）。 | [ci-performance.md](ci-performance.md)、`.github/workflows/ci.yml` |
@@ -42,7 +42,7 @@ flowchart LR
 
 ## 3. 現行運用で既知の未解決課題
 
-以下は現時点の観測であり、方針変更は含まない。数値は調査レポートの取得時点（主に 2026-12-26 未明〜朝 JST）。
+以下は現時点の観測であり、方針変更は含まない。数値は調査レポートの取得時点（主に 2026-12-26 未明〜朝 JST）。Atelier 関連の行は Atelier 停止前の観測記録であり、現行の T3 運用を示すものではない。
 
 | 課題 | 観測 | 参照 |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ python scripts/open_pr_health.py --now 2026-12-27T03:17:00Z  # 経過日数の�
 
 ### GitHub ラベル（現存）
 
-- **Atelier v2（Issue と PR で共用、配布は停止中）**: `atelier:ready`（配布可）、`atelier:tier-1/2/3`（難易度）、`atelier:serial`（共通ホットファイルのため直列実行・Speculative CI 対象外）、`atelier:compose`（マルチモデル compose）、`atelier:external`（外部へ貸出中・TTL付き）、`atelier:in-progress`（内部ワーカー/レビュー担当が貸出中）、`atelier:hold`（手動保留・自動クローズ/配布から保護）、`atelier:rebuild`（現在の main から別ブランチで作り直し、元 PR は開いたまま）、`atelier:superseded`（置換済み表示）、`atelier:needs-spec`（必須4項目不足）、`atelier:needs-decision`（構造化された人間判断待ち）、`atelier:failed`（品質/poison-pill による隔離）。
+- **Atelier 由来の残存ラベル（Issue と PR で共用。Atelier はすでに使用しておらず、リネームは未実施）**: `atelier:ready`（配布可）、`atelier:tier-1/2/3`（難易度）、`atelier:serial`（共通ホットファイルのため直列実行・Speculative CI 対象外）、`atelier:compose`（マルチモデル compose）、`atelier:external`（外部へ貸出中・TTL付き）、`atelier:in-progress`（内部ワーカー/レビュー担当が貸出中）、`atelier:hold`（手動保留・自動クローズ/配布から保護）、`atelier:rebuild`（現在の main から別ブランチで作り直し、元 PR は開いたまま）、`atelier:superseded`（置換済み表示）、`atelier:needs-spec`（必須4項目不足）、`atelier:needs-decision`（構造化された人間判断待ち）、`atelier:failed`（品質/poison-pill による隔離）。
 - **CI・作業主体**: `ci:heavy`（PR で Browser UI E2E + Full Game をオプトイン実行）、`actor:*`（作成者・実行者ラベル: `actor:antigravity`・`actor:arena`・`actor:capy`・`actor:dot`・`actor:freecode`・`actor:gemini-web`・`actor:hermes`・`actor:muse`・`actor:persistent`・`actor:t3-integrator`・`actor:t3-reviewer`・`actor:t3-worker`）、`claim:*`（`claim:arena`・`claim:capy`・`claim:freecode`・`claim:gemini-web`・`claim:persistent`・`claim:t3` の着手中表示）。
 - **補助・旧運用**: `needs-human`、`wip`、`impl`、`inbox:task`/`inbox:ops`/`inbox:policy`/`inbox:acked`、旧 `hermes`・`hermes-alert`。
 - **ラベルではない記録マーカー**: `atelier:review`・`atelier:meta` は GitHub ラベルではなく、PR コメント内の旧 Atelier / レビュー記録のマーカー。現存ラベル一覧は `gh label list` で確認する。
