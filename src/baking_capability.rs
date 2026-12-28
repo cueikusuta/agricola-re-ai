@@ -1706,8 +1706,8 @@ pub(crate) mod tests {
         let mut owner_q: VecDeque<(Space, Detail)> = VecDeque::new();
         let mut opponent_q: VecDeque<(Space, Detail)> = VecDeque::new();
         let drive = |game: &mut Game,
-                         owner_q: &mut VecDeque<(Space, Detail)>,
-                         opponent_q: &mut VecDeque<(Space, Detail)>| {
+                     owner_q: &mut VecDeque<(Space, Detail)>,
+                     opponent_q: &mut VecDeque<(Space, Detail)>| {
             loop {
                 let seat = game.public.active_player;
                 let queue = if seat == owner { owner_q } else { opponent_q };
