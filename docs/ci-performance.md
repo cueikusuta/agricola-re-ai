@@ -101,10 +101,10 @@ PRの必須チェックは軽量な`ci.yml`の`CI required`集約（lint/test/be
 | --- | --- | --- |
 | `g0-gate.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
 | `mode-verification.yml` | `nightly-gates-fallback.yml` から最大24時間に1回 `workflow_dispatch`、手動 `workflow_dispatch` | なし |
-| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRブランチでは`gh workflow run web-e2e.yml --ref <branch>`で明示実行したとき |
+| `web-e2e.yml`（Browser UI E2E + Full Game） | mainのWeb関連push、毎日 04:00 JST、`workflow_dispatch` | PRブランチでは`gh workflow run web-e2e.yml --ref <branch>`で明示実行したとき。実行後は run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功したことを確認する |
 
 - PRで重いUI検証を先に回したい場合だけ、`gh workflow run web-e2e.yml --ref <branch>` で明示的に dispatch する。E2E スモークと Full Game が同じビルド済みサーバーで起動し、追加 push 後の再実行も同じコマンドで行う。既定PRには`CI required`と軽量な検査だけが走る。
-- `web-e2e.yml`から`pull_request`トリガー自体を外した（2026-12-28）。`labeled`だけに絞った後も、PRにラベルを付けるたびに skipped run が1本立っていたため。PRブランチでの実行は `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ。重い検証は必須チェックではないため、古いSHAの成功が残っていてもマージは `CI required` で判定される。
+- `web-e2e.yml`から`pull_request`トリガー自体を外した（2026-12-28）。`labeled`だけに絞った後も、PRにラベルを付けるたびに skipped run が1本立っていたため。PRブランチでの実行は `gh workflow run web-e2e.yml --ref <branch>` の明示 dispatch のみ。重い検証は一般的な必須チェックではないが、PR で個別にブラウザ検証を要求した場合は、dispatch した run の `head_sha` が対象ブランチ HEAD と一致し、対象試験が全成功した記録を最新 HEAD で確認する。push 後は再実行する。古い SHA の成功を流用しない。
 - 階層化前（2026-12-28 10:26 JSTより前）に作られたブランチは、そのブランチ自身の古いworkflow定義（旧Browser UI E2E・Full Game）でPRイベントを起動し続ける。GitHub ActionsはPRイベントにhead側のworkflowファイルを使うため、そうしたブランチではmainを取り込むまで旧workflowがskipped runを作る。重いブラウザ検証をdispatchする前にmainを取り込むこと（古い定義のheavyブラウザ検証が再起動するのを防ぐ）。
 - main側の保証: G0とMode-wideは、main の Rust CI 完了を契機に、最新 main 完了 run の `createdAt` から24時間経過していれば `nightly-gates-fallback.yml` から1回だけ `workflow_dispatch` される。dispatcher は UTC 日付ごとの claim tag を作成できたときだけ起動し、run 確認がタイムアウトしてもタグを残して再起動を抑止する。Browser UI E2E + Full Gameはmainマージ後のWeb関連pushと夜間で保証する。
 - どのワークフローも`workflow_dispatch`を維持し、必要なSHAと条件を明示して手動実行できる。
