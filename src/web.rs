@@ -1892,6 +1892,30 @@ fn build_stable_before_space_offer(pending: &PendingDecision, id: u64) -> Option
     }))
 }
 
+fn sow_one_field_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::SowOneField {
+        source_card,
+        options,
+        trigger_space,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if source_card != "A115" {
+        return None;
+    }
+    Some(json!({
+        "type": "sow_one_field",
+        "decision_id": id,
+        "source_card": source_card,
+        "options": options,
+        "trigger_space": trigger_space,
+    }))
+}
+
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e167_dairy_offer() {
         return None;
@@ -4471,6 +4495,11 @@ impl Session {
             _ if a073_sow(pending, 0) => a073_view(pending.id),
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
                     returning_home_decision_view(pending).unwrap_or_else(|| json!({"type": "unsupported"})),
+                PendingKind::SowOneField { .. }
+                    if pending.player == 0 && sow_one_field_offer(pending, pending.id).is_some() =>
+                {
+                    sow_one_field_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 _ => json!({"type": "unsupported"}),
             }),
         };
@@ -6937,6 +6966,42 @@ impl Session {
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::BuildStable { site_index })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("sow_one_field_option").is_some() {
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の種まき選択ではありません。")?;
+            if input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の種まき選択ではありません。".into());
+            }
+            let PendingKind::SowOneField {
+                source_card,
+                options,
+                ..
+            } = &pending.kind
+            else {
+                return Err("現在の種まき選択ではありません。".into());
+            };
+            if source_card != "A115" {
+                return Err("現在の種まき選択ではありません。".into());
+            }
+            let option_index: Option<usize> = match input.get("sow_one_field_option") {
+                Some(Value::Null) => None,
+                Some(value) => value
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .filter(|index| *index < options.len())
+                    .map(Some)
+                    .ok_or("提示された種まきを選んでください。")?,
+                None => return Err("提示された種まきを選んでください。".into()),
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::SowOneField { option: option_index })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

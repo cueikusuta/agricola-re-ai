@@ -13186,3 +13186,58 @@ fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
         assert_eq!(restored.game.public, branch.game.public);
     }
 }
+
+#[test]
+fn a115_web_sow_one_field_quotes_each_option_and_replays() {
+    use crate::cards::per_card::a115::{game_with_a115, resolve_a115_sow};
+    use crate::engine::Action;
+
+    let config = crate::web::Config::default();
+    let mut game = game_with_a115(config);
+    let seat = game.public.active_player;
+
+    let tr = game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("using Forest must be legal");
+    assert!(
+        matches!(tr, crate::pending::Transition::Paused(_)),
+        "Forest must grant the sow"
+    );
+
+    let mut session = crate::web::Session::new(config).unwrap();
+    session.game = game;
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "sow_one_field");
+    assert_eq!(decision["source_card"], "A115");
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert_eq!(decision["options"].as_array().unwrap().len(), 1);
+
+    let option = decision["options"][0].clone();
+    assert_eq!(option["cell"], 1);
+    assert_eq!(option["crop"], "grain");
+
+    let mut session = session.clone();
+    session
+        .resolve_decision(&json!({
+            "decision_id": id,
+            "sow_one_field_option": 0
+        }))
+        .unwrap();
+    assert_eq!(
+        session.game.public.players[seat].farm[1].tile,
+        crate::model::Tile::Field {
+            crop: Some(crate::model::Crop::Grain),
+            remaining: 3,
+        }
+    );
+    assert!(!session.game.has_pending());
+
+    let saved = session.export_save().unwrap();
+    let mut restored = crate::web::Session::new(config).unwrap();
+    restored.import_save(&saved).unwrap();
+    assert_eq!(restored.game.public, session.game.public);
+}
