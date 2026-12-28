@@ -16,7 +16,7 @@ use crate::other_player_interrupt_t3_ops::{
 // trigger; the scan nevertheless consumes every triggered reservation it
 // passes before returning the first placement decision.
 #[allow(clippy::too_many_arguments)]
-fn dispatch_e148_reserved_stable_trigger(
+pub(crate) fn dispatch_e148_reserved_stable_trigger(
     card_set: &CardSet,
     actor: usize,
     action_space: Space,
@@ -391,6 +391,12 @@ fn dispatch_after_worker_any_player(
                             .bonus_points
                             .checked_add(i32::try_from(*amount).unwrap_or(i32::MAX))
                             .ok_or("bonus point overflow")?;
+                        if card_id == "D134" {
+                            owner.special_ops.d134_skip_next_placements = owner
+                                .special_ops
+                                .d134_skip_next_placements
+                                .saturating_add(1);
+                        }
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];
@@ -1145,6 +1151,8 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         // This predicate is consumed only by E131. Missing owner history
         // suppresses the offer instead of falling back to the global set.
         worker_is_last: worker_is_last && owner_history_available,
+        d074_wood_paid: players[player].special_ops.d074_wood_paid_this_turn,
+        d074_qualifying: players[player].special_ops.d074_qualifying_this_turn,
     };
 
     if matches!(
@@ -1308,6 +1316,8 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         worker_gain,
         all_accumulated_animals_accommodated,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the

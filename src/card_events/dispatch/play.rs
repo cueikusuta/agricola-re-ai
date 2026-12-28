@@ -642,6 +642,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -1214,8 +1216,11 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     }
                 }
             }
-            // C107 (Baker): dedicated scan of the newly played card for OnPlayBakeBread, sharing the PendingKind::BakeBread machinery and can_bake_bread gate.
-            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+            // C107 (Baker): dedicated scan of the newly played card for OnPlayBakeBread, sharing the PendingKind::BakeBread machinery and registered bake gate.
+            if ctx.pending.is_none()
+                && (crate::engine::can_bake_bread(ctx.player)
+                    || crate::baking_capability::can_open_typed_bake_grant(card_set, ctx.player))
+            {
                 let carries = card_set.definition(new_card_id).is_some_and(|card| {
                     card.effects
                         .iter()

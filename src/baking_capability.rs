@@ -12,11 +12,17 @@ use crate::model::Improvement;
 pub enum MinorBakingSlot {
     IronOven,
     SimpleOven,
+    EarthOven,
     OrientalFireplace,
 }
 
 impl MinorBakingSlot {
-    pub const ALL: [Self; 3] = [Self::IronOven, Self::SimpleOven, Self::OrientalFireplace];
+    pub const ALL: [Self; 4] = [
+        Self::IronOven,
+        Self::SimpleOven,
+        Self::EarthOven,
+        Self::OrientalFireplace,
+    ];
 
     /// Slots whose printed text grants an optional Bake Bread immediately
     /// after the card is played. A060 is a baking facility but prints no such
@@ -27,6 +33,7 @@ impl MinorBakingSlot {
         match self {
             Self::IronOven => "E063",
             Self::SimpleOven => "E064",
+            Self::EarthOven => "D059",
             Self::OrientalFireplace => "A060",
         }
     }
@@ -58,6 +65,7 @@ impl BakingSource {
             Self::Major(_) => return None,
             Self::Minor(MinorBakingSlot::IronOven) => (1, 6, false),
             Self::Minor(MinorBakingSlot::SimpleOven) => (1, 3, false),
+            Self::Minor(MinorBakingSlot::EarthOven) => (u32::MAX, 2, true),
             Self::Minor(MinorBakingSlot::OrientalFireplace) => (u32::MAX, 2, true),
         };
         Some(BakingProfile {
@@ -766,10 +774,20 @@ pub(crate) mod tests {
     fn typed_card_oven_slots_are_separate_and_require_ownership() {
         let iron = BakingSource::Minor(MinorBakingSlot::IronOven);
         let clay = BakingSource::Minor(MinorBakingSlot::SimpleOven);
+        let earth = BakingSource::Minor(MinorBakingSlot::EarthOven);
         let physical = BakingSource::Major(Improvement::ClayOven);
         let pot = BakingSource::Major(Improvement::Fireplace2);
         assert_eq!(MinorBakingSlot::IronOven.external_id(), "E063");
         assert_eq!(MinorBakingSlot::SimpleOven.external_id(), "E064");
+        assert_eq!(MinorBakingSlot::EarthOven.external_id(), "D059");
+        assert_eq!(
+            earth.profile(),
+            Some(BakingProfile {
+                max_grain: u32::MAX,
+                food_per_grain: 2,
+                cooking_symbol: true,
+            })
+        );
         let owned = |source| [iron, clay, physical, pot].contains(&source);
         assert_eq!(
             quote_baking([(iron, 1), (clay, 1), (physical, 1), (pot, 2)], owned).unwrap(),

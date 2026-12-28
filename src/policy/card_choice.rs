@@ -1374,6 +1374,15 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C092 秋の母: optional paid family growth once
+                                // per harvest while a room stands empty; value
+                                // it like the D010 optional family growth arm
+                                // (conservative: the family cap, room count and
+                                // the printed 3-food payment bound how often it
+                                // fires).
+                                CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
                                 // C097 種子研究者: one fee-0 occupation play per
                                 // round whose seed-pair condition holds (the
                                 // owner answers the offer) at the same
@@ -1591,6 +1600,7 @@ fn card_priority(
                                 | CardEffect::EndGameScoreFromCard { .. }
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
+                                | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }

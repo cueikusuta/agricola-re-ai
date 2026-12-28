@@ -560,9 +560,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // placing a person, 1 wood + 1 food per stable, up to 4 stables per
         // use, on any legal stable site. The confirmed anytime ruling allows
         // use outside the owner's turn, during harvest, and between rounds,
-        // but not while an action is being resolved; this engine currently
-        // offers only the owner's before/after-work windows without a pending
-        // decision. Spec: data/bga-card-specs/C094.json.
+        // but not while an action is being resolved. Own-turn windows and
+        // OtherPlayerTurn are wired; harvest/inter-round pending states remain
+        // open. Spec: data/bga-card-specs/C094.json.
         card(
             "C094",
             occupation,
@@ -571,6 +571,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 allowed_windows: vec![
                     crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                     crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                    crate::cards::AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: crate::cards::AnytimeFrequency::Unlimited,
                 commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
@@ -1323,7 +1324,12 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             kind: CardKind::MinorImprovement,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::OnPlayCarriageTrip],
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::HasUnplacedPerson,
+                },
+                CardEffect::OnPlayCarriageTrip,
+            ],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,

@@ -298,7 +298,7 @@
 
 ## 2026-11-09追補：Issue #226 A091〜A114の追加語彙
 
-この節はカード仕様JSONの新規語彙を定義する。**本節の存在はRustエンジンでの実装完了を意味しない**。各カードの `review.status=needs_resolution` は、他の記述に優先する実装停止ゲートである。
+この節はカード仕様JSONの新規語彙を定義する。**本節の存在はRustエンジンでの実装完了を意味しない**。各カードの `review.status=needs_resolution` は仕様の未解決を示す記録であり、確定済み範囲の実装を止める理由にはしない（AGENTS.md 第3項）。未確定部分は `unresolved_fields` に残す。
 
 ### 発動イベント
 | trigger | 意味・参照時点 |
@@ -702,7 +702,7 @@
 | `reed_bed_cumulative_space_receives_reed` | 累積スペース「葦原」が空の状態から葦を受け取ったとき（準備フェイズの1個補充がこれにあたる）。`B116` 岸辺の林業者で使用。 | 所有者 |
 
 - 既存表にある関連語: `round_start`（C103/E102）、`work_phase_start`（A076）、`harvest_start`（B070）、`stone_accumulation_space_revealed`（A096、2026-11-09追補）。
-- **未解決（人間確認待ち）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。どちらを正とするかを決めるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
+- **未解決（一次出典で確定できず）**: `B070` 新規購入は spec の `trigger` が `harvest_start`（＝各収穫の開始時、畑フェイズ前）だが、同じ spec の `notes` と実装（PR #600）は「収穫のある各ラウンドの前／ラウンド開始時」として扱っている。参照時点が収穫の開始時とラウンド開始時で異なり、購入した穀物をそのラウンドの労働フェイズで種まきできるかが変わる。一次出典で参照時点を確定できるまで、`harvest_start` の意味を「ラウンド開始前」へ広げない（PR #600 レビューの P1、および Issue #712 を参照）。
 - `B089` 馬手の「石の家でのラウンド開始・木材1で厩1」は spec の `effects[]` に独立効果として構造化されておらず、`on_play` 効果の `operation: other` 説明文にのみ書かれている。データ契約としては未確定のため、この表への追加もしない（PR #600 レビューの P2、および Issue #712 を参照）。
 
 ## 2026-12-08追補：C帯職業12枚（C109/C124/C125/C126/C127/C129/C137/C153/C154/C158/C160/C163）の仕様確定に伴う追加語彙
@@ -788,7 +788,7 @@ C125 夜間労働者 (Nightworker) の「各作業フェイズ開始時」の任
 
 ## 2026-12-11追補：B5 V05/V10（いつでも・フリーアクション窓 / 手番フロー）の仕様語彙
 
-PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（`src/turn_flow.rs` ほか）は PR #681 では未統合であり、Issue #714 で管理する。
+PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除いた仕様語彙部分だけ** を現行 `main` に移植した際に確定した語彙である。**本節の存在はRustエンジンでの効果適用完了を意味しない。** エンジン側の実装（当時のターンフロー基盤。現在は再編済み）は PR #681 では未統合であり、Issue #714 で管理する。
 
 ### `effects[].trigger` の語彙整理
 
@@ -1072,3 +1072,45 @@ A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材
 - `E054` と `E097` は `review.unresolved_fields` が空で実装と実行テストが main に揃っていたため、`review.status` のみ `needs_resolution` から `bga_checked` へ変更した（`implementation_status` は `tested`、台帳も `tested` のまま）。
 - `A060` は `effects: null` のままではバリデータが `bga_checked` を許さないため見送り（effects の記入が別途必要）。
 - 見送り: `C060` は card_tags（「かまど」タグ）を表す語彙フィールドが無く、`D151` は pending resume が入れ子の対話決定を持てない実装差が残るため `needs_resolution` を維持。
+
+## 2026-12-28追補：A060 東洋かまど — effects 記入と bga_checked 昇格
+
+### 追加した `operation: other` の kind
+- `minor_baking_slot`（`name`, `grain_to_food`, `batch`）: 小進歩のパン焼き設備。パン焼きアクションで小麦をいくつでも 2 食料ずつに替えられる（`MinorBakingSlot::OrientalFireplace`）。
+- `card_roles`（`roles`, `one_role_per_check`）: multi_type カードの役割。1回の判定につき小進歩1枚または大進歩1枚のどちらかだけとして数え、2枚分には数えない。
+
+### 実装と受け入れ
+- effect は anytime の `exchange` 3本（野菜1→食料4、羊1→食料3、牛1→食料5。猪は対象外）、`passive` の `minor_baking_slot` と `card_roles`。
+- `play.cost` は資源費用なしの `[]`、返還コストは `play.cost_expr` の `return_improvement`（fireplace_2 / fireplace_3 / hearth_4 / hearth_5）で表す。
+- 実装: `src/cards/per_card/a060.rs`（Issue #3125）。実行テスト4件（A060-conversion / A060-bread / A060-boar-excluded / A060-play-via-major-or-minor）。
+
+## 2026-12-28追補：C060 陶工の小窯 — card_tags（カード属性タグ）の追加
+
+### 追加した spec フィールド `card_tags`
+- 位置: spec の最上位 `card_tags`（オブジェクト、省略可）。
+- `tags`: 文字列配列。カード自体が持つ属性（例: `oven` は「かまど」扱い）。
+- `upgrade`: bool。改良進歩（upgrade）として扱うかどうか。
+- `can_bake`: bool。パン焼き設備として使えるかどうか。
+- `notes`: 任意の補足。
+- 例: `C060` は `{"tags": ["oven"], "upgrade": false, "can_bake": false}`（C075 薪でかまど扱い、改良進歩ではない、パン焼き不可）。
+
+### 受け入れ
+- 実装: `src/cards/per_card/c060.rs`（Issue #3512）。実行テスト4件（C060-normal ほか）。
+- 出典: Compendium v4.1 脚注25 と BGA wiki ?p=3029（いずれも非公式）。
+
+## 2026-12-28追補：A130 ママっ子 — 2人目スペース再使用の語彙
+
+### 追加した `passive` 語彙
+- `PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound`（`CardEffect::Passive`）: ラウンドに1回、自分の3番目以降の人物を配置するとき、同じラウンドに自分の2番目の人物を置いたアクションスペース（使用済み・自占有）をもう一度使える。
+- spec の `operation: other` / `reuse_second_person_space`（`once_per_round: true`）がこの語彙に対応する。
+- 状態は `RoundPlacementHistory` から導出する（2番目の配置スペース＝対象、それ以降の自分の同スペース配置＝使用済み）。専用の Player フラグは持たない。
+- ゲート: `engine::a130_shared_space` が対象を返し、`available_spaces_with_sharing`・配置の apply ゲート・`passive_shared_space_allowed` が同じ判定を使う。Meeting Place と仮想スペースは対象外（C150 と同じ読み）。
+- 実装: `src/cards/per_card/a130.rs`（Issue #3532 の blocked を解消）。実行テスト4件（3番目の再使用／1番目スペース不可／2人未満では不可／カード無しでは不可）。
+
+## 2026-12-28追補：D059 掘り土窯 — MinorBakingSlot::EarthOven の追加
+
+### 追加した語彙
+- `BakingSource::Minor(MinorBakingSlot::EarthOven)`（external id `D059`）を追加（`src/baking_capability.rs`）。プロファイルは小麦無制限・1 小麦→食料 2・cooking symbol あり（いつでも野菜・家畜を食料に替える施設である点を A060 `OrientalFireplace` と同じ読みで揃えた）。
+- `spec` の `operation: other` / `minor_baking_slot`（`name: earth_oven`, `grain_to_food: 2`, `unlimited_grain: true`, `counts_as_baking_improvement: true`）が対応する。
+- D059 の定義（`src/cards/per_card/d059.rs`）に `CardEffect::Passive { rule: PassiveRule::MinorBakingSlot(MinorBakingSlot::EarthOven) }` を追加し、`quote_baking` の `BakingSource::Minor` 経路に載せた。
+- E063/E064 は MinorBakingSlot の登録・quote・on-play grant が main に揃っているが、registry の通常配布 hold と保護 fixture の整理は別スコープとして維持。

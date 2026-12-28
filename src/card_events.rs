@@ -44,7 +44,7 @@ use round::*;
 mod counters;
 use counters::*;
 pub(crate) use counters::{
-    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    apply_room_build_counter, consume_card_field_tile, react_to_stock_receipt,
     settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
@@ -87,10 +87,11 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
-    trigger_claypit_owner_improvement, wares_salesman_work_offer,
+    cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
+    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
+    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
+    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
+    wares_salesman_work_offer,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -544,7 +545,9 @@ pub(crate) fn e095_miller_offer(
         }) else {
             continue;
         };
-        if !crate::engine::can_bake_bread(owner) {
+        if !crate::engine::can_bake_bread(owner)
+            && !crate::baking_capability::can_open_typed_bake_grant(card_set, owner)
+        {
             continue;
         }
         consume_budget(event_budget)?;
@@ -904,6 +907,8 @@ fn resolve_phase_scan(
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_is_last: trigger_data.worker_is_last,
+            d074_wood_paid: trigger_data.d074_wood_paid,
+            d074_qualifying: trigger_data.d074_qualifying,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1210,6 +1215,10 @@ pub struct PhaseTriggerData {
     /// closed for effects that require the last-person predicate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker_is_last: bool,
+    #[serde(default)]
+    pub d074_wood_paid: u32,
+    #[serde(default)]
+    pub d074_qualifying: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1236,6 +1245,10 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             all_accumulated_animals_accommodated: bool,
             #[serde(default)]
             worker_is_last: bool,
+            #[serde(default)]
+            d074_wood_paid: u32,
+            #[serde(default)]
+            d074_qualifying: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1258,6 +1271,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_is_last: h.worker_is_last,
+            d074_wood_paid: h.d074_wood_paid,
+            d074_qualifying: h.d074_qualifying,
         })
     }
 }

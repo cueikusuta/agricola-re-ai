@@ -3910,33 +3910,13 @@ pub(super) fn handle_after_turn_wood_paid_refund(
     if !prev.played_cards.iter().any(|id| id == card_id) {
         return Ok(EffectResult::Resolved);
     }
-    let used_space = trigger.space.is_some_and(|s| spaces.contains(&s));
-    let built_improvement = ctx
-        .player
-        .improvements
-        .iter()
-        .any(|item| !prev.improvements.contains(item))
-        || ctx.player.played_cards.iter().any(|id| {
-            !prev.played_cards.contains(id)
-                && ctx.card_set.definition(id).is_some_and(|def| {
-                    matches!(
-                        def.kind,
-                        crate::cards::CardKind::MinorImprovement
-                            | crate::cards::CardKind::MultiType
-                    )
-                })
-        });
-    if !used_space && !built_improvement {
+    let _ = spaces;
+    if !trigger.d074_qualifying {
         return Ok(EffectResult::Resolved);
     }
-    let paid = crate::cards::per_card_generated::d074::qualifying_wood_paid(
-        prev,
-        &*ctx.player,
-        trigger.space,
-        ctx.round,
-        ctx.card_set,
-    );
-    crate::trigger_bonus_ops::apply_d074_royal_wood_turn_end(true, paid, &mut ctx.player.supply);
+    let paid = ctx.player.special_ops.d074_wood_paid_this_turn.max(trigger.d074_wood_paid);
+    let _ = paid;
+    // Settlement happens once in next_worker_or_round; no-op here.
     Ok(EffectResult::Resolved)
 }
 
@@ -4994,6 +4974,8 @@ mod tests {
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
             worker_is_last: false,
+            d074_wood_paid: 0,
+            d074_qualifying: false,
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));

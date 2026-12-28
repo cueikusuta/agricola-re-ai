@@ -49,7 +49,7 @@
       }
     ],
     "printed_points": 1,
-    "alternative_cost_notes": "2 木/1 石",
+    "alternative_cost_notes": null,
     "cost_expr": {
       "type": "one_of",
       "options": [
@@ -165,21 +165,22 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.cost: base ledger keeps cost=unknown with alternative_cost_notes '2 木/1 石'; V08 play.cost_expr (2 wood OR 1 stone) is recorded as a data contract but lacks Rust engine support",
-      "effects: V07 card-local food storage (place_food_on_card / move 1 food from card to supply, Issue #595) lacks Rust engine support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B048-normal",
       "B048-wood",
       "B048-wood-empty-card",
       "B048-stone",
-      "B048-eastern-quarry"
+      "B048-eastern-quarry",
+      "B048-pay-wood",
+      "B048-pay-stone",
+      "B048-pay-unpayable-rejected",
+      "B048-prerequisite-no-occupation"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-13",
-    "implementation_status": "implemented",
-    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3209): 1 VP, prerequisite 1 occupation, OR cost 2 wood / 1 stone (recorded via V08 play.cost_expr). Places 2 food from supply on card on play; each wood accumulation space (Forest/Copse/Grove) moves 1 food from card to supply (0 if empty); each stone accumulation space (Western Quarry/Eastern Quarry) adds 2 food from supply to card. Kept needs_resolution pending V08 OR-cost and V07 card-storage engine support."
+    "checked_by": "Unofficial Compendium v4.1 cross-check / AI source comparison",
+    "checked_on": "2026-12-28",
+    "implementation_status": "tested",
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3209): 1 VP, prerequisite 1 occupation, OR cost 2 wood / 1 stone recorded as V08 play.cost_expr. Places 2 food from supply on card on play; each wood accumulation space (Forest/Copse/Grove) moves 1 food from card to supply (0 if empty); each stone accumulation space (Western Quarry/Eastern Quarry) adds 2 food from supply to card. Both earlier blockers are closed in main: V08 PlayCost handles the OR cost (`CardEffect::PlayCost`, V08 foundation tests) and V07 card-local food storage landed with Issue #595 (PR #876). Implemented in src/cards/counter_cards.rs and pinned by tests/b048_forest_stone.rs."
   }
 }

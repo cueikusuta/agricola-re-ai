@@ -230,7 +230,7 @@ test("B145: choose how to pay for each room or renovation", async t => {
         const req = posted(page, "/api/decision");
         await page.locator("#cancelDwellingPlan").click();
         assert.equal((await req).ok(), true);
-        await page.waitForFunction(() => state.decision === null && !busy);
+        await page.waitForFunction(() => state?.decision === null && !busy);
         assert.deepEqual(await view(page), v);
         assert.equal(await save(page), save0);
       }

@@ -6,7 +6,7 @@ mod construction;
 mod harvest_and_bake;
 mod play;
 
-pub(crate) use after_worker::cord_maker_offer;
+pub(crate) use after_worker::{cord_maker_offer, dispatch_e148_reserved_stable_trigger};
 pub use after_worker::{
     dispatch_after_worker, dispatch_after_worker_with_accumulations,
     dispatch_after_worker_with_board_context,
@@ -595,6 +595,8 @@ pub fn dispatch_after_sow_with_payload(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -632,6 +634,8 @@ fn boundary_trigger(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     }
 }
 

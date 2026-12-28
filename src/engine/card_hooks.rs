@@ -1134,6 +1134,23 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
+        // D074 receipt: record actual wood paid on qualifier actions
+        // (commit path only; harvest preview must not enrich the log).
+        if matches!(mode, PostWorkMode::Commit(_)) {
+            let post = self.public.players[player].clone();
+            let mut owner = self.public.players[player].clone();
+            crate::cards::per_card_generated::d074::record_d074_receipt(
+                &mut owner,
+                &self.card_set,
+                action.space,
+                &action.detail,
+                previous,
+                &post,
+                self.public.round,
+                true,
+            );
+            self.public.players[player].special_ops = owner.special_ops;
+        }
         // An actual receipt can grow a seat other than the worker's owner, so
         // snapshot every seat's family count before the dispatch.
         let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();

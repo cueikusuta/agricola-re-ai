@@ -449,7 +449,11 @@ pub(super) fn resolve_build_and_card_hooks(
             EffectResult::Resolved
         }
         CardEffect::AfterFenceNewPastureGain { good, amount } => {
-            grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+            let key = format!("{card_id}:once_per_work_phase:{player}");
+            if !ctx.card_uses.contains_key(&key) {
+                grant_goods_and_points(ctx.player, &[(*good, *amount)], 0)?;
+                *ctx.card_uses.entry(key).or_insert(0) += 1;
+            }
             EffectResult::Resolved
         }
         CardEffect::AfterOccupationPlayOrderReward { .. } => EffectResult::Resolved,
