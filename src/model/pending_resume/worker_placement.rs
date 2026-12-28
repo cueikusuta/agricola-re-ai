@@ -98,13 +98,23 @@ impl Game {
         crate::worker_relocation::place_worker_on_card(&mut self.public, owner, "D103")?;
         let supply = &mut self.public.players[owner].supply;
         supply.pay(Good::Food, food_cost)?;
+        let mut grain = 0;
         for (good, amount) in gains {
             let next = supply
                 .get(good)
                 .checked_add(amount)
                 .ok_or("resource overflow")?;
             supply.set(good, next);
+            if good == Good::Grain {
+                grain = amount;
+            }
         }
+        crate::card_events::settle_game_grain_receipt(
+            self,
+            owner,
+            grain,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
         Ok(())
     }
 
