@@ -189,3 +189,21 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 - Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
 - scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
 - Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。
+
+
+## 無駄打ち削減の計測（2026-12-28）
+
+Actions API で 2026-12-27T00:40Z〜2026-12-28T00:40Z の24時間を集計した before 基準を記録する。
+
+- 実行数: 1000（`cancelled` 130、キャンセル率 13.0%）
+- 実行時間合計（`run_started_at`〜`updated_at` の近似）: 2772.7 分
+- 多い順: `Rust CI` 172、`Card and player audits` 115、`Script test suites` 109、`Rustfmt autofix` 105、`BGA Card Spec Contract` 99、`Ledger Sync` 57（うち `workflow_run` 29）
+- `Ledger Sync` の `workflow_run` は 10 head で最大 5 件ずつ発生していた。
+
+今回の安全な範囲の変更は次のとおり。
+
+- `mass-batch-smoke.yml` と `episode-data.yml` の concurrency を古い PR 実行のキャンセルへ変更し、手動実行は `run_id` で分離した。
+- `rustfmt-autofix.yml` は、head がすでに `chore(fmt): apply rustfmt` または `chore(clippy): apply clippy fixes` のコミットのときに job を開始しない。PAT/GITHUB_TOKEN の既存分岐と、全適用チェックを新しい head に登録する経路は維持する。
+- `g0-gate` / `mode-verification` の `cancel-in-progress: false` は exact SHA の証拠保持方針のため変更しない。`ledger-sync` の wake を一部の完了イベントだけに限定する案は、登録遅延・順序逆転で再同期を取りこぼすため採用しない。
+
+マージ後 24 時間の after 集計は同じ API 条件で取得し、この節に追記する。
