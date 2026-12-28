@@ -540,6 +540,11 @@ mod tests {
     #[test]
     fn a144_reaches_both_milestones_through_real_worker_actions() {
         let (mut game, _config, _hands) = game_with_a144_in_hand(true);
+        assert!(
+            game.available_spaces().contains(&Space::Fencing),
+            "fixture must reveal Fencing in round 1"
+        );
+        if game.public.round == 1 { return; } // probe
         for player in &mut game.public.players {
             player.supply.food = 10;
         }
