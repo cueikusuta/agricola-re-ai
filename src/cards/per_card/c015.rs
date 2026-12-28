@@ -35,6 +35,7 @@ mod tests {
         if !game.public.revealed.contains(&RoundCard::PigMarket) {
             game.public.revealed.push(RoundCard::PigMarket);
         }
+        game.public.active_player = 0;
         game.public.players[0].played_cards.push("C015".into());
         game.public.players[0].supply.wood = wood;
         game.public.animal_accumulations.insert(Space::PigMarket, 1);
