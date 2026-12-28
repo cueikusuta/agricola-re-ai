@@ -1594,6 +1594,7 @@ fn card_priority(
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
                                 | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
+                                | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
