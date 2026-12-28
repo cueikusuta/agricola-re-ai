@@ -6919,9 +6919,7 @@ impl Session {
                         .map_err(|e| e.to_string())?
                         .unwrap_or_default();
                     if indexes.len() != *count {
-                        return Err(format!(
-                            "置く資源ペアを{count}組選んでください。"
-                        ));
+                        return Err(format!("置く資源ペアを{count}組選んでください。"));
                     }
                     let mut pairs = Vec::with_capacity(indexes.len());
                     for index in indexes {
@@ -6936,7 +6934,9 @@ impl Session {
                     }
                     PendingResolution::PlaceResourcePairsOnCard { pairs }
                 }
-                PendingKind::ClaimPlacedResourcePair { available_pairs, .. } => {
+                PendingKind::ClaimPlacedResourcePair {
+                    available_pairs, ..
+                } => {
                     let pair = match input.get("pair_index").and_then(Value::as_u64) {
                         Some(index) => {
                             let index =
