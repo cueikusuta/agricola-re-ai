@@ -698,7 +698,14 @@ impl Game {
                 }),
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
-            worker_ordinal: placement.map_or(0, |p| p.ordinal),
+            // No placement can commit while a free renovation order is open.
+            worker_ordinal: match placement {
+                Some(p) => p.ordinal,
+                None if order.trigger_data.site == crate::registry::EventKind::ClayConstruction => {
+                    self.public.workers_placed[card_owner]
+                }
+                None => 0,
+            },
             animal_accumulations_mut: None,
             space_extra_goods: None,
             player_count: self.config.players,

@@ -4315,6 +4315,11 @@ pub enum CardEffect {
         rounds: RoundFilter,
         goods: Vec<Good>,
     },
+    /// C119: after renovating, gain one unit per person the owner has
+    /// placed this round, including any placement causing the renovation.
+    AfterRenovationGainPerWorkerPlaced {
+        good: Good,
+    },
 }
 
 impl CardEffect {

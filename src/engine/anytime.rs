@@ -1059,6 +1059,7 @@ impl Game {
             &mut self.pending,
             true,
             Some(phase),
+            self.public.workers_placed[player],
         )?;
         let Transition::Paused(mut child) = transition else {
             return Ok(transition);

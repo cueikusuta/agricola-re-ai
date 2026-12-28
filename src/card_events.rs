@@ -351,8 +351,9 @@ pub struct DispatchContext<'a> {
     pub previous_animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
     // 1-indexed position of THIS worker placement among the actor's
     // workers this round (A107/A163 read it to pay their ordinal tier).
-    // 0 means the dispatch path does not know the ordinal, and ordinal
-    // effects grant nothing rather than guessing.
+    // For ClayConstruction use the count at renovation, including free
+    // actions where there is no new placement (C119). A zero or unknown
+    // ordinal grants nothing.
     pub worker_ordinal: u8,
 }
 

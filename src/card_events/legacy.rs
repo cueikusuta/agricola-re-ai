@@ -535,6 +535,8 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or clears a newborn. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
+            // C119 pays for placements only after a renovation.
+            CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so
