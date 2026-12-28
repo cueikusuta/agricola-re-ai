@@ -285,6 +285,36 @@ fn c140_web_session(with_c140: bool) -> Session {
     if with_c140 {
         player.played_cards.push("C140".into());
     }
+    {
+        let mut counts = std::collections::BTreeMap::<String, u32>::new();
+        for id in &session.game.cards.undealt {
+            *counts.entry(id.clone()).or_insert(0) += 1;
+        }
+        for id in session.game.cards.hands.iter().flatten() {
+            *counts.entry(id.clone()).or_insert(0) += 1;
+        }
+        for id in session.game.public.players.iter().flat_map(|player| player.played_cards.iter()) {
+            *counts.entry(id.clone()).or_insert(0) += 1;
+        }
+        for id in session.game.cards.discarded.values().flatten() {
+            *counts.entry(id.clone()).or_insert(0) += 1;
+        }
+        let mut problems: Vec<String> = counts
+            .iter()
+            .filter(|(id, count)| **count != 1 || session.game.card_set.definition(id).is_none())
+            .map(|(id, count)| format!("{id}x{count}"))
+            .collect();
+        for definition in &session.game.card_set.definitions {
+            if !counts.contains_key(&definition.id) {
+                problems.push(format!("missing:{}", definition.id));
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "C140 fixture partition invalid: {problems:?}; validate={:?}",
+            session.game.validate()
+        );
+    }
     session
 }
 
@@ -307,7 +337,12 @@ fn c140_web_meeting_place_substitute_bakes_and_decline_does_not() {
         };
         session
             .play(&json!({"space": Space::MeetingPlace, "detail": detail}))
-            .unwrap();
+            .unwrap_or_else(|err| {
+                panic!(
+                    "MeetingPlace play accepted={accepted} detail={detail} err={err} validate={:?}",
+                    session.game.validate()
+                )
+            });
         let player = &session.game.public.players[0];
         if accepted {
             assert_eq!(player.supply.grain, 0);
