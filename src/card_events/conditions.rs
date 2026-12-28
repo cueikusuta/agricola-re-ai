@@ -2237,9 +2237,10 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterTurnWoodPaidRefund { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
-                && trigger.previous_player.as_ref().is_some_and(|prev| {
-                    prev.played_cards.iter().any(|id| id == card_id)
-                })
+                && trigger
+                    .previous_player
+                    .as_ref()
+                    .is_some_and(|prev| prev.played_cards.iter().any(|id| id == card_id))
                 && trigger.d074_qualifying
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {

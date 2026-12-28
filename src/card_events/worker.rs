@@ -3914,7 +3914,11 @@ pub(super) fn handle_after_turn_wood_paid_refund(
     if !trigger.d074_qualifying {
         return Ok(EffectResult::Resolved);
     }
-    let paid = ctx.player.special_ops.d074_wood_paid_this_turn.max(trigger.d074_wood_paid);
+    let paid = ctx
+        .player
+        .special_ops
+        .d074_wood_paid_this_turn
+        .max(trigger.d074_wood_paid);
     let _ = paid;
     // Settlement happens once in next_worker_or_round; no-op here.
     Ok(EffectResult::Resolved)
