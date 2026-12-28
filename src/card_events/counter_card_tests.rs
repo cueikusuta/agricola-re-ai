@@ -3184,3 +3184,82 @@ fn d158_real_saved_food_reserve_must_match_logged_replay() {
         game.public
     );
 }
+
+#[test]
+fn e162_real_saved_food_reserve_must_match_logged_replay() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("E162").is_some());
+    let mut hands = vec![vec!["E162".to_owned()], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "E162");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 162,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "E162".into(),
+        },
+    );
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 0, Space::Fishing, Detail::None);
+    let food = game.public.players[0].supply.food;
+    assert!(food > 0);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    work(&mut game, 1, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 2);
+    // This is the existing deterministic round-start path, not a claim
+    // that the separate owner-choice channel has been implemented.
+    assert_eq!(game.public.players[0].supply.food, food - 1);
+    assert_eq!(game.public.players[0].supply.wood, 1);
+    assert_eq!(game.public.card_accumulations[&0]["E162"][&Good::Food], 1);
+    assert_eq!(
+        Game::load_json(&game.save_json().unwrap()).unwrap().public,
+        game.public
+    );
+
+    let mut forged = game.clone();
+    *forged
+        .public
+        .card_accumulations
+        .get_mut(&0)
+        .unwrap()
+        .get_mut("E162")
+        .unwrap()
+        .get_mut(&Good::Food)
+        .unwrap() = 2;
+    assert_eq!(forged.state_hash(), game.state_hash());
+    assert_ne!(forged.integrity_hash(), game.integrity_hash());
+    let error = Game::load_json(&forged.save_json().unwrap()).unwrap_err();
+    assert!(error.contains("saved E162 food reserve"), "{error}");
+}
