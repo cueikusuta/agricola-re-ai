@@ -51,6 +51,73 @@ fn web_feeding_hints(player: &crate::model::Player, card_set: &CardSet) -> Value
     view
 }
 
+/// The owner's card fields immediately before this harvest's field phase.
+/// Read-only: the same work-action projection the harvest preview uses, so the
+/// feeding form can tell which card field this harvest empties without
+/// inventing state.
+fn card_fields_before_harvest(
+    action: &HarvestWork,
+    game: &Game,
+) -> Option<Vec<crate::card_field::CardField>> {
+    let mut projected = action.final_work_projection(game).ok()?;
+    projected.prepare_pre_harvest().ok()?;
+    Some(projected.public.players[0].card_fields.clone())
+}
+
+/// E069 スイカ畑 and E070 輪作畑 ask the owner a question during the harvest
+/// field phase, so the feeding form carries the answers:
+///
+/// * `e069_plow_fields`: the legal farm cells for the optional 1-field plow
+///   after the LAST vegetable left the E069 card field (`legal_plow_cells`
+///   applies the ordinary plow rules to the post-field board). Absent when no
+///   vegetable is harvested, when goods stay on the card, or when no cell is
+///   legal, so the form never offers an impossible plow.
+/// * `e070_resow`: the opposite standard crop the owner may sow back onto the
+///   E070 card field after the last grain or last vegetable left it. Absent on
+///   a partial harvest.
+///
+/// Both hints come from comparing the projected pre-field card fields with the
+/// post-field preview, so a card the harvest does not touch never offers a
+/// choice.
+fn web_card_field_harvest_hints(
+    hints: &mut Value,
+    owner: &crate::model::Player,
+    before: &[crate::card_field::CardField],
+) {
+    let slot = |fields: &[crate::card_field::CardField],
+                card_id: &str|
+     -> Option<crate::card_field::CardFieldPlanting> {
+        fields
+            .iter()
+            .find(|field| field.spec.card_id == card_id)
+            .and_then(|field| field.slots.first().copied().flatten())
+    };
+    let emptied = |card_id: &str| -> Option<crate::card_field::CardFieldPlanting> {
+        let planting = slot(before, card_id)?;
+        if slot(&owner.card_fields, card_id).is_some() {
+            return None;
+        }
+        Some(planting)
+    };
+    if owner.played_cards.iter().any(|id| id == "E069") {
+        if let Some(planting) = emptied("E069") {
+            if planting.crop == crate::card_field::CardFieldCrop::Vegetable {
+                let cells = crate::engine::legal_plow_cells(owner);
+                if !cells.is_empty() {
+                    hints["e069_plow_fields"] = json!(cells);
+                }
+            }
+        }
+    }
+    if owner.played_cards.iter().any(|id| id == "E070") {
+        if let Some(planting) = emptied("E070") {
+            if let Some(opposite) = planting.crop.opposite_standard_crop() {
+                hints["e070_resow"] = json!(opposite);
+            }
+        }
+    }
+}
+
 /// Quote the existing breeding plan's optional E090 payment against the
 /// actual post-feeding player. No change to the authoritative game state.
 fn web_breeding_hints(player: &crate::model::Player) -> Value {
@@ -4743,6 +4810,9 @@ impl Session {
                         .is_some()
                     {
                         hints["a061_bake_available"] = json!(true);
+                    }
+                    if let Some(before) = card_fields_before_harvest(action, &self.game) {
+                        web_card_field_harvest_hints(&mut hints, owner, &before);
                     }
                     hints
                 })

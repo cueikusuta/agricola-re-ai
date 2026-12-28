@@ -309,6 +309,33 @@ pub struct FeedingPlan {
     /// byte-identical pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e058_skip_field_and_breeding: bool,
+    /// E069 スイカ畑 (Melon Patch): the played card itself is a vegetable-only
+    /// field, and each time the LAST vegetable is harvested FROM THIS CARD the
+    /// owner may plow 1 field (ledger `card_text`「このカードから最後の野菜を
+    /// 収穫するたびに、畑1を耕すことができる」,
+    /// `data/bga-card-specs/E069.json` `harvested_last_vegetable` ->
+    /// `plow_field` with `decision_owner: "owner"`). The plan carries the chosen
+    /// farm cell (`0..FARM_CELLS`); `None` declines, and accepting with a cell
+    /// that is not a legal plow site fails closed instead of plowing the first
+    /// free cell. Harvesting a non-last vegetable, harvesting from another card
+    /// field, and non-harvest removals never plow and leave the plan unused.
+    /// Skipped while `None` so saves and pending decisions stamped before this
+    /// field existed keep byte-identical JSON (the PR #327 byte-identical
+    /// pattern).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e069_plow_field: Option<usize>,
+    /// E070 輪作畑 (Crop Rotation Field): the played card itself is a standard
+    /// field, and each time the last grain or the last vegetable is removed
+    /// from it the owner may immediately sow the OPPOSITE crop on this card
+    /// (free, from the general supply; ledger `card_text`「このカードから最後の
+    /// 小麦か最後の野菜を取り除くたび、すぐにそれぞれ野菜か小麦をこのカードに
+    /// まくことができる」, `data/bga-card-specs/E070.json`). `true` accepts for
+    /// this field phase, `false` declines; a partial removal (goods still on
+    /// the card) never re-sows and leaves the plan unused. Skipped while
+    /// `false` so saves and pending decisions keep byte-identical JSON (the
+    /// A061 pattern).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e070_resow: bool,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -351,6 +378,8 @@ impl Default for FeedingPlan {
             spend_choices: BTreeMap::new(),
             d113_vegetables: 0,
             e058_skip_field_and_breeding: false,
+            e069_plow_field: None,
+            e070_resow: false,
         }
     }
 }
@@ -428,6 +457,14 @@ impl FeedingPlan {
             }
             if self.e112_leave_crop_fields.contains(&field) {
                 return Err("e073 and e112 cannot name the same field".into());
+            }
+        }
+        // E069 スイカ畑: the optional plow names one farmyard cell. Legality
+        // (empty tile, no stable, adjacency, C037's tile cost) is checked
+        // against the live farm at execution; the plan only bounds the index.
+        if let Some(field) = self.e069_plow_field {
+            if field >= FARM_CELLS {
+                return Err("e069 plow field index out of bounds".into());
             }
         }
         if self.e134_store_crop.is_some() && self.e134_store_newborn.is_some() {
@@ -622,6 +659,36 @@ fn collect_final_harvest_building_resources(
     });
     public.players[owner].supply = paid;
     Ok(())
+}
+
+/// E070 輪作畑 (Crop Rotation Field): when the last grain or the last
+/// vegetable leaves the played card, sow the OPPOSITE standard crop back onto
+/// the emptied slot, free of charge (ledger `card_text`「このカードから最後の
+/// 小麦か最後の野菜を取り除くたび、すぐにそれぞれ野菜か小麦をこのカードにまく
+/// ことができる」, `data/bga-card-specs/E070.json`). Returns `true` when the
+/// card field was re-sown.
+///
+/// The caller owns the optionality: this helper only materialises the printed
+/// re-sow once the owner accepted it, so a declined offer leaves the card
+/// empty. The harvest field phase is currently the only production path that
+/// can empty a card field (the one card-effect removal, C057 クリュディテ,
+/// discards a single vegetable from a stack of at least 2 and therefore always
+/// leaves goods behind), which is why the plan-driven harvest hook below is
+/// the only wired caller; the shared shape keeps any future removal path
+/// honest. Non-standard crops (wood/stone) are left untouched, and a removal
+/// that leaves goods on the card is not a trigger.
+pub(crate) fn resow_opposite_crop_after_last_removal(
+    player: &mut Player,
+    event: &crate::card_field::CardFieldRemovalEvent,
+) -> Result<bool> {
+    if !event.removed_last_good || event.amount == 0 {
+        return Ok(false);
+    }
+    let Some(opposite) = event.crop.opposite_standard_crop() else {
+        return Ok(false);
+    };
+    crate::card_field::resow_card_field_free(player, &event.card_id, event.slot_index, opposite)?;
+    Ok(true)
 }
 
 /// Yield one player's crops for an immediate (non-harvest) field phase:
@@ -1332,6 +1399,54 @@ impl Game {
                     .count() as u32;
                 if last_wood_harvests > 0 {
                     p.supply.gain(Good::Vegetable, last_wood_harvests);
+                }
+            }
+            // E069 スイカ畑 (Melon Patch): the played card itself is a
+            // vegetable-only field; harvesting the LAST vegetable from it lets
+            // the owner plow 1 field (spec `data/bga-card-specs/E069.json`,
+            // `harvested_last_vegetable` -> `plow_field{fields:1}`, optional,
+            // decision_owner "owner"). The chosen cell comes from the plan
+            // (`FeedingPlan::e069_plow_field`); accepting with an illegal cell
+            // fails closed instead of falling back to the first free cell, and
+            // a non-last vegetable, another card field, or a non-harvest
+            // removal never plows.
+            if self.card_set.enabled() {
+                let wanted = plans.get(seat).and_then(|plan| plan.e069_plow_field);
+                if wanted.is_some()
+                    && !(p.played_cards.iter().any(|id| id == "E069")
+                        && self.card_set.definition("E069").is_some())
+                {
+                    return Err("e069 plow requires a played E069".into());
+                }
+                let last_vegetable = card_field_events.iter().any(|event| {
+                    event.card_id == "E069"
+                        && event.crop == crate::card_field::CardFieldCrop::Vegetable
+                        && event.removed_last_good
+                });
+                if let (Some(cell), true) = (wanted, last_vegetable) {
+                    crate::engine::plow_at(p, cell, true)?;
+                }
+            }
+            // E070 輪作畑 (Crop Rotation Field): removing the LAST grain or the
+            // last vegetable from the played card immediately re-sows the
+            // opposite crop on it, at the owner's choice and free from the
+            // general supply (spec `data/bga-card-specs/E070.json`). Harvesting
+            // one good while others remain on the card never re-sows, and the
+            // plan entry stays unused there.
+            if self.card_set.enabled() && plans.get(seat).is_some_and(|plan| plan.e070_resow) {
+                if !(p.played_cards.iter().any(|id| id == "E070")
+                    && self.card_set.definition("E070").is_some())
+                {
+                    return Err("e070 resow requires a played E070".into());
+                }
+                // Only THIS card's field: another card field emptied in the
+                // same field phase is not the printed trigger.
+                for event in card_field_events
+                    .iter()
+                    .filter(|event| event.card_id == "E070")
+                {
+                    let removal = event.to_removal_event();
+                    resow_opposite_crop_after_last_removal(p, &removal)?;
                 }
             }
             // C070 レタス畑 (Lettuce Patch): each vegetable harvested from
@@ -2731,6 +2846,8 @@ impl Game {
                         || frozen.e134_store_crop != plan.e134_store_crop
                         || frozen.e134_store_newborn != plan.e134_store_newborn
                         || frozen.e058_skip_field_and_breeding != plan.e058_skip_field_and_breeding
+                        || frozen.e069_plow_field != plan.e069_plow_field
+                        || frozen.e070_resow != plan.e070_resow
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }

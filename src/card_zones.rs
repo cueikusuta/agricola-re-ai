@@ -403,7 +403,11 @@ pub fn play_from_hand_in_round(
     // can address it. Duplicate registration fails closed (a deck holds one
     // copy), and the spec is the shared `CardFieldSpec::standard` shape
     // (counts/plants as 1, any crop, normal sow/harvest stacks).
-    if matches!(id, "B113" | "B141" | "E072") {
+    // E070 輪作畑 (Crop Rotation Field) joins the same standard-field shape:
+    // the played card itself is one field for grain and vegetables, and the
+    // optional re-sow after the last crop leaves it is wired in the harvest
+    // field phase (the E068/E072 inline-hook shape).
+    if matches!(id, "B113" | "B141" | "E070" | "E072") {
         crate::card_field::register_card_field(
             &mut ctx.players[player],
             crate::card_field::CardFieldSpec::standard(id),
@@ -418,10 +422,13 @@ pub fn play_from_hand_in_round(
     // can address it. Duplicate registration fails closed (a deck holds one
     // copy), and the spec is the shared `CardFieldSpec::vegetable_only`
     // shape (counts/plants as 1, vegetables only, vegetable stack sizes).
-    if id == "C070" {
+    // E069 スイカ畑 (Melon Patch) is the same vegetable-only shape: the played
+    // card itself is one vegetable-only field, and harvesting its last
+    // vegetable offers the owner one plow (wired in the harvest field phase).
+    if matches!(id, "C070" | "E069") {
         crate::card_field::register_card_field(
             &mut ctx.players[player],
-            crate::card_field::CardFieldSpec::vegetable_only("C070"),
+            crate::card_field::CardFieldSpec::vegetable_only(id),
         )
         .map_err(CardZoneError::InvalidMove)?;
     }

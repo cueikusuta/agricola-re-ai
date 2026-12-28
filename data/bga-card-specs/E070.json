@@ -115,8 +115,8 @@
       "E070-resow-outside-harvest"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
-    "notes": "Free cost; prerequisite 1 occupation; 0 printed points. Encoded from the BGA wiki: the card is a field (grain or vegetable) and whenever the last grain or the last vegetable is removed from it the owner may immediately sow the opposite crop back onto the card. Removal, not harvest, is the trigger (JA commentary), hence the dedicated when_last_crop_removed_from_card trigger. Trigger and card-field contract are new data; the engine does not implement them. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "checked_on": "2026-12-28",
+    "implementation_status": "in_progress",
+    "notes": "Free cost; prerequisite 1 occupation; 0 printed points. The played card itself is one standard virtual card field (CardFieldSpec::standard: counts/plants as 1, grain or vegetable, standard stack sizes), registered once per play in card_zones::play_from_hand_in_round, and the printed re-sow is a plan-driven, owner-decided harvest field-phase choice (FeedingPlan::e070_resow) materialised by harvest::resow_opposite_crop_after_last_removal: removing the last grain re-sows 1 vegetable stack (2) and removing the last vegetable re-sows 1 grain stack (3) from the general supply, free of charge. Removal, not harvest, is the trigger; the harvest field phase is currently the only production path that can empty a card field (C057's card-effect discard always leaves goods behind), so the shared removal helper keeps any future removal path honest. A partial removal never triggers. BGA player-count eligibility stays 'unknown' in bga.eligibility. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification; implementation status is owned by scripts/sync_card_ledger.py."
   }
 }
