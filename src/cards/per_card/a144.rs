@@ -592,13 +592,12 @@ mod tests {
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 12 });
         work(&mut game, 2, Space::Fishing, Detail::None);
 
-        if game.public.players[1].farm_fields() == 3 { return; } // probe
         // Round 4 (harvest at its end): fourth field tile.
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Farmland, Detail::Plow { cell: 13 });
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
-        work(&mut game, 1, Space::Copse, Detail::None);
+        work(&mut game, 1, Space::Hollow, Detail::None);
         work(&mut game, 2, Space::Fishing, Detail::None);
         assert_eq!(game.public.round, 5, "round 4 harvest resolves inside apply");
         assert_eq!(game.public.players[1].farm_fields(), 4);
@@ -616,7 +615,7 @@ mod tests {
         assert_eq!(pool_of(&game, 0), (0, 0), "both pools are spent");
         work(&mut game, 2, Space::DayLaborer, Detail::None);
         work(&mut game, 0, Space::Grove, Detail::None);
-        work(&mut game, 1, Space::Copse, Detail::None);
+        work(&mut game, 1, Space::Hollow, Detail::None);
         work(&mut game, 2, Space::Fishing, Detail::None);
 
         // The whole game validates and round-trips through a save. (No
