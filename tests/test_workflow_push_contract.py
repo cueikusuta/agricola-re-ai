@@ -62,13 +62,16 @@ class WorkflowPushContract(unittest.TestCase):
             "github.event.workflow_run.head_repository.full_name == github.repository",
         ):
             self.assertIn(required, text)
-        # A fork run with the same branch name must not cancel the real PR run.
+        # Concurrency sits on the writer job behind a current-head resolve gate,
+        # so a stale or refused completion never cancels a valid autofix run.
+        self.assertNotIn("\nconcurrency:\n", text)
+        self.assertIn("    needs: resolve\n", text)
+        self.assertIn("if: needs.resolve.outputs.eligible == 'true'", text)
         group = next(
             line
             for line in text.splitlines()
             if line.strip().startswith("group: rustfmt-autofix-")
         )
-        self.assertIn("github.event.workflow_run.head_repository.full_name", group)
         self.assertIn("github.repository", group)
 
     def test_every_workflow_declares_concurrency(self):
