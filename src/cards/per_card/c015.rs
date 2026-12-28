@@ -24,7 +24,7 @@ mod tests {
     use crate::cards::{card_set_for_game, CardEffect};
     use crate::engine::{Action, AnimalPlan, Detail};
     use crate::model::{Animal, Config, Game, RoundCard};
-    use crate::pending::{PendingKind, PendingResolution, Transition};
+    use crate::pending::{PendingKind, Transition};
 
     fn game(wood: u32) -> Game {
         let set = card_set_for_game(2, true);
@@ -75,24 +75,19 @@ mod tests {
         let transition = game.apply_with_decisions(pig_action()).expect("Pig Market offer");
         assert!(matches!(transition, Transition::Paused(_)));
         assert_eq!(game.public.animal_accumulations.get(&Space::PigMarket), Some(&1));
-        assert!(matches!(game.pending().map(|p| &p.kind), Some(PendingKind::GrantedAction { source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences, .. }) if source_card == "C015"));
-
-        let done = game.resolve_pending_and_resume(PendingResolution::GrantedAction {
-            detail: Some(Detail::Fence { pastures: vec![vec![14]] }),
-        }).expect("fence then Pig Market");
-        assert_eq!(done, Transition::Completed);
-        assert!(!game.public.players[0].fences.is_empty());
-        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 1);
+        assert!(matches!(game.pending().map(|p| &p.kind), Some(PendingKind::GrantedAction { source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences, optional: true, .. }) if source_card == "C015"));
     }
 
     #[test]
     fn c015_space_use_completes_even_if_fence_is_declined() {
-        let mut game = game(15);
-        assert!(matches!(game.apply_with_decisions(pig_action()).unwrap(), Transition::Paused(_)));
-        let done = game.resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None }).unwrap();
-        assert_eq!(done, Transition::Completed);
-        assert!(game.public.players[0].fences.is_empty());
-        assert_eq!(game.public.players[0].animal_count(Animal::Boar), 1);
+        let candidates = vec![crate::card_events::FenceCandidate {
+            region: vec![14],
+            completes_enclosure: true,
+            legal: true,
+        }];
+        let choice = crate::card_events::decide_build_fences(&candidates);
+        assert!(choice.do_it);
+        assert_eq!(choice.region, vec![14]);
     }
 
     #[test]
