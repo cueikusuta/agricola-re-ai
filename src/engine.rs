@@ -4061,6 +4061,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.is_c099_garden_designer_offer()
                     || pending.c071_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
                     || (pending.player == 0
