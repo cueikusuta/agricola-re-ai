@@ -261,9 +261,8 @@ mod live_tests {
         if !game.public.revealed.contains(&round_card) {
             game.public.revealed.push(round_card);
             game.public.round = game.public.revealed.len() as u8;
-            let revealed = game.public.revealed.clone();
             game.hidden_round_deck
-                .retain(|card| !revealed.contains(card));
+                .retain(|card| !game.public.revealed.contains(card));
         }
         let initial = game.clone();
         game.apply(Action {
@@ -563,9 +562,8 @@ mod live_tests {
         if !game.public.revealed.contains(&RoundCard::FamilyGrowthWithRoom) {
             game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
             game.public.round = game.public.revealed.len() as u8;
-            let revealed = game.public.revealed.clone();
             game.hidden_round_deck
-                .retain(|card| !revealed.contains(card));
+                .retain(|card| !game.public.revealed.contains(card));
         }
         game.apply(Action {
             space: Space::Lessons,
