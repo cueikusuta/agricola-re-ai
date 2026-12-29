@@ -356,14 +356,15 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo nextest run --cargo-profile ci-test-unit --locked --lib > /tmp/b087-unit.log 2>&1
+          cargo nextest run --cargo-profile ci-test-unit --locked --lib --status-level fail --final-status-level fail > /tmp/b087-unit.log 2>&1
           status=$?
           if (( status != 0 )); then
             python3 - <<'PY'
           from pathlib import Path
-          text = Path('/tmp/b087-unit.log').read_text(errors='replace')[-50000:]
+          text = Path('/tmp/b087-unit.log').read_text(errors='replace')[-30000:]
           text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print('::error title=b087 unit tests::' + text)
+          for offset in range(0, len(text), 3000):
+            print('::error title=b087 unit tests::' + text[offset:offset + 3000])
           PY
           fi
           cat /tmp/b087-unit.log
