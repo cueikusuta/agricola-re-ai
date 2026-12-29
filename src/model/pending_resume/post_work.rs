@@ -147,11 +147,8 @@ impl Game {
             // exactly once.
             if is_paused_step && step == crate::pending::ChainStep::AfterWorker {
                 let prev_len = completion.previous_player.played_cards.len();
-                let placement_pos = played_cards
-                    .iter()
-                    .enumerate()
-                    .skip(prev_len)
-                    .find_map(|(card_index, card_id)| {
+                let placement_pos = played_cards.iter().enumerate().skip(prev_len).find_map(
+                    |(card_index, card_id)| {
                         let card = card_set.definition(card_id)?;
                         let effect_index = card.effects.iter().position(|effect| {
                             matches!(
@@ -160,7 +157,8 @@ impl Game {
                             )
                         })?;
                         Some((card_index, effect_index, card_id.clone()))
-                    });
+                    },
+                );
                 if let Some((card_index, effect_index, source_card)) = placement_pos {
                     let pos = crate::pending::ChainPosition {
                         card_index,
@@ -200,13 +198,7 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            &dec,
-                            player,
-                            step,
-                            &completion,
-                        );
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                 }
             }
