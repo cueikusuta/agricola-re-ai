@@ -154,6 +154,109 @@ mod tests {
         }
     }
 
+    #[test]
+    fn e080_stone_only_sow_and_two_harvests_replay_in_normal_play() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::policy::{DetailPolicy, SimpleDetails};
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let dealt = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(pool.by_ref().take(7 - dealt).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 80,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let plain = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
+        for space in [Space::Forest, Space::DayLaborer, Space::Fishing] {
+            game.apply(plain(space)).unwrap();
+        }
+        // The stage II quarry has accumulated at least three stone by round 9.
+        let routine = [
+            Space::DayLaborer,
+            Space::Forest,
+            Space::Fishing,
+            Space::ClayPit,
+        ];
+        for _ in 2..9 {
+            for space in routine {
+                game.apply(plain(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 9);
+        assert!(!game.legal_spaces().contains(&Space::GrainUtilization));
+        game.apply(plain(Space::WesternQuarry)).unwrap();
+        game.apply(plain(Space::Forest)).unwrap();
+        let supply = &game.public.players[0].supply;
+        let stone = supply.stone;
+        assert!(stone >= 3);
+        assert_eq!((supply.grain, supply.vegetable), (0, 0));
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let sow = SimpleDetails
+            .produce(&game.observation(0).unwrap(), Space::GrainUtilization)
+            .unwrap();
+        game.apply(sow).unwrap();
+        let check = |game: &Game, expected, remaining| {
+            let owner = &game.public.players[0];
+            assert_eq!(owner.supply.stone, expected);
+            let slots = &owner.card_fields[0].slots;
+            assert_eq!(slots.len(), 3);
+            for slot in slots {
+                assert_eq!(slot.map(|stack| stack.remaining), remaining);
+            }
+            assert!(game.public.players[1].card_fields.is_empty());
+            assert_eq!(game.public.players[1].supply.stone, 0);
+            let replay = Game::replay_with_setup_and_start_player(
+                config.clone(),
+                set.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &game.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, game.public);
+        };
+        check(&game, stone - 3, Some(2));
+        game.apply(plain(Space::ClayPit)).unwrap();
+        assert_eq!(game.public.round, 10);
+        check(&game, stone, Some(1));
+        for _ in 10..=11 {
+            for space in routine {
+                game.apply(plain(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 12);
+        check(&game, stone + 3, None);
+    }
+
     // ---------------- play registration ----------------
 
     #[test]
