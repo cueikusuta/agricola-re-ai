@@ -7850,6 +7850,11 @@ fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
     };
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
     players[0].played_cards.push("C151".into());
+    players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    players[0].supply.set(Good::Grain, 1);
 
     let mut cards = crate::cards::CardState::default();
     let mut market = vec![];
@@ -7970,10 +7975,66 @@ fn dispatch_a160_for_test(actor: usize, space: Space, owner_food: u32) -> Vec<Pl
 #[test]
 fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
     // Contract: after another player uses GrainUtilization, the owner earns a
-    // Sow action once per such use.
+    // Sow action once per such use, and it becomes spendable as a free Sow.
     let players = dispatch_c151_for_test(1, Space::GrainUtilization);
     assert_eq!(players[0].granted_sow_actions, 1);
     assert_eq!(players[1].granted_sow_actions, 0);
+    assert!(players[0]
+        .granted_actions
+        .iter()
+        .any(|action| action.kind == "sow" && action.source_card == "C151"));
+}
+
+#[test]
+fn c151_granted_sow_action_is_spent_by_the_free_sow_and_decrements_the_earned_count() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::FreeAction;
+    use crate::model::{Config, Crop, Game, Plant};
+
+    let set = card_set_for_game(4, true);
+    assert!(set.definition("C151").is_some());
+    let mut game = Game::with_cards(
+        Config {
+            players: 4,
+            seed: 151,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    game.public.players[0].played_cards.push("C151".into());
+    game.public.players[0].farm[1].tile = crate::model::Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    game.public.players[0].supply.set(Good::Grain, 1);
+    game.public.players[0].granted_sow_actions = 1;
+    game.public.players[0]
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".into(),
+            source_card: "C151".into(),
+        });
+    game.apply_free(
+        0,
+        FreeAction::Sow {
+            plantings: vec![Plant {
+                cell: 1,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        },
+    )
+    .unwrap();
+    assert_eq!(game.public.players[0].granted_sow_actions, 0);
+    assert!(game.public.players[0].granted_actions.is_empty());
+    assert!(matches!(
+        game.public.players[0].farm[1].tile,
+        crate::model::Tile::Field {
+            crop: Some(Crop::Grain),
+            ..
+        }
+    ));
 }
 
 #[test]

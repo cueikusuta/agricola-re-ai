@@ -2927,6 +2927,13 @@ const stables=pairs("arrStables").map(([cell,animal])=>[Number(cell),animalId(an
 function openFree(){
 openEditor("任意の操作","ワーカーを使わない操作です。","free",null);
 const fh=state.free_action_hints;if(fh){const p=document.createElement("p");p.className="minor";const crops=fh.convertible_crops.filter(x=>x[1]>0).map(x=>goods[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));const cook=fh.cookable_animals.map(x=>animals[x[0]]+"×"+x[1]+"→食料"+(x[1]*x[2]));p.textContent="通常のフリーアクションで変換可能: "+(crops.concat(cook).join("、")||"なし")+"（工房加工は収穫時の給餌で指定します）";$("fields").append(p);}
+if(fh?.granted_sow){
+ const p=document.createElement("p");p.className="minor";p.textContent="C151 種まきの指導者：付与された種まきアクションがあります。";$("fields").append(p);
+ plantFields();
+ const b=document.createElement("button");b.type="button";b.id="grantedSowSubmit";b.textContent="付与された種まきを実行";
+ b.onclick=async()=>{try{const plantings=parsePlant();if(!plantings.length)throw Error("種まきする畑を指定してください。");if(await request("/api/free",{action:{Sow:{plantings}}}))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+ $("fields").append(b);
+}
 // Only legal server choices; amounts and species come from the played card.
 const animalSite=location=>{
  if(location==="Pet")return "家";
