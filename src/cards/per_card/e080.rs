@@ -257,6 +257,144 @@ mod tests {
         check(&game, stone + 3, None);
     }
 
+    /// Review follow-up (P1): besides the full three-slot sow, the normal
+    /// play path has to show the stone card field sowing partial amounts
+    /// (1 and 2 of the 3 slots), reject grain and vegetable plantings
+    /// through the real action validation with the state unchanged, and
+    /// survive a save/load round-trip with the full public state (the
+    /// card fields included) compared.
+    #[test]
+    fn e080_normal_play_partial_sow_rejects_grain_and_roundtrips_save() {
+        use crate::engine::{Action, Detail, card_field_sow_cell, Plant};
+        use crate::model::{Config, Crop, Game, Space};
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let dealt = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(pool.by_ref().take(7 - dealt).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 80,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let plain = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].card_fields[0].spec.card_id, CARD);
+        for space in [Space::Forest, Space::DayLaborer, Space::Fishing] {
+            game.apply(plain(space)).unwrap();
+        }
+        let routine = [
+            Space::DayLaborer,
+            Space::Forest,
+            Space::Fishing,
+            Space::ClayPit,
+        ];
+        for _ in 2..9 {
+            for space in routine {
+                game.apply(plain(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 9);
+        game.apply(plain(Space::WesternQuarry)).unwrap();
+        game.apply(plain(Space::Forest)).unwrap();
+        let stone = game.public.players[0].supply.stone;
+        assert!(stone >= 3);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+
+        // Partial sow through the normal action path: one slot, then a
+        // second one, paying 1 stone per slot and placing 2 each.
+        let sow_one = |cell| Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant::stone(cell).expect("stone planting")],
+                bake: 0,
+            },
+        };
+        game.apply(sow_one(card_field_sow_cell(0, 0))).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone - 1);
+        assert_eq!(
+            owner.card_fields[0]
+                .slots
+                .iter()
+                .map(|slot| slot.map(|planting| planting.remaining))
+                .collect::<Vec<_>>(),
+            vec![Some(2), None, None]
+        );
+        game.apply(sow_one(card_field_sow_cell(0, 1))).unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone - 2);
+        assert_eq!(
+            owner.card_fields[0]
+                .slots
+                .iter()
+                .map(|slot| slot.map(|planting| planting.remaining))
+                .collect::<Vec<_>>(),
+            vec![Some(2), Some(2), None]
+        );
+
+        // Grain and vegetable plantings on the stone-only card field are
+        // rejected by the normal action validation, leaving the state
+        // (supply and card-field slots) unchanged.
+        for crop in [Crop::Grain, Crop::Vegetable] {
+            let illegal = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: card_field_sow_cell(0, 2),
+                        crop,
+                        extra: false,
+                    }],
+                    bake: 0,
+                },
+            };
+            assert!(
+                game.apply(illegal).is_err(),
+                "{crop:?} on the stone card field must be rejected"
+            );
+        }
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone - 2);
+        assert_eq!(
+            owner.card_fields[0]
+                .slots
+                .iter()
+                .map(|slot| slot.map(|planting| planting.remaining))
+                .collect::<Vec<_>>(),
+            vec![Some(2), Some(2), None]
+        );
+
+        // Save/load round-trip: the full public state, the card fields
+        // included, must survive the JSON round-trip.
+        let saved = game.save_json().expect("save_json");
+        let loaded = Game::load_json(&saved).expect("load_json");
+        assert_eq!(loaded.public, game.public);
+    }
+
     // ---------------- play registration ----------------
 
     #[test]
