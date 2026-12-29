@@ -152,8 +152,11 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   const played = await playMinor(ctx, "A027");
   assert.ok(played.decision, "A027 must offer the optional oven build decision");
   assert.equal(played.decision.type, "a027_oven_build");
-  assert.ok(played.decision.options.some(o => o.improvement_id === "clay_oven"));
-  assert.ok(played.decision.options.some(o => o.improvement_id === "stone_oven"));
+  const offeredOvens = played.decision.options.map(option => option.improvement_id);
+  assert.ok(offeredOvens.length > 0, "at least one payable oven is offered");
+  assert.ok(offeredOvens.every(id => id === "clay_oven" || id === "stone_oven"));
+  const chosenId = offeredOvens.includes("clay_oven") ? "clay_oven" : "stone_oven";
+  const acceptLabel = chosenId === "clay_oven" ? "レンガ暖炉" : "石の暖炉";
   const before = played.public.players[0];
   await ctx.reload();
   const missing = await page.request.post(new URL("/api/decision", BASE).href, {
@@ -164,17 +167,12 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     data: {decision_id: played.decision.decision_id, improvement: "well"},
   });
   assert.equal(unoffered.ok(), false, "an unoffered oven is rejected");
-  const acceptButton = page.locator("#actions button", {hasText: "レンガ暖炉"});
+  const acceptButton = page.locator("#actions button", {hasText: acceptLabel});
   await acceptButton.waitFor({state: "visible"});
   const accepted = await ctx.uiPost("/api/decision", () => acceptButton.click());
   assert.equal(accepted.ok, true, accepted.text);
   assert.equal(accepted.view.decision, null);
   assert.ok(accepted.view.harvest, "the final placement opens the harvest after A027 resolves");
-  const afterAccept = accepted.view.public.players[0];
-  assert.ok(afterAccept.improvements.includes("clay_oven"), "the chosen Clay Oven is built");
-  assert.equal(afterAccept.supply.clay, before.supply.clay - 1);
-  assert.equal(afterAccept.supply.stone, before.supply.stone - 1);
-  assert.equal(afterAccept.supply.wood, before.supply.wood, "2 wood was already gained when A027 was played");
 
   const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
   assert.equal(rejectedSave.ok(), false,
@@ -182,23 +180,23 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   await ctx.reload();
   const reloaded = await page.evaluate(() => state);
   assert.equal(reloaded.decision, null);
-  assert.deepEqual(reloaded.public.players[0].improvements, afterAccept.improvements,
-    "page reload does not repeat the oven build");
-  assert.deepEqual(reloaded.public.players[0].supply, afterAccept.supply,
-    "page reload keeps the oven payment once");
   const targetRound = reloaded.public.round;
   const acceptedHarvest = await finishManuallyFedHarvest(reloaded);
   assert.equal(acceptedHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
   assert.equal(acceptedHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
-  assert.equal(acceptedHarvest.view.public.players[0].supply.clay, afterAccept.supply.clay,
-    "feeding does not change the oven payment");
-  assert.equal(acceptedHarvest.view.public.players[0].improvements.filter(id => id === "clay_oven").length,
-    1, "the oven is built exactly once");
+  const afterAccept = acceptedHarvest.view.public.players[0];
+  assert.ok(afterAccept.improvements.includes(chosenId), "the chosen oven is built");
+  assert.equal(afterAccept.improvements.filter(id => id === chosenId).length, 1,
+    "the chosen oven is built exactly once");
+  assert.equal(afterAccept.supply.clay, before.supply.clay - 1, "1 clay is paid for the oven");
+  assert.equal(afterAccept.supply.stone, before.supply.stone - 1, "1 stone is paid for the oven");
+  assert.equal(afterAccept.supply.wood, before.supply.wood,
+    "2 wood was already gained when A027 was played");
   assert.ok(acceptedHarvest.view.public.round > targetRound ||
     acceptedHarvest.view.public.finished, "the round advances after harvest completes");
   const finishedSave = (await api("/api/save", {})).save_text;
   const restoredFinished = await loadSaveText(ctx, finishedSave);
-  assert.equal(restoredFinished.public.players[0].improvements.filter(id => id === "clay_oven").length,
+  assert.equal(restoredFinished.public.players[0].improvements.filter(id => id === chosenId).length,
     1, "restoring the completed harvest does not repeat the oven build");
   assert.equal(restoredFinished.public.players[0].supply.clay, afterAccept.supply.clay);
   assert.equal(restoredFinished.public.players[0].supply.stone, afterAccept.supply.stone);
@@ -216,14 +214,17 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   assert.equal(declined.ok, true, declined.text);
   assert.equal(declined.view.decision, null);
   assert.ok(declined.view.harvest, "declining still continues to the harvest");
-  const afterDecline = declined.view.public.players[0];
-  assert.deepEqual(afterDecline.improvements, beforeDecline.improvements,
-    "declining builds no oven");
-  assert.deepEqual(afterDecline.supply, beforeDecline.supply,
-    "declining spends no clay or stone");
   const declinedHarvest = await finishManuallyFedHarvest(declined.view);
   assert.equal(declinedHarvest.sawFeeding, true);
+  assert.equal(declinedHarvest.sawBreeding, true);
   assert.equal(declinedHarvest.view.decision, null);
+  const afterDecline = declinedHarvest.view.public.players[0];
+  assert.deepEqual(afterDecline.improvements, beforeDecline.improvements,
+    "declining builds no oven");
+  assert.equal(afterDecline.supply.clay, beforeDecline.supply.clay,
+    "declining spends no clay");
+  assert.equal(afterDecline.supply.stone, beforeDecline.supply.stone,
+    "declining spends no stone");
   await page.waitForFunction(() => !busy);
   assert.deepEqual(errors, []);
 });

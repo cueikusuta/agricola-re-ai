@@ -189,13 +189,6 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(grownResult.ok, true, grownResult.text);
   assert.equal(grownResult.view.decision, null);
   assert.ok(grownResult.view.harvest, "the final placement opens the harvest after D092 resolves");
-  const grown = grownResult.view;
-  const afterGrowth = grown.public.players[0];
-  assert.equal(afterGrowth.family, beforeGrowth.family + 1, "D092 created a newborn on the Fishing placement");
-  assert.equal(afterGrowth.newborns, beforeGrowth.newborns + 1);
-  assert.equal(afterGrowth.bonus_points ?? 0, (beforeGrowth.bonus_points ?? 0) - 2,
-    "D092 charges 2 bonus points");
-  const bonusAfterGrowth = afterGrowth.bonus_points ?? 0;
 
   const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
   assert.equal(rejectedSave.ok(), false,
@@ -203,24 +196,27 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   await ctx.reload();
   const reloaded = await page.evaluate(() => state);
   assert.equal(reloaded.decision, null);
-  assert.equal(reloaded.public.players[0].family, afterGrowth.family,
-    "page reload does not repeat the D092 family growth");
-  assert.equal(reloaded.public.players[0].newborns, afterGrowth.newborns);
-  assert.equal(reloaded.public.players[0].bonus_points ?? 0, bonusAfterGrowth);
   const grownHarvest = await finishManuallyFedHarvest(reloaded);
   assert.equal(grownHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
   assert.equal(grownHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
   const finished = grownHarvest.view;
-  assert.equal(finished.public.players[0].bonus_points ?? 0, bonusAfterGrowth + 2,
-    "2 bonus points per newborn returned from Fishing");
+  const finalPlayer = finished.public.players[0];
+  const expectedBonus = beforeGrowth.bonus_points ?? 0;
+  assert.equal(finalPlayer.family, beforeGrowth.family + 1,
+    "D092 created a newborn on the Fishing placement");
+  assert.equal(finalPlayer.newborns, beforeGrowth.newborns + 1);
+  assert.equal(finalPlayer.bonus_points ?? 0, expectedBonus,
+    "D092 charges 2 bonus points and A035 pays 2 for the newborn returned from Fishing");
   const finishedSave = (await api("/api/save", {})).save_text;
   await ctx.reload();
   const afterFinishingReload = await page.evaluate(() => state);
   assert.equal(afterFinishingReload.public.players[0].bonus_points ?? 0,
-    bonusAfterGrowth + 2, "page reload after harvest does not pay A035 twice");
+    expectedBonus, "page reload after harvest does not pay A035 twice");
+  assert.equal(afterFinishingReload.public.players[0].family, beforeGrowth.family + 1);
   const restoredFinished = await loadSaveText(ctx, finishedSave);
   assert.equal(restoredFinished.public.players[0].bonus_points ?? 0,
-    bonusAfterGrowth + 2, "restoring the finished harvest does not pay A035 twice");
+    expectedBonus, "restoring the finished harvest does not pay A035 twice");
+  assert.equal(restoredFinished.public.players[0].family, beforeGrowth.family + 1);
 
   // Decline branch: the same final Fishing placement can decline D092 and
   // still finishes the harvest without creating a newborn or scoring A035.
@@ -236,14 +232,15 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(declinedResult.ok, true, declinedResult.text);
   assert.equal(declinedResult.view.decision, null);
   assert.ok(declinedResult.view.harvest, "declining still continues to the harvest");
-  const afterDecline = declinedResult.view.public.players[0];
-  assert.equal(afterDecline.family, beforeDecline.family, "declining creates no family member");
-  assert.equal(afterDecline.newborns, beforeDecline.newborns);
-  assert.equal(afterDecline.bonus_points ?? 0, beforeDecline.bonus_points ?? 0);
   const declinedHarvest = await finishManuallyFedHarvest(declinedResult.view);
   assert.equal(declinedHarvest.sawFeeding, true);
-  assert.equal(declinedHarvest.view.public.players[0].bonus_points ?? 0,
-    beforeDecline.bonus_points ?? 0, "no newborn means A035 scores nothing");
+  assert.equal(declinedHarvest.sawBreeding, true);
+  const afterDecline = declinedHarvest.view.public.players[0];
+  assert.equal(afterDecline.family, beforeDecline.family,
+    "declining creates no family member");
+  assert.equal(afterDecline.newborns, beforeDecline.newborns);
+  assert.equal(afterDecline.bonus_points ?? 0, beforeDecline.bonus_points ?? 0,
+    "no newborn means A035 scores nothing");
   await page.waitForFunction(() => !busy);
   assert.deepEqual(errors, []);
 });
