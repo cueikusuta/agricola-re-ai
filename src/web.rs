@@ -3582,7 +3582,10 @@ impl Session {
         };
         check_construction_id(input, *id)?;
         if input.get("cancel").and_then(Value::as_bool) == Some(true) {
-            if game.pending().is_some_and(|p| p.a159_joiner_offer().is_some()) {
+            if game
+                .pending()
+                .is_some_and(|p| p.a159_joiner_offer().is_some())
+            {
                 return Err("相手の手を取り消せません。辞退を選んでください。".into());
             }
             if game.pending().is_some_and(|p| {
