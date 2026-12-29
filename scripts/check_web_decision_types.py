@@ -37,7 +37,6 @@ UNHANDLED_ALLOWLIST = {
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "a092_adopt_newborn": "existing custom pending without a Web view",
-    "a159_joiner_of_the_sea": "existing custom pending without a Web view",
     "after_improvement_pay_printed_cost_building_resource": "existing custom pending without a Web view",
     "after_improvement_printed_cost_gain": "existing custom pending without a Web view",
     "after_worker_optional_take_building_resource": "existing custom pending without a Web view",
