@@ -26,6 +26,12 @@ test("E082: Profiteering exchanges 1 building resource for another after Day Lab
   await ctx.openSpace("day_laborer");
   const worked = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(worked.ok, true, worked.text);
-  assert.ok(worked.view.decision, "the optional exchange choice is presented");
+  assert.equal(worked.view.decision?.type, "e082_exchange");
+  const before = worked.view.public.players[0].supply;
+  const exchanged = await ctx.uiPost("/api/decision", () => page.locator("#e082Option_0").click());
+  assert.equal(exchanged.ok, true, exchanged.text);
+  const after = exchanged.view.public.players[0].supply;
+  assert.equal(after.wood, before.wood - 1);
+  assert.equal(after.clay, before.clay + 1);
   assert.deepEqual(errors, []);
 });

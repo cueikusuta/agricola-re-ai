@@ -19,5 +19,10 @@ test("E163: Patroness offers a building resource choice after playing a later oc
   await reload();
   const played = await playOccupation(api, page, ctx, "E2E_SETUP_E163");
   assert.equal(played.decision?.type, "choose_gain");
+  const before = played.public.players[0].supply;
+  const chosen = await ctx.uiPost("/api/decision", () => page.locator("#chooseGainOption_1").click());
+  assert.equal(chosen.ok, true, chosen.text);
+  const after = chosen.view.public.players[0].supply;
+  assert.equal(after.clay, before.clay + 1);
   assert.deepEqual(errors, []);
 });

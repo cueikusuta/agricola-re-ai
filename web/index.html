@@ -2430,11 +2430,11 @@ case "lessons":case "extra_lessons":{
  if((player?.played_cards??[]).includes("E060")){
   const fee=occupationFeeFor(space,player);
   if(fee>0){
-   const values=[["","食料で支払う"]];
+   const values=[["food","食料で支払う"]];
    for(const g of ["wood","clay","reed","stone"]) if((player.supply?.[g]??0)>0) values.push([g,(goods[g]||g)+"1で食料"+Math.min(2,fee)+"を代用"]);
-   if(values.length>1) select("職業コストの支払い（軍手）","occupationTender",values,"");
+   select("職業コストの支払い（軍手）","occupationTender",values,"food");
   }else{
-   const tender=select("職業コスト","occupationTender",[["","なし（無料）"]],"");
+   const tender=select("職業コスト","occupationTender",[["food","なし（無料）"]],"food");
    tender.disabled=true;
   }
  }
@@ -2574,9 +2574,13 @@ function workDetailWithPayments(space){
  const detail=constructionDetail(space,work);
  if(space==="lessons"||space==="extra_lessons"){
   const tender=$("occupationTender");
-  if(tender&&!tender.disabled&&tender.value){
-   const fee=occupationFeeFor(space,state.public.players[0]),amount=Math.min(2,fee);
-   if(amount>0)return {WithCostSubstitution:{detail,plan:{substitutions:[{material_from:"food",material_to:tender.value,amount}]}}};
+  if(tender&&!tender.disabled){
+   const fee=occupationFeeFor(space,state.public.players[0]);
+   if(fee>0){
+    if(tender.value==="food")return {WithCostSubstitution:{detail,plan:{substitutions:[]}}};
+    const amount=Math.min(2,fee);
+    return {WithCostSubstitution:{detail,plan:{substitutions:[{material_from:"food",material_to:tender.value,amount}]}}};
+   }
   }
  }
  if(swagmanSelected())return {WithConstructionPayment:{detail,payment:"SwagmanBuild"}};

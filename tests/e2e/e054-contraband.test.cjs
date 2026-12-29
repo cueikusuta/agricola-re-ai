@@ -29,5 +29,11 @@ test("E054: Contraband offers paying 1 printed-cost building resource for 3 food
   const second = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(second.ok, true, second.text);
   assert.equal(second.view.decision?.type, "spend_resource");
+  const woodBefore = second.view.public.players[0].supply.wood;
+  const foodBefore = second.view.public.players[0].supply.food;
+  const paid = await ctx.uiPost("/api/decision", () => page.locator("#spendResourceOption_0").click());
+  assert.equal(paid.ok, true, paid.text);
+  assert.equal(paid.view.public.players[0].supply.wood, woodBefore - 1);
+  assert.equal(paid.view.public.players[0].supply.food, foodBefore + 3);
   assert.deepEqual(errors, []);
 });
