@@ -327,7 +327,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
-        self.assertIn("--base-advanced-policy soft", text)
+        self.assertIn("--base-advanced-policy retry", text)
         self.assertIn("types: [opened, synchronize, reopened]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
         self.assertIn(': > "$RUNNER_TEMP/ledger-pr-body.md"', text)
@@ -369,7 +369,7 @@ class WorkflowContractTests(unittest.TestCase):
             with self.subTest(**kwargs):
                 self._check(**kwargs, expect_error=True)
 
-    def test_base_advanced_soft_skips_evaluation_but_keeps_fail_policy(self):
+    def test_base_advanced_retry_uses_latest_base_and_fails_on_limit(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             base = Path(temp_dir)
             scope = base / "scope.json"
@@ -380,18 +380,38 @@ class WorkflowContractTests(unittest.TestCase):
                 "--base-sha", BASE, "--head-sha", HEAD,
                 "--summary", str(summary),
                 "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+                "--base-advanced-policy", "retry",
+            ]
+            states = [
+                ("main", "c" * 40, "behind", 1),
+                ("main", "c" * 40, "behind", 1),
             ]
             with mock.patch.object(
-                module, "check_up_to_date", return_value=(True, "c" * 40)
-            ), mock.patch.object(module, "load_scope", side_effect=AssertionError("must skip")):
-                soft = module.main(argv + ["--base-advanced-policy", "soft"])
-            self.assertEqual(soft, 0)
-            self.assertIn("base advanced", summary.read_text(encoding="utf-8"))
+                module, "fetch_pr_base_state", side_effect=states
+            ), mock.patch.object(
+                module, "create_synthetic_merge_head", return_value="d" * 40
+            ), mock.patch.object(
+                module, "evaluate", return_value=(0, _scope(base_sha="c" * 40, head_sha=HEAD))
+            ) as evaluate:
+                code = module.main(argv)
+            self.assertEqual(code, 0)
+            evaluate.assert_called_once()
+            self.assertEqual(evaluate.call_args.args[0]["base_sha"], "c" * 40)
+            sequence = [
+                ("main", "c" * 40, "ahead", 0),
+                ("main", "d" * 40, "ahead", 0),
+                ("main", "d" * 40, "ahead", 0),
+                ("main", "c" * 40, "ahead", 0),
+            ] * 2
             with mock.patch.object(
-                module, "check_up_to_date", return_value=(True, "c" * 40)
-            ), mock.patch.object(module, "load_scope", side_effect=AssertionError("must skip")):
-                fail = module.main(argv)
-            self.assertEqual(fail, 2)
+                module, "fetch_pr_base_state", side_effect=sequence
+            ), mock.patch.object(
+                module, "create_synthetic_merge_head", return_value="e" * 40
+            ), mock.patch.object(
+                module, "evaluate", return_value=(0, _scope(base_sha="c" * 40, head_sha=HEAD))
+            ):
+                code = module.main(argv)
+            self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

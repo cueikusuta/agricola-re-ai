@@ -209,6 +209,133 @@ def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> tuple[
     return False, current_base
 
 
+def fetch_pr_base_state(
+    repo: str, pr: int, head_sha: str
+) -> tuple[str, str, str, int]:
+    pr_data = json.loads(
+        subprocess.check_output(
+            ["gh", "api", f"repos/{repo}/pulls/{pr}"],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    )
+    pr_head = ((pr_data.get("head") or {}).get("sha")) or ""
+    base_ref = ((pr_data.get("base") or {}).get("ref")) or ""
+    if pr_head != head_sha:
+        raise GateError(
+            f"PR head changed since the check snapshot ({pr_head or 'missing'} != {head_sha})"
+        )
+    if not base_ref:
+        raise GateError("PR metadata has no base ref")
+    ref_data = json.loads(
+        subprocess.check_output(
+            [
+                "gh", "api",
+                f"repos/{repo}/git/ref/heads/{base_ref}",
+                "--jq", "{sha:.object.sha}",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    )
+    current_base = (ref_data or {}).get("sha") or ""
+    compare = json.loads(
+        subprocess.check_output(
+            [
+                "gh", "api",
+                f"repos/{repo}/compare/{current_base}...{head_sha}",
+                "--jq", "{status:.status,behind_by:.behind_by}",
+            ],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    )
+    return (
+        base_ref,
+        current_base,
+        str(compare.get("status") or ""),
+        int(compare.get("behind_by") or 0),
+    )
+
+
+def create_synthetic_merge_head(base_sha: str, head_sha: str) -> str:
+    _ensure_commit(base_sha)
+    _ensure_commit(head_sha)
+    merged = subprocess.run(
+        ["git", "merge-tree", "--write-tree", "--no-messages", base_sha, head_sha],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if merged.returncode != 0:
+        raise GateError(
+            "base and head cannot be merged cleanly for re-evaluation: "
+            f"{merged.stderr.strip()[:300]}"
+        )
+    tree = merged.stdout.strip().splitlines()[0].strip() if merged.stdout.strip() else ""
+    if not re.fullmatch(r"[0-9a-f]{40}", tree):
+        raise GateError("merge-tree did not return a valid tree sha")
+    content = (
+        f"tree {tree}\n"
+        f"parent {head_sha}\n"
+        f"parent {base_sha}\n"
+        "author Capy Gate <gate@example.invalid> 0 +0000\n"
+        "committer Capy Gate <gate@example.invalid> 0 +0000\n"
+        "\n"
+        "synthetic gate evaluation merge\n"
+    )
+    written = subprocess.run(
+        ["git", "hash-object", "-w", "-t", "commit", "--stdin"],
+        cwd=ROOT,
+        input=content,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if written.returncode != 0:
+        raise GateError(
+            f"cannot write temporary merge commit: {written.stderr.strip()[:300]}"
+        )
+    merge_sha = written.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", merge_sha):
+        raise GateError("hash-object did not return a valid commit sha")
+    return merge_sha
+
+
+def evaluate_with_retry(scope: dict, args: argparse.Namespace, max_retries: int = 3) -> tuple[int, dict]:
+    head_sha = args.head_sha or ""
+    base_sha = args.base_sha or ""
+    for _ in range(max_retries + 1):
+        _, current_base, status, behind_by = fetch_pr_base_state(
+            args.repo, args.pr, head_sha
+        )
+        eval_scope = dict(scope)
+        if (
+            current_base != base_sha
+            or status not in ("ahead", "identical")
+            or behind_by != 0
+        ):
+            base_sha = current_base
+            args.evaluate_head_sha = create_synthetic_merge_head(base_sha, head_sha)
+        else:
+            args.evaluate_head_sha = None
+        eval_scope["base_sha"] = base_sha
+        eval_scope["head_sha"] = head_sha
+        rc, verdict = evaluate(eval_scope, args)
+        _, latest_base, _, _ = fetch_pr_base_state(args.repo, args.pr, head_sha)
+        if latest_base == base_sha:
+            return rc, verdict
+    raise GateError(
+        f"base branch kept advancing after {max_retries} retries; failing closed"
+    )
+
+
 def validate_override_text(body: str, head_sha: str, base_sha: str) -> bool:
     lines = body.splitlines()
     if not lines or not lines[0].startswith(OVERRIDE_SIGNATURE_PREFIX):
@@ -320,9 +447,10 @@ def evaluate(scope: dict, args: argparse.Namespace) -> tuple[int, dict]:
     }
     rc = 0
     use_head_worktree = bool(getattr(args, "evaluate_head_worktree", False))
+    evaluate_head_sha = getattr(args, "evaluate_head_sha", None) or head_sha
     with contextlib.ExitStack() as stack:
         head_dir = (
-            stack.enter_context(_tree_at(head_sha))
+            stack.enter_context(_tree_at(evaluate_head_sha))
             if use_head_worktree
             else ROOT
         )
@@ -371,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-up-to-date", action="store_true")
     parser.add_argument(
         "--base-advanced-policy",
-        choices=("fail", "soft"),
+        choices=("fail", "retry"),
         default="fail",
     )
     parser.add_argument("--summary", type=Path)
@@ -404,22 +532,20 @@ def main(argv: list[str] | None = None) -> int:
                 raise GateError(
                     "--require-up-to-date needs --repo, --pr, --base-sha, and --head-sha"
                 )
-            base_advanced, base_advanced_sha = check_up_to_date(
-                args.repo, args.pr, args.base_sha, args.head_sha
-            )
-            if base_advanced and args.base_advanced_policy == "fail":
-                raise GateError(
-                    f"base branch advanced ({args.base_sha} -> {base_advanced_sha or 'unknown'}); "
-                    "update the branch and re-run before merging"
+            if args.base_advanced_policy == "retry":
+                scope = load_scope(args)
+                rc, verdict = evaluate_with_retry(scope, args)
+            else:
+                base_advanced, base_advanced_sha = check_up_to_date(
+                    args.repo, args.pr, args.base_sha, args.head_sha
                 )
-        if base_advanced and args.base_advanced_policy == "soft":
-            rc = 0
-            verdict = {
-                "cards": [],
-                "shared_paths": [],
-                "base_sha": args.base_sha,
-                "head_sha": args.head_sha,
-            }
+                if base_advanced:
+                    raise GateError(
+                        f"base branch advanced ({args.base_sha} -> {base_advanced_sha or 'unknown'}); "
+                        "update the branch and re-run before merging"
+                    )
+                scope = load_scope(args)
+                rc, verdict = evaluate(scope, args)
         else:
             scope = load_scope(args)
             rc, verdict = evaluate(scope, args)
@@ -474,12 +600,6 @@ def main(argv: list[str] | None = None) -> int:
         f"result rc: {marker_rc}",
         f"override: {override_status}",
     ]
-    if base_advanced and args.base_advanced_policy == "soft":
-        summary_lines.append(
-            "base advanced: "
-            f"{args.base_sha} -> {base_advanced_sha or 'unknown'}; "
-            "gate deferred to branch protection strict (update branch to re-evaluate)"
-        )
     if error:
         summary_lines.append(f"error: {error}")
     if verdict.get("scoped_rc") is not None:

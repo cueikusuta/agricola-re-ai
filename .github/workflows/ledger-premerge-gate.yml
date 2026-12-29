@@ -90,7 +90,7 @@ jobs:
             --head-sha "$HEAD_SHA" \
             --evaluate-head-worktree \
             --require-up-to-date \
-            --base-advanced-policy soft \
+            --base-advanced-policy retry \
             --repo "$GITHUB_REPOSITORY" \
             --pr "$PR_NUMBER" \
             --summary "$GITHUB_STEP_SUMMARY"
