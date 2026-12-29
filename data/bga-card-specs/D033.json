@@ -127,6 +127,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-16",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "木材3・石材1を払い、木の家に住む間に出す。石の家で終えた場合、直交隣接する未使用区画につき2点。未使用による通常の減点は残る。"
   }
 }

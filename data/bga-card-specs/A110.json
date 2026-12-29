@@ -109,6 +109,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Whenever you build a clay room or renovate your clay house to a stone house, gain 3 food."
   }
 }

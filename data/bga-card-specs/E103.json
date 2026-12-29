@@ -124,6 +124,8 @@
     "checked_by": "Lane-C Batch C2-8 primary source check",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Core semantics confirmed against BGA wiki (?p=2650) and Compendium v4.1: pile 1 clay, 1 wood, 1 grain (bottom to top) on play; whenever owner gains a good matching the top item, owner may move that top item to supply (without self-triggering) and gain 1 wild boar. Kept needs_resolution fail-closed due to V01/V07 vocabulary/engine blockers and harvest/simultaneous-gain edge cases documented in docs/rule-decisions.md."
   }
 }

@@ -110,6 +110,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-23",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Printed points: 0. Ban: strong. Own-word summary of the third-party wiki effect: at the start of scoring the owner may place any amount of food onto empty fields of their farm, and each field ending up with exactly 1/4/7 food scores 1/2/3 bonus points. Classification (docs/all-cards-classification-final.md, PR #377 source): stage outside, single site: end-of-game scoring / food placement decision (already gated by PR #356 G3), DEF. Sources: BGA wiki JA page and English list row, cross-checked; not official Lookout verification."
   }
 }

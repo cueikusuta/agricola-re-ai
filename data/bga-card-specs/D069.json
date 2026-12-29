@@ -133,6 +133,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/D069.rs` が `OnPlayPlaceOnRoundSpaces` Offsets[4,7] と `RoundSpaceAction::BuyPayload { food_cost: 1 }` を宣言する。`src/engine/work.rs::execute_round_space_delivery` がラウンド開始時に任意購入を提示し、確定（`Some(Detail::None)`）なら食料1を支払って予約野菜1を付与、辞退なら予約を消費して付与しない。registry の未配線除外を解除し配布プールに復帰。テスト: D069 単体テストと `src/engine/future_round_reservation_tests.rs` の購入・辞退テスト。解釈根拠: 台帳 card_text と Unofficial Compendium v4.1（食料1と野菜の同時獲得ではない）。"
   }
 }
