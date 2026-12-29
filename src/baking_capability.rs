@@ -359,13 +359,13 @@ pub(crate) fn has_owned_minor_baking_slot(
         .any(|slot| owns_baking_source(set, owner, BakingSource::Minor(slot)))
 }
 
-/// A real B130 Fencing-to-Grain-Utilization choice with a registered
-/// minor oven. It relocates the same worker, not a workerless bake grant.
+/// A B130 same-worker move offered after either pair member. GrainUtilization
+/// always offers Fencing; Fencing offers GrainUtilization only when a
+/// registered minor oven can bake there. It relocates the same worker.
 pub(crate) fn registered_b130_sibling_destination(
     game: &crate::model::Game,
     pending: &crate::pending::PendingDecision,
 ) -> Option<crate::model::Space> {
-    use crate::engine::Detail;
     use crate::model::Space;
     use crate::pending::{Continuation, PendingKind};
     let owner = game.public.players.get(pending.player)?;
@@ -385,22 +385,21 @@ pub(crate) fn registered_b130_sibling_destination(
     if *player != pending.player
         || source_card != "B130"
         || !pending.is_full_peasant_offer()
-        || !has_owned_minor_baking_slot(game.card_set.card_set(), owner)
     {
         return None;
     }
+    let minor_oven = has_owned_minor_baking_slot(game.card_set.card_set(), owner);
     match completion.action.space {
         Space::Fencing
             if payload["other_space"] == serde_json::json!(Space::GrainUtilization)
+                && minor_oven
                 && can_open_typed_bake_grant(game.card_set.card_set(), owner)
                 && owner.supply.grain > 0 =>
         {
             Some(Space::GrainUtilization)
         }
         Space::GrainUtilization
-            if payload["other_space"] == serde_json::json!(Space::Fencing)
-                && matches!(&completion.action.detail, Detail::BakeWithSources { baking }
-                if baking.iter().any(|allocation| matches!(allocation.source, BakingSource::Minor(_)))) =>
+            if payload["other_space"] == serde_json::json!(Space::Fencing) =>
         {
             Some(Space::Fencing)
         }

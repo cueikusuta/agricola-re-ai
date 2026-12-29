@@ -909,6 +909,7 @@ pub fn dispatch_start_round(
         improvement_market,
         delayed_well,
         round,
+        0,
         used_spaces,
         accumulations,
         event_budget,
@@ -929,6 +930,7 @@ pub fn dispatch_start_round_with_accumulations(
     improvement_market: &mut Vec<crate::model::Improvement>,
     delayed_well: &mut BTreeMap<u8, Vec<usize>>,
     round: u8,
+    start_player: usize,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
     event_budget: &mut u32,
@@ -946,8 +948,8 @@ pub fn dispatch_start_round_with_accumulations(
     }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
-    // Get actor (start player) ID before the loop to avoid borrow checker issues
-    let actor = all_players[0].id;
+    // Round-start owner checks (LastInTurnOrder) use the real start player.
+    let actor = start_player;
     let player_count = players.len();
     let trigger = boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {

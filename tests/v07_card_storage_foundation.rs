@@ -353,6 +353,7 @@ fn regression_f9_e056_last_in_turn_order_works_for_four_players() {
         &mut market,
         &mut delayed_well,
         2,
+        0,
         &used,
         &mut accumulations,
         &mut budget,
