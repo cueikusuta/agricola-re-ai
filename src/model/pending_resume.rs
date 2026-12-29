@@ -6114,6 +6114,41 @@ impl Game {
                 self.public = next_public;
                 Ok(())
             }
+            (
+                PendingKind::WorkPhaseEndOptionalAction {
+                    source_card,
+                    action,
+                },
+                PendingResolution::WorkPhaseEndOptionalAction { accepted },
+            ) => {
+                // E087 改築名人 (the shared work-phase-end optional-action
+                // vocabulary, Issue #2168 / #2171): declining the printed
+                // 「〜できる」 is a no-op; accepting executes the granted free
+                // action. Only the Renovate action is wired for execution so
+                // far (E087), paid through
+                // `RenovateCost::DiscountOneBuildingResource` (one building
+                // resource cheaper, material first then reed, saturating at
+                // zero — the canonical `renovation_payment` path).
+                if !accepted {
+                    return Ok(());
+                }
+                if !matches!(
+                    action,
+                    crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+                ) {
+                    return Err("work-phase-end free action is not wired for execution".into());
+                }
+                let choice = PendingResolution::Renovate { confirmed: true };
+                crate::engine::settle_renovation_decision_with_e123_stack(
+                    &mut self.public.players[pending.player],
+                    &self.card_set,
+                    crate::cards::RenovateCost::DiscountOneBuildingResource,
+                    None,
+                    &choice,
+                    &mut self.public.card_stacks,
+                )
+                .map_err(|e| format!("{source_card} work-phase-end renovation failed: {e}"))
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

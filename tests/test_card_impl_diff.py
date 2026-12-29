@@ -327,7 +327,14 @@ class ReportHonestyTests(unittest.TestCase):
                 # is wired by played-card id through src/cards/per_card/d130.rs
                 # and the work-phase-end dispatch rather than as a CardEffect.
                 "D130",
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
+                # E087 改築名人 (#2420): the spec records two after_work_phase
+                # renovate effects (rounds 7 and 9), while the implementation
+                # ships effects: vec![] and is wired by played-card id through
+                # src/cards/per_card/e087.rs and the work-phase-end offer in
+                # src/engine.rs rather than as a CardEffect.
+                "E087",
+                "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.

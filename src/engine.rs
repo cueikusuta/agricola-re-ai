@@ -2231,7 +2231,9 @@ impl Game {
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
         let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
+        let renovator = crate::cards::per_card_generated::e087::eligible_owner(self);
         if carpenter.is_none()
+            && renovator.is_none()
             && !four_player_offer
             && !archway_offer
             && crate::returning_home::curator_effects(self).is_empty()
@@ -2254,6 +2256,12 @@ impl Game {
             self.dispatch_work_phase_end()?;
             if let Some(owner) = carpenter {
                 if let Some(offer) = crate::cards::per_card_generated::d130::offer(self, owner) {
+                    self.pending = Some(offer.clone());
+                    return Ok(Some(Transition::Paused(Box::new(offer))));
+                }
+            }
+            if let Some(owner) = renovator {
+                if let Some(offer) = crate::cards::per_card_generated::e087::offer(self, owner) {
                     self.pending = Some(offer.clone());
                     return Ok(Some(Transition::Paused(Box::new(offer))));
                 }

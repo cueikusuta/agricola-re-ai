@@ -2042,6 +2042,57 @@ fn renovate_answer(input: &Value) -> Result<PendingResolution, String> {
     Ok(PendingResolution::Renovate { confirmed })
 }
 
+/// E087 改築名人: end-of-work-phase optional renovate offer
+/// (`PendingKind::WorkPhaseEndOptionalAction` carrying
+/// `FreeWorkPhaseEndAction::Renovate`). Quotes the discounted renovation
+/// (one building resource cheaper) so the Web editor can present the
+/// accept/decline choice. Mirrors `renovate_offer_view`; the payment itself
+/// is applied at resolution time through
+/// `RenovateCost::DiscountOneBuildingResource`.
+fn work_phase_end_renovate_view(
+    game: &Game,
+    pending: &PendingDecision,
+    source_card: &str,
+    id: u64,
+) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::WorkPhaseEndOptionalAction { action, .. } = &pending.kind else {
+        return None;
+    };
+    if !matches!(
+        action,
+        crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+    ) {
+        return None;
+    }
+    let player = &game.public.players[0];
+    let mut stacks = game.public.card_stacks.clone();
+    let (target, after) = crate::engine::renovation_payment_with_e123_stack(
+        player,
+        crate::cards::RenovateCost::DiscountOneBuildingResource,
+        None,
+        None,
+        Some(&mut stacks),
+    )?;
+    let payment: Vec<_> = crate::returning_home::ALL_GOODS
+        .into_iter()
+        .filter_map(|good| {
+            let amount = player.supply.get(good) - after.get(good);
+            (amount > 0).then(|| json!({"good": good, "amount": amount}))
+        })
+        .collect();
+    Some(json!({
+        "type": "work_phase_end_renovate",
+        "player": 0,
+        "decision_id": id,
+        "source_card": source_card,
+        "target_house": target,
+        "payment": payment,
+    }))
+}
+
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e167_dairy_offer() {
         return None;
@@ -4304,6 +4355,20 @@ impl Session {
                     )?;
                     continue;
                 }
+                if pending.player != 0
+                    && matches!(&pending.kind, PendingKind::WorkPhaseEndOptionalAction { .. })
+                {
+                    // E087 改築名人: the optional end-of-work-phase renovate
+                    // offer. The CPU takes the engine's deterministic decline
+                    // default (the printed 「〜できる」 permits doing nothing),
+                    // so a CPU owner never freezes the session behind the
+                    // offer.
+                    let choice = pending
+                        .headless_default_resolution()
+                        .ok_or("missing work-phase-end optional CPU default")?;
+                    self.game.resolve_pending_and_resume(choice)?;
+                    continue;
+                }
                 if let Some(answer) = e167_cpu_default(pending) {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
@@ -4874,6 +4939,10 @@ impl Session {
                     })
                 },
             _ if a073_sow(pending, 0) => a073_view(pending.id),
+                PendingKind::WorkPhaseEndOptionalAction { source_card, .. } => {
+                    work_phase_end_renovate_view(&self.game, pending, source_card, pending.id)
+                        .unwrap_or_else(|| json!({"type":"unsupported"}))
+                }
                 PendingKind::Renovate { .. } => renovate_offer_view(&self.game, pending, pending.id)
                     .unwrap_or_else(|| json!({"type":"unsupported"})),
                 _ if crate::returning_home::is_returning_home_decision(pending) =>
@@ -7843,6 +7912,26 @@ impl Session {
                     sites,
                     wood_sites,
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(
+            &pending.kind,
+            PendingKind::WorkPhaseEndOptionalAction { .. }
+        ) {
+            if pending.player != 0 {
+                return Err("not the human player's work-phase-end offer".into());
+            }
+            check_construction_id(input, pending.id)?;
+            let accepted = input
+                .get("e087_accept")
+                .and_then(Value::as_bool)
+                .ok_or("改築するか辞退するかを指定してください。")?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::WorkPhaseEndOptionalAction {
+                accepted,
+            })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
