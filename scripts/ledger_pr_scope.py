@@ -158,6 +158,27 @@ def _scope_marker(kind: str, cards: list[str], expected_head: str) -> str:
     return f"LEDGER_SYNC_SCOPE kind={kind} cards={card_text} head={expected_head} run={run_id} attempt={attempt}"
 
 
+def _base_identity_error(
+    base_ref: str,
+    base_sha: str,
+    expected_base_ref: str,
+    expected_base_sha: str,
+    when: str,
+    allow_stale_pr_base: bool,
+) -> str | None:
+    if base_ref != expected_base_ref:
+        return (
+            f"PR base mismatch {when} ({base_ref}@{base_sha} != "
+            f"{expected_base_ref}@{expected_base_sha})"
+        )
+    if not allow_stale_pr_base and base_sha != expected_base_sha:
+        return (
+            f"PR base mismatch {when} ({base_ref}@{base_sha} != "
+            f"{expected_base_ref}@{expected_base_sha})"
+        )
+    return None
+
+
 def resolve_github_pr_scope(
     repo: str,
     pr: int,
@@ -168,6 +189,7 @@ def resolve_github_pr_scope(
     github_output: Path | None,
     summary: Path | None,
     scope_json: Path | None = None,
+    allow_stale_pr_base: bool = False,
 ) -> int:
     def error(reason: str) -> int:
         print(f"::warning title=Ledger scope extraction error::{reason} (report-only, non-blocking)")
@@ -210,11 +232,16 @@ def resolve_github_pr_scope(
         base_ref_before = base_before.get("ref") or ""
         if head_before != expected_head:
             return error(f"PR head mismatch before fetching files ({head_before or 'missing'} != {expected_head})")
-        if base_sha_before != expected_base_sha or base_ref_before != expected_base_ref:
-            return error(
-                f"PR base mismatch before fetching files ({base_ref_before}@{base_sha_before} != "
-                f"{expected_base_ref}@{expected_base_sha})"
-            )
+        base_error = _base_identity_error(
+            base_ref_before,
+            base_sha_before,
+            expected_base_ref,
+            expected_base_sha,
+            "before fetching files",
+            allow_stale_pr_base,
+        )
+        if base_error:
+            return error(base_error)
         changed_files = before.get("changed_files")
         if not isinstance(changed_files, int) or changed_files < 0:
             return error("PR metadata has no changed_files count")
@@ -244,16 +271,23 @@ def resolve_github_pr_scope(
         base_ref_after = base_after.get("ref") or ""
         if head_after != expected_head:
             return error(f"PR head mismatch after fetching files ({head_after or 'missing'} != {expected_head})")
-        if base_sha_after != expected_base_sha or base_ref_after != expected_base_ref:
-            return error(
-                f"PR base mismatch after fetching files ({base_ref_after}@{base_sha_after} != "
-                f"{expected_base_ref}@{expected_base_sha})"
-            )
+        base_error = _base_identity_error(
+            base_ref_after,
+            base_sha_after,
+            expected_base_ref,
+            expected_base_sha,
+            "after fetching files",
+            allow_stale_pr_base,
+        )
+        if base_error:
+            return error(base_error)
         if (before.get("changed_files") != after.get("changed_files")):
             return error("PR changed_files count changed while fetching files")
         scope = classify_scope(body, files, ledger_ids=ledger_ids)
         scope["head_sha"] = expected_head
         scope["base_sha"] = expected_base_sha
+        if allow_stale_pr_base and base_sha_before != expected_base_sha:
+            scope["base_advanced_from"] = base_sha_before
         if scope["kind"] == "error":
             return error(scope.get("error", "scope classification error"))
     except Exception as exc:
@@ -293,6 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ledger-ids-file", type=Path, help="file with one changed ledger card id per line")
     parser.add_argument("--summary", type=Path, help="append a report-only summary here")
     parser.add_argument("--json", action="store_true", help="print structured scope JSON")
+    parser.add_argument(
+        "--allow-stale-pr-base",
+        action="store_true",
+        help="accept PR API base.sha lagging behind the live base ref tip",
+    )
     args = parser.parse_args(argv)
     if args.repo or args.pr or args.expected_head or args.expected_base_sha or args.expected_base_ref:
         if not (
@@ -316,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
             args.github_output,
             args.summary,
             args.scope_json,
+            allow_stale_pr_base=args.allow_stale_pr_base,
         )
     try:
         body = args.body_file.read_text(encoding="utf-8") if args.body_file else ""
