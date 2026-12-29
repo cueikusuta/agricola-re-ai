@@ -537,6 +537,27 @@ impl Game {
         )
     }
 
+    /// Follow-up actions and relocations of people already counted this round.
+    pub(crate) fn apply_post_work_card_effects(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous: &Player,
+        mode: PostWorkMode<'_>,
+        previous_accumulations: &std::collections::BTreeMap<Space, u32>,
+        previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+    ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        self.apply_post_work_card_effects_at_count(
+            player,
+            action,
+            previous,
+            mode,
+            previous_accumulations,
+            previous_animal_accumulations,
+            self.public.workers_placed[player],
+        )
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -554,7 +575,8 @@ impl Game {
     /// encounters a pause it cannot represent. When `allow_pause` is true
     /// (`apply_with_plans`), pauses are enabled and propagated to the engine
     /// for the full resume contract.
-    pub(crate) fn apply_post_work_card_effects(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_post_work_card_effects_at_count(
         &mut self,
         player: usize,
         action: &Action,
@@ -568,6 +590,7 @@ impl Game {
         // it without a per-action goods ledger.
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
+        placements_at_renovation: u8,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
@@ -1088,7 +1111,7 @@ impl Game {
             .iter()
             .copied()
             .find(|&i| !previous.improvements.contains(&i));
-        let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
+        let result = crate::card_events::dispatch_clay_construction_phases(
             &self.card_set,
             player,
             previous,
@@ -1105,7 +1128,9 @@ impl Game {
             &mut self.public.card_uses_game,
             &self.card_use_limits,
             &mut self.pending,
-            allow_pause, // post-work chain: allow ChooseTriggerOrder pause only when allow_pause=true
+            allow_pause,
+            None,
+            placements_at_renovation,
         )?;
         if let Transition::Paused(_) = result {
             return Ok((

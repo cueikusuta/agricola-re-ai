@@ -348,13 +348,14 @@ impl Game {
         if self.pending.is_some() {
             return Err("unresolved D151 action detail".into());
         }
-        let (transition, _) = self.apply_post_work_card_effects(
+        let (transition, _) = self.apply_post_work_card_effects_at_count(
             owner,
             &second,
             &before,
             crate::engine::PostWorkMode::Commit(false),
             &goods,
             &animals,
+            self.public.workers_placed[owner] + reserved + 1,
         )?;
         if !matches!(transition, crate::pending::Transition::Completed) {
             return Err("unresolved D151 follow-up choice".into());

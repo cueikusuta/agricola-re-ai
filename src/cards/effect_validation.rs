@@ -361,6 +361,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast {
                             amount, ..
                         } => *amount,
+                        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => 1,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
                         // B168: the printed per-stabled-pasture animal gain
                         // bounds the sanity check like the other per-unit

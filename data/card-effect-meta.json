@@ -352,6 +352,11 @@
       "tag": "after_renovation_gain_per_stabled_pasture"
     },
     {
+      "variant": "AfterRenovationGainPerWorkerPlaced",
+      "phase": "after",
+      "tag": "after_renovation_gain_per_worker_placed"
+    },
+    {
       "variant": "AfterRenovationInRounds",
       "phase": "after",
       "tag": "after_renovation_in_rounds"

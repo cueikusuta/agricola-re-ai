@@ -3746,13 +3746,14 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterWorker),
             )
         } else {
-            next.apply_post_work_card_effects(
+            next.apply_post_work_card_effects_at_count(
                 player,
                 &action,
                 &self.public.players[player],
                 PostWorkMode::Commit(offer_trigger_order),
                 &self.public.accumulations,
                 &self.public.animal_accumulations,
+                self.public.workers_placed[player] + 1,
             )?
         };
         let (card_transition, pause_step) =
@@ -4472,13 +4473,17 @@ impl Game {
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
         next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
+        let (card_transition, pause_step) = next.apply_post_work_card_effects_at_count(
             player,
             &completion.action,
             &pre_work_player,
             PostWorkMode::Commit(true),
             &pre_work_accum,
             &pre_work_animal_accum,
+            completion
+                .placement
+                .as_ref()
+                .map_or(next.public.workers_placed[player], |p| p.ordinal),
         )?;
         // Preserve the actual post-work claim before any new decision is stamped.
         crate::a144_milestone::settle(&mut next, &a144_before);
@@ -4823,7 +4828,7 @@ impl Game {
             }
             _ => None,
         };
-        let (transition, _) = next.apply_post_work_card_effects(
+        let (transition, _) = next.apply_post_work_card_effects_at_count(
             id,
             action,
             &self.public.players[id],
@@ -4834,6 +4839,7 @@ impl Game {
             },
             &self.public.accumulations,
             &self.public.animal_accumulations,
+            self.public.workers_placed[id] + 1,
         )?;
         // The discarded projection must expose the same milestone reward before feeding.
         crate::a144_milestone::settle(&mut next, &a144_before);
