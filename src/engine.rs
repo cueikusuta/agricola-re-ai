@@ -4153,6 +4153,8 @@ impl Game {
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending)
+                        || (pending.player == 0
+                            && crate::returning_home::is_returning_home_choice_offer(pending))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
                         || pending.c071_sow_options().is_some()

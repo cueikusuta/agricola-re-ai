@@ -3627,6 +3627,10 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             pending
                 .headless_default_resolution()
                 .ok_or("missing D132 decline")?
+        } else if crate::returning_home::is_returning_home_choice_offer(pending) {
+            pending
+                .headless_default_resolution()
+                .ok_or("missing CPU returning-home decline")?
         } else if let PendingKind::FinalHarvestBonus {
             ref card_id,
             maximum,
@@ -3686,6 +3690,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_ale_benches_offer(pending)
             || crate::returning_home::is_d102_return_stable_offer(pending)
             || crate::returning_home::is_d102_minor_child(pending)
+            || crate::returning_home::is_returning_home_choice_offer(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
