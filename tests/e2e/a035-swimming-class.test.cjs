@@ -87,7 +87,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   const afterGrowth = grown.public.players[0];
   assert.equal(afterGrowth.family, beforeGrowth.family + 1, "D092 created a newborn on the Fishing placement");
   assert.equal(afterGrowth.newborns, beforeGrowth.newborns + 1);
-  const bonusBeforeReturn = afterGrowth.bonus_points;
+  const bonusBeforeReturn = afterGrowth.bonus_points ?? 0;
 
   let current = grown;
   const round = current.public.round;
@@ -103,7 +103,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
     if (!action) break;
     current = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
-  assert.equal(current.public.players[0].bonus_points, bonusBeforeReturn + 2,
+  assert.equal(current.public.players[0].bonus_points ?? 0, bonusBeforeReturn + 2,
     "2 bonus points per newborn returned from Fishing");
   await page.waitForFunction(() => !busy);
   assert.deepEqual(errors, []);

@@ -1567,9 +1567,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_card_before_harvest(choice, space);
     }
-    if game.pending().is_some_and(|p| {
-        a027_oven_offer(p, p.id).is_some() || d092_growth_offer(p, p.id).is_some()
-    }) {
+    if game
+        .pending()
+        .is_some_and(|p| a027_oven_offer(p, p.id).is_some() || d092_growth_offer(p, p.id).is_some())
+    {
         return game.preview_resume_card_before_harvest(choice, space);
     }
     if space == Space::FarmExpansion && game.pending().is_some_and(a167_d074_order) {

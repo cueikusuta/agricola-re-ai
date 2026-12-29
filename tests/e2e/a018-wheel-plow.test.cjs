@@ -38,7 +38,7 @@ test("A018: first-person Farmland offers the optional extra 2-field plow", {
   assert.equal(acted.decision.source_card, "A018");
   assert.equal(acted.decision.amount, 2);
   const sites = acted.decision.valid_sites.slice(0, 2);
-  const fieldsBefore = acted.public.players[0].farm.filter(c => c.tile === "Field").length;
+  const fieldsBefore = acted.public.players[0].farm.filter(c => c.tile && c.tile.Field).length;
   await reload();
   const invalid = await page.request.post(new URL("/api/decision", BASE).href, {
     data: {decision_id: acted.decision.decision_id, cells: [999]},
@@ -52,7 +52,7 @@ test("A018: first-person Farmland offers the optional extra 2-field plow", {
   const decided = await ctx.uiPost("/api/decision", () => accept.click());
   assert.equal(decided.ok, true, decided.text);
   assert.equal(decided.view.decision, null);
-  const fieldsAfter = decided.view.public.players[0].farm.filter(c => c.tile === "Field").length;
+  const fieldsAfter = decided.view.public.players[0].farm.filter(c => c.tile && c.tile.Field).length;
   assert.equal(fieldsAfter, fieldsBefore + 2, "the chosen 2 extra fields are plowed");
   assert.ok(sites.length === 2);
 });

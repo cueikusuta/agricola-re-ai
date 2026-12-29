@@ -49,6 +49,6 @@ test("A034: Loppers offers the optional fence-exchange for 2 food and 1 point", 
   const after = resolved.view.public.players[0];
   assert.equal(after.supply.wood, before.supply.wood - 1, "1 wood is paid");
   assert.equal(after.supply.food, before.supply.food + 2, "2 food is gained");
-  assert.equal(after.bonus_points, before.bonus_points + 1, "1 bonus point is gained");
+  assert.equal(after.bonus_points ?? 0, (before.bonus_points ?? 0) + 1, "1 bonus point is gained");
   assert.equal(after.fences_paid ?? 0, (before.fences_paid ?? 0) + 1, "1 stock fence is paid");
 });
