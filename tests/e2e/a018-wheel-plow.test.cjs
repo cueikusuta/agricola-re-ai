@@ -78,6 +78,7 @@ test("A018: first-person Farmland offers the optional extra 2-field plow", {
   const baseCell = loaded.public.players[0].farm.findIndex(c => c.tile === "Empty");
   const declinedPlay = await api("/api/play", {space: "farmland", detail: {Plow: {cell: baseCell}}});
   assert.ok(declinedPlay.decision, "A018 offers the decision on the loaded fixture");
+  await reload();
   const decline = page.locator("#actions button", {hasText: "辞退する"});
   await decline.waitFor({state: "visible"});
   const declined = await ctx.uiPost("/api/decision", () => decline.click());

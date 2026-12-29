@@ -28,26 +28,12 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
       {OnPlayGainAnimal: {animal: "sheep", amount: 2}},
     ],
   };
-  const ctx = await start(t, {cardIds: ["A027", "E2E_SETUP_A027"], definitions: {E2E_SETUP_A027: setup}});
+  const ctx = await start(t, {
+    cardIds: ["A027", "B022", "E2E_SETUP_A027"],
+    definitions: {E2E_SETUP_A027: setup},
+  });
   const {page, api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A027");
-  view = await drive(api, view,
-    v => v.legal.includes("farm_expansion") &&
-      (v.detail_hints?.farm_expansion?.room_cells ?? []).length > 0 && !v.decision && !v.harvest,
-    v => idleAction(v));
-  const roomCell = view.detail_hints.farm_expansion.room_cells[0];
-  view = await api("/api/play", {
-    space: "farm_expansion",
-    detail: {Build: {rooms: [roomCell], stables: []}},
-  });
-  const GROWTH_SPACES = ["family_growth_with_room", "family_growth_no_room", "modest_family_growth"];
-  view = await drive(api, view,
-    v => GROWTH_SPACES.some(space => v.legal.includes(space)) && !v.decision && !v.harvest,
-    v => idleAction(v));
-  const growthSpace = GROWTH_SPACES.find(space => view.legal.includes(space));
-  view = await api("/api/play", {space: growthSpace, detail: "None"});
-  assert.equal(view.public.players[0].family, 3,
-    "normal family growth gives the human an extra worker for a final-placement quota edge");
   view = await drive(api, view,
     v => v.legal.includes("major_improvement") && !v.decision && !v.harvest,
     v => idleAction(v));
@@ -62,6 +48,44 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   });
   assert.deepEqual(view.public.players[0].improvements, ["fireplace2", "hearth4"]);
 
+  view = await drive(api, view,
+    v => v.legal.includes("farm_expansion") &&
+      (v.detail_hints?.farm_expansion?.room_cells ?? []).length > 0 && !v.decision && !v.harvest,
+    v => idleAction(v));
+  const roomCell = view.detail_hints.farm_expansion.room_cells[0];
+  view = await api("/api/play", {
+    space: "farm_expansion",
+    detail: {Build: {rooms: [roomCell], stables: []}},
+  });
+
+  const readyForBoost = v => {
+    const p = v.public;
+    return !v.decision && !v.harvest && p.active_player === 0 &&
+      HARVEST_ROUNDS.includes(p.round) &&
+      total(p.workers_placed) === 0 &&
+      v.legal.includes("family_growth_with_room") &&
+      v.legal.includes("meeting_place") &&
+      (v.hand ?? []).includes("B022") && (v.hand ?? []).includes("A027");
+  };
+  for (let step = 0; step < 200 && !readyForBoost(view); step++) {
+    if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
+    assert.equal(view.decision, null, "the setup deck offers no auxiliary decisions");
+    assert.equal(view.public.finished, false, "the game must not end before the target round");
+    const action = idleAction(view, ["meeting_place"]);
+    assert.ok(action, `a legal setup placement exists at round ${view.public.round}`);
+    view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
+  }
+  assert.ok(readyForBoost(view),
+    "reach a harvest round start with a room for the B022 extra-worker play");
+  view = await api("/api/play", {
+    space: "family_growth_with_room",
+    detail: {GrowWithMinor: {card_id: "B022"}},
+  });
+  assert.ok(view.public.players[0].played_cards.includes("B022"));
+  assert.equal(view.public.players[0].family, 3);
+  assert.ok(view.public.work_quota[0] > view.public.work_quota[1],
+    "B022 grants the human a same-round extra placement");
+
   const readyForFinalPlacement = v => {
     const p = v.public;
     return !v.decision && !v.harvest && p.active_player === 0 &&
@@ -72,9 +96,9 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   for (let step = 0; step < 200 && !readyForFinalPlacement(view); step++) {
     if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
     assert.equal(view.decision, null, "the setup deck offers no auxiliary decisions");
-    assert.equal(view.public.finished, false, "the game must not end before the target round");
+    assert.equal(view.public.finished, false, "the game must not end before the final placement");
     const action = idleAction(view, ["meeting_place"]);
-    assert.ok(action, `a legal setup placement exists at round ${view.public.round}`);
+    assert.ok(action, `a legal placement exists at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(readyForFinalPlacement(view),
