@@ -24,13 +24,30 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
       {OnPlayGain: {good: "clay", amount: 12}},
       {OnPlayGain: {good: "reed", amount: 4}},
       {OnPlayGain: {good: "stone", amount: 4}},
-      {OnPlayGain: {good: "food", amount: 8}},
+      {OnPlayGain: {good: "food", amount: 24}},
       {OnPlayGainAnimal: {animal: "sheep", amount: 2}},
     ],
   };
   const ctx = await start(t, {cardIds: ["A027", "E2E_SETUP_A027"], definitions: {E2E_SETUP_A027: setup}});
   const {page, api, errors} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A027");
+  view = await drive(api, view,
+    v => v.legal.includes("farm_expansion") &&
+      (v.detail_hints?.farm_expansion?.room_cells ?? []).length > 0 && !v.decision && !v.harvest,
+    v => idleAction(v));
+  const roomCell = view.detail_hints.farm_expansion.room_cells[0];
+  view = await api("/api/play", {
+    space: "farm_expansion",
+    detail: {Build: {rooms: [roomCell], stables: []}},
+  });
+  const GROWTH_SPACES = ["family_growth_with_room", "family_growth_no_room", "modest_family_growth"];
+  view = await drive(api, view,
+    v => GROWTH_SPACES.some(space => v.legal.includes(space)) && !v.decision && !v.harvest,
+    v => idleAction(v));
+  const growthSpace = GROWTH_SPACES.find(space => view.legal.includes(space));
+  view = await api("/api/play", {space: growthSpace, detail: "None"});
+  assert.equal(view.public.players[0].family, 3,
+    "normal family growth gives the human an extra worker for a final-placement quota edge");
   view = await drive(api, view,
     v => v.legal.includes("major_improvement") && !v.decision && !v.harvest,
     v => idleAction(v));

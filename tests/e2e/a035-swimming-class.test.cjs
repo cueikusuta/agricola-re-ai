@@ -24,7 +24,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
       {OnPlayGain: {good: "clay", amount: 6}},
       {OnPlayGain: {good: "reed", amount: 6}},
       {OnPlayGain: {good: "stone", amount: 6}},
-      {OnPlayGain: {good: "food", amount: 14}},
+      {OnPlayGain: {good: "food", amount: 30}},
       {OnPlayGainAnimal: {animal: "sheep", amount: 2}},
     ],
   };
@@ -43,16 +43,26 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   view = await playMinor(ctx, "A035");
   assert.ok(view.public.players[0].played_cards.includes("A035"));
 
-  view = await idleUntil(api, view, v => {
-    const rooms = v.detail_hints?.farm_expansion?.room_cells ?? [];
-    return v.legal.includes("farm_expansion") && rooms.length > 0 && !v.decision;
-  });
-  const roomCell = view.detail_hints.farm_expansion.room_cells[0];
-  view = await api("/api/play", {
-    space: "farm_expansion",
-    detail: {Build: {rooms: [roomCell], stables: []}},
-  });
-  assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room" || (c.tile && c.tile.Room)).length, 3);
+  for (let built = 0; built < 2; built++) {
+    view = await idleUntil(api, view, v => {
+      const rooms = v.detail_hints?.farm_expansion?.room_cells ?? [];
+      return v.legal.includes("farm_expansion") && rooms.length > 0 && !v.decision;
+    });
+    const roomCell = view.detail_hints.farm_expansion.room_cells[0];
+    view = await api("/api/play", {
+      space: "farm_expansion",
+      detail: {Build: {rooms: [roomCell], stables: []}},
+    });
+  }
+  assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room" || (c.tile && c.tile.Room)).length, 4);
+
+  const GROWTH_SPACES = ["family_growth_with_room", "family_growth_no_room", "modest_family_growth"];
+  view = await idleUntil(api, view,
+    v => GROWTH_SPACES.some(space => v.legal.includes(space)) && !v.decision);
+  const growthSpace = GROWTH_SPACES.find(space => view.legal.includes(space));
+  view = await api("/api/play", {space: growthSpace, detail: "None"});
+  assert.equal(view.public.players[0].family, 3,
+    "normal family growth gives the human an extra worker for a final-placement quota edge while keeping an empty room for D092");
 
   // Wait for round 5+ so D092 can offer growth; play it at Lessons.
   view = await idleUntil(api, view, v =>
