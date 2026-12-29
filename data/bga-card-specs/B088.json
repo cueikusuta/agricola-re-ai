@@ -60,11 +60,13 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "build_fences"
+            "action": "build_fences",
+            "optional": true,
+            "requires_renovation_success": true
           }
         }
       ],
-      "optional": true,
+      "optional": false,
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
@@ -76,17 +78,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express, so this PR implements only the free-renovate step and the card has no src/cards definition yet (implementation stays not_started). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=3169); project rule decision 2026-12-18 option A (commonization-first)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B088-normal",
       "B088-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "If the house has exactly 2 rooms: renovate without building resources, then Build Fences."
+    "implementation_status": "tested",
+    "notes": "Exactly two rooms: mandatory free renovation if possible. Only after success may the owner build fences at normal cost (#2253)."
   }
 }

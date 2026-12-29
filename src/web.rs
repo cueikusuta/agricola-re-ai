@@ -3264,11 +3264,14 @@ fn c016_fences(pending: &PendingDecision, player: usize) -> bool {
             action: crate::turn_flow_ops::GrantedActionKind::BuildFences,
             optional: true,
             ..
-        } if source_card == "C016")
+        } if matches!(source_card.as_str(), "C016" | "B088"))
 }
 
 fn c016_view(game: &Game, id: u64, cancellable: bool) -> Value {
-    json!({"type":"c016_fences", "player":0, "source_card":"C016", "decision_id":id,
+    let PendingKind::GrantedAction { source_card, .. } = &game.pending().unwrap().kind else {
+        unreachable!("expected an immediate fencing decision")
+    };
+    json!({"type":"c016_fences", "player":0, "source_card":source_card, "decision_id":id,
         "cancellable":cancellable,"hints":Game::fence_hints_for_payer(&game.public.players[0])})
 }
 

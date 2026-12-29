@@ -157,7 +157,7 @@ impl Game {
     ) -> Result<Transition, String> {
         if !self.pending().is_some_and(|pending| matches!(&pending.kind,
             PendingKind::GrantedAction { source_card, action: crate::turn_flow_ops::GrantedActionKind::BuildFences, .. }
-                if source_card == "C016"))
+                if matches!(source_card.as_str(), "C016" | "B088")))
         {
             return Err("expected a C016 fencing choice".into());
         }
@@ -4854,6 +4854,22 @@ impl Game {
                 } else {
                     Ok(())
                 }
+            }
+            (
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    ..
+                },
+                PendingResolution::GrantedAction { detail },
+            ) if source_card == "B088"
+                && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences =>
+            {
+                crate::cards::per_card_generated::c015::resolve_paid_fences(
+                    &mut self.public.players[pending.player],
+                    detail.as_ref(),
+                    source_card,
+                )
             }
             (
                 PendingKind::GrantedAction {

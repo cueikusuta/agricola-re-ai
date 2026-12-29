@@ -2511,7 +2511,7 @@ impl PendingDecision {
             ) => {
                 if detail.is_none() && !*optional {
                     Err("mandatory granted action cannot be declined".into())
-                } else if source_card == "C016"
+                } else if matches!(source_card.as_str(), "C016" | "B088")
                     && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
                     && detail.as_ref().is_some_and(|detail| {
                         !crate::cards::per_card_generated::c016::is_fencing_detail(detail)
