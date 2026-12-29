@@ -803,6 +803,7 @@ impl HarvestWork {
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
                             || is_e106_offer(p)
+                            || is_e148_reserve_stables(p)
                             || p.is_d093_return_placed_person_home_offer()
                             || crate::paper_knife::web_sequence_offer(&projected, p).is_some()
                             || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
@@ -1410,7 +1411,7 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_e167_dairy(choice, space);
     }
     if game.pending().is_some_and(|p| {
-        is_e106_offer(p)
+        (is_e106_offer(p) || is_e148_reserve_stables(p))
             && matches!(&p.continuation, crate::pending::Continuation::PostWork { completion, .. }
                 if completion.action.space == space)
     }) {
@@ -1675,6 +1676,7 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || mushroom::cpu_wood_choice_default(pending).as_ref() == Some(answer)
                 || e167_cpu_default(pending).as_ref() == Some(answer)
                 || e106_cpu_default(pending).as_ref() == Some(answer)
+                || e148_cpu_default(pending).as_ref() == Some(answer)
                 || (pending.player != 0
                     && matches!(
                         &pending.kind,
@@ -2417,6 +2419,86 @@ fn renovate_answer(input: &Value) -> Result<PendingResolution, String> {
     Ok(PendingResolution::Renovate { confirmed })
 }
 
+fn is_e148_reserve_stables(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::ReserveStablesOnActionSpaces { source_card, .. } if source_card == "E148")
+}
+
+fn e148_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player != 0 && is_e148_reserve_stables(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
+fn e148_reserve_stables_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 || !is_e148_reserve_stables(pending) {
+        return None;
+    }
+    let PendingKind::ReserveStablesOnActionSpaces {
+        source_card,
+        candidate_spaces,
+        max_stables,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    Some(json!({
+        "type": "e148_reserve_stables",
+        "decision_id": id,
+        "player": 0,
+        "source_card": source_card,
+        "candidate_spaces": candidate_spaces,
+        "max_stables": max_stables,
+    }))
+}
+
+fn e148_reserve_stables_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    let not_offer = "現在の怠け者の予約選択ではありません。";
+    if e148_reserve_stables_offer(pending, id).is_none()
+        || input.get("decision_id").and_then(Value::as_u64) != Some(id)
+        || !input.as_object().is_some_and(|obj| obj.len() == 2)
+    {
+        return Err(not_offer.into());
+    }
+    let value = input.get("e148_reserve_stables").ok_or(not_offer)?;
+    let PendingKind::ReserveStablesOnActionSpaces {
+        candidate_spaces,
+        max_stables,
+        ..
+    } = &pending.kind
+    else {
+        return Err(not_offer.into());
+    };
+    let Some(selected) = value.as_array() else {
+        return Err("予約するアクションスペースを指定してください。".into());
+    };
+    if selected.len() > *max_stables {
+        return Err("選べるアクションスペースの数を超えています。".into());
+    }
+    let mut spaces: Vec<Space> = Vec::with_capacity(selected.len());
+    for selected_index in selected {
+        let Some(raw_index) = selected_index.as_u64() else {
+            return Err("予約するアクションスペースを指定してください。".into());
+        };
+        let Ok(index) = usize::try_from(raw_index) else {
+            return Err("予約するアクションスペースを指定してください。".into());
+        };
+        let Some(space) = candidate_spaces.get(index).copied() else {
+            return Err("提示されたアクションスペースを選んでください。".into());
+        };
+        if spaces.contains(&space) {
+            return Err("同じアクションスペースは1回だけ予約できます。".into());
+        }
+        spaces.push(space);
+    }
+    Ok(PendingResolution::ReserveStablesOnActionSpaces { spaces })
+}
+
 fn e167_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !pending.is_e167_dairy_offer() {
         return None;
@@ -2804,6 +2886,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(offer) = e167_offer(decision, id) {
         return Some(offer);
     }
+    if let Some(offer) = e148_reserve_stables_offer(decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = e106_offer(decision, id) {
         return Some(offer);
     }
@@ -3160,6 +3245,11 @@ impl Session {
                 game.pending().ok_or("日雇いの選択がありません。")?,
                 *id,
             )?,
+            Some("e148_reserve_stables") => e148_reserve_stables_answer(
+                input,
+                game.pending().ok_or("厩の予約選択がありません。")?,
+                *id,
+            )?,
             Some("e106_emergency_seller") => e106_answer(
                 input,
                 game.pending().ok_or("急ぎの売り手の選択がありません。")?,
@@ -3491,7 +3581,10 @@ impl Session {
                 answers.push(answer);
             }
         }
-        while let Some(answer) = trial.pending().and_then(e106_cpu_default) {
+        while let Some(answer) = trial
+            .pending()
+            .and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p)))
+        {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
@@ -3627,6 +3720,10 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             pending
                 .headless_default_resolution()
                 .ok_or("missing D132 decline")?
+        } else if crate::returning_home::is_returning_home_choice_offer(pending) {
+            pending
+                .headless_default_resolution()
+                .ok_or("missing CPU returning-home decline")?
         } else if let PendingKind::FinalHarvestBonus {
             ref card_id,
             maximum,
@@ -3686,6 +3783,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_ale_benches_offer(pending)
             || crate::returning_home::is_d102_return_stable_offer(pending)
             || crate::returning_home::is_d102_minor_child(pending)
+            || crate::returning_home::is_returning_home_choice_offer(pending)
             || pending.is_d132_exemption_offer()
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
@@ -5076,7 +5174,9 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) = e106_cpu_default(pending) {
+                if let Some(answer) =
+                    e106_cpu_default(pending).or_else(|| e148_cpu_default(pending))
+                {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -5410,6 +5510,11 @@ impl Session {
                     if build_stable_offer(pending, pending.id).is_some() =>
                 {
                     build_stable_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
+                PendingKind::ReserveStablesOnActionSpaces { .. }
+                    if e148_reserve_stables_offer(pending, pending.id).is_some() =>
+                {
+                    e148_reserve_stables_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
                 PendingKind::Custom { .. } if decisions::c060_payload(pending).is_some() => {
                     c060_before_bake_offer(pending).unwrap_or_else(|| json!({"type":"unsupported"}))
@@ -7167,14 +7272,13 @@ impl Session {
             }
             return Ok(());
         }
-        if projection
-            .pending()
-            .is_some_and(|p| e106_offer(p, p.id).is_some())
-        {
+        if projection.pending().is_some_and(|p| {
+            e106_offer(p, p.id).is_some() || e148_reserve_stables_offer(p, p.id).is_some()
+        }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
-                    return Err("急ぎの売り手の選択を再現できません。".into());
+                    return Err("カードの選択を再現できません。".into());
                 };
                 self.pending = Some(PendingHarvest::PostWorkSequence {
                     game: Box::new(staged),
@@ -8450,6 +8554,29 @@ impl Session {
             {
                 return Err("現在の改築の選択ではありません。".into());
             }
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if input.get("e148_reserve_stables").is_some() {
+            if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
+                if game
+                    .pending()
+                    .is_some_and(|p| e148_reserve_stables_offer(p, p.id).is_some())
+                {
+                    return self.resolve_post_work_sequence(input);
+                }
+            }
+            if self.pending.is_some() {
+                return Err("現在の怠け者の予約選択ではありません。".into());
+            }
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の怠け者の予約選択ではありません。")?;
+            let answer = e148_reserve_stables_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;

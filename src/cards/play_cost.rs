@@ -1596,6 +1596,9 @@ fn prerequisite_rules_met_in_context(
             CardRequirement::HasImprovementAnyOf { improvements } => {
                 has_any_improvement(player, improvements)
             }
+            CardRequirement::HasBakingImprovement => {
+                crate::baking_capability::owned_baking_count(set, player) > 0
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
