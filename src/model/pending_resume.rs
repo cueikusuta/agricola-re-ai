@@ -230,6 +230,33 @@ impl Game {
         )
     }
 
+    /// B015's gained-wood pasture offer precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_b015_pasture(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterWorkerBuildPastureFromGainedWood { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterWorkerBuildPastureFromGainedWood { .. }
+        ) {
+            return Err("expected the recorded B015 pasture choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// C016's immediate fencing decision precedes the Web final-worker harvest.
     pub(crate) fn preview_resume_c016_fences(
         &mut self,
