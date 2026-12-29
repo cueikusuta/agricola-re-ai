@@ -9777,7 +9777,9 @@ impl Session {
                 source_card,
                 trigger_space,
                 ..
-            } if source_card == "A149" && *trigger_space == Space::TravelingPlayers => {
+            } if (source_card == "A149" && *trigger_space == Space::TravelingPlayers)
+                || source_card == "D014" =>
+            {
                 if input.get("wood_sites").is_some() || input.get("decision_id").is_some() {
                     return Err("この増築の選択ではありません。".into());
                 }
