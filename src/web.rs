@@ -1437,7 +1437,10 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c015_fences(choice, space);
     }
-    if game.pending().is_some_and(|p| nail_basket_fences(p, p.player)) {
+    if game
+        .pending()
+        .is_some_and(|p| nail_basket_fences(p, p.player))
+    {
         return game.preview_resume_nail_basket(choice, space);
     }
     if game.pending().is_some_and(|p| c016_fences(p, 0)) {
@@ -4969,7 +4972,10 @@ impl Session {
             }
             if worker != 0
                 && matches!(action.space, Space::Forest | Space::Copse | Space::Grove)
-                && self.game.public.players[worker].played_cards.iter().any(|id| id == "E015")
+                && self.game.public.players[worker]
+                    .played_cards
+                    .iter()
+                    .any(|id| id == "E015")
             {
                 let (step, mut projected) = self.game.probe_action(&action)?;
                 if let Transition::Paused(offer) = step {
