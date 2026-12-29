@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A033: Big Country grants 2 food and 1 point per remaining round on a full farmyard", {
   timeout: 150000,
@@ -34,5 +34,9 @@ test("A033: Big Country grants 2 food and 1 point per remaining round on a full 
   assert.equal(played.view.standings.scores[0].total, beforeScore + remaining,
     "1 point per unstarted round");
   assert.ok(after.played_cards.includes("A033"));
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.food, after.supply.food);
+    assert.equal(loaded.standings.scores[0].total, played.view.standings.scores[0].total);
+  });
   assert.deepEqual(errors, []);
 });

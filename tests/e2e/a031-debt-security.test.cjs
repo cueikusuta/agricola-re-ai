@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A031: Debt Security adds 1 point per major improvement capped by unused spaces", {
   timeout: 150000,
@@ -36,5 +36,8 @@ test("A031: Debt Security adds 1 point per major improvement capped by unused sp
   assert.equal(after.categories.card_bonus, 1, "1 major improvement point");
   assert.equal(after.total, before.total + 1);
   assert.ok(played.view.public.players[0].played_cards.includes("A031"));
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.standings.scores[0].categories.card_bonus, 1);
+  });
   assert.deepEqual(errors, []);
 });

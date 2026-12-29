@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
-const {drive, idleAction, playOccupation: playOccupationUi, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, leftNeighborHand, playOccupation: playOccupationUi, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A006: Storage Barn gains the matching good for each owned improvement and passes left", {
   timeout: 150000,
@@ -33,5 +33,11 @@ test("A006: Storage Barn gains the matching good for each owned improvement and 
   assert.equal(after.supply.stone, before.supply.stone + 1, "Well grants 1 stone");
   assert.equal(after.supply.wood, before.supply.wood, "no wood for a Well");
   assert.equal(after.played_cards.includes("A006"), false, "traveling minor passes left");
+  const hand = await leftNeighborHand(ctx);
+  assert.equal(hand.filter(id => id === "A006").length, 1, "the left neighbour's hand receives A006");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.stone, after.supply.stone);
+    assert.equal(loaded.public.players[0].played_cards.includes("A006"), false);
+  });
   assert.deepEqual(errors, []);
 });

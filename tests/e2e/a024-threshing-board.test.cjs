@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A024: Threshing Board adds a bake-bread action after Farmland", {
   timeout: 150000,
@@ -44,5 +44,10 @@ test("A024: Threshing Board adds a bake-bread action after Farmland", {
   const after = view.public.players[0];
   assert.equal(after.supply.grain, before.supply.grain - 2, "the extra bake-bread action used the grain");
   assert.equal(after.supply.food, before.supply.food + 4, "2 grain baked with the Fireplace for 4 food");
+  await saveReload(ctx, loaded => {
+    const restored = loaded.public.players[0];
+    assert.equal(restored.supply.grain, after.supply.grain);
+    assert.equal(restored.supply.food, after.supply.food);
+  });
   assert.deepEqual(errors, []);
 });

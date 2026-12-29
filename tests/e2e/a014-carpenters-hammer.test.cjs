@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A014: Carpenter's Hammer discounts building 2 or more rooms at once", {
   timeout: 150000,
@@ -35,5 +35,11 @@ test("A014: Carpenter's Hammer discounts building 2 or more rooms at once", {
   assert.equal(after.farm.filter(c => c.tile === "Room").length, 4, "two rooms were built");
   assert.equal(after.supply.wood, 0, "2 wood discount on 5+5 wood");
   assert.equal(after.supply.reed, 0, "2 reed discount on 2+2 reed");
+  await saveReload(ctx, loaded => {
+    const restored = loaded.public.players[0];
+    assert.equal(restored.supply.wood, 0);
+    assert.equal(restored.supply.reed, 0);
+    assert.equal(restored.farm.filter(c => c.tile === "Room").length, 4);
+  });
   assert.deepEqual(errors, []);
 });

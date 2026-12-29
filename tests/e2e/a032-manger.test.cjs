@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A032: Manger scores 1 bonus point for a 6-space pasture", {
   timeout: 150000,
@@ -36,5 +36,9 @@ test("A032: Manger scores 1 bonus point for a 6-space pasture", {
   const after = played.view.standings.scores[0];
   assert.equal(after.categories.card_bonus, 1, "6 pasture spaces score 1 bonus point");
   assert.equal(after.total, before.total + 1);
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.standings.scores[0].categories.card_bonus, 1);
+    assert.equal(loaded.public.players[0].pastures[0].cells.length, 6);
+  });
   assert.deepEqual(errors, []);
 });

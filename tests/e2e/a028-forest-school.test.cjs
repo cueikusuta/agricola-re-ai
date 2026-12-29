@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A028: Forest School lets wood substitute for food in an occupation cost", {
   timeout: 150000,
@@ -40,5 +40,11 @@ test("A028: Forest School lets wood substitute for food in an occupation cost", 
   assert.equal(after.supply.food, 0, "the occupation fee consumed the 2 food on hand");
   assert.equal(after.supply.wood, before.supply.wood - 2,
     "the remaining 2 points of the 4-food fee were paid with 1-for-1 wood");
+  await saveReload(ctx, loaded => {
+    const restored = loaded.public.players[0];
+    assert.equal(restored.supply.food, after.supply.food);
+    assert.equal(restored.supply.wood, after.supply.wood);
+    assert.ok(restored.played_cards.includes("E2E_FOOD_OCC"));
+  });
   assert.deepEqual(errors, []);
 });

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {BASE, drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {BASE, drive, idleAction, playOccupation, readSave, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A010: Wooden Shed is played only on the Major Improvement space and houses 1 person", {
   timeout: 150000,
@@ -45,5 +45,11 @@ test("A010: Wooden Shed is played only on the Major Improvement space and houses
   const savedGame = JSON.parse(saveText);
   assert.ok(savedGame.game.public.players[0].card_housing_latches.includes("A010"),
     "the card-housing latch records the 1-person space");
+  await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("A010"));
+  });
+  const reloadedSave = await readSave(ctx);
+  assert.ok(reloadedSave.game.public.players[0].card_housing_latches.includes("A010"),
+    "the latch survives save/load/reload");
   assert.deepEqual(errors, []);
 });

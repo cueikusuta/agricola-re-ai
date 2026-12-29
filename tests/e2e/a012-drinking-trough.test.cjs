@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A012: Drinking Trough adds 2 capacity to every pasture", {
   timeout: 150000,
@@ -32,5 +32,8 @@ test("A012: Drinking Trough adds 2 capacity to every pasture", {
   assert.equal(after.pasture_capacity_bonus, before.pasture_capacity_bonus + 2,
     "each pasture holds 2 more animals");
   assert.ok(after.played_cards.includes("A012"));
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].pasture_capacity_bonus, after.pasture_capacity_bonus);
+  });
   assert.deepEqual(errors, []);
 });

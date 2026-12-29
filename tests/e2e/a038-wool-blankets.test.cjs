@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A038: Wool Blankets scores 3 bonus points in a wooden house with 5 sheep", {
   timeout: 150000,
@@ -46,5 +46,9 @@ test("A038: Wool Blankets scores 3 bonus points in a wooden house with 5 sheep",
   const after = played.view.standings.scores[0];
   assert.equal(after.categories.card_bonus, 3, "wooden house gives 3 bonus points");
   assert.equal(after.total, before.total + 3);
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.standings.scores[0].categories.card_bonus, 3);
+    assert.equal(loaded.public.players[0].pastures[0].quantity, 5);
+  });
   assert.deepEqual(errors, []);
 });

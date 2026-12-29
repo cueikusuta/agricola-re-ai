@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {playOccupation: playOccupationUi, start} = require("./support/verify-batch2.cjs");
+const {leftNeighborHand, playOccupation: playOccupationUi, saveReload, start} = require("./support/verify-batch2.cjs");
 const {advanceUntil} = require("./support/verify.cjs");
 
 test("A007: Gardener's Knife gains 1 food per grain field and 1 grain per vegetable field", {
@@ -37,5 +37,12 @@ test("A007: Gardener's Knife gains 1 food per grain field and 1 grain per vegeta
   assert.equal(after.supply.food, before.supply.food + 1, "1 food from one growing grain field");
   assert.equal(after.supply.grain, before.supply.grain + 1, "1 grain from one growing vegetable field");
   assert.equal(after.played_cards.includes("A007"), false, "traveling minor passes left");
+  const hand = await leftNeighborHand(ctx);
+  assert.equal(hand.filter(id => id === "A007").length, 1, "the left neighbour's hand receives A007");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.food, after.supply.food);
+    assert.equal(loaded.public.players[0].supply.grain, after.supply.grain);
+    assert.equal(loaded.public.players[0].played_cards.includes("A007"), false);
+  });
   assert.deepEqual(errors, []);
 });

@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, leftNeighborHand, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A008: Food Basket with 2 occupations and 2 improvements gains 1 grain and 1 vegetable", {
   timeout: 180000,
@@ -49,5 +49,12 @@ test("A008: Food Basket with 2 occupations and 2 improvements gains 1 grain and 
   assert.equal(after.supply.grain, before.supply.grain + 1);
   assert.equal(after.supply.vegetable, before.supply.vegetable + 1);
   assert.equal(after.played_cards.includes("A008"), false, "traveling minor passes left");
+  const hand = await leftNeighborHand(ctx);
+  assert.equal(hand.filter(id => id === "A008").length, 1, "the left neighbour's hand receives A008");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].supply.grain, after.supply.grain);
+    assert.equal(loaded.public.players[0].supply.vegetable, after.supply.vegetable);
+    assert.equal(loaded.public.players[0].played_cards.includes("A008"), false);
+  });
   assert.deepEqual(errors, []);
 });

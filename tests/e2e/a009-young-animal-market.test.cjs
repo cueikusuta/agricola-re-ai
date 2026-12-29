@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, leftNeighborHand, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A009: Young Animal Market exchanges 1 sheep for 1 cattle and passes left", {
   timeout: 150000,
@@ -25,5 +25,11 @@ test("A009: Young Animal Market exchanges 1 sheep for 1 cattle and passes left",
   const after = played.view.public.players[0];
   assert.equal(after.pet, "cattle", "the sheep becomes a cattle");
   assert.equal(after.played_cards.includes("A009"), false, "traveling minor passes left");
+  const hand = await leftNeighborHand(ctx);
+  assert.equal(hand.filter(id => id === "A009").length, 1, "the left neighbour's hand receives A009");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.players[0].pet, "cattle");
+    assert.equal(loaded.public.players[0].played_cards.includes("A009"), false);
+  });
   assert.deepEqual(errors, []);
 });

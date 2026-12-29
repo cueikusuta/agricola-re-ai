@@ -35,6 +35,38 @@ async function playMinor(ctx, cardId, space = "meeting_place") {
   return played.view;
 }
 
+async function readSave(ctx) {
+  const saved = await ctx.api("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  return JSON.parse(saved.save_text);
+}
+
+async function loadSaveText(ctx, saveText) {
+  const response = await ctx.page.request.post(new URL("/api/load", BASE).href, {
+    headers: {"content-type": "application/json"},
+    data: saveText,
+  });
+  const body = await response.text();
+  assert.equal(response.ok(), true, `/api/load: ${body.slice(0, 400)}`);
+  const view = JSON.parse(body);
+  await ctx.reload();
+  return view;
+}
+
+async function saveReload(ctx, check) {
+  const saved = await ctx.api("/api/save", {});
+  assert.equal(typeof saved.save_text, "string");
+  await ctx.reload();
+  const loaded = await loadSaveText(ctx, saved.save_text);
+  if (check) check(loaded);
+  return loaded;
+}
+
+async function leftNeighborHand(ctx) {
+  const save = await readSave(ctx);
+  return save.game.cards.hands[1];
+}
+
 module.exports = {
   ...batch,
   BASE,
@@ -42,10 +74,14 @@ module.exports = {
   drive,
   finishHarvestApi,
   idleAction,
+  leftNeighborHand,
+  loadSaveText,
   openBrowser,
   owner,
   playMinor,
   playOccupation,
+  readSave,
+  saveReload,
   start,
   woodAction,
 };

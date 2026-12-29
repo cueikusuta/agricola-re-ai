@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A021: Family Friendly Home grows the family and gains 1 food after building rooms", {
   timeout: 150000,
@@ -33,5 +33,10 @@ test("A021: Family Friendly Home grows the family and gains 1 food after buildin
   assert.equal(after.family, before.family + 1, "the extra Family Growth action is applied");
   assert.equal(after.supply.food, before.supply.food + 1, "and 1 food is gained");
   assert.equal(after.farm.filter(c => c.tile === "Room").length, 3);
+  await saveReload(ctx, loaded => {
+    const restored = loaded.public.players[0];
+    assert.equal(restored.family, after.family);
+    assert.equal(restored.supply.food, after.supply.food);
+  });
   assert.deepEqual(errors, []);
 });

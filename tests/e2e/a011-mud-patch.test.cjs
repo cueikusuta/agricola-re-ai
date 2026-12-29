@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A011: Mud Patch gains 1 boar and lets each unplanted field hold 1 boar", {
   timeout: 150000,
@@ -36,5 +36,10 @@ test("A011: Mud Patch gains 1 boar and lets each unplanted field hold 1 boar", {
   assert.ok(holding, "A011 adds an animal-holding slot");
   assert.equal(holding.capacity, "per_unplanted_field");
   assert.ok(player.played_cards.includes("A011"));
+  await saveReload(ctx, loaded => {
+    const restored = loaded.public.players[0];
+    assert.equal(restored.pet, "boar");
+    assert.ok(restored.card_animal_holdings.some(h => h.card_id === "A011"));
+  });
   assert.deepEqual(errors, []);
 });

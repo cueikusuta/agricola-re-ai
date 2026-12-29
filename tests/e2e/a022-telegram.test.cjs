@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, finishHarvestApi, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, finishHarvestApi, idleAction, playMinor, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A022: Telegram marks the round ten-plus fences ahead and grants an extra person there", {
   timeout: 180000,
@@ -48,5 +48,9 @@ test("A022: Telegram marks the round ten-plus fences ahead and grants an extra p
   assert.equal(view.public.round, target);
   assert.equal(view.public.work_quota[0], view.public.players[0].family + 1,
     "one extra person is available only in the marked round");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.round, target);
+    assert.equal(loaded.public.work_quota[0], view.public.work_quota[0]);
+  });
   assert.deepEqual(errors, []);
 });
