@@ -8100,10 +8100,9 @@ impl Session {
             }
             return Ok(());
         }
-        if projection
-            .pending()
-            .is_some_and(|p| before_bake_bread_exchange_pending(p, 0) || c112_exchange_pending(p, 0))
-        {
+        if projection.pending().is_some_and(|p| {
+            before_bake_bread_exchange_pending(p, 0) || c112_exchange_pending(p, 0)
+        }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
