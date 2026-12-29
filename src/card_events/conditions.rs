@@ -1352,8 +1352,8 @@ fn on_play_condition_holds(
     let round = ctx.round;
     match effect {
         CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => true,
-        CardEffect::OnPlayGainChoice { .. }
-        | CardEffect::AdditionalPlayCostInRounds { .. }
+        CardEffect::OnPlayGainChoice { .. } => trigger.site == EventKind::CardPlayed,
+        CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => false,
         CardEffect::OnPlayPlowUpTo { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayScheduleNonWoodHouse { .. } => {
