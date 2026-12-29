@@ -4356,7 +4356,10 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0
-                    && matches!(&pending.kind, PendingKind::WorkPhaseEndOptionalAction { .. })
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::WorkPhaseEndOptionalAction { .. }
+                    )
                 {
                     // E087 改築名人: the optional end-of-work-phase renovate
                     // offer. The CPU takes the engine's deterministic decline
@@ -7929,9 +7932,9 @@ impl Session {
                 .and_then(Value::as_bool)
                 .ok_or("改築するか辞退するかを指定してください。")?;
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::WorkPhaseEndOptionalAction {
-                accepted,
-            })?;
+            next.game.resolve_pending_and_resume(
+                PendingResolution::WorkPhaseEndOptionalAction { accepted },
+            )?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
