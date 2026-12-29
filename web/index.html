@@ -902,6 +902,32 @@ function renderOccupationChoices(decision,prefix){
  }
  appendDecisionButton(actions,decision,prefix+"Decline","辞退",{choice_index:null});
 }
+function renderE106EmergencySeller(decision,actions){
+ $("notice").textContent="急ぎの売り手：建築資材を合計"+decision.family_cap+"個（家族人数）まで食料に替えられます。売らないことも選べます。";
+ const labels={wood:"木",clay:"粘土",reed:"葦",stone:"石"};
+ const boxes={};
+ for(const entry of decision.available){
+  const row=document.createElement("label");
+  row.textContent=labels[entry.good]+"（在庫"+entry.count+"・1つにつき食料"+entry.food_each+"）";
+  const box=document.createElement("input");
+  box.type="number";box.min="0";box.max=String(entry.count);box.step="1";box.value="0";
+  box.id="e106Sell_"+entry.good;
+  row.append(box);actions.append(row);
+  boxes[entry.good]=box;
+ }
+ const submit=document.createElement("button");
+ submit.type="button";submit.id="e106Submit";submit.textContent="選んだ分を食料に替える";
+ submit.onclick=()=>{
+  const sell={};
+  for(const [good,box] of Object.entries(boxes)){
+   const count=Number(box.value);
+   if(Number.isInteger(count)&&count>0)sell[good]=count;
+  }
+  request("/api/decision",{decision_id:decision.decision_id,sell});
+ };
+ actions.append(submit);
+ appendDecisionButton(actions,decision,"e106Decline","売らない",{sell:{}});
+}
 function renderC138DayLaborerChoice(decision,actions){
  $("notice").textContent="家畜餌やり：日雇いに追加する品物を1つ選ぶか、辞退してください。";
  const labels={sheep:"羊",grain:"小麦",buy_boar:"猪",buy_cattle:"牛"};
@@ -1345,6 +1371,8 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice_index:index});
    $("actions").append(b);
   }
+ }else if(decision.type==="e106_emergency_seller"){
+  renderE106EmergencySeller(decision,$("actions"));
  }else if(decision.type==="c138_day_laborer_choice"){
   renderC138DayLaborerChoice(decision,$("actions"));
  }else if(decision.type==="a156_buyer"){

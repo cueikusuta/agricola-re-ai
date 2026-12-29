@@ -6,6 +6,7 @@ mod a048;
 mod a129;
 mod a131;
 mod c140;
+mod e106;
 mod replay;
 
 fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
