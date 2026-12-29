@@ -3574,6 +3574,7 @@ mod a084_silage_tests {
         game.public.workers_placed[0] = game.public.work_quota[0] - 1;
         for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
             game.public.used.insert(space);
+            game.public.space_occupants.insert(space, 1);
         }
     }
 
