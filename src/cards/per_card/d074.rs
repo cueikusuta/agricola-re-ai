@@ -22,8 +22,23 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
-pub(crate) fn record_payment(player: &mut Player, wood_before: u32) {
-    let paid = wood_before.saturating_sub(player.supply.wood);
+pub(crate) fn expansion_wood(player: &Player, stacks: &crate::card_stack::CardStackRegistry) -> u32 {
+    use crate::card_stack::{get_stack, CardStackToken};
+
+    if !player.played_cards.iter().any(|id| id == "D074") {
+        return 0;
+    }
+    let stored = get_stack(stacks, player.id, "E123").map_or(0, |stack| {
+        stack
+            .items
+            .iter()
+            .filter(|item| matches!(item, CardStackToken::Good(Good::Wood)))
+            .count() as u32
+    });
+    player.supply.wood.saturating_add(stored)
+}
+
+pub(crate) fn record_payment(player: &mut Player, paid: u32) {
     if paid > 0 && player.played_cards.iter().any(|id| id == "D074") {
         let state = &mut player.special_ops;
         state.d074_wood_paid_this_turn = state.d074_wood_paid_this_turn.saturating_add(paid);
@@ -191,6 +206,7 @@ mod tests {
             card_definition(),
             wood_minor("D074W3", 3),
             crate::cards::per_card_generated::d024::card_definition(),
+            crate::cards::per_card_generated::b075::card_definition(),
             wood_option_minor("D074OPT"),
             CardDefinition {
                 post_play: PostPlayDestination::LeftNeighborHand,
@@ -554,11 +570,27 @@ mod tests {
     }
 
     #[test]
+    fn pre_payment_wood_is_part_of_the_paid_cost() {
+        let (mut game, seat) = padded_d074_game();
+        game.cards.undealt.retain(|id| id != "B075");
+        game.public.players[seat].played_cards.push("B075".into());
+        game.public.players[seat].supply.wood = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D074LEFT".into(),
+            },
+        })
+        .unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, 1);
+    }
+
+    #[test]
     fn saved_receipt_combines_odd_payments_and_settles_once() {
         let (mut game, seat) = padded_d074_game();
         let p = &mut game.public.players[seat];
         p.supply.wood = 1;
-        record_payment(p, 2);
+        record_payment(p, 1);
         let saved = serde_json::to_string(&p.special_ops).unwrap();
         p.special_ops = serde_json::from_str(&saved).unwrap();
         p.supply.wood = 0;

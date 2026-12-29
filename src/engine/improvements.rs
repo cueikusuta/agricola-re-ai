@@ -596,9 +596,9 @@ fn buy_improvement_impl(
         p.improvements.remove(index);
         market.push(old);
     }
-    let wood_before = p.supply.wood;
     p.supply = paid_supply;
-    crate::cards::per_card_generated::d074::record_payment(p, wood_before);
+    let paid_wood = paid_costs.get(&Good::Wood).copied().unwrap_or_default();
+    crate::cards::per_card_generated::d074::record_payment(p, paid_wood);
     market.remove(pos);
     p.improvements.push(item);
     // Emit V01 AfterImprovement trigger event for major improvements.

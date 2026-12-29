@@ -2952,7 +2952,8 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
-                    let wood_before = p.supply.wood;
+                    use crate::cards::per_card_generated::d074;
+                    let wood_before = d074::expansion_wood(p, &self.public.card_stacks);
                     let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
@@ -3000,7 +3001,8 @@ impl Game {
                             build_stable(p, i)?;
                         }
                     }
-                    crate::cards::per_card_generated::d074::record_payment(p, wood_before);
+                    let remaining = d074::expansion_wood(p, &self.public.card_stacks);
+                    d074::record_payment(p, wood_before.saturating_sub(remaining));
                 } else {
                     return Err("build details required".into());
                 }
