@@ -1612,11 +1612,7 @@ pub(crate) mod tests {
         final_c025_game_inner(owner, false, true)
     }
 
-    fn final_c025_game_inner(
-        owner: usize,
-        registered: bool,
-        exchange: bool,
-    ) -> crate::model::Game {
+    fn final_c025_game_inner(owner: usize, registered: bool, exchange: bool) -> crate::model::Game {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Improvement, Space};
         use std::collections::VecDeque;
