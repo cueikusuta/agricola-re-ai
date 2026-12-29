@@ -97,11 +97,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "play.prerequisites[0]: V02 predicate pasture_spaces_at_least_completed_rounds (fenced farmyard spaces >= current_round - 1) is not yet registered in core CardRequirement vocabulary or Rust engine",
-      "effects[0].steps[0].params.amount: V02 count source current_round is not yet registered in core count vocabulary or Rust engine"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B052-normal",
       "B052-round1-zero-pastures",
@@ -111,6 +108,6 @@
     "checked_by": "Unofficial Compendium v4.1 + BGA forum cross-check",
     "checked_on": "2026-12-13",
     "implementation_status": "tested",
-    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3205, BGA forum t=29192): cost 2 clay + 1 reed, 2 VP. Playable only if total farmyard spaces enclosed in pastures (not number of pastures) >= completed rounds (current_round - 1; 0 in round 1); on play gain food equal to current_round. Kept needs_resolution pending V02 pasture_spaces_at_least_completed_rounds and current_round vocabulary/engine support."
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3205, BGA forum t=29192): cost 2 clay + 1 reed, 2 VP. Playable only if total farmyard spaces enclosed in pastures (not number of pastures) >= completed rounds (current_round - 1; 0 in round 1); on play gain food equal to current_round. Kept needs_resolution pending V02 pasture_spaces_at_least_completed_rounds and current_round vocabulary/engine support. 2026-12-29: the former V02 vocabulary/engine hold is stale; CardRequirement::PastureSpacesAtLeastCompletedRounds and the current-round gain are implemented and covered by src/on_play_conditional_gains.rs tests."
   }
 }

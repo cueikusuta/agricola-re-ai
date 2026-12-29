@@ -39,7 +39,12 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_empty_room",
+        "params": {}
+      }
+    ],
     "printed_points": 0
   },
   "effects": [

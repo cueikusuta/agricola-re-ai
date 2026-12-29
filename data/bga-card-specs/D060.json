@@ -97,7 +97,14 @@
         }
       ]
     },
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_improvement",
+        "params": {
+          "kind": "pottery"
+        }
+      }
+    ],
     "printed_points": 3
   },
   "effects": null,

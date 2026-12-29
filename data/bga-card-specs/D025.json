@@ -45,7 +45,7 @@
   },
   "play": {
     "action": "special",
-    "cost": [],
+    "cost": null,
     "prerequisites": [
       {
         "predicate": "raw_text",

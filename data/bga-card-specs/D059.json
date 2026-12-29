@@ -56,7 +56,14 @@
         ]
       }
     },
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "has_improvement",
+        "params": {
+          "kind": "fireplace"
+        }
+      }
+    ],
     "printed_points": 3
   },
   "effects": [

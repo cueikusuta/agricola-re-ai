@@ -45,7 +45,7 @@
   },
   "play": {
     "action": "occupation",
-    "cost": [],
+    "cost": null,
     "prerequisites": [],
     "printed_points": null
   },

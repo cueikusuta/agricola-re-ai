@@ -196,6 +196,7 @@ PREREQ = {
     "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
+    "A010": [cond("house_is", house="wood")],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
     "A018": [cond("occupation_count", n=2)],
     "A020": [cond("round_in", values=[1, 2, 3, 4, 5])],
@@ -242,6 +243,13 @@ PREREQ = {
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
     "B073": [cond("occupation_count", n=3)],
+    "A061": [cond("has_improvement", kind="baking_improvement")],
+    "C011": [cond("occupation_count", n=2)],
+    "D006": [cond("occupation_count", n=2)],
+    "D010": [cond("occupation_count", n=5)],
+    "D019": [cond("occupation_count", n=1)],
+    "D021": [cond("has_empty_room")],
+    "D028": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
     "C017": [cond("field_count", n=3)],
         "C023": [cond("occupation_count", n=0)],
@@ -860,11 +868,7 @@ CARDS = {
                 snap="before_effect",
             ),
         ],
-        "status": "needs_resolution",
-        "unresolved": [
-            "person_on_accumulation_space の累積スペース別人数が PublicState / DispatchContext に露出していない（Issue #347）"
-        ],
-        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. Held as needs_resolution: DispatchContext exposes used_spaces but not the count of own people standing on accumulation spaces (Issue #347).",
+        "notes": "Rule semantics resolved (2026-12-13): on play, gain 1 wood per own person currently placed on accumulation spaces (non-accumulation spaces do not count), then pass Wood Pile to the left neighbor's hand. 2026-12-29: the former Issue #347 hold is stale; the person_on_accumulation_space count is implemented and covered by the Rust scenario tests in src/card_events/b004_wood_pile_scenario_tests.rs.",
         "tests": [
             case("B004-normal", {"people_on_accumulation_spaces": 2}, {"play": "B004"},
                  {"wood_delta": 2, "post_play": "left_neighbor_hand"}),
@@ -1538,14 +1542,10 @@ CARDS = {
         "post": "left_neighbor_hand",
         "effects": [
             effect("on_play", [gain("clay", per(count("clay_room"), 1)),
-                               gain("clay", per(count("improvement"), 1))]),
+                               gain("clay", per(count("major_improvement"), 1))]),
         ],
-        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left.",
+        "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. 2026-12-29: the former Issue #349 count-semantics hold is stale; the print and the implementation count only owned major improvements (CountKind::MajorImprovements in src/cards/band_c.rs).",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "count[improvement] の語義が spec notes「1 clay per major improvement owned」と実装（improvement_count_in_front = プレイ済み小進歩カード + 所有大進歩、A117 木材調達人 先行）で不一致。語義確定まで実装は improvement_count_in_front に固定（AGENTS §3・人間決定待ち、Issue #349）"
-        ],
         "tests": [
             case("C005-normal", {"clay_rooms": 2, "major_improvements": 1},
                  {"play": "C005"}, {"clay_delta": 3}),
@@ -7007,16 +7007,15 @@ def build_spec(row: dict) -> dict:
 
 
 def rust_scenario_migrated_cards() -> set[str]:
-    """Card IDs migrated to Rust scenario tests (whose test JSONs are retired)."""
-    import re
-    covered: set[str] = set()
-    if not RUST_SCENARIOS.exists():
-        return covered
-    for path in sorted(RUST_SCENARIOS.glob("band_*.rs")):
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"^\s*fn\s+([a-e]\d{3})_", text, re.MULTILINE):
-            covered.add(match.group(1).upper())
-    return covered
+    """Card IDs whose test JSON contract is retired.
+
+    2026-12-29: Rust scenario migration no longer retires the JSON contract;
+    every card keeps its ``data/bga-card-tests/<ID>.json`` alongside the
+    executable Rust scenario tests so the spec ``review.test_case_ids`` have a
+    concrete contract record again.  Kept as a function because the builder
+    test reads this set.
+    """
+    return set()
 
 
 def build_tests(row: dict) -> dict:
