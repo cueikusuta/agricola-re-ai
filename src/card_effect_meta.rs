@@ -840,6 +840,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_bake_bread",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterLastAccumulationSpaceBakeBread => row(
+            TriggerPhase::After,
+            "after_last_accumulation_space_bake_bread",
+            &[WorkerPlaced],
+        ),
         // B027 工具箱: the post-turn workshop build offer rides the
         // after-worker snapshot diff.
         CardEffect::AfterTurnBuildWorkshopGrant => row(

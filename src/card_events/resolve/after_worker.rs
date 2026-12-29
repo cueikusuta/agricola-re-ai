@@ -3,6 +3,30 @@
 
 use super::*;
 
+/// Every space that can be an accumulation space on some board. The
+/// condition scan already gates on `Space::is_accumulation_space` for the
+/// actual player count; the executor filters this list the same way, and
+/// spaces a given board does not print can never be triggered anyway.
+fn accumulation_space_list() -> Vec<crate::model::Space> {
+    use crate::model::Space;
+    [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::TravelingPlayers,
+        Space::SheepMarket,
+        Space::PigMarket,
+        Space::CattleMarket,
+    ]
+    .to_vec()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_after_worker(
     ctx: &mut DispatchContext<'_>,
@@ -10,7 +34,7 @@ pub(super) fn resolve_after_worker(
     card_id: &str,
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
-    _player_count: usize,
+    player_count: usize,
     all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
@@ -462,6 +486,26 @@ pub(super) fn resolve_after_worker(
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
+        }
+        // C025 Steam Machine: the last-worker + accumulation gate lives in
+        // the condition scan; the executor is the shared Bake Bread grant.
+        // The engine-stamped `worker_is_last` context proof written here is
+        // what `registered_legacy_bake_pending` later binds the canonical
+        // Web route (and its pre-harvest preview) to this card.
+        CardEffect::AfterLastAccumulationSpaceBakeBread => {
+            let spaces: Vec<crate::model::Space> = accumulation_space_list()
+                .into_iter()
+                .filter(|space| space.is_accumulation_space(player_count, true))
+                .collect();
+            let result = handle_after_worker_space_bake_bread(ctx, card_id, &spaces, trigger_data)?;
+            match result {
+                EffectResult::Pending(mut decision) => {
+                    decision.context["worker_is_last"] =
+                        serde_json::json!(trigger_data.worker_is_last);
+                    EffectResult::Pending(decision)
+                }
+                other => other,
+            }
         }
         // A072 石灰肥料: one extra of each planted field's own crop per
         // Quarry accumulation-space use.

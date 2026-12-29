@@ -11196,6 +11196,158 @@ fn last_cpu_b025_uses_existing_max_bake_default_before_manual_harvest() {
     );
 }
 
+#[test]
+fn last_human_c025_bakes_with_registered_oven_before_manual_harvest() {
+    last_human_c025_bakes_before_manual_harvest(true);
+}
+
+#[test]
+fn last_human_c025_bakes_with_normal_oven_before_manual_harvest() {
+    last_human_c025_bakes_before_manual_harvest(false);
+}
+
+/// Issue #3454 (P1): the human owner's round-7 last worker on Forest must
+/// reach the canonical farmland_bake decision through C025's source proof,
+/// settle only inside the pre-harvest projection (accept = max bake with
+/// the owner's actual oven, decline = no bake), and survive the manual
+/// harvest stages plus a save/load round-trip.
+fn last_human_c025_bakes_before_manual_harvest(registered: bool) {
+    use crate::baking_capability::tests::final_c025_game;
+    let game = final_c025_game(0, registered);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let grain_before = session.game.public.players[0].supply.grain;
+    let food_before = session.game.public.players[0].supply.food;
+    assert_eq!(grain_before, 2);
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "farmland_bake");
+    assert_eq!(decision["source_card"], "C025");
+    let id = decision["decision_id"].as_u64().unwrap();
+    // A stale decision id must not settle the owner's choice.
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id.wrapping_add(1),"confirmed":true}))
+        .is_err());
+    assert_eq!(session.view()["decision"], decision);
+    let (accepted_grain, accepted_food_gain) = if registered { (1, 3) } else { (0, 4) };
+    for confirmed in [false, true] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"confirmed":confirmed}))
+            .unwrap();
+        // Depending on the round-7 start player, the opponent may still
+        // owe a placement before the harvest projection engages; play a
+        // harmless reed take to reach the same pre-harvest stage.
+        for _ in 0..3 {
+            if matches!(branch.pending, Some(PendingHarvest::Feeding(_))) {
+                break;
+            }
+            let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+                .into_iter()
+                .find(|space| branch.game.legal_spaces().contains(space))
+                .expect("opponent filler space");
+            branch
+                .play(&json!({"space":space,"detail":Detail::None}))
+                .unwrap();
+        }
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("C025 choice must precede feeding");
+        };
+        // The bake is settled only inside the projection: the real game
+        // still shows the owner's pre-choice supplies.
+        assert_eq!(branch.game.public.players[0].supply.grain, grain_before);
+        assert_eq!(branch.game.public.players[0].supply.food, food_before);
+        let projected = work.preview(&branch.game, None).unwrap();
+        assert_eq!(
+            projected.players[0].supply.grain,
+            if confirmed {
+                accepted_grain
+            } else {
+                grain_before
+            }
+        );
+        assert_eq!(
+            projected.players[0].supply.food,
+            food_before + if confirmed { accepted_food_gain } else { 0 }
+        );
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("C025 choice must preserve breeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 8);
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
+    }
+}
+
+#[test]
+fn last_cpu_c025_uses_max_bake_default_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_game;
+    let game = final_c025_game(1, true);
+    let grain = game.public.players[1].supply.grain;
+    let food = game.public.players[1].supply.food;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+    // Depending on the round-7 start player, player 0 may still owe a
+    // placement before the harvest projection engages.
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU C025 must preserve manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    // The CPU seat takes the canonical headless default (max bake) through
+    // the same registered-legacy route; no personal decision is invented.
+    assert_eq!(projected.players[1].supply.grain, grain - 1);
+    assert_eq!(projected.players[1].supply.food, food + 3);
+    assert_eq!(projected.workers_placed, vec![2, 2]);
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("CPU C025 must preserve manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 8);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
+}
+
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
