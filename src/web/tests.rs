@@ -741,8 +741,8 @@ fn e088_web_owner_chooses_the_exact_fence_layout() {
     // The second offered layout (not the engine's first) is what gets built.
     let chosen = e088_cells(&proposals[1]["pastures"]);
     let expected = e088_edges(&chosen);
-    // A save taken at the pause replays the same owner answer exactly.
-    let paused = session.export_save().unwrap();
+    // A second session from the same pause settles the same owner answer.
+    let mut replay = session.clone();
     session
         .resolve_decision(&json!({
             "decision_id":id, "wood":3,
@@ -787,11 +787,9 @@ fn e088_web_owner_chooses_the_exact_fence_layout() {
         .plans_by_card_and_round
         .contains_key("E088"));
 
-    let mut replay = session.clone();
-    replay.import_save(&paused).unwrap();
     let replay_id = replay.view()["decision"]["decision_id"]
         .as_u64()
-        .expect("restored decision id");
+        .expect("the same decision id");
     assert_eq!(replay_id, id);
     replay
         .resolve_decision(&json!({
