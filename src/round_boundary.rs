@@ -985,4 +985,35 @@ mod tests {
         assert_eq!(outcome, Transition::Completed);
         assert_eq!(game.state_hash(), before_hash);
     }
+
+    #[test]
+    fn c143_round_opening_offers_optional_stone_purchase() {
+        use crate::cards::card_set_for_game;
+        let set = card_set_for_game(3, true);
+        assert!(set.definition("C143").is_some());
+        let mut game = Game::with_cards(
+            Config {
+                players: 3,
+                seed: 143,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        game.public.players[0].played_cards.push("C143".into());
+        game.public.players[0].supply.food = 2;
+        game.public.players[0].supply.stone = 0;
+        let transition = start_opening_offers(&mut game, &[]).expect("opening offers start");
+        let Transition::Paused(pending) = transition else {
+            panic!("C143 must open its optional round purchase, got {transition:?}");
+        };
+        assert_eq!(pending.player, 0);
+        assert!(opening_offer(&pending).is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::to_value(RoundBoundaryResolution::AcceptExchange).unwrap(),
+        })
+        .expect("accepting the C143 purchase resolves");
+        assert_eq!(game.public.players[0].supply.food, 0);
+        assert_eq!(game.public.players[0].supply.stone, 1);
+    }
 }

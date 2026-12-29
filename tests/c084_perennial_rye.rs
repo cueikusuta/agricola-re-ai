@@ -296,3 +296,23 @@ fn c084_unused_round_slot_bookkeeping_stays_consistent() {
     assert_eq!(game.public.round, 2);
     assert!(used_before.len() < game.public.used.len() || game.public.round == 2);
 }
+
+#[test]
+fn c084_offers_the_choice_and_declining_keeps_grain() {
+    use agricola_re_ai::pending::{PendingResolution, Transition};
+    use agricola_re_ai::returning_home::ReturningHomeResolution;
+    let mut game = game_with_c084();
+    add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
+    game.public.players[0].supply.grain = 1;
+    let result = game
+        .apply_with_decisions(place_day_laborer())
+        .expect("round-end choice starts");
+    assert!(matches!(result, Transition::Paused(_)));
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::to_value(ReturningHomeResolution::Decline).unwrap(),
+    })
+    .expect("declining resolves");
+    assert!(game.pending.is_none());
+    assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
+    assert_eq!(game.public.players[0].supply.grain, 1);
+}

@@ -485,4 +485,59 @@ mod animal_holding_card_tests {
         assert_eq!(player.supply.wood, 1);
         assert_eq!(player.supply.grain, 0);
     }
+
+    #[test]
+    fn a086_interactive_play_offers_wood_or_grain_choice() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Good, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("A086").is_some());
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 0xA086,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "A086");
+        }
+        game.cards.undealt.retain(|id| id != "A086");
+        game.public.active_player = 0;
+        game.cards.hands[0].push("A086".into());
+        let wood_before = game.public.players[0].supply.wood;
+        let grain_before = game.public.players[0].supply.grain;
+        let result = game
+            .apply_with_decisions(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A086".into(),
+                },
+            })
+            .expect("A086 play starts");
+        let Transition::Paused(offer) = result else {
+            panic!("A086 must offer its choice, got {result:?}");
+        };
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected ChooseGain, got {:?}", offer.kind);
+        };
+        assert_eq!(source_card, "A086");
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[1].good, Good::Grain);
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain {
+            chosen: options[1].clone(),
+        })
+        .expect("choosing grain resolves");
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.grain, grain_before + 1);
+        assert_eq!(player.supply.wood, wood_before);
+    }
 }
