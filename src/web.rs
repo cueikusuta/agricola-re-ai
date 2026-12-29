@@ -8054,6 +8054,21 @@ impl Session {
             }
         }
         if !self.game.will_harvest_after_work()
+            && matches!(action.space, Space::HouseRedevelopment | Space::FarmRedevelopment)
+            && self.game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card_id| card_id == "D014")
+            && projection.pending().is_some_and(|pending| {
+                matches!(&pending.kind,
+                    PendingKind::BuildRooms { source_card, .. } if source_card == "D014")
+            })
+        {
+            // D014 Hammer Crusher: keep the pre-renovation Build Rooms
+            // choice interactive instead of resolving its headless default.
+            self.game.apply_with_decisions(action)?;
+            Ok(())
+        } else if !self.game.will_harvest_after_work()
             && action.space == Space::TravelingPlayers
             && self.game.public.players[0]
                 .played_cards
