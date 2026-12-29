@@ -851,6 +851,75 @@ fn b097_entry(pending: &PendingDecision) -> Option<usize> {
     entries.iter().position(|entry| entry.card_id == "B097")
 }
 
+// Quote the existing registered baking sources, and retain only those for
+// which a one-grain full action or reservation dry run is actually legal.
+fn c140_baking_source_hints(game: &Game, mut legal: impl FnMut(Detail) -> bool) -> Vec<Value> {
+    let player = &game.public.players[0];
+    if !crate::alt_action_access::c140_registered_substitute_available(
+        game.card_set.card_set(),
+        player,
+    ) {
+        return Vec::new();
+    }
+    crate::baking_capability::owned_baking_sources(&game.card_set.definitions, player)
+        .into_iter()
+        .filter_map(|source| {
+            let profile = source.profile()?;
+            let detail = Detail::BakeWithSources {
+                baking: vec![crate::baking_capability::BakingSourceAllocation { source, grain: 1 }],
+            };
+            legal(detail).then(|| {
+                json!({
+                    "source": source, "max_grain": profile.max_grain,
+                    "food_per_grain": profile.food_per_grain,
+                })
+            })
+        })
+        .collect()
+}
+
+fn c140_work_baking_hints(game: &Game, space: Space) -> Vec<Value> {
+    c140_baking_source_hints(game, |detail| {
+        let validates = |detail| game.validate_action(&Action { space, detail }).is_ok();
+        match space {
+            Space::MeetingPlace | Space::MajorImprovement => validates(detail),
+            Space::HouseRedevelopment => {
+                validates(detail.clone())
+                    || validates(Detail::WithConstructionPayment {
+                        detail: Box::new(detail.clone()),
+                        payment: crate::engine::ConstructionPayment::Renovation,
+                    })
+                    || game
+                        .worker_renovation_quotes(space)
+                        .into_iter()
+                        .any(|quote| {
+                            [false, true].into_iter().any(|with_wood| {
+                                validates(Detail::WithConstructionPayment {
+                                    detail: Box::new(detail.clone()),
+                                    payment: crate::engine::ConstructionPayment::RenovationTo {
+                                        target: quote.target,
+                                        with_wood,
+                                    },
+                                })
+                            })
+                        })
+            }
+            _ => false,
+        }
+    })
+}
+
+fn c140_round_space_baking_hints(game: &Game, entry: usize) -> Vec<Value> {
+    c140_baking_source_hints(game, |detail| {
+        game.clone()
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry,
+                detail: Some(detail),
+            })
+            .is_ok()
+    })
+}
+
 // B097 Scholar: dry-run each hand branch against the actual reservation
 // (occupation branch pays the 1-food fee through the B097 gate in
 // execute_round_space_delivery) and offer only resolutions that succeed.
@@ -1873,7 +1942,7 @@ fn occupation_play_options(
             crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                 max_round,
                 goods,
-            } if puppeteer && game.public.round <= *max_round => {
+            } if game.public.round <= *max_round => {
                 for (index, good) in goods.iter().enumerate() {
                     add(index, json!({"double":good}));
                 }
@@ -4783,7 +4852,12 @@ impl Session {
                         .into_iter()
                         .map(|(label, _)| label)
                         .collect();
-                    json!({"type":"e152_minor","decision_id":pending.id,"options":options})
+                    let mut view = json!({"type":"e152_minor","decision_id":pending.id,"options":options});
+                    let baking = c140_round_space_baking_hints(&self.game, entry);
+                    if !baking.is_empty() {
+                        view["c140_baking_sources"] = json!(baking);
+                    }
+                    view
                 },
                 PendingKind::RoundSpace { .. } if b097_entry(pending).is_some() => {
                     let entry = b097_entry(pending).unwrap();
@@ -4791,7 +4865,12 @@ impl Session {
                         .into_iter()
                         .map(|(label, _)| label)
                         .collect();
-                    json!({"type":"b097_play","decision_id":pending.id,"options":options})
+                    let mut view = json!({"type":"b097_play","decision_id":pending.id,"options":options});
+                    let baking = c140_round_space_baking_hints(&self.game, entry);
+                    if !baking.is_empty() {
+                        view["c140_baking_sources"] = json!(baking);
+                    }
+                    view
                 },
                 PendingKind::Custom { source_card, payload }
                     if payload["type"] == "before_worker_gain_or_exchange" =>
@@ -5258,6 +5337,18 @@ impl Session {
                         {
                             value["d131_payments"] =
                                 json!(self.d131_meeting_place_payments(&hints.improvements));
+                        }
+                        if matches!(
+                            space,
+                            Space::MeetingPlace
+                                | Space::MajorImprovement
+                                | Space::HouseRedevelopment
+                        ) {
+                            let baking = c140_work_baking_hints(&self.game, space);
+                            if !baking.is_empty() {
+                                value["c140_substitute_bake_bread"] = json!(true);
+                                value["c140_baking_sources"] = json!(baking);
+                            }
                         }
                         map.insert(key, value);
                     }
@@ -7614,6 +7705,33 @@ impl Session {
             };
             let mut next = self.clone();
             next.after_card_answer(work)?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("c140_baking") {
+            if !input.as_object().is_some_and(|object| object.len() == 2) {
+                return Err("現在のC140のパン焼き選択ではありません。".into());
+            }
+            let entry = self
+                .game
+                .pending()
+                .filter(|pending| {
+                    pending.player == 0 && input["decision_id"].as_u64() == Some(pending.id)
+                })
+                .and_then(|pending| b097_entry(pending).or_else(|| e152_entry(pending)))
+                .ok_or("現在のC140のパン焼き選択ではありません。")?;
+            if c140_round_space_baking_hints(&self.game, entry).is_empty() {
+                return Err("C140のパン焼きができません。".into());
+            }
+            let baking =
+                serde_json::from_value(value.clone()).map_err(|_| "窯と小麦の配分が不正です。")?;
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry,
+                    detail: Some(Detail::BakeWithSources { baking }),
+                })?;
+            next.advance_cpu()?;
             *self = next;
             return Ok(());
         }

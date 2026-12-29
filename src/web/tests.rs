@@ -4,6 +4,7 @@ use crate::evaluation::EvaluationPolicy;
 mod a037;
 mod a048;
 mod a129;
+mod c140;
 mod replay;
 
 fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
@@ -10534,98 +10535,159 @@ fn c152_real_web_last_rival_occupation_before_manual_harvest() {
     }
 }
 
-#[test]
-fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
+fn web_b028_game() -> Game {
     use crate::cards::{card_set_for_game, CardDefinition, CardKind, PostPlayDestination};
-    use crate::model::Good as WebGood;
 
-    fn web_b028_game() -> Game {
-        let actual = card_set_for_game(2, true)
-            .definition("B028")
-            .unwrap()
-            .clone();
-        let plain = CardDefinition {
-            id: "AW_WEB_OCC".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![],
-            use_limit: None,
-            post_play: PostPlayDestination::PlayedArea,
-        };
-        let e125 = crate::cards::per_card_generated::e125::card_definition();
-        let mut definitions = vec![actual, plain, e125];
-        let mut hands = vec![Vec::new(), Vec::new()];
-        hands[0].push("B028".into());
-        hands[0].push("AW_WEB_OCC".into());
-        hands[0].push("E125".into());
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let count = match (seat, kind) {
-                    (0, CardKind::Occupation) => 5,
-                    (0, _) => 6,
-                    _ => 7,
-                };
-                for index in 0..count {
-                    let id = format!("AW_WEB_{kind:?}_{seat}_{index}");
-                    definitions.push(CardDefinition {
-                        id: id.clone(),
-                        kind,
-                        cost: vec![],
-                        points: 0,
-                        effects: vec![],
-                        use_limit: None,
-                        post_play: PostPlayDestination::PlayedArea,
-                    });
-                    hand.push(id);
-                }
+    let set = card_set_for_game(2, true);
+    let actual = set.definition("B028").unwrap().clone();
+    let e145 = set
+        .definition("E145")
+        .cloned()
+        .or_else(|| crate::cards::card_definition("E145"))
+        .unwrap();
+    let plain = CardDefinition {
+        id: "AW_WEB_OCC".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![],
+        use_limit: None,
+        post_play: PostPlayDestination::PlayedArea,
+    };
+    let e125 = crate::cards::per_card_generated::e125::card_definition();
+    let mut definitions = vec![actual, plain, e125, e145];
+    let mut hands = vec![Vec::new(), Vec::new()];
+    hands[0].push("B028".into());
+    hands[0].push("AW_WEB_OCC".into());
+    hands[0].push("E125".into());
+    hands[0].push("E145".into());
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = match (seat, kind) {
+                (0, CardKind::Occupation) => 4,
+                (0, _) => 6,
+                _ => 7,
+            };
+            for index in 0..count {
+                let id = format!("AW_WEB_{kind:?}_{seat}_{index}");
+                definitions.push(CardDefinition {
+                    id: id.clone(),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                hand.push(id);
             }
         }
-        Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 3913,
-                additional_action_space_enabled: false,
-            },
-            crate::cards::CardSet { definitions },
-            hands,
-            0,
-        )
-        .unwrap()
     }
+    Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3913,
+            additional_action_space_enabled: false,
+        },
+        crate::cards::CardSet { definitions },
+        hands,
+        0,
+    )
+    .unwrap()
+}
 
-    fn web_b028_pending_session() -> Session {
-        let mut game = web_b028_game();
-        assert_eq!(game.public.active_player, 0);
-        game.public.players[0].supply.set(WebGood::Food, 2);
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "B028".into(),
-            },
-        })
-        .unwrap();
-        assert_eq!(game.public.active_player, 1);
-        a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
-        assert_eq!(game.public.active_player, 0);
-        game.public.accumulations.insert(Space::Forest, 3);
-        game.apply_with_decisions(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .unwrap();
-        let pending = game.pending().expect("B028 offer pending");
-        assert_eq!(pending.player, 0);
-        assert!(matches!(
-            pending.kind,
-            PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
-        ));
-        let mut session = Session::new(game.config.clone()).unwrap();
-        session.game = game;
-        session
+fn web_b028_pending_session(round: u8) -> Session {
+    use crate::model::Good as WebGood;
+
+    let mut game = web_b028_game();
+    for _ in 1..round {
+        a129_use_space(&mut game, 0, Space::ClayPit, Detail::None);
+        a129_use_space(&mut game, 1, Space::Forest, Detail::None);
+        a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
+        a129_use_space(&mut game, 1, Space::DayLaborer, Detail::None);
     }
+    assert_eq!(game.public.round, round);
+    assert_eq!(game.public.active_player, 0);
+    game.public.players[0].supply.set(WebGood::Food, 2);
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "B028".into(),
+        },
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 1);
+    a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
+    assert_eq!(game.public.active_player, 0);
+    game.public.accumulations.insert(Space::Forest, 3);
+    game.apply_with_decisions(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let pending = game.pending().expect("B028 offer pending");
+    assert_eq!(pending.player, 0);
+    assert!(matches!(
+        pending.kind,
+        PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. }
+    ));
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+}
 
-    let session = web_b028_pending_session();
+#[test]
+fn after_worker_occupation_b028_e145_doubles_through_round_seven_only() {
+    use crate::model::Good::{Clay, Reed, Wood};
+
+    for round in [6, 7, 8] {
+        let session = web_b028_pending_session(round);
+        let view = session.view()["decision"].clone();
+        assert_eq!(view["type"], "after_worker_occupation");
+        assert_eq!(view["source_card"], "B028");
+        let options: Vec<_> = view["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(_, option)| option["card_id"] == "E145")
+            .collect();
+        let expected = if round <= 7 {
+            vec![Some(Clay), Some(Reed)]
+        } else {
+            vec![None]
+        };
+        assert_eq!(options.len(), expected.len());
+        let before = &session.game.public.players[0].supply;
+        assert!(before.get(Clay) > 0 && before.get(Reed) > 0);
+        for ((index, option), selected) in options.into_iter().zip(expected) {
+            if let Some(good) = selected {
+                assert_eq!(option["hint"], json!({"double":good}));
+            } else {
+                assert_eq!(option["hint"], json!({"text":"職業を出す"}));
+            }
+            let mut played = session.clone();
+            played
+                .resolve_decision(&json!({
+                    "decision_id":view["decision_id"], "choice_index":index
+                }))
+                .unwrap();
+            let owner = &played.game.public.players[0];
+            assert!(owner.played_cards.iter().any(|card| card == "E145"));
+            assert_eq!(owner.supply.get(Wood), before.get(Wood) - 2);
+            for good in [Clay, Reed] {
+                let factor = if selected == Some(good) { 2 } else { 1 };
+                assert_eq!(owner.supply.get(good), before.get(good) * factor);
+            }
+        }
+    }
+}
+
+#[test]
+fn after_worker_occupation_real_web_b028_accept_decline_and_invalid_inputs() {
+    use crate::model::Good as WebGood;
+
+    let session = web_b028_pending_session(1);
     let view = session.view()["decision"].clone();
     assert_eq!(view["type"], "after_worker_occupation");
     assert_eq!(view["source_card"], "B028");

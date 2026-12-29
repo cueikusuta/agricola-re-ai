@@ -465,6 +465,12 @@ impl Game {
                         )?;
                         return Ok(());
                     }
+                    Detail::BakeWithSources { baking }
+                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                    {
+                        self.apply_c140_typed_substitute_bake_bread(player, baking)?;
+                        return Ok(());
+                    }
                     Detail::SubstituteBakeBread
                         if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
@@ -1585,6 +1591,27 @@ impl Game {
         }
     }
 
+    fn apply_c140_typed_substitute_bake_bread(
+        &mut self,
+        player: usize,
+        baking: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<()> {
+        if baking.is_empty()
+            || !crate::alt_action_access::c140_registered_substitute_available(
+                self.card_set.card_set(),
+                &self.public.players[player],
+            )
+        {
+            return Err("C140 substitute Bake Bread is not available".into());
+        }
+        self.apply_before_bake_gains_for(player)?;
+        baking::bake_registered_sources(
+            self.card_set.card_set(),
+            &mut self.public.players[player],
+            baking,
+        )
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -1925,7 +1952,7 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
                     ) => (detail.as_ref(), &[][..], true, None),
                     (
@@ -1937,7 +1964,7 @@ impl Game {
                     )
                     | (
                         Space::HouseRedevelopment,
-                        Detail::SubstituteBakeBread,
+                        Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
                     ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
                     _ => return Err("construction payment is not valid for this action".into()),
@@ -2290,6 +2317,9 @@ impl Game {
                 match detail {
                     Detail::SubstituteBakeBread => {
                         self.apply_c140_substitute_bake_bread(id)?;
+                    }
+                    Detail::BakeWithSources { baking } => {
+                        self.apply_c140_typed_substitute_bake_bread(id, baking)?;
                     }
                     Detail::None => {
                         // B103: declining the Meeting Place (Minor-only) action.
@@ -3290,6 +3320,9 @@ impl Game {
                 Detail::SubstituteBakeBread => {
                     self.apply_c140_substitute_bake_bread(id)?;
                 }
+                Detail::BakeWithSources { baking } => {
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                }
                 // Handle card play first (before borrowing p for the rest)
                 Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                     if self.card_set.enabled() =>
@@ -3680,6 +3713,16 @@ impl Game {
                 _ => return Err("improvement required".into()),
             },
             Space::HouseRedevelopment => match detail {
+                Detail::BakeWithSources { baking } => {
+                    renovate_for_action_with_e123_stack(
+                        p,
+                        &self.card_set,
+                        wood_renovation,
+                        renovation_target,
+                        &mut self.public.card_stacks,
+                    )?;
+                    self.apply_c140_typed_substitute_bake_bread(id, baking)?;
+                }
                 Detail::SubstituteBakeBread => {
                     renovate_for_action_with_e123_stack(
                         p,
