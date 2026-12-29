@@ -267,7 +267,8 @@ impl Game {
                     self.replay_pending_room_event(resolution, room_event.as_ref(), &event.after)?;
                 } else if room_event.is_some() {
                     return Err(
-                        "recorded room construction requires an A149 grant or B087 room build".into(),
+                        "recorded room construction requires an A149 grant or B087 room build"
+                            .into(),
                     );
                 } else {
                     // Replay every other decision and its continuation unchanged.

@@ -295,7 +295,12 @@ pub(super) fn resolve_after_worker(
         )?,
         // B087 日雇い農夫: build 1 room or renovate after Day Laborer.
         CardEffect::AfterWorkerDayLaborerBuildOrRenovate { max_rooms } => {
-            handle_after_worker_day_laborer_build_or_renovate(ctx, card_id, *max_rooms, trigger_data)?
+            handle_after_worker_day_laborer_build_or_renovate(
+                ctx,
+                card_id,
+                *max_rooms,
+                trigger_data,
+            )?
         }
         CardEffect::AfterWorkerGainPerAnimal { space, good, per } => {
             handle_after_worker_gain_per_animal(ctx, space, good, *per, trigger_data)?

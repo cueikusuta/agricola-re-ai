@@ -146,14 +146,11 @@ pub(super) fn b087_answer(
         });
     }
     let site = input.get("site").and_then(Value::as_u64);
-    let offered = offer["options"]
-        .as_array()
-        .is_some_and(|options| {
-            options.iter().any(|option| {
-                option["choice"] == choice
-                    && option.get("site").and_then(Value::as_u64) == site
-            })
-        });
+    let offered = offer["options"].as_array().is_some_and(|options| {
+        options.iter().any(|option| {
+            option["choice"] == choice && option.get("site").and_then(Value::as_u64) == site
+        })
+    });
     if !offered {
         return Err("提示された選択ではありません。".into());
     }

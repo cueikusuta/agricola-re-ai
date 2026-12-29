@@ -25,13 +25,7 @@ impl Game {
                 player,
                 resume,
                 completion,
-            } => self.resume_post_work(
-                player,
-                resume,
-                *completion,
-                stop_before_harvest,
-                false,
-            ),
+            } => self.resume_post_work(player, resume, *completion, stop_before_harvest, false),
             other => Err(format!(
                 "unsupported B087 renovation parent continuation: {other:?}"
             )),
