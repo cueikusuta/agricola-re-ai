@@ -100,16 +100,19 @@ test("D-deck card batch web acceptance", {timeout: 600000}, async t => {
       view = await settleTo(api, view, current => current.legal.includes("meeting_place"));
       await h.reload(page);
       const before = h.owner(view);
+      const playRound = view.public.round;
       const played = await h.playMinorWithUi(page, "D043");
       const after = h.owner(played.view);
       assert.ok(after.played_cards.includes("D043"));
       assert.equal(after.supply.wood, before.supply.wood - 1);
       assert.equal(after.supply.reed, before.supply.reed - 1);
-      const r = played.view.public.round;
       const deliveries = deliveriesOf(played.view, "D043");
-      assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), [r + 2, r + 3, r + 4]);
       assert.deepEqual(
-        [r + 2, r + 3, r + 4].map(round => deliveries[round]?.good?.amount),
+        Object.keys(deliveries).map(Number).sort((a, b) => a - b),
+        [playRound + 2, playRound + 3, playRound + 4],
+      );
+      assert.deepEqual(
+        [playRound + 2, playRound + 3, playRound + 4].map(round => deliveries[round]?.good?.amount),
         [1, 2, 3],
       );
       assert.deepEqual(errors, []);
