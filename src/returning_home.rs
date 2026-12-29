@@ -2299,13 +2299,8 @@ fn apply_extra_action(
             grain,
             allow_field_grain,
         } => {
-            if crate::breeding::special_breed_species(
-                player,
-                *grain,
-                *allow_field_grain,
-                *animal,
-            )
-            .is_none()
+            if crate::breeding::special_breed_species(player, *grain, *allow_field_grain, *animal)
+                .is_none()
             {
                 return Err("special breed requires an eligible animal and payable grain".into());
             }

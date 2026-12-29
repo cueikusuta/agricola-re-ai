@@ -9500,9 +9500,7 @@ impl Session {
                 }
                 PendingResolution::SpendResource { option_index }
             }
-            PendingKind::ChooseGain { options, .. }
-                if input.get("gain_index").is_some() =>
-            {
+            PendingKind::ChooseGain { options, .. } if input.get("gain_index").is_some() => {
                 check_construction_id(input, pending.id)?;
                 let index = input["gain_index"]
                     .as_u64()
