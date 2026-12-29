@@ -15711,6 +15711,98 @@ fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
     );
 }
 
+#[test]
+fn b015_web_offers_and_builds_a_pasture_from_the_gained_forest_wood() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{Pasture, Tile};
+
+    let config = Config {
+        players: 2,
+        seed: 15,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("B015").is_some());
+    let mut hands = vec![vec!["B015".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "B015");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let owner = &mut game.public.players[0];
+    owner.played_cards.push("B015".into());
+    owner.farm[2].tile = Tile::Pasture { id: 0 };
+    owner.farm[3].tile = Tile::Pasture { id: 1 };
+    owner.pastures.push(Pasture {
+        id: 0,
+        cells: vec![2],
+        animal: None,
+        quantity: 0,
+    });
+    owner.pastures.push(Pasture {
+        id: 1,
+        cells: vec![3],
+        animal: None,
+        quantity: 0,
+    });
+    for cell in [2usize, 3usize] {
+        owner.fences.extend(crate::model::cell_edges(cell));
+    }
+    game.public.accumulations.insert(Space::Forest, 3);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space": Space::Forest, "detail": "None"}))
+        .unwrap();
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "b015_pasture");
+    assert_eq!(decision["source_card"], "B015");
+    let cells: Vec<u64> = decision["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|cell| cell.as_u64())
+        .collect();
+    assert!(
+        cells.contains(&4),
+        "cell 4 is the affordable single-cell pasture: {cells:?}"
+    );
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "cell": 99}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "cell": null}))
+        .unwrap();
+    assert!(!declined.game.has_pending());
+    assert!(!matches!(
+        declined.game.public.players[0].farm[4].tile,
+        Tile::Pasture { .. }
+    ));
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "cell": 4}))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    assert!(matches!(
+        session.game.public.players[0].farm[4].tile,
+        Tile::Pasture { .. }
+    ));
+}
+
 fn d107_before_round_end(target: u8, limited_grain: bool, extra: Option<(usize, &str)>) -> Session {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::RoundCard;
