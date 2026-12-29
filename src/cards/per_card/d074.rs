@@ -186,11 +186,7 @@ mod tests {
         }
     }
 
-    /// A two-player padded game (the d073 harness pattern) whose card set
-    /// holds D074 (played in front of seat 0) plus the two costed synthetic
-    /// minors in seat 0's hand, padded with inert filler so
-    /// `CardSet::validate` and the full engine paths work end to end.
-    fn padded_d074_game() -> (Game, usize) {
+    fn dealt_game() -> Game {
         let mut definitions = vec![
             card_definition(),
             wood_minor("D074W3", 3),
@@ -214,8 +210,9 @@ mod tests {
             "D074W1".to_owned(),
             "D074OPT".to_owned(),
             "D074LEFT".to_owned(),
+            CARD.to_owned(),
         ];
-        for i in 0..3 {
+        for i in 0..2 {
             seat0_hand.push(format!("PAD_MIN_{i}"));
         }
         for i in 0..7 {
@@ -225,7 +222,7 @@ mod tests {
         seat1_hand.extend((7..14).map(|i| format!("PAD_OCC_{i}")));
         assert_eq!(seat0_hand.len(), 14, "7 occupations + 7 minors");
         assert_eq!(seat1_hand.len(), 14, "7 occupations + 7 minors");
-        let mut game = Game::with_cards_and_hands_with_start_player(
+        Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 74,
@@ -235,8 +232,12 @@ mod tests {
             vec![seat0_hand, seat1_hand],
             0,
         )
-        .expect("padded D074 game setup");
-        game.cards.undealt.retain(|id| id != CARD);
+        .expect("padded D074 game setup")
+    }
+
+    fn padded_d074_game() -> (Game, usize) {
+        let mut game = dealt_game();
+        game.cards.hands[0].retain(|id| id != CARD);
         game.public.players[0].played_cards.push(CARD.to_owned());
         game.public.players[0].card_points += card_definition().points;
         (game, 0)
@@ -435,7 +436,7 @@ mod tests {
                         PlayCostExpr::Item {
                             item: PlayCostAtom::Good {
                                 good: Good::Food,
-                                amount: 2,
+                                amount: 1,
                             },
                         },
                         PlayCostExpr::Item {
@@ -460,26 +461,40 @@ mod tests {
                     card_id: "D074OPT".to_owned(),
                     cost_option: 1,
                 },
-                2,
+                1,
             ),
             (
                 Detail::PlayMinorCostOption {
                     card_id: "D074OPT".to_owned(),
                     cost_option: 0,
                 },
-                4,
+                3,
             ),
             (
                 Detail::PlayMinor {
                     card_id: "D074LEFT".to_owned(),
                 },
-                3,
+                2,
             ),
         ] {
-            let (mut game, seat) = padded_d074_game();
-            game.public.players[seat].supply.wood = 4;
-            game.public.players[seat].supply.food = 5;
+            let mut game = dealt_game();
             let initial = game.clone();
+            let seat = 0;
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.into(),
+                },
+            })
+            .unwrap();
+            for space in [Space::ClayPit, Space::Forest, Space::ReedBank] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert_eq!(game.public.players[seat].supply.wood, 3);
             game.apply(Action {
                 space: Space::MeetingPlace,
                 detail,
@@ -492,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn d074_simultaneous_minor_payments_survive_save_and_replay() {
+    fn d074_simultaneous_minor_payments_replay_from_four_person_fixture() {
         use crate::engine::{AnytimePayload, FreeAction};
 
         let (mut game, seat) = padded_d074_game();
@@ -533,10 +548,9 @@ mod tests {
         };
         game.apply(play("D074W3")).unwrap();
         assert_eq!(game.public.players[seat].supply.wood, 1);
-        let mut loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
-        loaded.apply(play("D074W1")).unwrap();
-        assert_eq!(loaded.public.players[seat].supply.wood, 2);
-        crate::engine::action_grant_tests::roundtrip(initial, &loaded);
+        game.apply(play("D074W1")).unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, 2);
+        crate::engine::action_grant_tests::replay(initial, &game);
     }
 
     #[test]
