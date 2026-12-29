@@ -14449,6 +14449,12 @@ fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
     );
     session.harvest(&json!({"breeding": plan})).unwrap();
 
+    // This harvest came through the logged Web action path, so the pending
+    // D115 offer and its frozen continuation must survive save/replay.
+    let pending_save = session.game.save_json().unwrap();
+    let restored = Game::load_json(&pending_save).unwrap();
+    assert_eq!(restored.pending(), session.game.pending());
+
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "d115_breeding_sow");
     assert_eq!(offer["source_card"], "D115");
