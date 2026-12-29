@@ -1178,7 +1178,10 @@ impl Game {
                     p.work_phase_farmyard_goods_placed =
                         p.work_phase_farmyard_goods_placed.saturating_add(placed);
                 }
-                p.granted_actions.remove(idx);
+                let consumed = p.granted_actions.remove(idx);
+                if consumed.source_card == "C151" {
+                    p.granted_sow_actions = p.granted_sow_actions.saturating_sub(1);
+                }
                 let payload =
                     crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
                 self.dispatch_after_sow_with_payload(id, payload)?;
@@ -2709,7 +2712,9 @@ fn multi_animal_receive_destinations(
     use crate::engine::AnimalLocation;
     let mut out = Vec::new();
     if amount == 1 {
-        out.push(AnimalLocation::Pet);
+        if !p.forbids_house_animals() {
+            out.push(AnimalLocation::Pet);
+        }
         for (i, cell) in p.farm.iter().enumerate() {
             if cell.stable && cell.stable_animal.is_none() {
                 out.push(AnimalLocation::Stable(i));

@@ -17,14 +17,16 @@ pub(crate) use construction::available_field;
 pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
-    action_renovation_payment, build_free_stable, build_room_with_payment,
-    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites, e087_renovation_quote,
-    free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
-    renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
-    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
+    action_renovation_payment, apply_hammer_crusher_gain, build_free_stable,
+    build_room_with_payment, build_room_with_reed_discount,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_wood_sites, default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
+    hammer_crusher_before_stone_renovation, hammer_crusher_boosted, hammer_crusher_room_offer,
+    renovate_for_action, renovate_for_action_with_e123_stack, renovate_with_cost, renovation_offer,
+    renovation_quote, room_build_candidates, room_quote, settle_e087_renovation,
+    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
+    work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -62,7 +64,7 @@ pub(crate) use improvements::{
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space_with_e123_stack, buy_improvement_with_e123_stack,
-    can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_major_pair, can_buy, major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;
@@ -1319,8 +1321,11 @@ impl Game {
                         &self.public,
                         Some(s),
                     );
+                    let boosted = hammer_crusher_boosted(&payer);
                     can_renovate(&payer)
                         || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
+                        || can_renovate(boosted.as_ref())
+                        || action_renovation_payment(&boosted, None, Some(&self.card_set)).is_some()
                 }
                 _ => true,
             }
@@ -2380,8 +2385,10 @@ impl Game {
         let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
         let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
         let renovator = crate::cards::per_card_generated::e087::eligible_owner(self);
+        let sowers = crate::e026_sundial::eligible_owners(self);
         if carpenter.is_none()
             && renovator.is_none()
+            && sowers.is_empty()
             && !four_player_offer
             && !archway_offer
             && crate::returning_home::curator_effects(self).is_empty()
@@ -2402,9 +2409,16 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
-            if let Some(offer) =
+            if let Some(mut offer) =
                 crate::cards::per_card_generated::e087::first_end_offer(self, carpenter, renovator)
             {
+                if !sowers.is_empty() {
+                    offer.context["e026_queue"] = serde_json::json!(sowers);
+                }
+                self.pending = Some(offer.clone());
+                return Ok(Some(Transition::Paused(Box::new(offer))));
+            }
+            if let Some(offer) = crate::e026_sundial::next_offer(self, sowers) {
                 self.pending = Some(offer.clone());
                 return Ok(Some(Transition::Paused(Box::new(offer))));
             }
@@ -2543,10 +2557,19 @@ impl Game {
         &mut self,
         manual: bool,
         remaining: Vec<String>,
+        e026_queue: Vec<usize>,
     ) -> Result<()> {
         // Do not re-dispatch work-phase gains or reopen a consumed offer.
-        if let Some(offer) = crate::cards::per_card_generated::e087::next_end_offer(self, remaining)
+        if let Some(mut offer) =
+            crate::cards::per_card_generated::e087::next_end_offer(self, remaining)
         {
+            if !e026_queue.is_empty() {
+                offer.context["e026_queue"] = serde_json::json!(e026_queue);
+            }
+            self.pending = Some(offer);
+            return Ok(());
+        }
+        if let Some(offer) = crate::e026_sundial::next_offer(self, e026_queue) {
             self.pending = Some(offer);
             return Ok(());
         }
@@ -2999,7 +3022,7 @@ impl Game {
         player: usize,
         payload: crate::sow_hooks::SowPayload,
     ) -> Result<()> {
-        crate::card_events::dispatch_after_sow_with_payload(
+        crate::card_events::dispatch_after_sow_with_payload_and_pause(
             &self.card_set,
             player,
             Some(&payload),
@@ -3213,6 +3236,105 @@ impl Game {
                 .map_err(|e| e.to_string())
             }
             _ => Err("invalid detail for granted action".into()),
+        }
+    }
+
+    /// E026 日時計 (Sundial): executes the granted end-of-work-phase "Sow"
+    /// action (up to `max_plantings` plantings and, when `allow_bake`, the
+    /// optional Bake Bread) without placing a person. Mirrors the canonical
+    /// `Space::GrainUtilization` sow/bake sequence while keeping the A073 /
+    /// E115 / A115 `PendingKind::GrantedAction` paths untouched.
+    pub(crate) fn execute_work_phase_end_sow(
+        &mut self,
+        player: usize,
+        max_plantings: u32,
+        allow_bake: bool,
+        detail: &Detail,
+    ) -> Result<()> {
+        match detail {
+            Detail::Sow { plantings, bake } => {
+                if plantings.len() > max_plantings as usize {
+                    return Err("E026 sow plants more fields than the printed cap".into());
+                }
+                if *bake > 0 && !allow_bake {
+                    return Err("E026 sow does not allow baking".into());
+                }
+                if plantings.is_empty() && *bake == 0 {
+                    return Err("must sow or bake".into());
+                }
+                let sowed = !plantings.is_empty();
+                sow(&mut self.public.players[player], plantings)?;
+                let payload = sowed.then(|| {
+                    crate::sow_hooks::SowPayload::from_plantings(
+                        &self.public.players[player],
+                        None,
+                        false,
+                        plantings,
+                        &[],
+                    )
+                });
+                if *bake > 0 {
+                    self.apply_before_bake_gains_for(player)?;
+                    bake_bread(&mut self.public.players[player], *bake)?;
+                }
+                if let Some(payload) = payload {
+                    self.dispatch_after_sow_with_payload(player, payload)?;
+                }
+                if *bake > 0 {
+                    self.dispatch_granted_post_harvest_bake(player)?;
+                }
+                Ok(())
+            }
+            Detail::SowDetailed { plantings, baking } => {
+                if plantings.len() > max_plantings as usize {
+                    return Err("E026 sow plants more fields than the printed cap".into());
+                }
+                if !baking.is_empty() && !allow_bake {
+                    return Err("E026 sow does not allow baking".into());
+                }
+                if plantings.is_empty() && baking.is_empty() {
+                    return Err("must sow or bake".into());
+                }
+                let sowed = !plantings.is_empty();
+                sow(&mut self.public.players[player], plantings)?;
+                let payload = sowed.then(|| {
+                    crate::sow_hooks::SowPayload::from_plantings(
+                        &self.public.players[player],
+                        None,
+                        false,
+                        plantings,
+                        &[],
+                    )
+                });
+                if !baking.is_empty() {
+                    self.apply_before_bake_gains_for(player)?;
+                    bake_allocated(&mut self.public.players[player], baking)?;
+                }
+                if let Some(payload) = payload {
+                    self.dispatch_after_sow_with_payload(player, payload)?;
+                }
+                if !baking.is_empty() {
+                    self.dispatch_granted_post_harvest_bake(player)?;
+                }
+                Ok(())
+            }
+            Detail::BakeWithSources { baking } => {
+                if !allow_bake {
+                    return Err("E026 sow does not allow baking".into());
+                }
+                if baking.is_empty() {
+                    return Err("E026 bake names no oven".into());
+                }
+                self.apply_before_bake_gains_for(player)?;
+                baking::bake_registered_sources(
+                    self.card_set.card_set(),
+                    &mut self.public.players[player],
+                    baking,
+                )?;
+                self.dispatch_granted_post_harvest_bake(player)?;
+                Ok(())
+            }
+            _ => Err("E026 sow requires a sow detail".into()),
         }
     }
 
@@ -3574,7 +3696,8 @@ impl Game {
             &self.public,
             Some(space),
         );
-        work_renovation_quotes(&payer, &self.card_set)
+        let boosted = hammer_crusher_boosted(&payer);
+        work_renovation_quotes(boosted.as_ref(), &self.card_set)
     }
 
     /// Bounded, read-only fencing suggestions for the active player. It does
@@ -3856,6 +3979,57 @@ impl Game {
         // The event budget guards against unbounded effect chains WITHIN one
         // action, so each action starts from the full budget again.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        // C056 給餌柵 (Feed Fence): the owner chooses explicitly whether one
+        // stable of this Build action is paid with 1 clay instead of 2 wood.
+        // The choice pauses before execution and resumes with the recorded
+        // ConstructionPayment, so neither path silently spends clay.
+        if allow_pause
+            && self.pending.is_none()
+            && action.space == Space::FarmExpansion
+            && self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "C056")
+        {
+            if let Detail::Build { stables, .. } = &action.detail {
+                if !stables.is_empty() {
+                    let owner = &self.public.players[player];
+                    let can_clay = owner.supply.clay >= 1;
+                    let can_wood = owner.supply.wood >= 2 * stables.len() as u32;
+                    if can_clay || can_wood {
+                        let payload = serde_json::json!({
+                            "type": "c056_stable_cost_choice",
+                            "can_clay": can_clay,
+                            "can_wood": can_wood,
+                        });
+                        let decision = crate::pending::PendingDecision::new(
+                            0,
+                            player,
+                            crate::pending::PendingKind::Custom {
+                                source_card: "C056".into(),
+                                payload: payload.clone(),
+                            },
+                            String::new(),
+                            payload,
+                        );
+                        crate::a144_milestone::settle(&mut next, &a144_before);
+                        return self.commit_before_work_pause_decision(
+                            next,
+                            Box::new(decision),
+                            player,
+                            &action,
+                            &forced,
+                            &forced_breeding,
+                            0,
+                            crate::pending::BeforeWorkStage::Actor,
+                            0,
+                            before,
+                            record,
+                        );
+                    }
+                }
+            }
+        }
         // Before-work card triggers (e.g., D017 Drill Harrow: optional plow before
         // unconditional Sow). Runs BEFORE `execute_work` so the action sees the
         // modified board/supply after resolution.
@@ -3879,6 +4053,7 @@ impl Game {
                     next.public.workers_placed[player] + 1,
                 )?
             {
+                next.apply_before_work_offer_effects(&before_decision, player);
                 if !allow_pause {
                     let original = self.clone();
                     crate::a144_milestone::settle(&mut next, &a144_before);
@@ -4168,6 +4343,7 @@ impl Game {
                             && crate::returning_home::is_returning_home_choice_offer(pending))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
+                        || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
                         || pending.d115_sow_options().is_some())
                 {
@@ -4246,6 +4422,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
                     || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())
@@ -4545,6 +4722,19 @@ impl Game {
         Ok(Transition::Paused(pending))
     }
 
+    fn apply_before_work_offer_effects(
+        &mut self,
+        decision: &crate::pending::PendingDecision,
+        player: usize,
+    ) {
+        if matches!(
+            &decision.kind,
+            crate::pending::PendingKind::BuildRooms { source_card, .. } if source_card == "D014"
+        ) {
+            apply_hammer_crusher_gain(&mut self.public.players[player]);
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn commit_before_work_pause_decision(
         &mut self,
@@ -4652,6 +4842,7 @@ impl Game {
                         .map_or(next.public.workers_placed[player] + 1, |p| p.ordinal),
                 )?
             {
+                next.apply_before_work_offer_effects(&decision, player);
                 let decision_id = next.next_decision_id;
                 next.next_decision_id += 1;
                 decision.id = decision_id;

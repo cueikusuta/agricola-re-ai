@@ -2994,14 +2994,14 @@ pub enum CardEffect {
     /// (kept from the PR #919 vocabulary shape so its narrower E023 single-
     /// planting offer can share the same variant later).
     ///
-    /// The effect is dispatched from `EventKind::WorkPhaseEnd` (before
-    /// workers return home and before the harvest). The optional accept/
-    /// decline needs the work-phase-end pending-decision mechanism
-    /// (Issue #2168 / #2171; E026 wiring: Issue #2700); until that lands the
-    /// effect resolves as the printed decline (「～ことができる」 permits
-    /// doing nothing). Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
-    /// unaffected cards.
+    /// The effect is indexed on `EventKind::WorkPhaseEnd` (before workers
+    /// return home and before the harvest); its live optional accept/decline
+    /// offer is opened by the work-phase-end boundary through
+    /// `crate::e026_sundial` (`PendingKind::WorkPhaseEndSowOffer` with the
+    /// `AfterWorkPhaseRooms` continuation). The generic work-phase-end
+    /// dispatcher arm resolves without a pause so the offer never doubles.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
     WorkPhaseEndOfferSow {
         /// Full sow action for E026 is up to two plantings.
         max_plantings: u32,
@@ -4345,6 +4345,12 @@ pub enum CardEffect {
     },
     /// A097 Freshman replaces a bake with a free occupation.
     BeforeBakeBreadReplaceWithFreeOccupation,
+    /// C075 薪 (Firewood): at the returning-home phase of every round, place
+    /// `amount` of `good` from the general supply on this card.
+    ReturningHomePlaceOnCard {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -6135,9 +6141,14 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
         ),
         (
             "B038",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FutureBuildingSite,
-            }],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 4)),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::FutureBuildingSite,
+                },
+            ],
         ),
         (
             "B100",

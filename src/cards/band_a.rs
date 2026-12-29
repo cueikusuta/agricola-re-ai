@@ -587,8 +587,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     amount: 4,
                 },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::AllAnimalThresholds,
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::AllAnimalThresholds,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

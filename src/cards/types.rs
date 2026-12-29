@@ -266,6 +266,10 @@ pub enum AllPlayerScoreBonusRule {
     /// p.11, BGA #111957). Appended at the enum tail so existing serde
     /// variants stay unchanged.
     MostRooms(i32),
+    /// A135 家畜官 (Animal Reeve): all players keeping at least 2/3/4 of
+    /// EVERY animal type (sheep, boar, cattle) get 1/3/5 bonus points. Only
+    /// the highest reached tier scores; holder and non-holders alike.
+    AllAnimalThresholds,
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -1639,6 +1643,28 @@ pub fn major_via_minor_allowed(
     major_via_minor_allowed_for_defs(&card_set.definitions, played_cards, improvement)
 }
 
+/// D026 大工の敷地 (Carpenter's Yard): a played passive that names exactly
+/// Joinery and Well also allows building both with a single Major Improvement
+/// action. Cards whose scope is `Any` (E024 野心) do not grant this pair.
+pub fn major_pair_build_allowed(
+    card_set: &CardSet,
+    played_cards: &[String],
+    improvements: [Improvement; 2],
+) -> bool {
+    if !(improvements.contains(&Improvement::Joinery) && improvements.contains(&Improvement::Well))
+    {
+        return false;
+    }
+    major_via_minor_permissions_for_defs(&card_set.definitions, played_cards)
+        .iter()
+        .any(|permission| match &permission.scope {
+            MajorViaMinorScope::Only(items) => {
+                items.contains(&Improvement::Joinery) && items.contains(&Improvement::Well)
+            }
+            _ => false,
+        })
+}
+
 /// D021 男児希望 (Recruitment): whether `played_cards` already carries the
 /// printed 「小さい進歩」アクション→「家族を増やす」アクション substitution
 /// (`PassiveRule::MinorActionFamilyGrowthSubstitute`). Derived live from the
@@ -2029,6 +2055,11 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation and
     /// saved-game bytes are unchanged.
     HasUnplacedPerson,
+    /// B037 大農場の称号 (Grange): the owner must keep at least one animal of
+    /// every type (sheep, boar and cattle). Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    AllAnimalTypes,
     /// E062 発酵生地: the owner has at least one baking improvement, counting
     /// both the physical major improvements and the minor baking slots
     /// (A060/D059/E063/E064) through `baking_capability::owned_baking_count`.

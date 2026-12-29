@@ -99,6 +99,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food."
+    "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food. The prerequisite matches the ledger entry 羊7頭未満."
   }
 }

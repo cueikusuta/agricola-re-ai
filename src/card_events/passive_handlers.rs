@@ -300,6 +300,13 @@ pub(super) fn handle_prerequisite(
         // placed counters. This post-placement dispatch sees only the card
         // owner, so it defers like `WorkerOnSpace` does.
         crate::cards::CardRequirement::HasUnplacedPerson => true,
+        crate::cards::CardRequirement::AllAnimalTypes => [
+            crate::model::Animal::Sheep,
+            crate::model::Animal::Boar,
+            crate::model::Animal::Cattle,
+        ]
+        .iter()
+        .all(|animal| p.animal_count(*animal) > 0),
     };
 
     if !ok {

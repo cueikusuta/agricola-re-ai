@@ -443,6 +443,9 @@ pub fn apply_on_play_effects_legacy(
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // C075: the wood placement belongs to the round-end dispatcher,
+            // never to playing the card.
+            CardEffect::ReturningHomePlaceOnCard { .. } => {}
             // A072 石灰肥料: the field growth fires after the owner's own
             // Quarry use, never while playing the card; the legacy on-play
             // projection intentionally does nothing. Listed explicitly so

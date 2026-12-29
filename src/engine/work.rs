@@ -1932,7 +1932,7 @@ impl Game {
     ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
-        let (detail, wood_sites, wood_renovation, renovation_target) = match detail {
+        let (detail, wood_sites, wood_renovation, renovation_target, c056_choice) = match detail {
             Detail::WithConstructionPayment { detail, payment } => {
                 match (space, detail.as_ref(), payment) {
                     (
@@ -1941,7 +1941,24 @@ impl Game {
                         ConstructionPayment::Rooms { wood_sites },
                     ) => {
                         check_wood_sites(rooms, wood_sites)?;
-                        (detail.as_ref(), wood_sites.as_slice(), false, None)
+                        (detail.as_ref(), wood_sites.as_slice(), false, None, None)
+                    }
+                    (
+                        Space::FarmExpansion,
+                        Detail::Build { stables, .. },
+                        ConstructionPayment::C056StablePayment { use_clay },
+                    ) if !stables.is_empty() => {
+                        if !self.public.players[id]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "C056")
+                        {
+                            return Err("C056 requires the played Feed Fence".into());
+                        }
+                        if *use_clay && self.public.players[id].supply.clay < 1 {
+                            return Err("C056 clay payment requires 1 clay".into());
+                        }
+                        (detail.as_ref(), &[][..], false, None, Some(*use_clay))
                     }
                     (
                         Space::HouseRedevelopment
@@ -1954,7 +1971,7 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::Renovation,
-                    ) => (detail.as_ref(), &[][..], true, None),
+                    ) => (detail.as_ref(), &[][..], true, None, None),
                     (
                         Space::HouseRedevelopment
                         | Space::FarmRedevelopment
@@ -1966,11 +1983,11 @@ impl Game {
                         Space::HouseRedevelopment,
                         Detail::SubstituteBakeBread | Detail::BakeWithSources { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
-                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
+                    ) => (detail.as_ref(), &[][..], *with_wood, Some(*target), None),
                     _ => return Err("construction payment is not valid for this action".into()),
                 }
             }
-            _ => (detail, &[][..], false, None),
+            _ => (detail, &[][..], false, None, None),
         };
         if detail.card_space_choice().is_some() && !space.is_card_action_space() {
             return Err("exchange requires a card space".into());
@@ -2170,6 +2187,7 @@ impl Game {
                             | Detail::Buy { .. }
                             | Detail::BuyDetailed { .. }
                             | Detail::BuyWithMode { .. }
+                            | Detail::BuyPair { .. }
                     )
                     | (
                         Space::HouseRedevelopment,
@@ -2984,7 +3002,10 @@ impl Game {
                     }
                     use crate::cards::per_card_generated::d074;
                     let wood_before = d074::expansion_wood(p, &self.public.card_stacks);
-                    let reserved_wood = (stables.len() as u32).saturating_mul(2);
+                    let clay_stable_planned = c056_choice == Some(true);
+                    let wood_stable_count =
+                        (stables.len() as u32).saturating_sub(u32::from(clay_stable_planned));
+                    let reserved_wood = wood_stable_count.saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
                             p,
@@ -3020,11 +3041,16 @@ impl Game {
                     let mut clay_stable_used = false;
                     for (idx, &i) in stables.iter().enumerate() {
                         let remaining_stables = (stables.len() - idx) as u32;
-                        if has_c056
-                            && !clay_stable_used
-                            && p.supply.clay >= 1
-                            && p.supply.wood < 2 * remaining_stables
-                        {
+                        let use_clay = match c056_choice {
+                            Some(use_clay) => use_clay && !clay_stable_used,
+                            None => {
+                                has_c056
+                                    && !clay_stable_used
+                                    && p.supply.clay >= 1
+                                    && p.supply.wood < 2 * remaining_stables
+                            }
+                        };
+                        if use_clay && has_c056 && p.supply.clay >= 1 {
                             build_stable_with_clay(p, i, 1)?;
                             clay_stable_used = true;
                         } else {
@@ -3702,6 +3728,49 @@ impl Game {
                         &mut self.public.players,
                         *improvement,
                     )?;
+                }
+                Detail::BuyPair { improvements } => {
+                    if !crate::cards::major_pair_build_allowed(
+                        &self.card_set,
+                        &self.public.players[id].played_cards,
+                        *improvements,
+                    ) {
+                        return Err(
+                            "building Joinery and Well together requires a played D026 大工の敷地"
+                                .into(),
+                        );
+                    }
+                    let p = &mut self.public.players[id];
+                    buy_major_pair(
+                        p,
+                        &mut self.public.improvement_market,
+                        &mut self.delayed_well,
+                        &mut self.public.well_food_schedule,
+                        self.public.round,
+                        *improvements,
+                        substitution_plan,
+                        &self.card_set.definitions,
+                        &mut self.public.card_stacks,
+                    )?;
+                    for &improvement in improvements.iter() {
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                improvement,
+                            ),
+                            None,
+                        );
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            improvement,
+                        )?;
+                    }
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {

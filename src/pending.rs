@@ -762,6 +762,21 @@ pub enum PendingKind {
         round: u8,
         completed_harvests: u8,
     },
+
+    /// E026 日時計 (Sundial): at the end of the work phase in rounds 7 and 9,
+    /// the owner may perform a full "Sow" action (up to `max_plantings`
+    /// plantings and, when `allow_bake`, the optional Bake Bread) without
+    /// placing a person. Opened by the work-phase-end boundary offer in
+    /// `crate::e026_sundial` with `Continuation::AfterWorkPhaseRooms`.
+    /// Appended at the enum tail so pre-E026 saves keep loading.
+    WorkPhaseEndSowOffer {
+        /// Source card ID (always `"E026"`).
+        source_card: String,
+        /// Printed planting cap for the granted sow (E026: 2).
+        max_plantings: u32,
+        /// Whether the granted sow includes the optional Bake Bread.
+        allow_bake: bool,
+    },
 }
 
 /// A single gain option.
@@ -1118,6 +1133,16 @@ pub enum PendingResolution {
         target_house: Option<crate::model::House>,
         manual: bool,
     },
+    /// Resolution for [`PendingKind::WorkPhaseEndSowOffer`] (E026 日時計):
+    /// `None` declines the printed optional; `Some(detail)` executes the
+    /// granted Sow action (`Detail::Sow`, `Detail::SowDetailed` or
+    /// `Detail::BakeWithSources`). `manual` continues into interactive
+    /// harvest feeding on harvest rounds.
+    WorkPhaseEndSow {
+        detail: Option<crate::engine::Detail>,
+        #[serde(default)]
+        manual: bool,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1383,7 +1408,7 @@ impl PendingDecision {
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if let PendingKind::HarvestDecisionWindow(payload) = &self.kind {
-            if payload.offer.card_id == "C113" {
+            if matches!(payload.offer.card_id.as_str(), "C113" | "E027") {
                 return Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept,
                     chosen_follow_up: None,
@@ -1831,6 +1856,14 @@ impl PendingDecision {
                         if action == "d132_unused_space_exemption"))
     }
 
+    pub(crate) fn is_e027_after_harvest_deposit(&self) -> bool {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        matches!(self.kind,
+            PendingKind::HarvestDecisionWindow(ref payload)
+                if payload.offer.card_id == "E027"
+                    && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
+    }
+
     pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
         if matches!(&self.continuation, Continuation::HarvestWindow(cont)
             if cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase)
@@ -1930,6 +1963,15 @@ impl PendingKind {
                 options,
             } if source_card == "A086" => options
                 .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // C073 海藻肥料: from round 11 the deterministic default remains
+            // the printed alternative (1 vegetable) while Web callers choose.
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "C073" => options
+                .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
             // D119 森の労役者: the printed either/or offer defaults to the
@@ -2455,6 +2497,13 @@ impl PendingKind {
             Self::WorkPhaseEndOptionalAction { .. } => {
                 Some(PendingResolution::WorkPhaseEndOptionalAction { accepted: false })
             }
+            // E026 日時計: the printed 「できる」 optional is DECLINED on the
+            // one-shot headless path (E087/E115/B016 precedent), so
+            // simulations never plant or bake without a decision.
+            Self::WorkPhaseEndSowOffer { .. } => Some(PendingResolution::WorkPhaseEndSow {
+                detail: None,
+                manual: false,
+            }),
             // New pending kinds must explicitly decide whether a headless default is safe.
             Self::ChooseGain { .. }
             | Self::ChoosePayment { .. }
@@ -3226,6 +3275,48 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { source_card, .. },
                 PendingResolution::E087Renovation { .. },
             ) if source_card == "E087" => Ok(()),
+            (
+                PendingKind::WorkPhaseEndSowOffer {
+                    max_plantings,
+                    allow_bake,
+                    ..
+                },
+                PendingResolution::WorkPhaseEndSow { detail, .. },
+            ) => match detail {
+                None => Ok(()),
+                Some(crate::engine::Detail::Sow { plantings, bake }) => {
+                    if plantings.len() > *max_plantings as usize {
+                        Err("E026 sow plants more fields than the printed cap".into())
+                    } else if *bake > 0 && !*allow_bake {
+                        Err("E026 sow does not allow baking".into())
+                    } else if plantings.is_empty() && *bake == 0 {
+                        Err("E026 sow and bake are both empty".into())
+                    } else {
+                        Ok(())
+                    }
+                }
+                Some(crate::engine::Detail::SowDetailed { plantings, baking }) => {
+                    if plantings.len() > *max_plantings as usize {
+                        Err("E026 sow plants more fields than the printed cap".into())
+                    } else if !baking.is_empty() && !*allow_bake {
+                        Err("E026 sow does not allow baking".into())
+                    } else if plantings.is_empty() && baking.is_empty() {
+                        Err("E026 sow and bake are both empty".into())
+                    } else {
+                        Ok(())
+                    }
+                }
+                Some(crate::engine::Detail::BakeWithSources { baking }) => {
+                    if !*allow_bake {
+                        Err("E026 sow does not allow baking".into())
+                    } else if baking.is_empty() {
+                        Err("E026 bake names no oven".into())
+                    } else {
+                        Ok(())
+                    }
+                }
+                Some(_) => Err("E026 resolution must be a sow detail".into()),
+            },
             // A097: declining keeps the Bake Bread action; an accepted
             // answer must be an occupation play (hand membership and the
             // caps are re-checked by the resolver at resolution time).

@@ -194,7 +194,6 @@ test("D101: after Grain Utilization the Web offers 1 food for 1 bonus point", {
 
 test("D014: the Web renovation gains the Hammer Crusher clay and reed bonus", {
   timeout: 120000,
-  todo: "D014 の Hammer Crusher は anytime_free_action_ops の helper が本番経路から呼ばれず、粘土→石の改築前に粘土2・葦1を得る効果と部屋建て選択が起きない",
 }, async t => {
   const page = await withPage(t);
   const defs = await implementedDefinitions(page);
@@ -249,11 +248,18 @@ test("D014: the Web renovation gains the Hammer Crusher clay and reed bonus", {
     "D014 must grant 2 clay before paying the stone renovation (got " + gainedClay + ")");
   assert.ok(renovation.after.reed >= renovation.before.reed,
     "D014's +1 reed must offset the renovation reed cost");
+  assert.ok(view.decision, "D014 must offer the optional Build Rooms decision");
+  assert.equal(view.decision.type, "build_rooms", "D014 room offer must use the build_rooms decision");
+  view = await api(page, "/api/decision", {
+    ...(view.decision.decision_id === undefined ? {} : {decision_id: view.decision.decision_id}),
+    sites: [],
+  });
+  assert.equal(view.decision ?? null, null, "declining the D014 room build must finish the renovation");
+  assert.equal(view.public.players[0].house, "stone", "declining keeps the Clay->Stone renovation");
 });
 
 test("E026: round 7 work-phase end offers a sow without placing a worker", {
   timeout: 120000,
-  todo: "E026 の WorkPhaseEndOfferSow は resolve_misc_effects で Resolved の no-op（Issue #2700）で、ラウンド7の労働フェイズ終了時に種まきの任意選択が表示されない",
 }, async t => {
   const page = await withPage(t);
   const e026 = {
@@ -261,32 +267,53 @@ test("E026: round 7 work-phase end offers a sow without placing a worker", {
     effects: [{WorkPhaseEndOfferSow: {max_plantings: 2, allow_bake: true, round_min: null,
       round_max: null, allowed_rounds: [7, 9]}}],
   };
-  let {view} = await deal(page, [e026], ["E026"]);
-  let played = false;
-  let sawSowOffer = false;
-  for (let guard = 0; guard < 400 && view.public.round < 8; guard++) {
-    if (view.decision) {
-      if (/sow/i.test(JSON.stringify(view.decision))) sawSowOffer = true;
-      break;
-    }
+  const setup = {
+    id: "SETUP_E026", kind: "occupation", cost: [], points: 0,
+    effects: [{OnPlayGain: {good: "grain", amount: 2}}, {OnPlayGain: {good: "food", amount: 20}}],
+  };
+  let {view} = await deal(page, [e026, setup], ["E026", "SETUP_E026"]);
+  let field = null;
+  let offered = null;
+  for (let guard = 0; guard < 300; guard++) {
     view = await finishHarvest(page, view);
-    assert.equal(view.decision, null, "unexpected decision while advancing E026");
+    if (view.decision) {
+      if (view.decision.type === "e026_sow") { offered = view; break; }
+      assert.fail("unexpected decision while advancing E026: " + JSON.stringify(view.decision));
+    }
+    if (view.public.round > 7) break;
+    const player = view.public.players[0];
     const has = space => view.legal.includes(space);
     let space = null;
     let detail = "None";
-    if (!played && view.hand.includes("E026") && has("meeting_place")) {
-      space = "meeting_place"; detail = {PlayMinor: {card_id: "E026"}}; played = true;
+    if (view.hand.includes("E026") && has("meeting_place")) {
+      space = "meeting_place"; detail = {PlayMinor: {card_id: "E026"}};
+    } else if (view.hand.includes("SETUP_E026") && has("lessons")) {
+      space = "lessons"; detail = {PlayOccupation: {card_id: "SETUP_E026"}};
+    } else if (field === null && has("farmland")) {
+      field = view.detail_hints.farmland.plow_cells[0];
+      space = "farmland"; detail = {Plow: {cell: field}};
     } else {
-      space = ["day_laborer", "fishing", "grain_seeds", "clay_pit", "reed_bank", "forest", "farmland",
-        "meeting_place", "lessons", "sheep_market"].find(has) || view.legal[0];
+      space = ["day_laborer", "fishing", "clay_pit", "reed_bank", "forest", "copse", "grove", "hollow"]
+        .find(has) || null;
     }
     assert.ok(space, "no space while advancing E026");
-    const roundBefore = view.public.round;
     view = await api(page, "/api/play", {space, detail});
-    if (roundBefore === 7 && view.public.round >= 8 && view.decision) {
-      if (/sow/i.test(JSON.stringify(view.decision))) sawSowOffer = true;
-    }
   }
+  assert.ok(offered, "E026 must offer the round 7 work-phase-end sow choice");
+  assert.equal(offered.public.round, 7);
+  assert.ok(offered.decision.planting_cells.includes(field),
+    "the plowed empty field must be offered for the granted sow");
   await loadUi(page);
-  assert.ok(sawSowOffer, "E026 must offer the round 7 work-phase-end sow choice");
+  assert.equal(await page.evaluate(() => state.decision?.type), "e026_sow");
+  await page.locator("#e026SowDecision").click();
+  await page.locator("#plants").fill(field + ":小麦");
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/decision"),
+    page.locator("#confirm").click(),
+  ]);
+  const text = await response.text();
+  assert.equal(response.ok(), true, "/api/decision: " + text);
+  const after = JSON.parse(text);
+  assert.equal(after.public.players[0].farm[field].tile.Field.crop, "grain");
+  assert.equal(after.public.players[0].farm[field].tile.Field.remaining, 3);
 });

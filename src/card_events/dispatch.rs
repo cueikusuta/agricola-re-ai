@@ -549,6 +549,83 @@ pub fn dispatch_after_sow_with_payload(
     card_use_limits: &BTreeMap<String, u32>,
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_after_sow_with_payload_and_pause(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<Transition, String> {
+    dispatch_after_sow_with_payload_mode(
+        card_set,
+        player,
+        sow_payload,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_after_sow_with_payload_mode(
+    card_set: &CardSet,
+    player: usize,
+    sow_payload: Option<&crate::sow_hooks::SowPayload>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    pause_permitted: bool,
+) -> Result<Transition, String> {
     // The rich payload is authoritative only for this dispatch. Legacy
     // callers without one retain their existing state and sow semantics.
     let previous_payload =
@@ -576,7 +653,7 @@ pub fn dispatch_after_sow_with_payload(
         actor: player,
         card_owner: player,
         beneficiary: player,
-        pause_permitted: false,
+        pause_permitted,
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
@@ -1293,6 +1370,40 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
+            if card_id == "D014"
+                && crate::engine::hammer_crusher_before_stone_renovation(action, &players[actor])
+            {
+                consume_budget(event_budget)?;
+                let mut projected = players[actor].clone();
+                crate::engine::apply_hammer_crusher_gain(&mut projected);
+                let (valid_sites, default_sites) =
+                    crate::engine::hammer_crusher_room_offer(&projected, card_set, round);
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BuildRooms {
+                        source_card: "D014".to_string(),
+                        valid_sites: valid_sites.clone(),
+                        default_sites: default_sites.clone(),
+                        reed_discount_per_room: 0,
+                        trigger_space: action.space,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": "D014",
+                        "stage": "before_worker_space",
+                        "valid_sites": valid_sites,
+                        "default_sites": default_sites,
+                        "optional": true
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::Actor,
+                    card_idx + 1,
+                    start_owner,
+                )));
+            }
             for effect in &card.effects {
                 if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
                     if action.space == *space && crate::engine::can_fence(&players[actor]) {

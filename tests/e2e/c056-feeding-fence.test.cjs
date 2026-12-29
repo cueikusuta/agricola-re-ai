@@ -10,7 +10,6 @@ const {openBrowser, client, definitionMap, makeSet, findSeed, finishHarvest} = r
 // wood 0 and clay available, the browser build silently spends the clay.
 test("C056: building stables offers the optional clay-for-one-stable alternative", {
   timeout: 120000,
-  todo: "C056 の代替費用は木材不足かつレンガありのとき自動適用され（work.rs の has_c056 分岐）、『木材の代わりにレンガ1で建設できる』の任意選択を Web に出さない",
 }, async t => {
   const {page, errors} = await openBrowser(t);
   const {api, uiPost, openSpace, reload} = client(page);

@@ -251,6 +251,8 @@ PREREQ = {
     "D021": [cond("has_empty_room")],
     "D028": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
+    "C011": [cond("occupation_count", n=2)],
+    "E038": [cond("occupation_count", n=3)],
     "C017": [cond("field_count", n=3)],
         "C023": [cond("occupation_count", n=0)],
         "C029": [cond("resource_count", good="grain", n=0)],
@@ -267,6 +269,8 @@ PREREQ = {
     "B154": [cond("animal_count_less", animal="sheep", n=7)],
     "C001": [cond("occupation_count", n=2)],
     "C007": [cond("pasture_count", n=1)],
+    "C011": [cond("occupation_count", n=2)],
+    "E038": [cond("occupation_count", n=3)],
     "C017": [cond("field_count", n=3)],
     "C003": [cond("has_unplaced_person", scope="owner", min=1)],
     "C020": [cond("round_in", values=[9, 10, 11, 12, 13, 14])],
@@ -1002,12 +1006,8 @@ CARDS = {
     "B037": {
         "post": "played_area",
         "effects": [effect("on_play", [gain("food", 1)])],
-        "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types.",
+        "notes": "Gain 1 food on play; printed 3 points and requires 6 field tiles plus all animal types (both enforced).",
         "implementation_status": "tested",
-        "status": "partial",
-        "unresolved": [
-            "play 前提条件（field_count n=6 + all_animal_types）を CardRequirement 語彙が表現できないため未施行。語彙追加の後続 issue まで play は無 guard のまま（food 付与は1回のみ、tests/ch03_onplay_per_count.rs の b037_* テストで固定）。推測で前提条件を実装しない（AGENTS.md 第3項）"
-        ],
         "tests": [
             case("B037-normal", {"food": 0}, {"play": "B037"}, {"food_delta": 1}),
             case("B037-not-triggered", {"field_tiles": 5, "animal_types": 3},
@@ -1498,7 +1498,7 @@ CARDS = {
                    cond=[cond("animal_count_at_least", animal="sheep", n=7)],
                    freq="once_per_game", dur="permanent"),
         ],
-        "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food.",
+        "notes": "Playable only with fewer than 7 sheep; once at 7 sheep gain 3 points and 2 food. The prerequisite matches the ledger entry 羊7頭未満.",
         "implementation_status": "tested",
         "tests": [
             case("B154-normal", {"sheep": 6}, {"acquire_sheep": 1},
@@ -2447,7 +2447,7 @@ CARDS = {
                                        improvements=["joinery", "well"])],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Joinery and Well may be built with a Minor Improvement action; both at once with one Major Improvement action. Only the Minor-action clause is implemented (PassiveRule::AllowMajorViaMinor); the both-at-once Major-action clause is not implemented yet.",
+        "notes": "Joinery and Well may be built with a Minor Improvement action (PassiveRule::AllowMajorViaMinor). Both may also be built together with one Major Improvement action: Detail::BuyPair builds the pair on Space::MajorImprovement for the sum of both printed costs, with each build running the normal improvement hooks. Covered by tests/d026_e024_major_via_minor.rs.",
  "implementation_status": "in_progress",
         "tests": [
             case("D026-normal", {"hand": ["joinery"]}, {"use_space": "minor_improvement"},
@@ -3210,7 +3210,7 @@ CARDS = {
                                      {"op": "count", "args": ["wood_on_card"]}]})],
                    freq="end_of_game", dur="permanent", snap="live_state", order=1),
         ],
-        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th.",
+        "notes": "Fishing lets you place up to 2 wood on the card; at scoring each placed wood scores 1 point except the 1st, 4th, 7th and 10th. Play prerequisite 3 occupations added from the ledger/wiki.",
         "tests": [
             case("E038-normal", {"wood": 2}, {"use_space": "fishing"},
                  {"wood_on_card_delta": 2}),
@@ -3682,7 +3682,8 @@ CARDS = {
                    freq="always", dur="permanent", snap="live_state"),
         ],
         "notes": "The card holds up to 1 sheep, 1 wild boar and 1 cattle."
-                 + HOLDING_REVIEW_NOTES,
+                 + HOLDING_REVIEW_NOTES
+                 + " Play prerequisite 2 occupations added from the ledger/wiki.",
         "implementation_status": "tested",
         "checked_on": "2026-12-02",
         "tests": [
@@ -4947,9 +4948,9 @@ CARDS = {
             effect("after_worker_space", [gain("grain", 1)],
                    cond=[cond("worker_space_used", spaces=["sheep_market", "pig_market", "cattle_market"]),
                          cond("already_owns_animal_type")],
-                   freq="every_use", dur="permanent"),
+                   freq="every_use", dur="permanent", snap="before_event"),
         ],
-        "notes": "Animal accumulation space while already owning that animal type: 1 grain.",
+        "notes": "Animal accumulation space while already owning that animal type before the action: 1 grain.",
         "tests": [
             case("A066-normal", {"owned": ["sheep"]}, {"use_space": "sheep_market"},
                  {"grain_delta": 1}),
@@ -5327,10 +5328,12 @@ CARDS = {
             "post": "played_area",
             "effects": [
                 effect("on_play", [gain("wood", table("remaining_rounds", {"1": 1, "3": 2, "6": 3, "9": 4}))]),
-                effect("end_scoring", [points(table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}))],
+                effect("end_scoring", [{"operation": "gain_points", "target": "other",
+                                        "params": {"points": table("all_animal_threshold", {"2": 1, "3": 3, "4": 5}),
+                                                   "applies_to": "all_players"}}],
                        freq="end_of_game", dur="permanent", snap="live_state", order=1),
             ],
-            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring 1/3/5 points for 2+/3+/4+ of each animal.",
+            "notes": "1/2/3/4 wood for 1/3/6/9 rounds left; at scoring every player with 2+/3+/4+ of each animal type gains 1/3/5 bonus points.",
             "implementation_status": "in_progress",
             "tests": [
                 case("A135-normal", {"remaining_rounds": 6}, {"play": "A135"}, {"wood_delta": 3}),
@@ -5965,11 +5968,11 @@ CARDS = {
     "A157": {
         "post": "played_area",
         "effects": [
-            effect("round_start", [gain("food", 1)],
-                   cond=[cond("lessons_occupants_at_least", n=1)],
+            effect("returning_home_phase", [gain("food", 1)],
+                   cond=[cond("lessons_unoccupied_at_least", n=1)],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "At the start of each round: 1 food if Lessons holds at least 1 person.",
+        "notes": "At the start of each returning-home phase: 1 food if at least one Lessons space is unoccupied.",
         "tests": [
             case("A157-normal", {"lessons_occupants": 2}, {"start_round": 5},
                  {"food_delta": 1}),
