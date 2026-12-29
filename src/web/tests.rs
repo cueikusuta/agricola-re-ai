@@ -16974,10 +16974,8 @@ fn b014_web_offers_the_free_stone_house_room_reservation() {
         )
         .unwrap();
     game.start_round().unwrap();
-    game.public.active_player = 0;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.pending = None;
 
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "b014_room");
@@ -17209,8 +17207,10 @@ fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
     }
     game.public.players[0].played_cards.push("C064".into());
     game.public.players[0].supply.set(Good::Grain, 2);
+    game.public.active_player = 0;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    session.pending = None;
 
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "c064_plan");
