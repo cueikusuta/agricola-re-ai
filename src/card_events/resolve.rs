@@ -360,6 +360,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
+        | CardEffect::StartRoundBuildFencesIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }

@@ -1538,7 +1538,15 @@ impl PendingDecision {
             });
         }
 
-        if crate::round_boundary::acquirer_offer(self).is_some() {
+        if let Some(offer) = crate::round_boundary::opening_offer(self) {
+            if let crate::round_boundary::RoundBoundaryOfferKind::FenceMaster { options } =
+                offer.kind
+            {
+                let (wood, _) = options.first()?;
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "choice": "build_fences", "wood": wood }),
+                });
+            }
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "choice": "decline" }),
             });
