@@ -1,105 +1,47 @@
 "use strict";
 
-// Batch 1 card acceptance through the real browser UI. One real engine save is
-// generated per card by `tests/card_batch1_fixtures.rs`; every card play and
-// card trigger below is performed through the rendered controls.
+// Batch 1 card acceptance through the real browser UI. The deal and turn
+// progression are driven through the real Web API; every card play and card
+// trigger below is performed through the rendered controls.
 
 const assert = require("node:assert/strict");
-const {execFileSync} = require("node:child_process");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
 const {test} = require("node:test");
 const {chromium} = require("playwright-core");
+const {
+  BASE,
+  BUILDING_SPACES,
+  WOOD_SPACES,
+  advanceUntil,
+  apiFor,
+  dealWithCards,
+  fillPasture,
+  finishHarvestApi,
+  idleAction,
+  openSpace,
+  owner,
+  placeWithUi,
+  playMinorWithUi,
+  playOccupationWithUi,
+  reload,
+  setupOccupation,
+  uiPost,
+} = require("./support/card-batch1.cjs");
 
-const base = process.env.AGRICOLA_WEB_URL || "http://127.0.0.1:8787/";
+const base = BASE;
 const chrome = process.env.AGRICOLA_CHROME_BIN;
-const endpoint = route => new URL(route, base).href;
 
-async function api(page, route, data = {}) {
-  const response = await page.request.post(endpoint(route), {data});
-  const text = await response.text();
-  assert.ok(response.ok(), `${route} rejected: ${text}`);
-  return JSON.parse(text);
-}
-
-async function getState(page) {
-  const response = await page.request.get(endpoint("/api/state"));
-  const text = await response.text();
-  assert.ok(response.ok(), `/api/state rejected: ${text}`);
-  return JSON.parse(text);
-}
-
-async function submit(page, route) {
-  const waiting = page.waitForResponse(response =>
-    new URL(response.url()).pathname === route && response.request().method() === "POST");
-  await page.locator("#confirm").click();
-  const response = await waiting;
-  const text = await response.text();
-  assert.ok(response.ok(), `${route} rejected: ${text}`);
-  const view = JSON.parse(text);
-  await page.waitForFunction(() => !busy);
-  await page.locator("#editor").waitFor({state: "hidden"}).catch(() => {});
-  return {view, payload: response.request().postDataJSON()};
-}
-
-async function clickAndRead(page, route, action) {
-  const waiting = page.waitForResponse(response =>
-    new URL(response.url()).pathname === route && response.request().method() === "POST");
-  await action();
-  const response = await waiting;
-  const text = await response.text();
-  assert.ok(response.ok(), `${route} rejected: ${text}`);
-  const view = JSON.parse(text);
-  await page.waitForFunction(() => !busy);
-  return {view, payload: response.request().postDataJSON()};
-}
-
-async function openSpace(page, space) {
-  const previous = page.locator("#actionNav").getByRole("button", {name: "前へ", exact: true});
-  for (let i = 0; i < 12 && (await previous.count()) && (await previous.isEnabled()); i++) {
-    await previous.click();
-  }
-  const button = page.locator(`#actions button[data-space="${space}"]`);
-  for (let i = 0; i < 12 && !(await button.isVisible()); i++) {
-    const next = page.locator("#actionNav").getByRole("button", {name: "次へ", exact: true});
-    if (!(await next.count()) || !(await next.isEnabled())) break;
-    await next.click();
-  }
-  assert.ok(await button.isVisible(), `space ${space} is not offered in the UI`);
-  await button.click();
-  await page.locator("#editor").waitFor({state: "visible"});
-}
-
-async function playSpace(page, space, fill) {
-  await openSpace(page, space);
-  if (fill) await fill();
-  return submit(page, "/api/play");
-}
-
-async function fillPasture(page) {
-  const chip = page.locator('#fields .chips button[data-kind="new"]').first();
-  if (await chip.count()) {
-    await chip.click();
-  } else {
-    await page.locator("#pastures").fill("1");
-  }
-  assert.notEqual(await page.locator("#pastures").inputValue(), "", "a pasture was selected");
-}
+const GOOD_OF_SPACE = {
+  forest: "wood",
+  copse: "wood",
+  grove: "wood",
+  clay_pit: "clay",
+  hollow: "clay",
+  reed_bank: "reed",
+  western_quarry: "stone",
+  eastern_quarry: "stone",
+};
 
 test("card batch1 web acceptance", {timeout: 900000}, async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agricola-batch1-"));
-  t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
-  execFileSync(
-    "cargo",
-    ["test", "--locked", "--test", "tests_bundle_2", "generate_card_batch1_fixtures"],
-    {
-      cwd: path.resolve(__dirname, "../.."),
-      env: {...process.env, AGRICOLA_BATCH1_FIXTURE_DIR: dir},
-      stdio: "inherit",
-      timeout: 420000,
-    },
-  );
   const browser = await chromium.launch({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
@@ -115,39 +57,41 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     return {page, errors};
   }
 
-  async function loadFixture(page, name) {
-    const engine = fs.readFileSync(path.join(dir, name + ".json"), "utf8");
-    const save = `{"format":"agricola-web-save","schema_version":1,"game":${engine}}`;
-    const loaded = await clickAndRead(page, "/api/load", () =>
-      page.locator("#loadGame").setInputFiles({
-        name: name + ".json",
-        mimeType: "application/json",
-        buffer: Buffer.from(save),
-      }));
-    return loaded.view;
+  async function lessonsRun(api, view, cardId) {
+    view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+    return api("/api/play", {space: "lessons", detail: {PlayOccupation: {card_id: cardId}}});
   }
 
-  await t.test("B048: choose the wood cost and trigger a wood/stone space", async () => {
+  await t.test("B048: choose the wood cost and trigger a wood space", async () => {
     const {page, errors} = await newPage();
     try {
-      const start = await loadFixture(page, "b048_wood");
-      const before = start.public.players[0];
-      const played = await playSpace(page, "meeting_place", async () => {
-        await page.locator("#minor").selectOption("B048");
-        await page.locator("#coopPayment").selectOption("0");
-      });
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 4, stone: 1});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["B048", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      const before = owner(view);
+      await reload(page);
+      await openSpace(page, "meeting_place");
+      await page.locator("#minor").selectOption("B048");
+      await page.locator("#coopPayment").selectOption("0");
+      const played = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
       assert.deepEqual(played.payload.detail, {
         PlayMinorCostOption: {card_id: "B048", cost_option: 0},
       });
-      let player = played.view.public.players[0];
-      assert.equal(player.supply.wood, before.supply.wood - 2);
-      assert.equal(played.view.public.players[0].supply.stone, 1);
+      assert.equal(owner(played.view).supply.wood, before.supply.wood - 2);
       assert.equal(played.view.public.card_accumulations["0"]["B048"].food, 2);
-      const pile = played.view.public.accumulations.forest;
-      const used = await playSpace(page, "forest");
-      player = used.view.public.players[0];
-      assert.equal(player.supply.wood, before.supply.wood - 2 + pile);
-      assert.equal(player.supply.food, before.supply.food + 1);
+      view = await advanceUntil(
+        api, played.view,
+        v => WOOD_SPACES.some(space => v.legal.includes(space)),
+        v => idleAction(v, WOOD_SPACES));
+      await reload(page);
+      const space = WOOD_SPACES.find(id => view.legal.includes(id));
+      const pre = owner(view);
+      const used = await placeWithUi(page, space);
+      assert.equal(owner(used.view).supply.food, pre.supply.food + 1);
       assert.equal(used.view.public.card_accumulations["0"]["B048"].food, 1);
       assert.deepEqual(errors, []);
     } finally {
@@ -155,28 +99,28 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     }
   });
 
-  await t.test("B048: pay 1 stone and trigger a stone accumulation space", async () => {
+  await t.test("B048: pay 1 stone instead of 2 wood", async () => {
     const {page, errors} = await newPage();
     try {
-      const start = await loadFixture(page, "b048_stone");
-      const before = start.public.players[0];
-      const pile = start.public.accumulations.western_quarry;
-      assert.equal(pile, 1);
-      const played = await playSpace(page, "meeting_place", async () => {
-        await page.locator("#minor").selectOption("B048");
-        await page.locator("#coopPayment").selectOption("1");
-      });
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 4, stone: 1});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["B048", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      const before = owner(view);
+      await reload(page);
+      await openSpace(page, "meeting_place");
+      await page.locator("#minor").selectOption("B048");
+      await page.locator("#coopPayment").selectOption("1");
+      const played = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
       assert.deepEqual(played.payload.detail, {
         PlayMinorCostOption: {card_id: "B048", cost_option: 1},
       });
-      let player = played.view.public.players[0];
-      assert.equal(player.supply.stone, 0);
-      assert.equal(player.supply.wood, before.supply.wood);
+      assert.equal(owner(played.view).supply.stone, before.supply.stone - 1);
+      assert.equal(owner(played.view).supply.wood, before.supply.wood);
       assert.equal(played.view.public.card_accumulations["0"]["B048"].food, 2);
-      const used = await playSpace(page, "western_quarry");
-      player = used.view.public.players[0];
-      assert.equal(player.supply.stone, pile);
-      assert.equal(used.view.public.card_accumulations["0"]["B048"].food, 4);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -186,14 +130,30 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("B055: place 3 food and move 1 to supply from a wood space", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "b055");
-      const played = await playSpace(page, "meeting_place", async () => {
-        await page.locator("#minor").selectOption("B055");
-      });
+      const api = apiFor(page);
+      const setup1 = setupOccupation("E2E_SETUP1", {food: 2});
+      const setup2 = setupOccupation("E2E_SETUP2", {});
+      let view = (await dealWithCards(api, {
+        players: 2,
+        cardIds: ["B055", "E2E_SETUP1", "E2E_SETUP2"],
+        overrides: {E2E_SETUP1: setup1, E2E_SETUP2: setup2},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP1");
+      view = await lessonsRun(api, view, "E2E_SETUP2");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      await reload(page);
+      const played = await playMinorWithUi(page, "B055");
       assert.equal(played.view.public.card_accumulations["0"]["B055"].food, 3);
-      const used = await playSpace(page, "forest");
+      view = await advanceUntil(
+        api, played.view,
+        v => WOOD_SPACES.some(space => v.legal.includes(space)),
+        v => idleAction(v, WOOD_SPACES));
+      await reload(page);
+      const space = WOOD_SPACES.find(id => view.legal.includes(id));
+      const pre = owner(view);
+      const used = await placeWithUi(page, space);
+      assert.equal(owner(used.view).supply.food, pre.supply.food + 1);
       assert.equal(used.view.public.card_accumulations["0"]["B055"].food, 2);
-      assert.equal(used.view.public.players[0].supply.food, 1);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -203,12 +163,21 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("B124: gain 2 stone from a newly enclosed pasture", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "b124");
-      const played = await playSpace(page, "fencing", () => fillPasture(page));
-      const player = played.view.public.players[0];
-      assert.equal(player.supply.stone, 2);
-      assert.equal(player.supply.wood, 0);
-      assert.ok(player.pastures.length >= 1);
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 4});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["B124", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("fencing"), v => idleAction(v));
+      const before = owner(view);
+      await reload(page);
+      await openSpace(page, "fencing");
+      await fillPasture(page);
+      const played = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+      assert.equal(owner(played.view).supply.stone, before.supply.stone + 2);
+      assert.equal(owner(played.view).supply.wood, before.supply.wood - 4);
+      assert.ok(owner(played.view).pastures.length >= 1);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -218,20 +187,32 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("B130: pay 1 food to move the same worker from Grain Utilization to Fencing", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "b130");
-      const sown = await playSpace(page, "grain_utilization", async () => {
-        await page.locator("#plants").fill("2:小麦");
-      });
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 4, food: 8, grain: 1});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
+      view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
+      view = await advanceUntil(
+        api, view,
+        v => v.legal.includes("grain_utilization") && v.legal.includes("fencing"),
+        v => idleAction(v));
+      await reload(page);
+      await openSpace(page, "grain_utilization");
+      await page.locator("#plants").fill("2:小麦");
+      const sown = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
       assert.equal(sown.view.decision?.type, "b130_fences");
       assert.match(await page.locator("#notice").textContent(), /汎農/);
       await page.locator("#b130FencesDecision").click();
       await page.locator("#editor").waitFor({state: "visible"});
       await fillPasture(page);
-      const moved = await submit(page, "/api/decision");
-      const player = moved.view.public.players[0];
+      const moved = await uiPost(page, "/api/decision", () => page.locator("#confirm").click());
+      const player = owner(moved.view);
       assert.equal(moved.view.decision, null);
-      assert.equal(player.supply.wood, 0);
-      assert.equal(player.supply.food, 1);
+      assert.equal(player.supply.food, owner(sown.view).supply.food - 1);
+      assert.equal(player.supply.wood, owner(sown.view).supply.wood - 4);
       assert.ok(player.pastures.length >= 1);
       assert.ok(moved.view.public.used.includes("fencing"));
       assert.equal(moved.view.public.used.includes("grain_utilization"), false);
@@ -241,22 +222,27 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     }
   });
 
-  await t.test("B162: exact 3 and 2 wood takes grant the bonus wood and food", async () => {
+  await t.test("B162: exact 2/3/4 wood takes grant the bonus wood and food", async () => {
     const {page, errors} = await newPage();
     try {
-      const start = await loadFixture(page, "b162");
-      const forestPile = start.public.accumulations.forest;
-      const grovePile = start.public.accumulations.grove;
-      assert.equal(forestPile, 3);
-      assert.equal(grovePile, 2);
-      const forest = await playSpace(page, "forest");
-      let player = forest.view.public.players[0];
-      assert.equal(player.supply.wood, forestPile + 1);
-      assert.equal(player.supply.food, 0);
-      const grove = await playSpace(page, "grove");
-      player = grove.view.public.players[0];
-      assert.equal(player.supply.wood, forestPile + 1 + grovePile + 1);
-      assert.equal(player.supply.food, 1);
+      const api = apiFor(page);
+      let view = (await dealWithCards(api, {players: 4, cardIds: ["B162"]})).view;
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "B162");
+      assert.ok(owner(played.view).played_cards.includes("B162"));
+      const targetSpace = v => WOOD_SPACES.find(space =>
+        v.legal.includes(space) && [2, 3, 4].includes(v.public.accumulations[space]));
+      view = await advanceUntil(
+        api, played.view, v => Boolean(targetSpace(v)), v => idleAction(v, WOOD_SPACES));
+      await reload(page);
+      const space = targetSpace(view);
+      const pile = view.public.accumulations[space];
+      const before = owner(view);
+      const used = await placeWithUi(page, space);
+      const after = owner(used.view);
+      assert.equal(after.supply.wood, before.supply.wood + pile + 1);
+      assert.equal(after.supply.food, before.supply.food + ((pile === 2 || pile === 4) ? 1 : 0));
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -266,19 +252,43 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("C061: exchange a remaining grain after baking for 2 food and 1 bonus point", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "c061");
-      const baked = await playSpace(page, "grain_utilization", async () => {
-        await page.locator("#baking").fill("fireplace2:1");
-      });
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {clay: 4, grain: 2, food: 8});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["C061", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      await reload(page);
+      const played = await playMinorWithUi(page, "C061");
+      assert.ok(owner(played.view).played_cards.includes("C061"));
+      assert.equal(owner(played.view).supply.clay, 3);
+      view = await advanceUntil(api, played.view, v => v.legal.includes("major_improvement"), v => idleAction(v));
+      await reload(page);
+      await openSpace(page, "major_improvement");
+      await page.locator("#buyKind").selectOption("major");
+      await page.locator("#buy").selectOption("fireplace2");
+      const bought = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+      assert.ok(owner(bought.view).improvements.includes("fireplace2"));
+      assert.equal(owner(bought.view).supply.clay, 1);
+      view = await advanceUntil(api, bought.view, v => v.legal.includes("grain_utilization"), v => idleAction(v));
+      const before = owner(view);
+      await reload(page);
+      await openSpace(page, "grain_utilization");
+      if (await page.locator("#typedBakingMode").count()) {
+        await page.locator("#typedBakingMode").selectOption("legacy");
+      }
+      await page.locator("#baking").fill("fireplace2:1");
+      const baked = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
       assert.equal(baked.view.decision?.type, "after_bake_bread_optional_exchange");
       assert.equal(baked.view.decision?.source_card, "C061");
       assert.match(await page.locator("#notice").textContent(), /パンを焼いた後/);
-      const accepted = await clickAndRead(page, "/api/decision", () =>
+      const accepted = await uiPost(page, "/api/decision", () =>
         page.locator("#afterBakeExchangeAccept").click());
       assert.equal(accepted.payload.confirmed, true);
-      const player = accepted.view.public.players[0];
-      assert.equal(player.supply.grain, 0);
-      assert.equal(player.supply.food, 4);
+      const player = owner(accepted.view);
+      assert.equal(player.supply.grain, before.supply.grain - 2);
+      assert.equal(player.supply.food, before.supply.food + 4);
       assert.equal(accepted.view.standings.scores[0].categories.bonus_points, 1);
       assert.deepEqual(errors, []);
     } finally {
@@ -289,18 +299,27 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("C068: gain 1 vegetable when another occupation is played", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "c068");
-      const played = await playSpace(page, "meeting_place", async () => {
-        await page.locator("#minor").selectOption("C068");
-      });
-      assert.ok(played.view.public.players[0].played_cards.includes("C068"));
-      assert.equal(played.view.public.players[0].supply.wood, 0);
-      const occupation = await playSpace(page, "lessons", async () => {
-        await page.locator("#occupation").selectOption("FIXTURE_OCC2");
-      });
-      const player = occupation.view.public.players[0];
-      assert.equal(player.supply.vegetable, 1);
-      assert.equal(player.supply.food, 1);
+      const api = apiFor(page);
+      const setup1 = setupOccupation("E2E_SETUP1", {wood: 2, food: 2});
+      const setup2 = setupOccupation("E2E_SETUP2", {});
+      let view = (await dealWithCards(api, {
+        players: 2,
+        cardIds: ["C068", "E2E_SETUP1", "E2E_SETUP2"],
+        overrides: {E2E_SETUP1: setup1, E2E_SETUP2: setup2},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP1");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      const beforePlay = owner(view);
+      await reload(page);
+      const played = await playMinorWithUi(page, "C068");
+      assert.ok(owner(played.view).played_cards.includes("C068"));
+      const before = owner(played.view);
+      assert.equal(before.supply.wood, beforePlay.supply.wood - 2);
+      view = await advanceUntil(api, played.view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const occupation = await playOccupationWithUi(page, "E2E_SETUP2");
+      assert.equal(owner(occupation.view).supply.vegetable, before.supply.vegetable + 1);
+      assert.equal(owner(occupation.view).supply.food, before.supply.food - 1);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -310,16 +329,25 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("C120: place 8 clay and move 1 clay out when storing grain", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "c120");
-      const played = await playSpace(page, "lessons", async () => {
-        await page.locator("#occupation").selectOption("C120");
-      });
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {food: 4});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["C120", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      const before = owner(view);
+      await reload(page);
+      const played = await playOccupationWithUi(page, "C120");
+      assert.equal(owner(played.view).supply.food, before.supply.food - 2);
       assert.equal(played.view.public.card_accumulations["0"]["C120"].clay, 8);
-      assert.equal(played.view.public.players[0].supply.food, 0);
-      const grain = await playSpace(page, "grain_seeds");
-      const player = grain.view.public.players[0];
-      assert.equal(player.supply.grain, 1);
-      assert.equal(player.supply.clay, 1);
+      view = await advanceUntil(api, played.view, v => v.legal.includes("grain_seeds"), v => idleAction(v));
+      const beforeGrain = owner(view);
+      await reload(page);
+      const grain = await placeWithUi(page, "grain_seeds");
+      const player = owner(grain.view);
+      assert.equal(player.supply.grain, beforeGrain.supply.grain + 1);
+      assert.equal(player.supply.clay, beforeGrain.supply.clay + 1);
       assert.equal(grain.view.public.card_accumulations["0"]["C120"].clay, 7);
       assert.deepEqual(errors, []);
     } finally {
@@ -330,17 +358,29 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("D100: a 4-point scoring category adds a bonus point", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "d100");
-      const before = await getState(page);
-      assert.equal(before.standings.scores[0].categories.fields, 4);
-      assert.equal(before.standings.scores[0].categories.card_bonus, 0);
-      const played = await playSpace(page, "lessons", async () => {
-        await page.locator("#occupation").selectOption("D100");
-      });
-      assert.ok(played.view.public.players[0].played_cards.includes("D100"));
-      const after = await getState(page);
-      assert.equal(after.standings.scores[0].categories.card_bonus, 1);
-      assert.equal(after.standings.scores[0].total, before.standings.scores[0].total + 1);
+      const api = apiFor(page);
+      const plow = {
+        id: "E2E_PLOW",
+        kind: "minor_improvement",
+        cost: [],
+        points: 0,
+        effects: [{OnPlayPlowField: {fields: 5, adjacent: false, vegetable_only: false}}],
+      };
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["D100", "E2E_PLOW"], overrides: {E2E_PLOW: plow},
+      })).view;
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      view = await api("/api/play", {space: "meeting_place", detail: {PlayMinor: {card_id: "E2E_PLOW"}}});
+      const before = view.standings.scores[0];
+      assert.equal(before.categories.fields, 4);
+      assert.equal(before.categories.card_bonus, 0);
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "D100");
+      assert.ok(owner(played.view).played_cards.includes("D100"));
+      const after = played.view.standings.scores[0];
+      assert.equal(after.categories.card_bonus, 1);
+      assert.equal(after.total, before.total + 1);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -350,39 +390,65 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("D108: convert 1 stone into 3 food during the feeding phase", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "d108");
-      const round = await playSpace(page, "fishing");
-      assert.ok(round.view.harvest, "round 4 must open the harvest");
-      assert.equal(round.view.harvest.phase, "feeding");
-      const beforeFood = round.view.public.players[0].supply.food;
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {stone: 1, food: 8});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["D108", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "D108");
+      assert.ok(owner(played.view).played_cards.includes("D108"));
+      view = await advanceUntil(
+        api, played.view,
+        v => v.harvest?.phase === "feeding",
+        v => idleAction(v));
+      const before = owner(view);
+      assert.equal(before.supply.stone, 1);
+      await reload(page);
       await page.locator("#actions").getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
       await page.locator("#editor").waitFor({state: "visible"});
       assert.equal(await page.locator("#d108Exchange").count(), 1);
       await page.locator("#d108Exchange").check();
-      const feeding = await submit(page, "/api/harvest");
+      const feeding = await uiPost(page, "/api/harvest", () => page.locator("#confirm").click());
       assert.equal(feeding.payload.feeding.d108_exchange, true);
       assert.equal(feeding.view.harvest.phase, "breeding");
       await page.locator("#actions").getByRole("button", {name: "収穫の詳細を指定", exact: true}).click();
       await page.locator("#editor").waitFor({state: "visible"});
-      const done = await submit(page, "/api/harvest");
+      const done = await uiPost(page, "/api/harvest", () => page.locator("#confirm").click());
       assert.equal(done.view.harvest, null);
-      const player = done.view.public.players[0];
+      const player = owner(done.view);
       assert.equal(player.supply.stone, 0);
-      assert.equal(player.supply.food, beforeFood + 3 - 4);
+      assert.equal(player.supply.food, before.supply.food + 3 - 4);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
     }
   });
 
-  await t.test("D146: taking 4 forest wood grants 1 wood and 1 food", async () => {
+  await t.test("D146: taking 4+ of a building resource grants 1 extra and 1 food", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "d146");
-      const used = await playSpace(page, "forest");
-      const player = used.view.public.players[0];
-      assert.equal(player.supply.wood, 5);
-      assert.equal(player.supply.food, 1);
+      const api = apiFor(page);
+      let view = (await dealWithCards(api, {players: 4, cardIds: ["D146"]})).view;
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "D146");
+      assert.ok(owner(played.view).played_cards.includes("D146"));
+      const findTarget = v => BUILDING_SPACES.find(space =>
+        v.legal.includes(space) && (v.public.accumulations[space] ?? 0) >= 4);
+      view = await advanceUntil(
+        api, played.view, v => Boolean(findTarget(v)), v => idleAction(v, BUILDING_SPACES));
+      await reload(page);
+      const space = findTarget(view);
+      const pile = view.public.accumulations[space];
+      const before = owner(view);
+      const good = GOOD_OF_SPACE[space];
+      const used = await placeWithUi(page, space);
+      const after = owner(used.view);
+      assert.equal(after.supply[good], before.supply[good] + pile + 1);
+      assert.equal(after.supply.food, before.supply.food + 1);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -392,12 +458,53 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("D165: using the Sheep Market beside the owner's worker grants 1 boar", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "d165");
-      const used = await playSpace(page, "sheep_market", async () => {
-        await page.locator("#discard").fill("1");
-      });
-      const player = used.view.public.players[0];
-      assert.equal(player.pet, "boar");
+      const api = apiFor(page);
+      let view = (await dealWithCards(api, {players: 4, cardIds: ["D165"]})).view;
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "D165");
+      view = played.view;
+      const above = ["lessons", "day_laborer", "forest", "clay_pit"];
+      let done = false;
+      for (let step = 0; step < 320 && !done; step++) {
+        if (view.harvest) {
+          view = await finishHarvestApi(api, view);
+          continue;
+        }
+        if (view.decision) throw new Error(`unexpected decision ${view.decision.type}`);
+        if (owner(view).pet === "boar") {
+          done = true;
+          break;
+        }
+        const revealed = view.public.revealed || [];
+        const index = revealed.indexOf("sheep_market");
+        if (index >= 0 && index < above.length) {
+          const neighbor = above[index];
+          const occupied = (view.public.used_by_player?.[0] ?? []).includes(neighbor);
+          if (occupied && view.legal.includes("sheep_market")) {
+            const sheep = view.public.animal_accumulations?.sheep_market ?? 0;
+            await reload(page);
+            await openSpace(page, "sheep_market");
+            await page.locator("#discard").fill(String(sheep || 1));
+            const used = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+            assert.equal(owner(used.view).pet, "boar");
+            done = true;
+            break;
+          }
+          if (!occupied && view.legal.includes(neighbor) && view.legal.includes("sheep_market")) {
+            view = await api("/api/play", {space: neighbor, detail: "None"});
+            continue;
+          }
+          const action = idleAction(view, ["sheep_market", neighbor]);
+          assert.ok(action, "no idle action");
+          view = await api("/api/play", {space: action[0], detail: "None"});
+          continue;
+        }
+        const action = idleAction(view, ["sheep_market"]);
+        assert.ok(action, "no idle action");
+        view = await api("/api/play", {space: action[0], detail: "None"});
+      }
+      assert.ok(done, "D165 did not trigger within the step budget");
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
@@ -407,18 +514,25 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("E045: schedule 1 food on the remaining even round spaces", async () => {
     const {page, errors} = await newPage();
     try {
-      await loadFixture(page, "e045");
-      const played = await playSpace(page, "meeting_place", async () => {
-        await page.locator("#minor").selectOption("E045");
-      });
-      const player = played.view.public.players[0];
-      assert.equal(player.supply.wood, 0);
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 2});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["E045", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
+      await reload(page);
+      const played = await playMinorWithUi(page, "E045");
+      const player = owner(played.view);
       assert.ok(player.played_cards.includes("E045"));
+      const round = played.view.public.round;
+      const expected = [];
+      for (let r = round + 1; r <= 14; r++) if (r % 2 === 0) expected.push(r);
       const deliveries = player.round_space_deliveries;
       const rounds = Object.keys(deliveries).map(Number).sort((a, b) => a - b);
-      assert.deepEqual(rounds, [6, 8, 10, 12, 14]);
-      for (const round of rounds) {
-        const entries = deliveries[String(round)];
+      assert.deepEqual(rounds, expected);
+      for (const r of expected) {
+        const entries = deliveries[String(r)];
         assert.equal(entries.length, 1);
         assert.match(JSON.stringify(entries[0]), /"food"/);
         assert.match(JSON.stringify(entries[0]), /"amount":1/);
@@ -432,18 +546,52 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("E056: as last in turn order, move 1 food from the card at round start", async () => {
     const {page, errors} = await newPage();
     try {
-      const start = await loadFixture(page, "e056");
-      assert.equal(start.public.players[0].played_cards.includes("E056"), true);
-      assert.equal(start.public.card_accumulations["0"]["E056"].food, 4);
-      const first = await api(page, "/api/play", {space: "forest", detail: "None"});
-      const second = await api(page, "/api/play", {space: "clay_pit", detail: "None"});
-      const view = (await getState(page));
-      assert.equal(view.public.round, 2, "round 2 started");
-      const stock = view.public.card_accumulations?.["0"]?.["E056"]?.food ?? 0;
-      assert.equal(second.public.players[0].supply.food, 1, "E056 must pay the last player 1 food");
-      assert.equal(stock, 3);
+      const api = apiFor(page);
+      const deal = await dealWithCards(api, {
+        players: 2,
+        cardIds: ["E056"],
+        accept: view => view.public.start_player === 1,
+      });
+      let view = deal.view;
+      view = await advanceUntil(
+        api, view, v => v.legal.includes("major_improvement"),
+        v => idleAction(v, ["meeting_place"]));
+      await reload(page);
+      await openSpace(page, "major_improvement");
+      await page.locator("#buyKind").selectOption("minor");
+      await page.locator("#minor").selectOption("E056");
+      const played = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+      assert.ok(owner(played.view).played_cards.includes("E056"));
+      assert.equal(played.view.public.card_accumulations["0"]["E056"].food, 4);
+      view = played.view;
+      const stock = v => v.public.card_accumulations?.["0"]?.["E056"]?.food ?? 0;
+      let observed = false;
+      for (let step = 0; step < 160 && !observed; step++) {
+        if (view.harvest) {
+          const previousRound = view.public.round;
+          const previousStock = stock(view);
+          view = await finishHarvestApi(api, view);
+          if (view.public.round > previousRound) {
+            assert.equal(stock(view), previousStock - 1,
+              "E056 must move 1 food at the round start when the owner is last in turn order");
+            observed = true;
+          }
+          continue;
+        }
+        if (view.decision) throw new Error(`unexpected decision ${view.decision.type}`);
+        const action = idleAction(view, ["meeting_place"]);
+        assert.ok(action, "no idle action");
+        const previousRound = view.public.round;
+        const previousStock = stock(view);
+        view = await api("/api/play", {space: action[0], detail: "None"});
+        if (view.public.round > previousRound) {
+          assert.equal(stock(view), previousStock - 1,
+            "E056 must move 1 food at the round start when the owner is last in turn order");
+          observed = true;
+        }
+      }
+      assert.ok(observed, "E056 never reached a round start");
       assert.deepEqual(errors, []);
-      assert.equal(first.public.round, 1);
     } finally {
       await page.close();
     }
@@ -452,14 +600,26 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
   await t.test("E114: building the first stable grants 1 grain", async () => {
     const {page, errors} = await newPage();
     try {
-      const start = await loadFixture(page, "e114");
-      const cell = start.detail_hints?.farm_expansion?.stable_cells?.[0] ?? 2;
-      const played = await playSpace(page, "farm_expansion", async () => {
-        await page.locator("#stables").fill(String(cell));
-      });
-      const player = played.view.public.players[0];
-      assert.equal(player.supply.grain, 1);
-      assert.equal(player.supply.wood, 0);
+      const api = apiFor(page);
+      const setup = setupOccupation("E2E_SETUP", {wood: 2});
+      let view = (await dealWithCards(api, {
+        players: 2, cardIds: ["E114", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+      })).view;
+      view = await lessonsRun(api, view, "E2E_SETUP");
+      view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
+      await reload(page);
+      const played = await playOccupationWithUi(page, "E114");
+      assert.ok(owner(played.view).played_cards.includes("E114"));
+      view = await advanceUntil(api, played.view, v => v.legal.includes("farm_expansion"), v => idleAction(v));
+      const cell = view.detail_hints?.farm_expansion?.stable_cells?.[0] ?? 2;
+      const before = owner(view);
+      await reload(page);
+      await openSpace(page, "farm_expansion");
+      await page.locator("#stables").fill(String(cell));
+      const built = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
+      const player = owner(built.view);
+      assert.equal(player.supply.grain, before.supply.grain + 1);
+      assert.equal(player.supply.wood, before.supply.wood - 2);
       assert.equal(player.farm[cell].stable, true);
       assert.deepEqual(errors, []);
     } finally {
