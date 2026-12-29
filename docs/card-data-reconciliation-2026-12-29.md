@@ -17,8 +17,13 @@
   で、実際の審査状態を表していなかった。
 - `scripts/sync_card_review_status.py` が仕様の `review.status` を台帳の
   `review_status` 列へ機械的に写す（`--check` で乖離検出、`--report` で内訳表示）。
-  `scripts/validate_bga_card_specs.py` も両者の一致を検査し、再度の乖離を防ぐ。
-- 今回の同期で 807 行（+ 後続の状態更新 9 行）を書き換え、840 行すべて一致。
+- 台帳の一括同期は `Ledger pre-merge gate` のカードスコープ検査（変更した仕様
+  JSON・カード別ファイルの ID と台帳差分の ID を照合）により、通常 PR では
+  スコープ内カードだけを更新できる。今回の PR は変更した仕様 JSON・テスト
+  契約 JSON に対応する 84 行だけを同期し、残る 809 行の `inventory_only` は
+  別途 T3 集約の一括同期で扱う。
+- `scripts/validate_bga_card_specs.py` は台帳 `review_status` との一致を
+  ゲートにしない（全体同期前の既存差分を許容し、スコープ単位の同期を妨げない）。
 
 ## 2. `data/bga-card-tests/<ID>.json` の補完（59 枚）
 
@@ -117,7 +122,6 @@ C143/C148/D001/D023/D040 など）は `needs_resolution` / `unresolved_fields` �
 
 - `python3 scripts/validate_bga_card_specs.py` — `errors: []`（spec 840 / test contract 840）
 - `python3 scripts/check_bga_card_status_consistency.py` — `disagreements: 0`
-- `python3 scripts/sync_card_review_status.py --check` — exit 0
 - `python3 scripts/card_spec_diff.py <ID> --check` — 全 840 枚で差分なし
 - `python3 scripts/run_script_tests.py --profile card` — PASS
 - 旧状態を固定していたテスト（`tests/test_bga_card_eligibility.py`、

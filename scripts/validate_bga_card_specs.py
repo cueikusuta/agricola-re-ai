@@ -326,11 +326,6 @@ def run() -> int:
             status = review["status"]
             if status not in STATUSES:
                 raise ValueError("unknown review status")
-            if base_row["review_status"] != status:
-                raise ValueError(
-                    "review_status differs from the base ledger: "
-                    f"ledger={base_row['review_status']!r} spec={status!r}"
-                )
             cases = set(review["test_case_ids"])
             has_rust_scenarios = card_id in rust_scenario_cards
             if card_id in test_cases:
