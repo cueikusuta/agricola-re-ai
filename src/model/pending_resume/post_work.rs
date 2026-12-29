@@ -530,6 +530,8 @@ impl Game {
                             worker_gain: None,
                             all_accumulated_animals_accommodated: false,
                             worker_is_last: false,
+                            d074_wood_paid: 0,
+                            d074_qualifying: false,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -697,6 +699,12 @@ impl Game {
                         worker_gain: None,
                         all_accumulated_animals_accommodated: false,
                         worker_is_last: false,
+                        d074_wood_paid: next.public.players[player]
+                            .special_ops
+                            .d074_wood_paid_this_turn,
+                        d074_qualifying: next.public.players[player]
+                            .special_ops
+                            .d074_qualifying_this_turn,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -936,6 +944,12 @@ impl Game {
                                     .get(player)
                                     .is_some_and(|quota| p.ordinal == *quota)
                             }),
+                        d074_wood_paid: next.public.players[player]
+                            .special_ops
+                            .d074_wood_paid_this_turn,
+                        d074_qualifying: next.public.players[player]
+                            .special_ops
+                            .d074_qualifying_this_turn,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

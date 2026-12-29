@@ -598,6 +598,8 @@ pub fn dispatch_after_sow_with_payload(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -635,6 +637,8 @@ fn boundary_trigger(
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
         worker_is_last: false,
+        d074_wood_paid: 0,
+        d074_qualifying: false,
     }
 }
 

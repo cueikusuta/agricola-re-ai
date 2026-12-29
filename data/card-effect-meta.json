@@ -492,6 +492,11 @@
       "tag": "after_turn_unused_farm_space_gain"
     },
     {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
+    },
+    {
       "variant": "AfterWoodDepositThresholdExchange",
       "phase": "after",
       "tag": "after_wood_deposit_threshold_exchange"
@@ -1925,6 +1930,11 @@
       "variant": "StableFertilizerExtraHarvest",
       "phase": "interrupt",
       "tag": "stable_fertilizer_extra_harvest"
+    },
+    {
+      "variant": "StartRoundBuildFencesIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_build_fences_if_stone_house"
     },
     {
       "variant": "StartRoundBuildStableIfStoneHouse",
