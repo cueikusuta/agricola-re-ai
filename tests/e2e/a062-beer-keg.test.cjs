@@ -51,27 +51,21 @@ async function submitFeeding(ctx, grain) {
   return response.view;
 }
 
-function afterFeeding(view) {
-  return view.harvest ? view.harvest.preview.players[0] : view.public.players[0];
-}
-
 test("A062: Beer Keg exchanges 2 grain for 3 food and 1 point in the feeding UI", {
   timeout: 240000,
 }, async t => {
   const {ctx, view} = await openFeedingOffer(t);
   const before = view.harvest.preview.players[0];
   const submitted = await submitFeeding(ctx, 2);
-  const projected = afterFeeding(submitted);
-  assert.equal(projected.supply.grain, before.supply.grain - 2, "2 grain are exchanged");
-  assert.equal(projected.supply.food, before.supply.food + 3 - 4,
-    "3 food are gained and the 4-food feeding cost is paid");
-  assert.equal(projected.bonus_points ?? 0, (before.bonus_points ?? 0) + 1,
-    "the 2-grain exchange grants 1 bonus point");
   const finished = await finishHarvestApi(ctx.api, submitted);
+  const after = finished.public.players[0];
+  assert.equal(finished.harvest ?? null, null, "the harvest finished");
+  assert.equal(after.supply.grain, before.supply.grain - 2, "2 grain are exchanged");
+  assert.equal(after.supply.food, before.supply.food + 3 - 4,
+    "3 food are gained and the 4-food feeding cost is paid");
+  assert.equal(after.bonus_points ?? 0, (before.bonus_points ?? 0) + 1,
+    "the 2-grain exchange grants 1 bonus point");
   assert.equal(finished.public.round, 5);
-  assert.equal(finished.public.players[0].supply.grain, projected.supply.grain);
-  assert.equal(finished.public.players[0].supply.food, projected.supply.food);
-  assert.equal(finished.public.players[0].bonus_points ?? 0, projected.bonus_points ?? 0);
   assert.deepEqual(ctx.errors, []);
 });
 
@@ -81,10 +75,12 @@ test("A062: declining the Beer Keg exchange leaves grain and points unchanged", 
   const {ctx, view} = await openFeedingOffer(t);
   const before = view.harvest.preview.players[0];
   const submitted = await submitFeeding(ctx, 0);
-  const projected = afterFeeding(submitted);
-  assert.equal(projected.supply.grain, before.supply.grain, "declining keeps every grain");
-  assert.equal(projected.supply.food, before.supply.food - 4,
+  const finished = await finishHarvestApi(ctx.api, submitted);
+  const after = finished.public.players[0];
+  assert.equal(finished.harvest ?? null, null, "the harvest finished");
+  assert.equal(after.supply.grain, before.supply.grain, "declining keeps every grain");
+  assert.equal(after.supply.food, before.supply.food - 4,
     "only the 4-food feeding cost is paid");
-  assert.equal(projected.bonus_points ?? 0, before.bonus_points ?? 0, "declining gives no point");
+  assert.equal(after.bonus_points ?? 0, before.bonus_points ?? 0, "declining gives no point");
   assert.deepEqual(ctx.errors, []);
 });
