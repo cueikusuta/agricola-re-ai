@@ -98,7 +98,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。 2026-12-28 (Issue #3984): effects filled with the registered after_family_growth trigger plus other_player_only and own_placement_index_this_round: 1. Implemented as CardEffect::OtherPlayerReactionCard { kind: D160Midwife } in src/cards/band_d.rs (rule d160_midwife_rule in src/other_player_reactions.rs, evaluated from src/engine/card_hooks.rs with turn_index_in_round and performed_family_growth, including card-granted growth such as C127 on Lessons). Tests: other_player_reactions d160_midwife_grants_grain_only_on_other_player_first_turn_family_growth and band_c_c127_tests midwife reactions. unresolved_fields cleared and implementation_status set to tested."
   }
