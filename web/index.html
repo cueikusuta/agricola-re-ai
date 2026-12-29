@@ -1036,7 +1036,18 @@ if(decision.type==="b097_play"){
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a019_cell:cell});
   $("actions").append(b);
  }
-}else if(decision.type==="d069_purchase"){
+}else if(decision.type==="b014_room"){
+  $("notice").textContent=cardLabel("B014")+"：石の家なので、ラウンド12の部屋建設予約で無料の部屋を1つ建てられます。建てるマスを選ぶか、辞退してください。";
+  for(const cell of decision.cells){
+   const b=document.createElement("button");b.type="button";b.id="b014Cell_"+cell;
+   b.textContent="マス"+(cell+1)+"に部屋を建てる";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b014_build:true,b014_cell:cell});
+   $("actions").append(b);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="b014Decline";decline.textContent="建てない";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b014_build:false});
+  $("actions").append(decline);
+ }else if(decision.type==="d069_purchase"){
  $("notice").textContent=`小温室：食料${decision.cost}を支払って予約野菜1を購入できます。`;
  const buy=document.createElement("button");buy.type="button";
  buy.textContent=`食料${decision.cost}で野菜を購入`;buy.disabled=!decision.can_buy;
