@@ -80,7 +80,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Semantics settled by the ledger card_text (primary) with the official errata as summarized in Unofficial Compendium v4.1 p.26 and docs/rule-decisions.md (2026-12-04). The replace_action operation is registered in docs/bga-card-effect-vocabulary.md, so the former vocabulary gap is closed. Partial native BeforeWork only (#3299). Harvest, card grants, nested occupation decisions and Web selection are unsupported. No tested promotion."
   }
 }
