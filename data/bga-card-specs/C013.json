@@ -86,6 +86,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "On the first renovation with 5+ wooden rooms, choose ordinary clay or direct stone for 2 less stone. Choosing clay does not carry the stone discount to a later renovation."
   }
 }

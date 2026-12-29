@@ -33,6 +33,7 @@ import re
 import sys
 
 from check_bga_card_status_consistency import check as check_implementation_status
+from check_card_test_status import check as check_test_status
 from validate_json_schema import validate as validate_schema
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -391,6 +392,8 @@ def run() -> int:
     # distributable pool are not evaluated here.
     implementation = check_implementation_status(base_rows, specs_by_id)
     errors.extend(implementation["errors"])
+    test_status = check_test_status(base_rows, specs_by_id)
+    errors.extend(test_status["errors"])
 
     base_status = Counter(row.get("review_status", "") for row in base_rows)
     base_eligible4 = Counter(row.get("eligible_4", "") for row in base_rows)
@@ -409,6 +412,12 @@ def run() -> int:
         "without_spec": len(ledger) - len(counted_ids),
         "spec_by_review": dict(sorted(statuses.items())),
         "spec_by_implementation": dict(sorted(implemented.items())),
+        "base_test_status": test_status["ledger_by_field"],
+        "spec_by_test_status": test_status["spec_by_field"],
+        "test_status_evidence": {
+            "web_cards": test_status["web_evidence_cards"],
+            "simulator_cards": test_status["simulator_evidence_cards"],
+        },
         "implementation_status_disagreements": implementation["disagreements"],
         "cards_with_test_contracts": len(test_cases),
         "cards_with_rust_scenarios": len(rust_scenario_cards),

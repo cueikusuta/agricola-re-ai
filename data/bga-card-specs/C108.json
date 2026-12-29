@@ -78,6 +78,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Printed points: 0. On play the owner skips the next harvest (field, feeding and breeding; no feeding required) once, while other players harvest normally. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2981) and the ledger card_text. The engine implementation stays open (PR #681 review P1-5, Issue #714). 2026-12-29: the former engine hold is stale; the skip-next-harvest flag (Player::c108_next_harvest_skip) is implemented in src/cards/band_c.rs and exercised by c108_skips_next_harvest_then_disarms and the C041/A059/A061 skip tests."
   }
 }

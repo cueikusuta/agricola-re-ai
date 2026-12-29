@@ -97,6 +97,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "本文は確定済み（BGA wiki ?p=2624 と英語一覧: 日雇い労働者に自分の人物がある間、ラウンド1〜9は非累積アクションスペースが占有されていても使用できる）。2026-12-29 更新: かつての機構不足の保留は解消済み。実装は CardRequirement::WorkerOnSpace(Space::DayLaborer) と PassiveRule::IgnoreOccupationDayLaborerNonAccumulatingR1To9（src/cards/band_e.rs）、テストは tests/t_e1000f0d::e129_requires_person_on_day_laborer_and_ignores_non_accum_r1_to_9。"
   }
 }

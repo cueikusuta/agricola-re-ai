@@ -6959,6 +6959,8 @@ def build_spec(row: dict) -> dict:
         "checked_on": checked_on,
         # implementation_status の正本は台帳。同期は scripts/sync_card_ledger.py が担う。
         "implementation_status": row.get("implementation_status", "not_started"),
+        "web_test_status": row.get("web_test_status", "not_run"),
+        "simulator_test_status": row.get("simulator_test_status", "not_run"),
         "notes": entry["notes"],
     }
     spec = {

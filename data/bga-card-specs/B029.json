@@ -79,6 +79,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: 2 food. 0 points. Effect: same turn using Lesson action and a pot-symbol Major Improvement -> 1 bonus point. Trigger detection needs formalization. 2026-12-29: the former trigger/operation formalization hold is stale; the definition lives in src/cards/per_card/b029.rs and is covered by its Rust tests."
   }
 }

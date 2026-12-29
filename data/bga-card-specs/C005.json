@@ -107,6 +107,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Gain 1 clay per clay room and 1 clay per major improvement owned; pass left. 2026-12-29: the former Issue #349 count-semantics hold is stale; the print and the implementation count only owned major improvements (CountKind::MajorImprovements in src/cards/band_c.rs)."
   }
 }

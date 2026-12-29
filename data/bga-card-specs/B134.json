@@ -197,6 +197,8 @@
   "checked_by": "Printed card and BGA wiki source comparison",
   "checked_on": "2026-12-16",
   "implementation_status": "tested",
+  "web_test_status": "not_run",
+  "simulator_test_status": "passed",
   "notes": "Renovate to stone by round ≤11 → 3 food/3 pts; round 12 → 2/2; round 13 → 1/1. After playing the card; non-retroactive. Printed card checked; the test suite verifies 3- and 4-player games from the initial deal through both renovations and save/replay."
  }
 }

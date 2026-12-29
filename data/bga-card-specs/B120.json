@@ -78,6 +78,8 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Verified against BGA wiki card page. Each use of action space above most recent round space card: gain 2 clay before. Works through round 12-13."
   }
 }

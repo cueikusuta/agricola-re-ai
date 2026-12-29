@@ -68,6 +68,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Lane-C Batch C0 (2026-12-14): Compendium v4.1 および BGA フォーラム t=43330 により、公式英名は Reed Seller（Dulcinaria Deck 4人用職業、印刷VP 0、BGAでは永久無効化）と確認。効果は「いつでも葦1を食料3に変換できるが、他プレイヤーは食料2を所有者へ支払ってその葦1を買い取ることで変換を阻止できる（複数人が希望する場合は所有者が1人を選ぶ）」。残課題は V10+V12 割り込み購入プロトコルの語彙・エンジン基盤不足、および公式印刷カード（D159）の実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。 2026-12-28 (Issue #3984): 実装は Issue #3729 で src/cards/per_card/d159.rs に入っており、AnytimeActionKind::Exchange（葦1→食料3、unlimited、OwnTurnBeforeWork/AfterWork）と他者買い取りの Custom 決定キューを d159_reed_to_food_converts_when_nobody_blocks / d159_other_player_block_buys_the_reed_for_two_food / d159_multiple_bidders_owner_chooses_one_buyer ほか実行テストが検証する。語彙に買い取りプロトコルが無いため effects は null、review.status は needs_resolution のまま implementation_status のみ tested とした。"
   }
 }

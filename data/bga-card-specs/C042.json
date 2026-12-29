@@ -102,6 +102,8 @@
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3047. Issue #3595 (2026-12-25): implemented via CardEffect::AfterWorkerSpaceExtraAccumulationPlacement (trigger Vegetable Seeds, optional, per use, permanent). The after-worker handler offers the placement on any unused accumulation space; confirming places the person, takes the whole accumulation, and additionally gains 1 of the accumulating kind (an animal on animal markets, per the BGA wiki commentary and the unofficial OSS implementation titanxxh/open-agricola C042_RavenousHunger.ts, checked 2026-12-25; Unofficial Compendium v4.1, unofficial, confirms the printed text). The placement counts against the normal worker quota and requires a person left to place; declining changes nothing. Issue #3984 (2026-12-27): the web presentation offers a target-space picker (c042_extra_accumulation) and accepts an explicit space answer or decline. Accepted 2026-12-28: the extra placement continues to resolve inside the pending resume and does not fire other cards after-worker triggers. This level-1 fidelity boundary is a known limitation (same shape as C125), not a printed-text ambiguity; the card itself is implemented and tested."
   }
 }
