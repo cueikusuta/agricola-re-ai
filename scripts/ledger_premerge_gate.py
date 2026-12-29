@@ -332,6 +332,7 @@ def refresh_scope_for_retry(
             None,
             summary,
             scope_json,
+            allow_stale_pr_base=True,
         )
         if not scope_json.exists():
             raise GateError("scope refresh did not produce a scope payload")

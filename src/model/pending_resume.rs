@@ -70,6 +70,87 @@ impl Game {
         result
     }
 
+    /// Queue the printed on-play bake pause for a minor oven played through a
+    /// granted or discounted improvement action (A095, E130). The child carries
+    /// the parent's post-work continuation with its resume cursor moved onto the
+    /// newly played card, exactly where the direct-purchase path pauses, so the
+    /// typed-grant check and the AfterCardPlay scan agree on the played card.
+    fn open_granted_on_play_bake(
+        &mut self,
+        parent: &crate::pending::PendingDecision,
+        owner: usize,
+        card_id: &str,
+        trigger_space: Space,
+    ) -> Result<(), String> {
+        let Some(card_index) = self.public.players[owner]
+            .played_cards
+            .iter()
+            .rposition(|id| id == card_id)
+        else {
+            return Ok(());
+        };
+        let Some(effect_count) = self
+            .card_set
+            .definition(card_id)
+            .map(|card| card.effects.len())
+        else {
+            return Ok(());
+        };
+        for effect_index in 0..effect_count {
+            let Some(mut decision) = crate::baking_capability::on_play_bake_offer(
+                &self.card_set,
+                &self.public.players[owner],
+                card_id,
+                trigger_space,
+                card_index,
+                effect_index,
+            ) else {
+                continue;
+            };
+            let position = crate::pending::ChainPosition {
+                card_index,
+                effect_index,
+            };
+            let continuation = match &parent.continuation {
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    completion,
+                } => {
+                    let mut resume = *resume;
+                    resume.step = crate::pending::ChainStep::AfterCardPlay;
+                    resume.phase = crate::card_events::TriggerPhase::After;
+                    resume.after = position;
+                    crate::pending::Continuation::PostWork {
+                        player: *player,
+                        resume,
+                        completion: completion.clone(),
+                    }
+                }
+                crate::pending::Continuation::BeforeWork {
+                    player, completion, ..
+                } => crate::pending::Continuation::PostWork {
+                    player: *player,
+                    resume: crate::pending::PostWorkResume {
+                        step: crate::pending::ChainStep::AfterCardPlay,
+                        phase: crate::card_events::TriggerPhase::After,
+                        after: position,
+                        space_applied: false,
+                    },
+                    completion: completion.clone(),
+                },
+                _ => return Err("on-play bake needs the parent work continuation".into()),
+            };
+            decision.id = self.next_decision_id;
+            self.next_decision_id = decision.id.checked_add(1).ok_or("decision ID overflow")?;
+            decision.continuation = continuation;
+            decision.state_hash_before = self.state_hash();
+            self.pending = Some(decision);
+            return Ok(());
+        }
+        Ok(())
+    }
+
     /// Resolve the pending decision AND run its continuation (if any).
     /// This is the primary way to complete a paused action: the resolution
     /// is applied, then the stored continuation (e.g., finishing a work
@@ -145,6 +226,33 @@ impl Game {
     ) -> Result<Transition, String> {
         self.resume_pending_with_room_event(
             PendingResolution::AfterTurnBuildWorkshop { option },
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// B015's gained-wood pasture offer precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_b015_pasture(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterWorkerBuildPastureFromGainedWood { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterWorkerBuildPastureFromGainedWood { .. }
+        ) {
+            return Err("expected the recorded B015 pasture choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
             RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
@@ -4445,6 +4553,7 @@ impl Game {
                 PendingKind::MajorOrMinorImprovementAction {
                     source_card,
                     options,
+                    trigger_space,
                     ..
                 },
                 PendingResolution::MajorOrMinorImprovementAction { option },
@@ -4678,6 +4787,13 @@ impl Game {
                         result?;
                         if is_d096 {
                             self.queue_d096_next_improvement_offer(pending)?;
+                        } else {
+                            self.open_granted_on_play_bake(
+                                pending,
+                                pending.player,
+                                card_id,
+                                *trigger_space,
+                            )?;
                         }
                         Ok(())
                     }

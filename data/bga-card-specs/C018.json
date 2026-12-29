@@ -93,6 +93,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: 2 wood. Printed points: 0. Implemented in src/cards/band_c.rs as CardEffect::Anytime (AnytimeActionKind::ClearFieldAndPlow, own-turn windows) and wired through the V10 free-action engine (legal_anytime_actions / apply_free): with 3+ planted fields, the owner discards the whole crop stack of one planted field and plows one adjacent empty farm space. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3071). The any-time action during the harvest stays open (PR #681 review P1-3, Issue #714)."
   }
 }

@@ -125,6 +125,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Verified against the printed Japanese card and existing #345 evidence. The experimental pool enables the same card for 2–4 players; live per-table BGA deals were not observed. Funding, current family size, and the real play round bound the owner’s choice after breeding."
   }
 }

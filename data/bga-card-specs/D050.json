@@ -123,6 +123,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "解釈確定（Compendium v4.1 / BGA #65179）: ラウンド11以前にプレイでき、プレイ時に食料6を得る。ゲーム終了までラウンド12〜14のアクションスペースを使用できない（基本スペースやR1〜11のスペースは使用可）。実装は src/cards/per_card/d050.rs の Prerequisite RoundIn(1..=11)、OnPlayGain Food 6、Passive ForbidActionSpacesRevealedInRounds(12..=14)。post_play.destination は played_area（Issue #715, 2026-12-13）。"
   }
 }

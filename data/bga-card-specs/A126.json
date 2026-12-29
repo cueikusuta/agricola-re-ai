@@ -102,6 +102,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Before using an action space card on rounds 1/2/3/4: 1 wood/clay/reed/stone."
   }
 }

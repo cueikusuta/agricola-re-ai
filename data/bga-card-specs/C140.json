@@ -100,6 +100,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "3+ player occupation, printed points 0. Gain 1 grain on play; each Minor Improvement action may be replaced by a Bake Bread action (B5 V05 ReplaceAction / Detail::SubstituteBakeBread). Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2949), the ledger card_text and BGA bug #111715. Issue #3984 connects the substitution to the live engine: Detail::SubstituteBakeBread is accepted on MeetingPlace, MajorImprovement and round-space granted Minor Improvement actions, executes the Bake Bread action through the existing alternative-action rule, and leaves declining to play the normal Minor Improvement action. On HouseRedevelopment the mandatory renovation and its payment still resolve first, then the follow-up Minor Improvement action is replaced by Bake Bread. The Web action UI exposes the substitute detail via engine-validated detail_hints on MeetingPlace, MajorImprovement (minor branch) and HouseRedevelopment and in the web-presentable round-space reservation forms (B097 / E152 minor options) since Issue #4137. The typed BakeWithSources detail validates a nonempty owner allocation against the registered sources (including returned-fireplace A060); the legacy unit detail remains playable for existing replay. Declining there plays the normal action. Other card-granted Minor Improvement paths, including family-growth follow-up, are tracked separately."
   }
 }

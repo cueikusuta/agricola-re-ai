@@ -60,7 +60,6 @@ UNHANDLED_PENDING_ALLOWLIST = {
     "optional_family_growth_after_room": "existing custom pending without a Web view",
 }
 PENDING_KIND_ALLOWLIST = {
-    "ReserveStablesOnActionSpaces": "E148: existing pending kind without a Web view",
     "PlaceTriggeredReservedStable": "E148: existing pending kind without a Web view",
     "ChoosePayment": "existing pending kind without a Web view",
     "DelayedWellRelief": "existing pending kind without a Web view",
@@ -71,7 +70,6 @@ PENDING_KIND_ALLOWLIST = {
     "AfterWorkerPlaceStoneBuildFences": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
-    "AfterWorkerBuildPastureFromGainedWood": "existing pending kind without a Web view",
     "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "WorkPhaseEndOptionalAction": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",

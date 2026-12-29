@@ -4153,6 +4153,8 @@ impl Game {
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || crate::returning_home::is_d102_return_stable_offer(pending)
                         || crate::returning_home::is_d102_minor_child(pending)
+                        || (pending.player == 0
+                            && crate::returning_home::is_returning_home_choice_offer(pending))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
                         || pending.c071_sow_options().is_some()
@@ -4241,6 +4243,15 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::Custom { payload, .. }
                                 if payload["type"] == "before_worker_gain_or_exchange"
+                        ))
+                    // E148 怠け者: the human's on-play reservation is an
+                    // optional choice Web renders, so keep it live instead of
+                    // resolving it with the headless first-candidates default.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ReserveStablesOnActionSpaces { source_card, .. }
+                                if source_card == "E148"
                         )))
             {
                 return Ok(step);
