@@ -16601,7 +16601,10 @@ fn b024_web_free_action_hint_declares_lasso() {
     let mut session = Session::new(config).unwrap();
     session.game = game;
     let action = session.view()["free_action_hints"]["b024_lasso"].clone();
-    assert!(!action.is_null(), "B024 lasso declaration must be exposed: {action}");
+    assert!(
+        !action.is_null(),
+        "B024 lasso declaration must be exposed: {action}"
+    );
     session.free(&json!({"action": action})).unwrap();
     assert_eq!(session.game.public.consecutive_bonus_remaining[0], 2);
 }
