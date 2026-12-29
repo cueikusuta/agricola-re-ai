@@ -709,6 +709,11 @@ async function runGame(page, options) {
         const buttons = (await actions.getByRole("button").allTextContents()).map(text => text.trim());
         if (buttons.length === 3 && buttons.includes("discard_all_clay_for_food")
             && buttons.includes("discard_all_clay_for_points") && buttons.includes("辞退する")) {
+          const live = await page.evaluate(() => state.decision);
+          assert.equal(live.type, "returning_home_decision");
+          assert.equal(live.source_card, "D107");
+          assert.ok(Number.isSafeInteger(live.decision_id) && live.decision_id >= 0,
+            "the canonical returning-home decision ID can start at zero");
           const response = page.waitForResponse(item =>
             new URL(item.url()).pathname === "/api/decision"
             && item.request().method() === "POST", { timeout: 15000 });
@@ -717,8 +722,8 @@ async function runGame(page, options) {
           await actions.getByRole("button", { name: "辞退する", exact: true }).click();
           const result = await response;
           const answer = result.request().postDataJSON();
-          assert.ok(Number.isSafeInteger(answer.decision_id) && answer.decision_id > 0,
-            "D107 decline answers the live decision ID");
+          assert.equal(answer.decision_id, live.decision_id,
+            "D107 decline answers the exact live decision ID");
           assert.equal(answer.returning_home_response, null);
           assert.ok(result.ok(), "D107 decline was accepted by the server");
           await page.waitForFunction(before =>
