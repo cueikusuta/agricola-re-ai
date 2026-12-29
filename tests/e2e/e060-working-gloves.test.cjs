@@ -73,31 +73,59 @@ test("E060: Working Gloves pays a two-food Extra Lessons fee with one building r
   assert.deepEqual(errors, []);
 });
 
+const SAFE_SPACES = [
+  "clay_pit", "reed_bank", "forest", "copse", "grove", "hollow",
+  "resource_market", "western_quarry", "eastern_quarry", "traveling_players",
+];
+
+async function driveWithoutFoodGain(api, view, done, maxSteps = 120) {
+  let current = view;
+  for (let step = 0; step < maxSteps; step++) {
+    if (current.harvest) throw new Error("unexpected harvest before the occupation fee check");
+    if (current.decision) throw new Error(`unexpected decision ${current.decision.type}`);
+    if (done(current)) return current;
+    const space = SAFE_SPACES.find(id => current.legal.includes(id));
+    assert.ok(space, `no resource action at round ${current.public.round}`);
+    current = await api("/api/play", {space, detail: "None"});
+  }
+  throw new Error("did not reach the next Extra Lessons turn within the step budget");
+}
+
 test("E060: an occupation fee with no food and no selected substitution is rejected", {
   timeout: 150000,
 }, async t => {
-  const firstSetup = setupOccupation("E2E_SETUP_E060_NOFOOD_A", {wood: 1});
-  const secondSetup = setupOccupation("E2E_SETUP_E060_NOFOOD_B", {});
+  const firstSetup = setupOccupation("E2E_SETUP_E060_SHORT_A", {});
+  const secondSetup = setupOccupation("E2E_SETUP_E060_SHORT_B", {});
   const ctx = await prepare(t, ["E060", firstSetup, secondSetup],
-    ["E060", "E2E_SETUP_E060_NOFOOD_A", "E2E_SETUP_E060_NOFOOD_B"]);
+    ["E060", "E2E_SETUP_E060_SHORT_A", "E2E_SETUP_E060_SHORT_B"], 3);
   const {page, errors, api, reload} = ctx;
   await reload();
   let view = await advanceUntil(api, ctx.view,
     v => v.legal.includes("meeting_place") && !v.decision);
   view = await playMinor(api, page, ctx, "E060");
-  view = await advanceUntil(api, view,
-    v => v.legal.includes("lessons") && !v.decision);
-  view = await playOccupation(api, page, ctx, "E2E_SETUP_E060_NOFOOD_A");
-  view = await advanceUntil(api, view,
-    v => v.public.round >= 2 && v.legal.includes("lessons") && !v.decision);
-  const before = view.public.players[0].supply;
-  assert.equal(before.food, 0, "the first harvest leaves no food to pay the fee");
+  view = await driveWithoutFoodGain(api, view,
+    v => v.legal.includes("extra_lessons") && !v.decision);
+
   await reload();
-  await ctx.openSpace("lessons");
-  await page.locator("#occupation").selectOption("E2E_SETUP_E060_NOFOOD_B");
+  await ctx.openSpace("extra_lessons");
+  await page.locator("#occupation").selectOption("E2E_SETUP_E060_SHORT_A");
+  await page.locator("#occupationTender").selectOption("food");
+  const firstBefore = view.public.players[0].supply;
+  const firstPaid = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(firstPaid.ok, true, firstPaid.text);
+  const firstAfter = firstPaid.view.public.players[0].supply;
+  assert.equal(firstAfter.food, firstBefore.food - 2, "Extra Lessons charges two food");
+
+  view = await driveWithoutFoodGain(api, firstPaid.view,
+    v => v.public.round >= 2 && v.legal.includes("extra_lessons") && !v.decision);
+  const before = view.public.players[0].supply;
+  assert.ok(before.food < 2, "only part of the next two-food fee is affordable");
+  await reload();
+  await ctx.openSpace("extra_lessons");
+  await page.locator("#occupation").selectOption("E2E_SETUP_E060_SHORT_B");
   await page.locator("#occupationTender").selectOption("food");
   const denied = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
-  assert.equal(denied.ok, false, "the server rejects an unpaid occupation fee");
+  assert.equal(denied.ok, false, "the server rejects an underpaid occupation fee");
   await reload();
   const after = await page.evaluate(() => state.public.players[0].supply);
   assert.deepEqual(after, before);

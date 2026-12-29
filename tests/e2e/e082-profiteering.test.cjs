@@ -46,6 +46,8 @@ const SAFE_IDLE = [
 const remainingWorkers = view => (view.public.work_quota?.[0] ?? 0)
   - (view.public.workers_placed?.[0] ?? 0);
 const safeIdle = view => SAFE_IDLE.find(id => view.legal.includes(id));
+const othersFinished = view => view.public.work_quota.every((quota, index) =>
+  index === 0 || view.public.workers_placed?.[index] === quota);
 
 async function driveWithoutDayLaborer(api, view, done, maxSteps = 240) {
   let current = view;
@@ -89,7 +91,8 @@ test("E082: a genuinely final Day Laborer offers the exchange, blocks an interme
     const afterFirst = await api("/api/play", {space: first, detail: "None"});
     if (HARVEST_ROUNDS.includes(afterFirst.public.round)
         && remainingWorkers(afterFirst) === 1
-        && afterFirst.legal.includes("day_laborer")) {
+        && afterFirst.legal.includes("day_laborer")
+        && othersFinished(afterFirst)) {
       lastWorker = afterFirst;
       break;
     }
