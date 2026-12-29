@@ -256,7 +256,7 @@ test("C046 and D106 future-round labels describe payment, immediate score and tr
       const prior = state;
       try {
         const actions = cards.map(card => ({
-          CardAnytime: {card_id: card.id, effect_index: card.effects.findIndex(e => e.Anytime), payload: "Simple"},
+          CardAnytime: {card_id: card.id, effect_index: card.effects.findIndex(e => e.Anytime), payload: "simple"},
         }));
         state = {...prior, public: {...prior.public, round},
           card_definitions: cards,
@@ -264,14 +264,12 @@ test("C046 and D106 future-round labels describe payment, immediate score and tr
         openFree();
         const picker = document.querySelector("#freeKind");
         const options = [...picker.options].filter(option => option.value.startsWith("future-round:"));
-        return options.map((option, index) => {
+        return options.map(option => {
           picker.value = option.value;
           picker.dispatchEvent(new Event("change"));
-          if (document.querySelector("#freeExchangeDetail").textContent !== option.textContent ||
-              JSON.stringify(freeAction()) !== JSON.stringify(actions[index])) {
-            throw new Error("selected label or exact action payload changed");
-          }
-          return option.textContent;
+          return {label: option.textContent,
+            detail: document.querySelector("#freeExchangeDetail").textContent,
+            action: freeAction()};
         });
       } finally {
         document.querySelector("#editor").close();
@@ -279,18 +277,25 @@ test("C046 and D106 future-round labels describe payment, immediate score and tr
       }
     }, {cards, round});
     assert.equal(options.length, 2);
-    assert.match(options[0], /支払 野菜1.*即時ボーナス1点/);
-    assert.match(options[1], /支払 麦1/);
-    assert.doesNotMatch(options[1], /ボーナス/);
+    // Independent wire-format expectation from AnytimePayload serde and the
+    // two canonical card definitions (their Anytime effect is index zero).
+    assert.deepEqual(options.map(option => option.action), [
+      {CardAnytime: {card_id: "C046", effect_index: 0, payload: "simple"}},
+      {CardAnytime: {card_id: "D106", effect_index: 0, payload: "simple"}},
+    ]);
+    assert.deepEqual(options.map(option => option.detail), options.map(option => option.label));
+    assert.match(options[0].label, /支払 野菜1.*即時ボーナス1点/);
+    assert.match(options[1].label, /支払 麦1/);
+    assert.doesNotMatch(options[1].label, /ボーナス/);
     if (round === 12) {
-      assert.match(options[0], /ラウンド13・14に食料1/);
-      assert.match(options[1], /ラウンド14に食料4/);
+      assert.match(options[0].label, /ラウンド13・14に食料1/);
+      assert.match(options[1].label, /ラウンド14に食料4/);
     } else if (round === 13) {
-      assert.match(options[0], /ラウンド14に食料1/);
-      assert.match(options[1], /予約なし/);
+      assert.match(options[0].label, /ラウンド14に食料1/);
+      assert.match(options[1].label, /予約なし/);
     } else {
-      assert.match(options[0], /予約なし/);
-      assert.match(options[1], /予約なし/);
+      assert.match(options[0].label, /予約なし/);
+      assert.match(options[1].label, /予約なし/);
     }
   }
 });
