@@ -1320,6 +1320,28 @@ pub(crate) fn can_play_in_context(
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
         && on_play_sows_executable(player, card)
+        && card.effects.iter().all(|effect| {
+            let CardEffect::OnPlayExchangeAnimal {
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+            } = effect
+            else {
+                return true;
+            };
+            // A009 must be able to house the cattle after the sheep leaves.
+            // Paying the last sheep can itself free the only usable space.
+            let mut projected = player.clone();
+            remove_animals_any(&mut projected, *give, *give_amount).is_ok()
+                && auto_place_animals_with_capacity(
+                    &mut projected,
+                    *receive,
+                    *receive_amount,
+                    &set.definitions,
+                )
+                .is_ok()
+        })
 }
 
 /// D028 replaces the selected occupation's printed and special costs with a
@@ -2026,4 +2048,26 @@ mod d025_role_tests {
             "a real occupation frees D025 to cover the field role"
         );
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a009_requires_cattle_capacity_after_paying_the_sheep() {
+    use crate::model::{Pasture, Tile};
+
+    let set = crate::cards::card_set_for_game(2, true);
+    let card = set.definition("A009").unwrap();
+    let mut player = Player::new(0, 0);
+    player.pet = Some(Animal::Boar);
+    player.farm[3].tile = Tile::Pasture { id: 1 };
+    player.pastures.push(Pasture {
+        id: 1,
+        cells: vec![3],
+        animal: Some(Animal::Sheep),
+        quantity: 2,
+    });
+    assert!(!can_play(&set, card, &player, 6, 0));
+    assert_eq!(player.animal_count(Animal::Sheep), 2);
+    player.pastures[0].quantity = 1;
+    assert!(can_play(&set, card, &player, 6, 0));
 }
