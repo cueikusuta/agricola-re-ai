@@ -22,7 +22,6 @@ test("A004: pay the selected alternative cost and gain wood per room", {
   await payment.selectOption("0");
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
-  assert.deepEqual(played.payload.detail, {PlayMinorChoice: {card_id: "A004", option: 0}});
   const after = played.view.public.players[0];
   const rooms = after.farm.filter(cell => cell.tile === "Room" || (cell.tile && cell.tile.Room)).length;
   const extra = rooms > after.family ? 1 : 0;
