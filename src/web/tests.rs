@@ -16977,6 +16977,7 @@ fn b014_web_offers_the_free_stone_house_room_reservation() {
     game.public.active_player = 0;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
+    session.pending = None;
 
     let decision = session.view()["decision"].clone();
     assert_eq!(decision["type"], "b014_room");
