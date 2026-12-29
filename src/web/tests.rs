@@ -16288,7 +16288,7 @@ fn e087_real_before_last_with_conservator(
         a129_use_space(
             &mut game,
             0,
-            if conservator && round == 2 {
+            if (conservator && round == 2) || (with_d130 && round == 6) {
                 Space::DayLaborer
             } else if stone && round == target {
                 Space::WesternQuarry
@@ -16413,38 +16413,70 @@ fn e087_real_r7_r9_web_material_or_reed_discount_and_decline() {
 
 #[test]
 fn e087_d130_real_same_owner_can_order_both_without_losing_manual_harvest() {
+    use crate::model::House;
     let mut session = e087_real_before_last(7, true);
+    // R6 Day Laborer genuinely earns the second occupation fee after R4 harvest.
+    let food = session.game.public.players[0].supply.food;
+    assert!(food >= 1);
     session
         .play(
             &json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"D130".into()}}),
         )
         .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.supply.food, food - 1);
+    assert!(owner.played_cards.iter().any(|card| card == "D130"));
+    let before = owner.clone();
     let order = session.view()["decision"].clone();
     assert_eq!(order["type"], "e087_d130_order");
     let order_id = order["decision_id"].as_u64().unwrap();
+    let order_save = session.export_save().unwrap();
+    session.import_save(&order_save).unwrap();
+    assert_eq!(session.view()["decision"], order);
     for first in ["D130", "E087"] {
-        let mut branch = session.clone();
-        branch
-            .resolve_decision(&json!({"decision_id":order_id,"e087_first":first}))
-            .unwrap();
-        for expected in [first, if first == "D130" { "E087" } else { "D130" }] {
-            let offer = branch.view()["decision"].clone();
-            assert_eq!(offer["source_card"], expected);
-            let id = offer["decision_id"].as_u64().unwrap();
-            if expected == "D130" {
-                branch
-                    .resolve_decision(&json!({"decision_id":id,"sites":[]}))
-                    .unwrap();
-            } else {
-                branch
-                    .resolve_decision(
-                        &json!({"decision_id":id,"e087_choice":"reed","target_house":"clay"}),
-                    )
-                    .unwrap();
+        for build in [false, true] {
+            let mut branch = session.clone();
+            branch
+                .resolve_decision(&json!({"decision_id":order_id,"e087_first":first}))
+                .unwrap();
+            for expected in [first, if first == "D130" { "E087" } else { "D130" }] {
+                let offer = branch.view()["decision"].clone();
+                assert_eq!(offer["source_card"], expected);
+                let id = offer["decision_id"].as_u64().unwrap();
+                if expected == "D130" {
+                    let sites = if build {
+                        let site = offer["default_sites"][0].as_u64().expect("affordable room");
+                        json!([site])
+                    } else {
+                        json!([])
+                    };
+                    branch
+                        .resolve_decision(&json!({"decision_id":id,"sites":sites}))
+                        .unwrap();
+                } else {
+                    branch
+                        .resolve_decision(
+                            &json!({"decision_id":id,"e087_choice":"reed","target_house":"clay"}),
+                        )
+                        .unwrap();
+                }
             }
+            // Both accept orders must settle the current room/renovation price,
+            // not the quote before the preceding optional effect.
+            let owner = &branch.game.public.players[0];
+            assert_eq!(owner.house, House::Clay);
+            assert_eq!(owner.rooms(), before.rooms() + usize::from(build));
+            let (wood_cost, clay_cost, reed_cost) = match (first, build) {
+                ("D130", true) => (5, 3, 2),
+                ("E087", true) => (0, 7, 2),
+                _ => (0, 2, 0),
+            };
+            assert_eq!(owner.supply.wood, before.supply.wood - wood_cost);
+            assert_eq!(owner.supply.clay, before.supply.clay - clay_cost);
+            assert_eq!(owner.supply.reed, before.supply.reed - reed_cost);
+            assert!(branch.view()["decision"].is_null());
+            e087_finish_manual_harvest(&mut branch, 7);
         }
-        assert!(branch.view()["decision"].is_null());
-        e087_finish_manual_harvest(&mut branch, 7);
     }
 }
 
