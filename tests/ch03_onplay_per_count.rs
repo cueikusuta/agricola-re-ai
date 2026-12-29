@@ -721,7 +721,11 @@ fn b037_real_definition_pinned() {
     );
     assert_eq!(card.points, 3, "B037 printed points must be 3");
     assert_eq!(card.cost, vec![], "B037 cost must be free");
-    assert_eq!(card.effects.len(), 3, "B037 carries two prerequisites and the gain");
+    assert_eq!(
+        card.effects.len(),
+        3,
+        "B037 carries two prerequisites and the gain"
+    );
     assert!(card.effects.iter().any(|effect| matches!(
         effect,
         CardEffect::OnPlayGain {
