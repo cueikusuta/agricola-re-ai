@@ -770,7 +770,7 @@ pub(super) fn handle_after_worker_day_laborer_build_or_renovate(
                 crate::engine::build_room_paid_at_round_preference_with_e123_stack(
                     &mut projected,
                     site,
-                    Some(ctx.card_set),
+                    None,
                     Some(ctx.round),
                     false,
                     &mut trial_stacks,

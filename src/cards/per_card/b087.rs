@@ -887,7 +887,7 @@ mod tests {
             if crate::engine::build_room_paid_at_round_preference_with_e123_stack(
                 &mut projected,
                 site,
-                Some(&game.card_set),
+                None,
                 Some(game.public.round),
                 false,
                 &mut stacks,

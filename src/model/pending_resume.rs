@@ -929,8 +929,8 @@ impl Game {
                 if !crate::engine::room_build_site_available(&self.public.players[seat], site) {
                     return Err(format!("B087 room site {site} is no longer legal"));
                 }
-                // Use the ordinary paid room path with the current card set:
-                // it keeps round-based costs, D081 reed-for-wood substitution,
+                // Use normal payment. Passing a card set would explicitly
+                // select reed replacement. Keep round-based costs,
                 // A123 planning and E123 stack payment. Probe on a cloned
                 // player and registry, then commit both only after payment and
                 // the owner-side granted-build reward succeed. The common
@@ -942,7 +942,7 @@ impl Game {
                 crate::engine::build_room_paid_at_round_preference_with_e123_stack(
                     &mut projected,
                     site,
-                    Some(&self.card_set),
+                    None,
                     Some(self.public.round),
                     false,
                     &mut projected_stacks,
