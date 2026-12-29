@@ -381,9 +381,10 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
     assert!(set.definition("C081").is_some());
     let mut hands = vec![vec!["A048".to_owned()], vec!["C081".to_owned()]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut deck = set.definitions.iter().filter(|card| {
-            card.kind == kind && !matches!(card.id.as_str(), "A048" | "C081")
-        });
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !matches!(card.id.as_str(), "A048" | "C081"));
         for hand in &mut hands {
             let used = usize::from(kind == CardKind::MinorImprovement);
             hand.extend(deck.by_ref().take(7 - used).map(|card| card.id.clone()));
@@ -405,15 +406,25 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
     };
     work(&mut game, 0, Space::Forest);
     work(&mut game, 1, Space::ClayPit);
-    a129_use_space(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor {
-        card_id: "A048".into(),
-    });
+    a129_use_space(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "A048".into(),
+        },
+    );
     work(&mut game, 1, Space::ReedBank);
     assert_eq!(game.public.round, 2);
-    a129_use_space(&mut game, 0, Space::FarmExpansion, Detail::Build {
-        rooms: vec![],
-        stables: vec![4],
-    });
+    a129_use_space(
+        &mut game,
+        0,
+        Space::FarmExpansion,
+        Detail::Build {
+            rooms: vec![],
+            stables: vec![4],
+        },
+    );
     work(&mut game, 1, Space::Forest);
     work(&mut game, 0, Space::DayLaborer);
     work(&mut game, 1, Space::Fishing);
@@ -431,9 +442,14 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
     work(&mut game, 0, Space::DayLaborer);
     work(&mut game, 1, Space::WesternQuarry);
     work(&mut game, 0, Space::ClayPit);
-    a129_use_space(&mut game, 1, Space::MeetingPlace, Detail::PlayMinor {
-        card_id: "C081".into(),
-    });
+    a129_use_space(
+        &mut game,
+        1,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "C081".into(),
+        },
+    );
     assert_eq!(game.public.active_player, 1);
     work(&mut game, 1, Space::Fishing);
     assert_eq!(game.public.active_player, 0);
@@ -448,7 +464,9 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
     let owner_wood = game.public.players[1].supply.wood;
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space":Space::Forest,"detail":Detail::None})).unwrap();
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "a048_wood_exchange");
     assert_eq!(offer["wood_deposited"], 6);
@@ -462,20 +480,35 @@ fn a048_real_web_exchange_resumes_other_seat_c081_after_scan_once() {
     assert_eq!(restored.view()["decision"], offer);
     for exchange in [false, true] {
         let mut native = restored.game.clone();
-        native.resolve_pending_and_resume(PendingResolution::AfterWoodDepositThresholdExchange {
-            exchange,
-        }).unwrap();
+        native
+            .resolve_pending_and_resume(PendingResolution::AfterWoodDepositThresholdExchange {
+                exchange,
+            })
+            .unwrap();
         assert_eq!(native.public.players[1].supply.wood, owner_wood + 1);
         assert_eq!(markers(&native), 1);
-        assert_eq!(native.public.players[0].supply.wood, 6 - u32::from(exchange));
-        assert_eq!(Game::load_json(&native.save_json().unwrap()).unwrap().public, native.public);
+        assert_eq!(
+            native.public.players[0].supply.wood,
+            6 - u32::from(exchange)
+        );
+        assert_eq!(
+            Game::load_json(&native.save_json().unwrap())
+                .unwrap()
+                .public,
+            native.public
+        );
 
         let mut branch = restored.clone();
-        branch.resolve_decision(&json!({
-            "decision_id": offer["decision_id"], "exchange": exchange
-        })).unwrap();
+        branch
+            .resolve_decision(&json!({
+                "decision_id": offer["decision_id"], "exchange": exchange
+            }))
+            .unwrap();
         assert_eq!(markers(&branch.game), 1);
-        assert_eq!(branch.game.public.players[0].supply.wood, 6 - u32::from(exchange));
+        assert_eq!(
+            branch.game.public.players[0].supply.wood,
+            6 - u32::from(exchange)
+        );
         assert_session_replay(&mut branch);
     }
 }
