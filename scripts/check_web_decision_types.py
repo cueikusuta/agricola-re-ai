@@ -70,7 +70,6 @@ PENDING_KIND_ALLOWLIST = {
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
     "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
-    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
