@@ -1112,9 +1112,10 @@ pub enum PendingResolution {
     A097ReplaceBakeBreadWithFreeOccupation {
         detail: Option<crate::engine::Detail>,
     },
-    /// E087 chooses one printed reduction and preserves the Web harvest handoff.
+    /// E087 chooses the target house and one printed reduction.
     E087Renovation {
         choice: crate::work_phase_end_triggers::E087RenovationChoice,
+        target_house: Option<crate::model::House>,
         manual: bool,
     },
 }

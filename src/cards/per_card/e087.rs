@@ -84,35 +84,41 @@ pub(crate) fn payment_options(game: &Game, owner: usize) -> Vec<serde_json::Valu
         player: owner,
         card_id: "E123".into(),
     };
-    [
-        E087RenovationChoice::Material,
-        E087RenovationChoice::Reed,
-        E087RenovationChoice::NoResourceCost,
-    ]
-    .into_iter()
-    .filter_map(|choice| {
-        let mut stacks = game.public.card_stacks.clone();
-        let (house, after) = crate::engine::e087_renovation_quote(player, choice, &mut stacks)?;
-        let stock: Vec<_> = crate::returning_home::ALL_GOODS
+    use crate::model::House;
+    [House::Clay, House::Stone]
+        .into_iter()
+        .flat_map(|target| {
+            [
+                E087RenovationChoice::Material,
+                E087RenovationChoice::Reed,
+                E087RenovationChoice::NoResourceCost,
+            ]
             .into_iter()
-            .filter_map(|good| {
-                let amount = player.supply.get(good).saturating_sub(after.get(good));
-                (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
-            })
-            .collect();
-        let pile: Vec<_> = crate::returning_home::ALL_GOODS
-            .into_iter()
-            .filter_map(|good| {
-                let token = CardStackToken::Good(good);
-                let prior = game.public.card_stacks.get(&key).map_or(0, |p| p.count(&token));
-                let next = stacks.get(&key).map_or(0, |p| p.count(&token));
-                let amount = prior.saturating_sub(next);
-                (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
-            })
-            .collect();
-        Some(serde_json::json!({"choice":choice,"target_house":house,"stock":stock,"e123_pile":pile}))
-    })
-    .collect()
+            .map(move |choice| (target, choice))
+        })
+        .filter_map(|(target, choice)| {
+            let mut stacks = game.public.card_stacks.clone();
+            let (house, after) = crate::engine::e087_renovation_quote(player, choice, target, &mut stacks)?;
+            let stock: Vec<_> = crate::returning_home::ALL_GOODS
+                .into_iter()
+                .filter_map(|good| {
+                    let amount = player.supply.get(good).saturating_sub(after.get(good));
+                    (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
+                })
+                .collect();
+            let pile: Vec<_> = crate::returning_home::ALL_GOODS
+                .into_iter()
+                .filter_map(|good| {
+                    let token = CardStackToken::Good(good);
+                    let prior = game.public.card_stacks.get(&key).map_or(0, |p| p.count(&token));
+                    let next = stacks.get(&key).map_or(0, |p| p.count(&token));
+                    let amount = prior.saturating_sub(next);
+                    (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
+                })
+                .collect();
+            Some(serde_json::json!({"choice":choice,"target_house":house,"stock":stock,"e123_pile":pile}))
+        })
+        .collect()
 }
 
 pub(crate) fn is_offer(pending: &PendingDecision) -> bool {
@@ -438,5 +444,53 @@ mod tests {
         game.public.players[1].house = House::Stone;
         assert!(game.pause_at_night_school().unwrap().is_none());
         assert_eq!(game.public.players[1].house, House::Stone);
+    }
+
+    #[test]
+    fn e087_c013_direct_stone_discount_keeps_ordinary_clay_target() {
+        // Focused quote test: fixture state, not a genuine saved-game trace.
+        let mut game = scenario();
+        let player = &mut game.public.players[1];
+        let extra: Vec<_> = player.farm.iter().enumerate()
+            .filter(|(_, cell)| matches!(cell.tile, crate::model::Tile::Empty))
+            .map(|(i, _)| i)
+            .take(3)
+            .collect();
+        for i in extra {
+            player.farm[i].tile = crate::model::Tile::Room;
+        }
+        assert_eq!(player.rooms(), 5);
+        player.first_renovation_stone = Some(crate::model::FirstRenovationStoneDiscount {
+            min_wooden_rooms: 5,
+            discount: 2,
+            direct_to_stone: true,
+        });
+        player.supply.clay = 5;
+        player.supply.reed = 1;
+        player.supply.stone = 0;
+        let clay_only = payment_options(&game, 1);
+        assert_eq!(clay_only.len(), 2);
+        assert!(clay_only.iter().all(|option| option["target_house"] == "clay"));
+        game.public.players[1].supply.stone = 3;
+        let both = payment_options(&game, 1);
+        assert_eq!(both.len(), 4);
+        for (target, choice, amount) in [
+            (House::Clay, E087RenovationChoice::Material, 4),
+            (House::Clay, E087RenovationChoice::Reed, 5),
+            (House::Stone, E087RenovationChoice::Material, 2),
+            (House::Stone, E087RenovationChoice::Reed, 3),
+        ] {
+            let mut branch = game.clone();
+            let player = &mut branch.public.players[1];
+            crate::engine::settle_e087_renovation(
+                player, choice, Some(target), &mut branch.public.card_stacks,
+            ).unwrap();
+            assert_eq!(player.house, target);
+            if target == House::Clay {
+                assert_eq!(player.supply.clay, 5 - amount);
+            } else {
+                assert_eq!(player.supply.stone, 3 - amount);
+            }
+        }
     }
 }

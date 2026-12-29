@@ -2463,10 +2463,13 @@ fn e087_end_answer(
     use crate::cards::per_card_generated::e087;
     use crate::work_phase_end_triggers::E087RenovationChoice;
     check_construction_id(input, pending.id)?;
-    if pending.player != 0 || !input.as_object().is_some_and(|object| object.len() == 2) {
+    if pending.player != 0 {
         return Err("現在の労働終了の選択ではありません。".into());
     }
     if e087::is_order_offer(pending) {
+        if !input.as_object().is_some_and(|object| object.len() == 2) {
+            return Err("先に解決するカードを選んでください。".into());
+        }
         let first = input["e087_first"]
             .as_str()
             .ok_or("先に解決するカードを選んでください。")?;
@@ -2482,15 +2485,26 @@ fn e087_end_answer(
     }
     let choice: E087RenovationChoice = serde_json::from_value(input["e087_choice"].clone())
         .map_err(|_| "改築の軽減資材か辞退を選んでください。")?;
-    if choice != E087RenovationChoice::Decline
-        && !e087::payment_options(game, pending.player)
-            .iter()
-            .any(|option| option["choice"] == input["e087_choice"])
-    {
-        return Err("その資材の軽減では改築できません。".into());
-    }
+    let target_house = if choice == E087RenovationChoice::Decline {
+        if !input.as_object().is_some_and(|object| object.len() == 2) {
+            return Err("辞退に改築先を指定できません。".into());
+        }
+        None
+    } else {
+        if !input.as_object().is_some_and(|object| object.len() == 3)
+            || !e087::payment_options(game, pending.player).iter().any(|option| {
+                option["choice"] == input["e087_choice"]
+                    && option["target_house"] == input["target_house"]
+            })
+        {
+            return Err("提示された改築先と軽減資材の組を選んでください。".into());
+        }
+        Some(serde_json::from_value(input["target_house"].clone())
+            .map_err(|_| "改築先が不正です。")?)
+    };
     Ok(PendingResolution::E087Renovation {
         choice,
+        target_house,
         manual: true,
     })
 }
@@ -2508,6 +2522,7 @@ fn e087_cpu_end_answer(pending: &PendingDecision) -> Option<PendingResolution> {
     }
     e087::is_offer(pending).then_some(PendingResolution::E087Renovation {
         choice: E087RenovationChoice::Decline,
+        target_house: None,
         manual: true,
     })
 }

@@ -1291,12 +1291,13 @@ fn renovate_with_payment_impl(
 pub(crate) fn e087_renovation_quote(
     p: &Player,
     choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: House,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Option<(House, Supply)> {
     renovation_payment_with_explicit_discount(
         p,
         crate::cards::RenovateCost::DiscountOneBuildingResource,
-        None,
+        Some(target),
         None,
         Some(stacks),
         Some(choice),
@@ -1306,15 +1307,21 @@ pub(crate) fn e087_renovation_quote(
 pub(crate) fn settle_e087_renovation(
     p: &mut Player,
     choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    target: Option<House>,
     stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<()> {
     if matches!(
         choice,
         crate::work_phase_end_triggers::E087RenovationChoice::Decline
     ) {
-        return Ok(());
+        return if target.is_none() {
+            Ok(())
+        } else {
+            Err("E087 decline cannot specify a target house".into())
+        };
     }
-    let (house, supply) = e087_renovation_quote(p, choice, stacks)
+    let target = target.ok_or("E087 requires a target house")?;
+    let (house, supply) = e087_renovation_quote(p, choice, target, stacks)
         .ok_or("E087 selected renovation discount is unavailable")?;
     finish_renovation(p, house, supply);
     Ok(())

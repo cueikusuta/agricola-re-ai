@@ -6455,7 +6455,11 @@ impl Game {
                     source_card,
                     action,
                 },
-                PendingResolution::E087Renovation { choice, .. },
+                PendingResolution::E087Renovation {
+                    choice,
+                    target_house,
+                    ..
+                },
             ) if source_card == "E087"
                 && matches!(
                     action,
@@ -6465,6 +6469,7 @@ impl Game {
                 crate::engine::settle_e087_renovation(
                     &mut self.public.players[pending.player],
                     *choice,
+                    *target_house,
                     &mut self.public.card_stacks,
                 )
             }
@@ -6480,17 +6485,32 @@ impl Game {
                     crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
                 ) =>
             {
-                // Compatibility for existing headless boolean decisions.
-                crate::engine::settle_renovation_decision_with_e123_stack(
-                    &mut self.public.players[pending.player],
+                // Legacy headless bool keeps the original preferred target, but
+                // may use ordinary clay if optional direct stone is unaffordable.
+                let player = &mut self.public.players[pending.player];
+                let choice = PendingResolution::Renovate {
+                    confirmed: *accepted,
+                };
+                let result = crate::engine::settle_renovation_decision_with_e123_stack(
+                    player,
                     &self.card_set,
                     crate::cards::RenovateCost::DiscountOneBuildingResource,
                     None,
-                    &PendingResolution::Renovate {
-                        confirmed: *accepted,
-                    },
+                    &choice,
                     &mut self.public.card_stacks,
-                )
+                );
+                if result.is_err() && player.house == crate::model::House::Wood {
+                    crate::engine::settle_renovation_decision_with_e123_stack(
+                        player,
+                        &self.card_set,
+                        crate::cards::RenovateCost::DiscountOneBuildingResource,
+                        Some(crate::model::House::Clay),
+                        &choice,
+                        &mut self.public.card_stacks,
+                    )
+                } else {
+                    result
+                }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
