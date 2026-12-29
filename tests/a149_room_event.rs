@@ -35,8 +35,9 @@ fn occupation(id: &str) -> Action {
 fn e052() -> Action {
     Action {
         space: MeetingPlace,
-        detail: Detail::PlayMinor {
+        detail: Detail::PlayMinorChoice {
             card_id: "E052".into(),
+            option: 0,
         },
     }
 }
@@ -112,6 +113,10 @@ fn start(cubbyhole_owner: usize) -> Game {
         0,
     )
     .unwrap();
+    for player in &mut g.public.players {
+        player.supply.reed += 1;
+        player.supply.wood += 1;
+    }
     if cubbyhole_owner == 0 {
         play(&mut g, e052());
     } else {

@@ -772,6 +772,10 @@ pub enum ReturningHomeGainCondition {
     OwnerSupplyExceeds { good: Good, than: Good },
     BothSpacesOccupied { first: Space, second: Space },
     WorkPhaseBuildingResourcesGained { at_least: u32 },
+    /// A157 ボヘミアン (Bohemian): at least one of the two Lessons spaces
+    /// (`Lessons`, `ExtraLessons`) is unoccupied when the returning-home
+    /// phase starts.
+    AnySpaceUnoccupied { first: Space, second: Space },
 }
 
 impl ReturningHomeGainCondition {
@@ -780,7 +784,9 @@ impl ReturningHomeGainCondition {
             Self::OwnerSupplyExceeds { .. } | Self::WorkPhaseBuildingResourcesGained { .. } => {
                 ReturningHomeStage::DuringReturningHome
             }
-            Self::BothSpacesOccupied { .. } => ReturningHomeStage::ReturningHomeStart,
+            Self::BothSpacesOccupied { .. } | Self::AnySpaceUnoccupied { .. } => {
+                ReturningHomeStage::ReturningHomeStart
+            }
         }
     }
 
@@ -793,6 +799,14 @@ impl ReturningHomeGainCondition {
                     .get(space)
                     .is_some_and(|&count| count > 0)
             }),
+            Self::AnySpaceUnoccupied { first, second } => {
+                [first, second].iter().any(|space| {
+                    !ctx.public
+                        .space_occupants
+                        .get(space)
+                        .is_some_and(|&count| count > 0)
+                })
+            }
             Self::WorkPhaseBuildingResourcesGained { at_least } => {
                 ctx.work_phase_building_resources_gained(owner) >= at_least
             }

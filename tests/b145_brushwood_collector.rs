@@ -105,6 +105,21 @@ fn minor(id: &str) -> Action {
         },
     }
 }
+fn e052() -> Action {
+    Action {
+        space: MeetingPlace,
+        detail: Detail::PlayMinorChoice {
+            card_id: "E052".to_string(),
+            option: 1,
+        },
+    }
+}
+fn fund_e052(g: &mut Game) {
+    for player in &mut g.public.players {
+        player.supply.reed += 1;
+        player.supply.clay += 1;
+    }
+}
 fn room_list(g: &Game) -> Vec<usize> {
     let sites = g.detail_hints(FarmExpansion).room_cells;
     assert!(sites.len() >= 2);
@@ -618,11 +633,12 @@ fn reserved_free_room_has_no_wood_payment() {
 #[test]
 fn fixed_room_cost_precedes_wood_payment_and_keeps_e052_room_count() {
     let mut g = owner_game(4, 0);
+    fund_e052(&mut g);
     for a in [
         no(Forest),
         occupation("B126"),
         no(Forest),
-        minor("E052"),
+        e052(),
         no(Forest),
     ] {
         play(&mut g, a);
@@ -861,11 +877,12 @@ fn clay_and_stone_room_and_second_upgrade() {
 #[test]
 fn e052_counts_a_real_room_inside_the_ordinary_cost_envelope() {
     let mut base = owner_game(4, 0);
+    fund_e052(&mut base);
     for a in [
         no(Forest),
         occupation("B126"),
         no(Forest),
-        minor("E052"),
+        e052(),
         no(Forest),
         no(ReedBank),
     ] {

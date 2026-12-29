@@ -229,6 +229,9 @@ pub(super) fn resolve_misc_effects(
         CardEffect::RoundEndGainFromVegetables { .. } => {
             handle_round_end_gain_from_vegetables(ctx)?
         }
+        CardEffect::ReturningHomePlaceOnCard { good, amount } => {
+            handle_returning_home_place_on_card(ctx, card_id, good, *amount)?
+        }
         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
             handle_after_fireplace_upgrade_gain(ctx, *wood, *vegetable, trigger_data)?
         }
@@ -281,16 +284,19 @@ pub(super) fn resolve_misc_effects(
                 trigger_data,
             )?
         }
-        CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } => {
-            handle_after_any_improvement_place_on_card(
-                ctx,
-                player,
-                card_id,
-                good,
-                *amount,
-                trigger_data,
-            )?
-        }
+        CardEffect::AfterAnyImprovementPlaceOnCard {
+            good,
+            amount,
+            points_per,
+        } => handle_after_any_improvement_place_on_card(
+            ctx,
+            player,
+            card_id,
+            good,
+            *amount,
+            *points_per,
+            trigger_data,
+        )?,
         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             if let (EventKind::WorkerPlaced, Some(previous)) =

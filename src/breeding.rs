@@ -105,7 +105,7 @@ impl BreedingPlan {
                         .map(BirthDestination::Stable)
                 })
                 .unwrap_or_else(|| {
-                    if preview.pet.is_none() {
+                    if preview.pet.is_none() && !preview.forbids_house_animals() {
                         BirthDestination::Pet
                     } else {
                         BirthDestination::Discard
@@ -243,6 +243,9 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
             cell.stable_animal = Some(birth.species);
         }
         BirthDestination::Pet => {
+            if player.forbids_house_animals() {
+                return Err("house animals are forbidden".into());
+            }
             if player.pet.is_some() {
                 return Err("house already contains a pet".into());
             }

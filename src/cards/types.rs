@@ -266,6 +266,10 @@ pub enum AllPlayerScoreBonusRule {
     /// p.11, BGA #111957). Appended at the enum tail so existing serde
     /// variants stay unchanged.
     MostRooms(i32),
+    /// A135 家畜官 (Animal Reeve): all players keeping at least 2/3/4 of
+    /// EVERY animal type (sheep, boar, cattle) get 1/3/5 bonus points. Only
+    /// the highest reached tier scores; holder and non-holders alike.
+    AllAnimalThresholds,
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -2029,6 +2033,11 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation and
     /// saved-game bytes are unchanged.
     HasUnplacedPerson,
+    /// B037 大農場の称号 (Grange): the owner must keep at least one animal of
+    /// every type (sheep, boar and cattle). Appended at the enum tail so
+    /// existing variants' serialized representation and saved-game bytes are
+    /// unchanged.
+    AllAnimalTypes,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

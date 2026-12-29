@@ -1681,6 +1681,13 @@ fn prerequisite_rules_met_in_context(
             // The play validator receives the public quota/placed counts; a
             // boardless context carries neither and fails closed.
             CardRequirement::HasUnplacedPerson => context.unplaced_people.is_some_and(|n| n >= 1),
+            CardRequirement::AllAnimalTypes => [
+                crate::model::Animal::Sheep,
+                crate::model::Animal::Boar,
+                crate::model::Animal::Cattle,
+            ]
+            .iter()
+            .all(|animal| player.animal_count(*animal) > 0),
         }
     })
 }

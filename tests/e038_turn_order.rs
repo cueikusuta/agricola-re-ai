@@ -1,7 +1,24 @@
-use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::cards::{card_set_for_game, CardDefinition, CardKind, CardSet};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Space};
 use agricola_re_ai::pending::Transition;
+
+
+fn e038_occupation_prereqs(set: &mut CardSet) -> Vec<String> {
+    let ids: Vec<String> = (0..3).map(|i| format!("E038-PREREQ-OCC-{i}")).collect();
+    for id in &ids {
+        set.definitions.push(CardDefinition {
+            use_limit: None,
+            id: id.clone(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: agricola_re_ai::cards::PostPlayDestination::PlayedArea,
+        });
+    }
+    ids
+}
 
 fn take(space: Space) -> Action {
     Action {
@@ -12,13 +29,18 @@ fn take(space: Space) -> Action {
 
 #[test]
 fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    let prereq_ids = e038_occupation_prereqs(&mut set);
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
             .definitions
             .iter()
-            .filter(|c| c.kind == kind && c.id != "E038");
+            .filter(|c| {
+                c.kind == kind
+                    && c.id != "E038"
+                    && !c.id.starts_with("E038-PREREQ-OCC-")
+            });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let n = if seat == 0 && kind == CardKind::MinorImprovement {
                 6
@@ -39,6 +61,9 @@ fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
         0,
     )
     .unwrap();
+    game.public.players[0]
+        .played_cards
+        .extend(prereq_ids);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -79,13 +104,18 @@ fn rod_collection_scoring_does_not_pause_normal_work_or_use_its_budget() {
 
 #[test]
 fn rod_collection_saved_wood_must_match_actual_fishing_receipts() {
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    let prereq_ids = e038_occupation_prereqs(&mut set);
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
             .definitions
             .iter()
-            .filter(|c| c.kind == kind && c.id != "E038");
+            .filter(|c| {
+                c.kind == kind
+                    && c.id != "E038"
+                    && !c.id.starts_with("E038-PREREQ-OCC-")
+            });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let n = if seat == 0 && kind == CardKind::MinorImprovement {
                 6
@@ -106,6 +136,9 @@ fn rod_collection_saved_wood_must_match_actual_fishing_receipts() {
         0,
     )
     .unwrap();
+    game.public.players[0]
+        .played_cards
+        .extend(prereq_ids);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
@@ -158,13 +191,18 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
         scoring_inputs_for_observation, standings_for_game, standings_with_cards,
     };
 
-    let set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(2, true);
+    let prereq_ids = e038_occupation_prereqs(&mut set);
     let mut hands = vec![vec!["E038".to_string()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut deck = set
             .definitions
             .iter()
-            .filter(|c| c.kind == kind && c.id != "E038");
+            .filter(|c| {
+                c.kind == kind
+                    && c.id != "E038"
+                    && !c.id.starts_with("E038-PREREQ-OCC-")
+            });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let n = if seat == 0 && kind == CardKind::MinorImprovement {
                 6
@@ -185,6 +223,9 @@ fn rod_collection_points_use_the_real_counter_in_game_and_observation() {
         0,
     )
     .unwrap();
+    game.public.players[0]
+        .played_cards
+        .extend(prereq_ids);
     game.apply(Action {
         space: Space::MeetingPlace,
         detail: Detail::PlayMinor {
