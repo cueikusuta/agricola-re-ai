@@ -1740,9 +1740,11 @@ pub(crate) mod tests {
         // Round 6: the opponent takes MeetingPlace as the round's last
         // placement, so round 7 starts with the opponent and the R7
         // scripted order below (opponent, owner, opponent) holds.
+        // Owner's second placement must not be an accumulation space:
+        // as the round's last owner placement it would fire C025 here.
         owner_q.extend([
             (Space::DayLaborer, Detail::None),
-            (Space::ReedBank, Detail::None),
+            (Space::ResourceMarket, Detail::None),
         ]);
         opponent_q.extend([
             (Space::Fishing, Detail::None),
