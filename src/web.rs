@@ -3224,7 +3224,9 @@ fn a027_oven_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     else {
         return None;
     };
-    if source_card != "A027" || payload.get("type").and_then(Value::as_str) != Some("a027_oven_build") {
+    if source_card != "A027"
+        || payload.get("type").and_then(Value::as_str) != Some("a027_oven_build")
+    {
         return None;
     }
     Some(json!({
@@ -3249,16 +3251,12 @@ fn a027_oven_answer(
             payload: json!({"improvement": null}),
         });
     }
-    let improvement_id = choice
-        .as_str()
-        .ok_or("建設する窯を選んでください。")?;
-    let offered = offer["options"]
-        .as_array()
-        .is_some_and(|options| {
-            options.iter().any(|option| {
-                option.get("improvement_id").and_then(Value::as_str) == Some(improvement_id)
-            })
-        });
+    let improvement_id = choice.as_str().ok_or("建設する窯を選んでください。")?;
+    let offered = offer["options"].as_array().is_some_and(|options| {
+        options.iter().any(|option| {
+            option.get("improvement_id").and_then(Value::as_str) == Some(improvement_id)
+        })
+    });
     if !offered {
         return Err("提示された窯ではありません。".into());
     }
@@ -11079,9 +11077,7 @@ impl Session {
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
             }
-            PendingKind::Custom { .. }
-                if d092_growth_offer(pending, pending.id).is_some() =>
-            {
+            PendingKind::Custom { .. } if d092_growth_offer(pending, pending.id).is_some() => {
                 check_construction_id(input, pending.id)?;
                 let confirmed = input
                     .get("confirmed")
@@ -11091,9 +11087,7 @@ impl Session {
                     payload: json!({"confirmed": confirmed}),
                 }
             }
-            PendingKind::Custom { .. }
-                if a027_oven_offer(pending, pending.id).is_some() =>
-            {
+            PendingKind::Custom { .. } if a027_oven_offer(pending, pending.id).is_some() => {
                 a027_oven_answer(input, pending, pending.id)?
             }
             PendingKind::Custom { .. }

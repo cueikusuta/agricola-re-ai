@@ -1696,7 +1696,10 @@ impl Game {
         let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
             return Err("A027 decision payload missing".into());
         };
-        let choice = payload.get("improvement").cloned().unwrap_or(serde_json::Value::Null);
+        let choice = payload
+            .get("improvement")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
         if choice.is_null() {
             return Ok(());
         }
@@ -1710,12 +1713,17 @@ impl Game {
         let chosen = options
             .iter()
             .find(|option| {
-                option.get("improvement_id").and_then(serde_json::Value::as_str)
+                option
+                    .get("improvement_id")
+                    .and_then(serde_json::Value::as_str)
                     == Some(improvement_id)
             })
             .ok_or("chosen A027 improvement was not offered")?;
         let cost: std::collections::BTreeMap<Good, u32> = serde_json::from_value(
-            chosen.get("cost").cloned().unwrap_or(serde_json::Value::Null),
+            chosen
+                .get("cost")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
         )
         .map_err(|error| format!("invalid A027 cost in decision: {error}"))?;
         let item = *crate::model::Improvement::ALL
@@ -1740,11 +1748,7 @@ impl Game {
             &self.card_set.definitions,
             &item.cost(),
         )?;
-        crate::engine::schedule_after_major_improvement(
-            player,
-            &self.card_set.definitions,
-            round,
-        );
+        crate::engine::schedule_after_major_improvement(player, &self.card_set.definitions, round);
         Ok(())
     }
 
