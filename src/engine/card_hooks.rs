@@ -275,15 +275,11 @@ impl Game {
         ) {
             return Err("D019 requires a clay accumulation space".into());
         }
-        let owns_d019 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(eff, crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow)
-                    })
-                })
-            })
-        });
+        let owns_d019 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D019"));
         if !owns_d019 {
             return Err("player does not own D019".into());
         }
@@ -313,18 +309,11 @@ impl Game {
         if space != Space::ReedBank {
             return Err("D068 requires ReedBank".into());
         }
-        let owns_d068 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d068 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D068"));
         if !owns_d068 {
             return Err("player does not own D068".into());
         }
@@ -352,18 +341,11 @@ impl Game {
         if space != Space::GrainUtilization {
             return Err("D101 requires GrainUtilization".into());
         }
-        let owns_d101 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d101 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D101"));
         if !owns_d101 {
             return Err("player does not own D101".into());
         }
