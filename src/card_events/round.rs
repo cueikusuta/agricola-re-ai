@@ -969,7 +969,6 @@ pub(super) fn handle_start_round_copy_unused_round_space(
 // B097 学者 (Scholar): at each round start, if the owner has a stone house,
 // may either pay 1 food to play an occupation from hand, or pay the normal
 // cost to play a minor improvement from hand. Optional; two distinct choices.
-// ENGINE LIMITATION: dormant — needs a hand-card choice channel.
 pub(super) fn handle_start_round_play_card_if_stone_house(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -992,20 +991,24 @@ pub(super) fn handle_start_round_play_card_if_stone_house(
                     && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
             })
         });
-    let minor_playable = hand.iter().any(|id| {
+    // C140 replaces the minor action itself, even with no playable hand card.
+    let minor_available = hand.iter().any(|id| {
         ctx.card_set.definition(id).is_some_and(|card| {
             card.kind == CardKind::MinorImprovement
                 && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
         })
-    });
-    if !occupation_playable && !minor_playable {
+    }) || crate::alt_action_access::c140_registered_substitute_available(
+        ctx.card_set,
+        ctx.player,
+    );
+    if !occupation_playable && !minor_available {
         return Ok(EffectResult::Resolved);
     }
     let mut options = Vec::new();
     if occupation_playable {
         options.push(RoundSpaceGrantedAction::FreeOccupation);
     }
-    if minor_playable {
+    if minor_available {
         options.push(RoundSpaceGrantedAction::MinorImprovement);
     }
     ctx.player
