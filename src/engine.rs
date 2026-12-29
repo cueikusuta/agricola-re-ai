@@ -17,11 +17,11 @@ pub(crate) use construction::available_field;
 pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
-    action_renovation_payment, build_free_stable, build_room_with_payment,
-    build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
-    build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    apply_hammer_crusher_gain, can_renovate_with_cost, check_wood_sites,
-    default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
+    action_renovation_payment, apply_hammer_crusher_gain, build_free_stable,
+    build_room_with_payment, build_room_with_reed_discount,
+    build_room_with_reed_discount_for_batch, build_stable_with_clay, build_stable_with_wood,
+    can_build_room_with_reed_discount, can_pay_room_with_wood, can_renovate_with_cost,
+    check_wood_sites, default_room_build_sites, e087_renovation_quote, free_stable_site_candidates,
     hammer_crusher_before_stone_renovation, hammer_crusher_bonus_applies, hammer_crusher_boosted,
     hammer_crusher_room_offer, renovate_for_action, renovate_for_action_with_e123_stack,
     renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
@@ -1325,8 +1325,7 @@ impl Game {
                     can_renovate(&payer)
                         || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
                         || can_renovate(boosted.as_ref())
-                        || action_renovation_payment(&boosted, None, Some(&self.card_set))
-                            .is_some()
+                        || action_renovation_payment(&boosted, None, Some(&self.card_set)).is_some()
                 }
                 _ => true,
             }

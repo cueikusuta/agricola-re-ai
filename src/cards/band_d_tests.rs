@@ -3312,7 +3312,11 @@ mod verified_band_d_tests {
             p.supply.set(Good::Reed, reed);
             p.supply.set(Good::Stone, stone);
             game.public.active_player = 0;
-            if !game.public.revealed.contains(&RoundCard::HouseRedevelopment) {
+            if !game
+                .public
+                .revealed
+                .contains(&RoundCard::HouseRedevelopment)
+            {
                 game.public.revealed.push(RoundCard::HouseRedevelopment);
             }
             game
@@ -3360,10 +3364,7 @@ mod verified_band_d_tests {
                 detail: detail(),
             })
             .expect("D014 must open the before-renovation offer");
-        assert!(matches!(
-            transition,
-            crate::pending::Transition::Paused(_)
-        ));
+        assert!(matches!(transition, crate::pending::Transition::Paused(_)));
         let site = crate::engine::room_build_candidates(&built.public.players[0])
             .into_iter()
             .next()

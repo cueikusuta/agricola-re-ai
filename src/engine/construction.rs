@@ -532,31 +532,30 @@ pub(crate) fn hammer_crusher_room_offer(
     let mut default_sites = default_room_build_sites(p_after_bonus, 0, Some(round));
     while !default_sites.is_empty() {
         let mut built = p_after_bonus.clone();
-        let built_ok = if default_sites.len() >= 2
-            && built.played_cards.iter().any(|id| id == "A014")
-        {
-            build_room_bundle(
-                &mut built,
-                &default_sites,
-                &[],
-                0,
-                Some(set),
-                Some(round),
-                false,
-            )
-            .is_ok()
-        } else {
-            default_sites.iter().enumerate().all(|(idx, &site)| {
-                can_build_room_with_reed_discount(&built, 0)
-                    && build_room_with_reed_discount_for_batch(
-                        &mut built,
-                        site,
-                        0,
-                        default_sites.len() - idx,
-                    )
-                    .is_ok()
-            })
-        };
+        let built_ok =
+            if default_sites.len() >= 2 && built.played_cards.iter().any(|id| id == "A014") {
+                build_room_bundle(
+                    &mut built,
+                    &default_sites,
+                    &[],
+                    0,
+                    Some(set),
+                    Some(round),
+                    false,
+                )
+                .is_ok()
+            } else {
+                default_sites.iter().enumerate().all(|(idx, &site)| {
+                    can_build_room_with_reed_discount(&built, 0)
+                        && build_room_with_reed_discount_for_batch(
+                            &mut built,
+                            site,
+                            0,
+                            default_sites.len() - idx,
+                        )
+                        .is_ok()
+                })
+            };
         if built_ok
             && can_renovate_with_cost(
                 &built,

@@ -1292,10 +1292,7 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             if card_id == "D014"
-                && crate::engine::hammer_crusher_before_stone_renovation(
-                    action,
-                    &players[actor],
-                )
+                && crate::engine::hammer_crusher_before_stone_renovation(action, &players[actor])
             {
                 consume_budget(event_budget)?;
                 let mut projected = players[actor].clone();
