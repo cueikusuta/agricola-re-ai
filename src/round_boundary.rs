@@ -528,7 +528,7 @@ pub(crate) fn start_opening_offers(
 
 pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if source_card == "E102" || source_card == "E088"
+        &pending.kind, PendingKind::Custom { source_card, .. } if matches!(source_card.as_str(), "E102" | "E088" | "C143")
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
