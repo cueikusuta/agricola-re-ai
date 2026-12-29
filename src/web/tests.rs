@@ -17101,3 +17101,82 @@ fn c112_web_offers_the_optional_grain_purchase_before_farmland() {
     assert_eq!(session.game.public.workers_placed[0], 0);
     assert!(!session.game.has_pending());
 }
+
+#[test]
+fn d096_web_offers_the_discounted_improvement_after_building_a_room() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::Detail;
+
+    let config = Config {
+        players: 2,
+        seed: 96,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("D096").is_some());
+    let mut hands = vec![vec!["D096".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D096");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    game.cards.hands[0].retain(|id| id != "D096");
+    game.cards.hands[0].retain(|id| id != "A003");
+    game.public.players[0].played_cards.push("D096".into());
+    game.public.players[0].supply.wood = 10;
+    game.public.players[0].supply.reed = 4;
+    game.public.active_player = 0;
+    let cell = game.detail_hints(Space::FarmExpansion).room_cells[0];
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::FarmExpansion,
+            "detail": Detail::Build { rooms: vec![cell], stables: vec![] }
+        }))
+        .unwrap();
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "major_or_minor_improvement");
+    assert_eq!(decision["source_card"], "D096");
+    assert_eq!(decision["declinable"], true);
+    let options = decision["options"].as_array().unwrap().clone();
+    assert!(!options.is_empty());
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "option": null}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "option": null}))
+        .unwrap();
+    assert!(!declined.game.has_pending());
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "option": 0}))
+        .unwrap();
+    assert!(!session.game.has_pending());
+    let owner = &session.game.public.players[0];
+    match options[0]["kind"].as_str().unwrap() {
+        "major" => {
+            let id = options[0]["improvement_id"].as_str().unwrap();
+            assert!(owner.improvements.iter().any(|item| item.id() == id));
+        }
+        "minor" => {
+            let id = options[0]["card_id"].as_str().unwrap();
+            assert!(!session.game.cards.hands[0].iter().any(|card| card == id));
+        }
+        other => panic!("unexpected option kind {other}"),
+    }
+}
