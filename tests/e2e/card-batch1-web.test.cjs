@@ -203,11 +203,22 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       assert.ok(owner(view).played_cards.includes("B130"));
       view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
-      view = await advanceUntil(
-        api, view,
-        v => v.legal.includes("grain_utilization") && v.legal.includes("fencing")
-          && v.public.start_player !== 1,
-        v => idleAction(v));
+      for (let step = 0; step < 160; step++) {
+        if (view.harvest) {
+          view = await finishHarvestApi(api, view);
+          continue;
+        }
+        if (view.decision) throw new Error(`unexpected decision ${view.decision.type}`);
+        const ready = view.legal.includes("grain_utilization") && view.legal.includes("fencing");
+        if (ready && view.public.start_player !== 1) break;
+        if (ready && view.legal.includes("meeting_place")) {
+          view = await api("/api/play", {space: "meeting_place", detail: "None"});
+          continue;
+        }
+        const action = idleAction(view, ["meeting_place"]);
+        assert.ok(action, `no idle action during B130 setup at round ${view.public.round}`);
+        view = await api("/api/play", {space: action[0], detail: "None"});
+      }
       await reload(page);
       await openSpace(page, "grain_utilization");
       await page.locator("#plants").fill("2:小麦");
@@ -468,7 +479,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
-      const setup = setupOccupation("E2E_SETUP", {wood: 6, clay: 6, reed: 3, stone: 4, food: 8});
+      const setup = setupOccupation("E2E_SETUP", {wood: 50, clay: 6, reed: 3, stone: 4, food: 60});
       let view = (await dealWithCards(api, {
         players: 4, cardIds: ["D165", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
@@ -536,8 +547,8 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
           done = true;
           break;
         }
-        const freeNeighbor = neighbors.find(
-          space => !ours.includes(space) && view.legal.includes(space));
+        const freeNeighbor = view.legal.includes("sheep_market") ? neighbors.find(
+          space => !ours.includes(space) && view.legal.includes(space)) : undefined;
         if (freeNeighbor) {
           neighborPlacements += 1;
           view = await playNeighbor(freeNeighbor, view);
