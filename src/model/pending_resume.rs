@@ -222,6 +222,33 @@ impl Game {
         )
     }
 
+    /// Continue the actual A048 wood-deposit exchange choice before manual harvest.
+    pub(crate) fn preview_resume_a048_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(
+                &pending.kind,
+                PendingKind::AfterWoodDepositThresholdExchange { .. }
+            ) && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space
+            )
+        }) || !matches!(
+            &resolution,
+            PendingResolution::AfterWoodDepositThresholdExchange { .. }
+        ) {
+            return Err("expected the actual A048 wood exchange".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(
@@ -639,7 +666,7 @@ impl Game {
             }
             _ => None,
         };
-        let allow_e131_pause = order.phase == crate::card_events::TriggerPhase::After
+        let allow_worker_order_pause = order.phase == crate::card_events::TriggerPhase::After
             && matches!(
                 &pending.continuation,
                 crate::pending::Continuation::PostWork {
@@ -741,7 +768,7 @@ impl Game {
             player_count,
             order.effects.iter(),
             &all_players,
-            allow_e131_pause,
+            allow_worker_order_pause,
         )?;
         crate::card_events::settle_family_growth(self, card_owner, previous_family)?;
         let Some((consumed, mut child)) = result else {
