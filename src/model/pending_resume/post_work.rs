@@ -3,6 +3,15 @@
 
 use super::super::*;
 
+impl crate::pending::WorkCompletion {
+    pub(crate) fn baked_for_post_work(&self) -> bool {
+        // Older pending saves may still carry the original bake request.
+        // A separate Site Manager bake has its own successful receipt.
+        self.site_manager_baked
+            || (!self.a097_bake_cancelled && is_bake_bread_detail(&self.action.detail))
+    }
+}
+
 impl Game {
     /// Execute the post-work continuation after a decision resolves.
     pub(super) fn resume_post_work(
@@ -466,9 +475,7 @@ impl Game {
                 crate::pending::ChainStep::AfterHarvestBake
                 | crate::pending::ChainStep::AfterBakeBread => {
                     // Only run if this action actually baked bread.
-                    if completion.site_manager_baked
-                        || is_bake_bread_detail(&completion.action.detail)
-                    {
+                    if completion.baked_for_post_work() {
                         let mut ctx = crate::card_events::DispatchContext {
                             card_set: &card_set,
                             player: &mut players[player],
