@@ -209,7 +209,7 @@ mod tests {
             } else {
                 definitions.push(
                     crate::cards::default_registry()
-                        .get_by_external(*id)
+                        .get_by_external(id)
                         .unwrap_or_else(|| panic!("missing test card {id}"))
                         .to_card_definition(),
                 );
