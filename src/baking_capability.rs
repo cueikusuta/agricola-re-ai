@@ -382,10 +382,7 @@ pub(crate) fn registered_b130_sibling_destination(
     else {
         return None;
     };
-    if *player != pending.player
-        || source_card != "B130"
-        || !pending.is_full_peasant_offer()
-    {
+    if *player != pending.player || source_card != "B130" || !pending.is_full_peasant_offer() {
         return None;
     }
     let minor_oven = has_owned_minor_baking_slot(game.card_set.card_set(), owner);
@@ -398,9 +395,7 @@ pub(crate) fn registered_b130_sibling_destination(
         {
             Some(Space::GrainUtilization)
         }
-        Space::GrainUtilization
-            if payload["other_space"] == serde_json::json!(Space::Fencing) =>
-        {
+        Space::GrainUtilization if payload["other_space"] == serde_json::json!(Space::Fencing) => {
             Some(Space::Fencing)
         }
         _ => None,
