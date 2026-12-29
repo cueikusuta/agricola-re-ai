@@ -2581,6 +2581,7 @@ impl Game {
         if self.card_set.enabled() {
             crate::cards::per_card_generated::c051::return_home_refill(&mut self.public);
         }
+        crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
         let stages = [
@@ -3271,6 +3272,9 @@ impl Game {
     /// `next_worker_or_round` once the round's quota is filled, before the
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
+        // Harvest previews and paused end-of-work offers reach this point
+        // before next_worker_or_round. Include the final turn's rebate.
+        crate::cards::per_card_generated::d074::close_turn(&mut self.public);
         self.dispatch_owner_work_phase_end()?;
         let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         crate::card_events::dispatch_work_phase_end_with_accumulations(

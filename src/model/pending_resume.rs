@@ -2445,7 +2445,18 @@ impl Game {
                 if scheduled.is_empty() {
                     player.round_space_deliveries.remove(round);
                 }
-                self.execute_round_space_delivery(pending.player, delivery, detail.as_ref())
+                // Round-opening reservations (B097, E152) can pay for a minor
+                // before the starting player's first work turn. Keep only
+                // receipts from the actual turn, including repeat placements.
+                let seat = pending.player;
+                let before = &self.public.players[seat].special_ops;
+                let paid = before.d074_wood_paid_this_turn;
+                let qualifying = before.d074_qualifying_this_turn;
+                self.execute_round_space_delivery(seat, delivery, detail.as_ref())?;
+                let state = &mut self.public.players[seat].special_ops;
+                state.d074_wood_paid_this_turn = paid;
+                state.d074_qualifying_this_turn = qualifying;
+                Ok(())
             }
             (
                 PendingKind::BeforeBakeBreadOptionalExchange {

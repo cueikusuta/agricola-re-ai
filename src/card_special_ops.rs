@@ -54,9 +54,19 @@ pub struct CardSpecialOpsState {
     /// Zero keeps the enclosing `special_ops` empty.
     #[serde(default, skip_serializing_if = "stable_count_is_zero")]
     pub d134_skip_next_placements: u8,
+    /// D074 Royal Wood: actual wood paid on qualifier actions this turn.
+    #[serde(default, skip_serializing_if = "zero_u32")]
+    pub d074_wood_paid_this_turn: u32,
+    /// Whether any qualifying D074 action already recorded payment this turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub d074_qualifying_this_turn: bool,
 }
 
 fn c053_goods_is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+fn zero_u32(value: &u32) -> bool {
     *value == 0
 }
 
@@ -76,6 +86,8 @@ impl CardSpecialOpsState {
             && self.simultaneous_placement_stage == 0
             && self.c053_cooking_goods_this_turn == 0
             && self.d134_skip_next_placements == 0
+            && self.d074_wood_paid_this_turn == 0
+            && !self.d074_qualifying_this_turn
     }
 }
 
