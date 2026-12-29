@@ -16925,7 +16925,10 @@ fn c125_real_web_cpu_owner_declines_native_round_opening() {
     assert!(!session.game.has_pending());
     assert_eq!(session.game.public.workers_placed[1], 0);
     assert_eq!(session.game.public.players[1].supply.wood, 0);
-    assert!(!session.game.public.space_occupant_owner.contains_key(&Space::Forest));
+    assert!(!session
+        .game
+        .public
+        .space_occupant_owner
+        .contains_key(&Space::Forest));
     replay::assert_session_replay(&mut session);
 }
-
