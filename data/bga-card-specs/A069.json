@@ -95,7 +95,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "passed",
     "simulator_test_status": "passed",
     "notes": "The 14-round cutoff follows the generic engine convention. The referenced 2016 rule sources do not explicitly state how A069 targets beyond round 14 resolve; options and impact are documented in the PR."
   }
