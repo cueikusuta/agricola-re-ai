@@ -482,9 +482,7 @@ mod tests {
             animal: None,
             quantity: 0,
         });
-        player
-            .fences
-            .extend(crate::model::pasture_border(&[7, 8]));
+        player.fences.extend(crate::model::pasture_border(&[7, 8]));
         player
     }
 
@@ -658,10 +656,7 @@ mod tests {
             &mut default,
             3,
             &TIERS,
-            RoundBoundaryResolution::BuildFences {
-                wood,
-                detail: None,
-            },
+            RoundBoundaryResolution::BuildFences { wood, detail: None },
         )
         .unwrap();
         assert_eq!(default.fences, auto.fences);
