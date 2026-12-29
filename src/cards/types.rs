@@ -1651,8 +1651,7 @@ pub fn major_pair_build_allowed(
     played_cards: &[String],
     improvements: [Improvement; 2],
 ) -> bool {
-    if !(improvements.contains(&Improvement::Joinery)
-        && improvements.contains(&Improvement::Well))
+    if !(improvements.contains(&Improvement::Joinery) && improvements.contains(&Improvement::Well))
     {
         return false;
     }
