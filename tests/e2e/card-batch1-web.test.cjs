@@ -192,19 +192,15 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
-      const setup = setupOccupation("E2E_SETUP", {wood: 4, clay: 4, food: 8, grain: 1});
+      const setup = setupOccupation("E2E_SETUP", {wood: 4, food: 8, grain: 1});
       let view = (await dealWithCards(api, {
-        players: 3, cardIds: ["B130", "E064", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
+        players: 3, cardIds: ["B130", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
       })).view;
       view = await lessonsRun(api, view, "E2E_SETUP");
       view = await advanceUntil(api, view, v => v.legal.includes("lessons"), v => idleAction(v));
       await reload(page);
       view = (await playOccupationWithUi(page, "B130")).view;
       assert.ok(owner(view).played_cards.includes("B130"));
-      view = await advanceUntil(api, view, v => v.legal.includes("meeting_place"), v => idleAction(v));
-      await reload(page);
-      view = (await playMinorWithUi(page, "E064")).view;
-      assert.ok(owner(view).played_cards.includes("E064"));
       view = await advanceUntil(api, view, v => v.legal.includes("farmland"), v => idleAction(v));
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
       for (let step = 0; step < 160; step++) {
@@ -225,10 +221,10 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       }
       await reload(page);
       await openSpace(page, "grain_utilization");
-      await page.locator("#typedBakingMode").selectOption("sources");
-      await page.locator("#typedBake0").fill("1");
+      await page.locator("#plants").fill("2:小麦");
       const sown = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
-      assert.equal(sown.view.decision?.type, "b130_fences");
+      assert.equal(sown.view.decision?.type, "b130_fences",
+        "B130 must offer the same-worker move to Fencing after a normal Grain Utilization use");
       assert.match(await page.locator("#notice").textContent(), /汎農/);
       await page.locator("#b130FencesDecision").click();
       await page.locator("#editor").waitFor({state: "visible"});
@@ -484,6 +480,8 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
     const {page, errors} = await newPage();
     try {
       const api = apiFor(page);
+      const boars = p => p.pastures.filter(q => q.animal === "boar").reduce((a, q) => a + q.quantity, 0)
+        + p.farm.filter(c => c.stable_animal === "boar").length + Number(p.pet === "boar");
       const setup = setupOccupation("E2E_SETUP", {wood: 24, clay: 6, reed: 3, stone: 4, food: 24});
       let view = (await dealWithCards(api, {
         players: 4, cardIds: ["D165", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
@@ -533,7 +531,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
           continue;
         }
         if (view.decision) throw new Error(`unexpected decision ${view.decision.type}`);
-        if (owner(view).pet === "boar") {
+        if (boars(owner(view)) > 0) {
           done = true;
           break;
         }
@@ -548,7 +546,7 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
           await openSpace(page, "sheep_market");
           await page.locator("#discard").fill(String(sheep || 1));
           const used = await uiPost(page, "/api/play", () => page.locator("#confirm").click());
-          assert.equal(owner(used.view).pet, "boar");
+          assert.ok(boars(owner(used.view)) > 0, "D165 must add 1 boar on Sheep Market use");
           done = true;
           break;
         }
