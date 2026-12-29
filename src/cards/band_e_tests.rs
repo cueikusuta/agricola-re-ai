@@ -3481,12 +3481,6 @@ mod verified_band_e_tests {
             .collect();
         let mut seat0_hand = vec!["E082".to_owned()];
         let mut seat1_hand = Vec::new();
-        if let Some(c138) = crate::cards::all_per_card_definitions()
-            .into_iter()
-            .find(|c| c.id == "C138")
-        {
-            definitions.push(c138);
-        }
         for i in 0..13 {
             let id = format!("M_E082_{i}");
             definitions.push(CardDefinition {
@@ -3652,6 +3646,75 @@ mod verified_band_e_tests {
         assert_eq!(game.public.players[0].supply.wood, 1);
     }
 
+    fn e082_c138_three_player_game() -> crate::model::Game {
+        let mut definitions: Vec<_> = verified_band_e_cards()
+            .into_iter()
+            .filter(|c| c.id == "E082")
+            .collect();
+        if let Some(c138) = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|c| c.id == "C138")
+        {
+            definitions.push(c138);
+        }
+        let mut hands = vec![vec!["E082".to_owned()], Vec::new(), Vec::new()];
+        let mut minor_seats = [1usize, 0, 0];
+        for i in 0..20 {
+            let seat = if minor_seats[0] < 7 {
+                0
+            } else if minor_seats[1] < 7 {
+                1
+            } else {
+                2
+            };
+            minor_seats[seat] += 1;
+            let id = format!("M_E082_3P_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            hands[seat].push(id);
+        }
+        let mut occupation_seats = [0usize, 0, 0];
+        for i in 0..21 {
+            let seat = if occupation_seats[0] < 7 {
+                0
+            } else if occupation_seats[1] < 7 {
+                1
+            } else {
+                2
+            };
+            occupation_seats[seat] += 1;
+            let id = format!("O_E082_3P_{i}");
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+            hands[seat].push(id);
+        }
+        crate::model::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                players: 3,
+                seed: 7,
+                ..crate::model::Config::default()
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
     /// E082 and C138 both trigger after Day Laborer: the C138 choice pauses
     /// first, then the E082 exchange is offered once on resume without
     /// duplicating the earlier choice.
@@ -3659,7 +3722,7 @@ mod verified_band_e_tests {
     fn e082_exchange_is_offered_after_a_prior_after_worker_choice() {
         use crate::engine::{Action, Detail};
         use crate::pending::{PendingResolution, Transition};
-        let mut game = e082_test_game();
+        let mut game = e082_c138_three_player_game();
         game.public.players[0].played_cards.push("E082".into());
         game.public.players[0].played_cards.push("C138".into());
         crate::card_special_ops::register_played_card_special_ops(
