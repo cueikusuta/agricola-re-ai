@@ -1332,7 +1332,7 @@ impl Game {
                     self.pending = Some(pending.clone());
                     return Ok((
                         Transition::Paused(Box::new(pending)),
-                        Some(crate::pending::ChainStep::AfterWorker),
+                        Some(crate::pending::ChainStep::FinishPlacement),
                     ));
                 }
             }
