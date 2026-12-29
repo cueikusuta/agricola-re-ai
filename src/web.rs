@@ -788,7 +788,6 @@ impl HarvestWork {
                             || cpu_a048_exchange_default(p).is_some()
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
-                            || b015_pasture_offer(&projected, p, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || a167_d074_order(p)
@@ -1481,12 +1480,6 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| place_on_other_and_extra_worker_offer(game, p.id).is_some())
     {
         return game.preview_resume_after_worker_optional(choice, space);
-    }
-    if game
-        .pending()
-        .is_some_and(|p| b015_pasture_offer(game, p, p.id).is_some())
-    {
-        return game.preview_resume_card_before_harvest(choice, space);
     }
     if space == Space::FarmExpansion && game.pending().is_some_and(a167_d074_order) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -2759,78 +2752,6 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
-fn b015_pasture_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
-    if pending.player != 0 {
-        return None;
-    }
-    let PendingKind::AfterWorkerBuildPastureFromGainedWood {
-        source_card,
-        trigger_space,
-        wood_budget,
-        free_fence_segments,
-    } = &pending.kind
-    else {
-        return None;
-    };
-    let cells: Vec<usize> = (0..crate::model::FARM_CELLS)
-        .filter(|&cell| {
-            game.clone()
-                .resolve_pending_and_resume(
-                    PendingResolution::AfterWorkerBuildPastureFromGainedWood {
-                        detail: Some(crate::engine::Detail::Fence {
-                            pastures: vec![vec![cell]],
-                        }),
-                    },
-                )
-                .is_ok()
-        })
-        .collect();
-    if cells.is_empty() {
-        return None;
-    }
-    Some(json!({
-        "type": "b015_pasture",
-        "decision_id": id,
-        "source_card": source_card,
-        "trigger_space": trigger_space,
-        "wood_budget": wood_budget,
-        "free_fence_segments": free_fence_segments,
-        "cells": cells,
-    }))
-}
-
-fn b015_pasture_answer(
-    input: &Value,
-    pending: &PendingDecision,
-    id: u64,
-    cells: &[usize],
-) -> Result<PendingResolution, String> {
-    check_construction_id(input, id)?;
-    if !matches!(
-        &pending.kind,
-        PendingKind::AfterWorkerBuildPastureFromGainedWood { .. }
-    ) {
-        return Err("現在の牧場建設の選択ではありません。".into());
-    }
-    match input.get("cell") {
-        None | Some(Value::Null) => {
-            Ok(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None })
-        }
-        Some(value) => {
-            let cell = value
-                .as_u64()
-                .and_then(|number| usize::try_from(number).ok())
-                .filter(|cell| cells.contains(cell))
-                .ok_or("提示された牧場のマスを選んでください。")?;
-            Ok(PendingResolution::AfterWorkerBuildPastureFromGainedWood {
-                detail: Some(crate::engine::Detail::Fence {
-                    pastures: vec![vec![cell]],
-                }),
-            })
-        }
-    }
-}
-
 fn d151_extra_placement_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -2985,9 +2906,6 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         return Some(offer);
     }
     if let Some(offer) = d151_extra_placement_offer(game, id) {
-        return Some(offer);
-    }
-    if let Some(offer) = b015_pasture_offer(game, decision, id) {
         return Some(offer);
     }
     if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
@@ -3275,21 +3193,6 @@ impl Session {
                 PendingResolution::Custom {
                     payload: json!({"confirmed": confirmed}),
                 }
-            }
-            Some("b015_pasture") => {
-                let pending = game.pending().ok_or("牧場建設の選択がありません。")?;
-                let offer = b015_pasture_offer(game, pending, *id)
-                    .ok_or("牧場建設の選択を確認できません。")?;
-                let cells: Vec<usize> = offer["cells"]
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(|item| item.as_u64().and_then(|n| usize::try_from(n).ok()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                b015_pasture_answer(input, pending, *id, &cells)?
             }
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("after_worker_occupation") => after_worker_occupation_answer(
@@ -5700,9 +5603,6 @@ impl Session {
                 PendingKind::RoundSpace { .. } if !d091_stable_offers(&self.game).is_empty() => {
                     json!({"type":"d091_stable","decision_id":pending.id,"stables":d091_stable_offers(&self.game)})
                 },
-                _ if b015_pasture_offer(&self.game, pending, pending.id).is_some() => {
-                    b015_pasture_offer(&self.game, pending, pending.id).unwrap_or(Value::Null)
-                },
                 _ if pending.player == 0 && crate::paper_knife::web_sequence_offer(&self.game, pending).is_some() =>
                 {
                     crate::paper_knife::web_sequence_offer(&self.game, pending).unwrap_or(Value::Null)
@@ -7754,26 +7654,6 @@ impl Session {
                 answers: Vec::new(),
                 offer_id: None,
             });
-            return Ok(());
-        }
-        if projection
-            .pending()
-            .is_some_and(|p| b015_pasture_offer(&projection, p, p.id).is_some())
-        {
-            if self.game.will_harvest_after_work() {
-                let mut staged = self.game.clone();
-                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
-                    return Err("牧場建設の選択を再現できません。".into());
-                };
-                self.pending = Some(PendingHarvest::PostWorkSequence {
-                    game: Box::new(staged),
-                    action,
-                    answers: Vec::new(),
-                    offer_id: None,
-                });
-            } else {
-                self.game.apply_with_decisions(action)?;
-            }
             return Ok(());
         }
         if projection
@@ -9838,20 +9718,6 @@ impl Session {
                 if payload["type"] == "before_worker_gain_or_exchange" =>
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
-            }
-            PendingKind::AfterWorkerBuildPastureFromGainedWood { .. } => {
-                let offer = b015_pasture_offer(&self.game, pending, pending.id)
-                    .ok_or("牧場建設の選択を確認できません。")?;
-                let cells: Vec<usize> = offer["cells"]
-                    .as_array()
-                    .map(|items| {
-                        items
-                            .iter()
-                            .filter_map(|item| item.as_u64().and_then(|n| usize::try_from(n).ok()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                b015_pasture_answer(input, pending, pending.id, &cells)?
             }
             PendingKind::SpendResource { .. } => {
                 let option_index: Option<usize> = match input.get("option_index") {
