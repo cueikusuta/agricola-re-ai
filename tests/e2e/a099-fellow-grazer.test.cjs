@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
-const {drive, finishHarvestApi, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, finishHarvestApi, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A099: Fellow Grazer scores 2 bonus points for a pasture covering at least 3 spaces", {
   timeout: 240000,
@@ -33,5 +33,9 @@ test("A099: Fellow Grazer scores 2 bonus points for a pasture covering at least 
   assert.equal(view.public.finished, true, "the game finishes");
   const score = view.standings.scores.find(s => s.player_id === 0);
   assert.equal(score.categories.card_bonus, 2, "a 3-space pasture scores 2 bonus points");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.finished, true);
+    assert.equal(loaded.standings.scores.find(s => s.player_id === 0).categories.card_bonus, 2);
+  });
   assert.deepEqual(errors, []);
 });

@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {isField, setupOccupation} = require("./support/verify.cjs");
-const {drive, finishHarvestApi, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, finishHarvestApi, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A106: Slurry Spreader grants 2 food for a last grain and 1 food for a last vegetable at harvest", {
   timeout: 240000,
@@ -64,5 +64,10 @@ test("A106: Slurry Spreader grants 2 food for a last grain and 1 food for a last
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(firstHarvest && lastHarvest, "two harvests were observed");
+  await saveReload(ctx, loaded => {
+    assert.ok(loaded.public.players[0].played_cards.includes("A106"));
+    assert.equal(loaded.public.players[0].supply.grain, view.public.players[0].supply.grain);
+    assert.equal(loaded.public.players[0].supply.vegetable, view.public.players[0].supply.vegetable);
+  });
   assert.deepEqual(errors, []);
 });

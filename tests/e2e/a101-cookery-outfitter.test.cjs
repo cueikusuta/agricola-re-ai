@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {setupOccupation} = require("./support/verify.cjs");
-const {drive, finishHarvestApi, idleAction, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, finishHarvestApi, idleAction, playOccupation, saveReload, start} = require("./support/verify-batch2.cjs");
 
 test("A101: Cookery Outfitter scores 1 bonus point per cooking improvement", {
   timeout: 240000,
@@ -31,5 +31,9 @@ test("A101: Cookery Outfitter scores 1 bonus point per cooking improvement", {
   assert.equal(view.public.finished, true, "the game finishes");
   const score = view.standings.scores.find(s => s.player_id === 0);
   assert.equal(score.categories.card_bonus, 1, "one cooking improvement scores 1 bonus point");
+  await saveReload(ctx, loaded => {
+    assert.equal(loaded.public.finished, true);
+    assert.equal(loaded.standings.scores.find(s => s.player_id === 0).categories.card_bonus, 1);
+  });
   assert.deepEqual(errors, []);
 });

@@ -15,8 +15,8 @@ test("A096: Task Artisan grants a Minor Improvement action when played", {
   const {page} = await openBrowser(t);
   const ui = client(page);
   const defs = await definitionMap(page);
-  const cardSet = makeSet([defs.A096, defs.A060], 2);
-  await findSeed(ui.api, 2, cardSet, ["A096", "A060"]);
+  const cardSet = makeSet([defs.A096, defs.A072], 2);
+  await findSeed(ui.api, 2, cardSet, ["A096", "A072"]);
   await ui.reload();
   await ui.openSpace("lessons");
   await page.locator("#occupation").selectOption("A096");

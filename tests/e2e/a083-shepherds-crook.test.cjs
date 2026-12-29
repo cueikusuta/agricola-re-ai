@@ -34,3 +34,23 @@ test("A083: Shepherd's Crook places 2 sheep on a newly fenced 4-space pasture", 
   });
   assert.deepEqual(errors, []);
 });
+
+test("A083: Shepherd's Crook does not place sheep on a pasture smaller than 4 spaces", {
+  timeout: 180000,
+}, async t => {
+  const setup = setupOccupation("E2E_SETUP_A083_SMALL", {wood: 18, food: 8});
+  const ctx = await start(t, {cardIds: ["A083", "E2E_SETUP_A083_SMALL"], definitions: {E2E_SETUP_A083_SMALL: setup}});
+  const {errors, api, reload} = ctx;
+  let view = await playOccupation(ctx, "E2E_SETUP_A083_SMALL");
+  view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
+  await reload();
+  view = await playMinor(ctx, "A083");
+  view = await drive(api, view, v => v.legal.includes("fencing") && !v.decision, v => idleAction(v));
+  const cell = view.public.players[0].farm.findIndex(c => c.tile === "Empty");
+  view = await api("/api/play", {space: "fencing", detail: {Fence: {pastures: [[cell]]}}});
+  const after = view.public.players[0];
+  assert.equal(after.pastures[0].cells.length, 1);
+  assert.equal(after.pastures[0].animal ?? null, null, "a 1-space pasture receives no sheep");
+  assert.equal(after.pastures[0].quantity ?? 0, 0);
+  assert.deepEqual(errors, []);
+});

@@ -18,6 +18,17 @@ test("A076: Cob offers the optional 1 grain -> 2 clay + 1 food exchange at the w
   const {api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A076");
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
+  const before = view.public.players[0].supply;
   view = await playMinor(ctx, "A076");
+  for (let guard = 0; guard < 20 && view.public.round === 1 && !view.decision; guard++) {
+    const space = idleAction(view);
+    assert.ok(space, "an action exists to end the round");
+    view = await api("/api/play", {space: space[0], detail: space[1] ?? "None"});
+  }
+  assert.equal(view.public.round, 2, "the next work phase has started");
+  const after = view.public.players[0].supply;
+  assert.equal(after.grain, before.grain - 1, "the grain was spent");
+  assert.equal(after.clay, before.clay + 2, "the clay was gained");
+  assert.equal(after.food, before.food, "A076 costs 1 food and the exchange returns 1 food");
   assert.ok(view.decision, "A076 must offer the optional work-phase-start exchange decision");
 });
