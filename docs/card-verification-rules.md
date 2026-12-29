@@ -28,7 +28,8 @@
 - 判定はカードごとに **`pass` / `fail` / `not_verifiable`**（未実装・Web 未配線など）のいずれかとする。
 - 失敗は具体的な内容（期待と実際、再現手順、該当テスト名・ログ行）を添える。
 - **根拠のない `pass` は書かない。** 確認できた範囲だけを `pass` とする。
-- 台帳のステータス（`implementation_status` / `web_test_status` / `simulator_test_status`）は検証者自身で書き換えない。検証結果を報告し、更新は Captain 経由で行う。
+- 台帳のステータス（`implementation_status` / `review_status`）は検証者自身で書き換えない。検証結果を報告し、更新は Captain 経由で行う。
+- 台帳の `tested` などの状態は既存記録であり、それだけで実装・検証済みの証拠にはならない。本書の3点を確認した結果を根拠として示す。
 - 検証の対象 HEAD・CI run・確認した画面やログを根拠欄に残す。
 
 ## 3. 報告フォーマット（カードごとに1行）
@@ -40,15 +41,17 @@
 
 - 台帳: `data/bga-card-base-ledger.csv`
 - 仕様: `data/bga-card-specs/<ID>.json`
-- 既存の Web e2e テスト: `tests/e2e/`（テストがあるカードは 31 枚）
+- 既存の Web e2e テスト: `tests/e2e/`
 - 受入ポリシー: [`docs/card-acceptance-policy.md`](card-acceptance-policy.md)
 - ルール裁定: [`docs/rule-decisions.md`](rule-decisions.md)
 - 計測・CI: [`docs/ci-performance.md`](ci-performance.md), [`docs/ci-metrics.md`](ci-metrics.md)
 
-## 5. 分担（2026-12-29 着手時点）
+## 5. 分担
 
-- implemented 16 枚: AGRI-38
-- in_progress 37 枚: AGRI-39〜41
-- tested 546 枚: AGRI-43〜50
-- 既存 e2e がある 31 枚: AGRI-33
+対象カードの現在の状態と件数は、main の台帳と [`docs/card-progress-projection.md`](card-progress-projection.md) の読み取り投影（`python3 scripts/card_progress_projection.py`）で確認する。本書に固定の枚数は記載しない。
+
+- implemented カードの検証: AGRI-38
+- in_progress カードの検証: AGRI-39〜41
+- tested カードの検証: AGRI-43〜50
+- 既存 e2e があるカードの確認: AGRI-33
 - 台帳項目の追加: AGRI-42
