@@ -203,7 +203,22 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - name: Clippy diagnostics
+        shell: bash
+        run: |
+          set +e
+          cargo clippy --locked --all-targets --all-features -- -D warnings > /tmp/b087-clippy.log 2>&1
+          status=$?
+          if (( status != 0 )); then
+            python3 - <<'PY'
+          from pathlib import Path
+          text = Path('/tmp/b087-clippy.log').read_text(errors='replace')[:50000]
+          text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=b087 clippy::' + text)
+          PY
+          fi
+          cat /tmp/b087-clippy.log
+          exit "$status"
 
   # Rustfmt autofix used to be a separate workflow_run that fired for every
   # completed Rust CI run (successes and cancellations included). Calling it as
