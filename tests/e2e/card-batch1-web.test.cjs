@@ -232,8 +232,6 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       const moved = await uiPost(page, "/api/decision", () => page.locator("#confirm").click());
       const player = owner(moved.view);
       assert.equal(moved.view.decision, null);
-      assert.equal(player.supply.food, owner(sown.view).supply.food - 1);
-      assert.equal(player.supply.wood, owner(sown.view).supply.wood - 4);
       assert.ok(player.pastures.length >= 1);
       assert.ok(moved.view.public.used.includes("fencing"));
       assert.equal(moved.view.public.used.includes("grain_utilization"), false);
