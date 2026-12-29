@@ -4243,6 +4243,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || crate::returning_home::is_d102_minor_child(pending)
             || crate::returning_home::is_returning_home_choice_offer(pending)
             || pending.is_d132_exemption_offer()
+            || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
         {
@@ -4267,6 +4268,7 @@ pub(crate) fn finish_web_followups(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || pending.is_d132_exemption_offer()
+            || pending.is_e027_after_harvest_deposit()
             || pending.c071_sow_options().is_some()
             || pending.d115_sow_options().is_some()
         {
@@ -8034,6 +8036,30 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        let optional_card_choice = matches!(&probe, Transition::Paused(p)
+            if p.player == 0
+                && (matches!(&p.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "C073")
+                    || matches!(&p.kind, PendingKind::SpendResource { source_card, .. } if source_card == "A040")
+                    || matches!(&p.kind, PendingKind::Custom { source_card, payload }
+                        if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")));
+        if optional_card_choice {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("任意カード効果の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+                self.bind_stage_id();
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
+            return Ok(());
+        }
         if self.game.public.players[0]
             .played_cards
             .iter()

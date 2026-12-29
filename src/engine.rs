@@ -4343,6 +4343,7 @@ impl Game {
                             && crate::returning_home::is_returning_home_choice_offer(pending))
                         || pending.asset_value_options().is_some()
                         || pending.is_d132_exemption_offer()
+                        || pending.is_e027_after_harvest_deposit()
                         || pending.c071_sow_options().is_some()
                         || pending.d115_sow_options().is_some())
                 {
@@ -4421,6 +4422,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.is_e027_after_harvest_deposit()
                     || pending.c071_sow_options().is_some()
                     || pending.d115_sow_options().is_some()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some())

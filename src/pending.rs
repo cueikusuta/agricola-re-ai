@@ -1856,6 +1856,14 @@ impl PendingDecision {
                         if action == "d132_unused_space_exemption"))
     }
 
+    pub(crate) fn is_e027_after_harvest_deposit(&self) -> bool {
+        use crate::harvest_window_and_adjacency::HarvestSubStage;
+        matches!(self.kind,
+            PendingKind::HarvestDecisionWindow(ref payload)
+                if payload.offer.card_id == "E027"
+                    && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
+    }
+
     pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
         if matches!(&self.continuation, Continuation::HarvestWindow(cont)
             if cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase)
