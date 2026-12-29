@@ -11425,6 +11425,11 @@ fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harv
 fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
     use crate::baking_capability::tests::final_c025_game;
     let mut game = final_c025_game(1, false);
+    // Move C061 from the undealt pool (where the deal left it) into play so
+    // the card-location partition stays valid.
+    if let Some(pos) = game.cards.undealt.iter().position(|id| id == "C061") {
+        game.cards.undealt.remove(pos);
+    }
     game.public.players[1].played_cards.push("C061".into());
     assert!(
         !crate::baking_capability::can_open_typed_bake_grant(
@@ -11433,19 +11438,6 @@ fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harves
         ),
         "precondition: C061 must hold the typed route closed"
     );
-    {
-        let set = game.card_set.card_set();
-        eprintln!(
-            "C061DBG start present={} hands0={} hands1={} undealt={} played0={} played1={} validate={:?}",
-            set.definition("C061").is_some(),
-            game.cards.hands[0].iter().filter(|id| *id == "C061").count(),
-            game.cards.hands[1].iter().filter(|id| *id == "C061").count(),
-            game.cards.undealt.iter().filter(|id| *id == "C061").count(),
-            game.public.players[0].played_cards.iter().filter(|id| *id == "C061").count(),
-            game.public.players[1].played_cards.iter().filter(|id| *id == "C061").count(),
-            game.cards.validate_location_invariant(set, &game.public.players),
-        );
-    }
     let grain = game.public.players[1].supply.grain;
     let food = game.public.players[1].supply.food;
     let mut session = Session::new(game.config.clone()).unwrap();
@@ -11483,14 +11475,6 @@ fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harves
         panic!("CPU C025 must preserve manual breeding");
     };
     let fed = work.preview(&session.game, Some(feeding)).unwrap();
-    eprintln!(
-        "C061DBG pre-breeding validate={:?} pending={:?}",
-        session.game.cards.validate_location_invariant(
-            session.game.card_set.card_set(),
-            &session.game.public.players,
-        ),
-        session.game.pending().map(|p| format!("{:?}", p.kind)),
-    );
     session
         .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
         .unwrap();
