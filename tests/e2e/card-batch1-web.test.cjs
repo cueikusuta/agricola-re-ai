@@ -205,7 +205,8 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell: 2}}});
       view = await advanceUntil(
         api, view,
-        v => v.legal.includes("grain_utilization") && v.legal.includes("fencing"),
+        v => v.legal.includes("grain_utilization") && v.legal.includes("fencing")
+          && v.public.start_player !== 1,
         v => idleAction(v));
       await reload(page);
       await openSpace(page, "grain_utilization");
@@ -506,7 +507,9 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         "major_improvement", "grain_utilization", "cultivation", "fencing",
         "western_quarry", "eastern_quarry", "vegetable_seeds",
         "family_growth_with_room", "family_growth_no_room",
+        "pig_market", "cattle_market",
       ];
+      let neighborPlacements = 0;
       let done = false;
       for (let step = 0; step < 400 && !done; step++) {
         if (view.harvest) {
@@ -536,14 +539,15 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
         const freeNeighbor = neighbors.find(
           space => !ours.includes(space) && view.legal.includes(space));
         if (freeNeighbor) {
+          neighborPlacements += 1;
           view = await playNeighbor(freeNeighbor, view);
           continue;
         }
         const action = idleAction(view, ["sheep_market", ...neighbors]);
-        assert.ok(action, `no idle action at round ${view.public.round}; legal=${JSON.stringify(view.legal)}`);
+        assert.ok(action, `no idle action at round ${view.public.round}; legal=${JSON.stringify(view.legal)}; revealed=${JSON.stringify(revealed)}; neighbors=${JSON.stringify(neighbors)}; placements=${neighborPlacements}`);
         view = await api("/api/play", {space: action[0], detail: "None"});
       }
-      assert.ok(done, "D165 did not trigger within the step budget");
+      assert.ok(done, `D165 did not trigger within the step budget (placements=${neighborPlacements}, revealed=${JSON.stringify(view.public.revealed ?? [])})`);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
