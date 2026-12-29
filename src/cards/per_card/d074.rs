@@ -1,6 +1,6 @@
-//! D074 Royal Wood. Record wood at payment time, before any on-play gains.
-//! Each player's serialized accumulator spans pending choices and repeat
-//! actions until next_worker_or_round closes that turn.
+// D074 Royal Wood. Record wood at payment time, before any on-play gains.
+// Each player's serialized accumulator spans pending choices and repeat
+// actions until next_worker_or_round closes that turn.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::{Good, Player, Space};
@@ -194,6 +194,7 @@ mod tests {
         let mut definitions = vec![
             card_definition(),
             wood_minor("D074W3", 3),
+            crate::cards::per_card_generated::d024::card_definition(),
             wood_option_minor("D074OPT"),
             CardDefinition {
                 post_play: PostPlayDestination::LeftNeighborHand,
@@ -488,6 +489,54 @@ mod tests {
             assert!(game.validate().is_ok());
             crate::engine::action_grant_tests::roundtrip(initial, &game);
         }
+    }
+
+    #[test]
+    fn d074_simultaneous_minor_payments_survive_save_and_replay() {
+        use crate::engine::{AnytimePayload, FreeAction};
+
+        let (mut game, seat) = padded_d074_game();
+        game.cards.undealt.retain(|id| id != "D024");
+        game.public.players[seat].played_cards.push("D024".into());
+        for player in &mut game.public.players {
+            player.family = 4;
+        }
+        game.start_round().unwrap();
+        game.public.players[seat].supply.wood = 4;
+        let initial = game.clone();
+        for space in [
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::GrainSeeds,
+            Space::ReedBank,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        game.apply_free(
+            seat,
+            FreeAction::CardAnytime {
+                card_id: "D024".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            },
+        )
+        .unwrap();
+        let play = |id: &str| Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: id.into(),
+            },
+        };
+        game.apply(play("D074W3")).unwrap();
+        assert_eq!(game.public.players[seat].supply.wood, 1);
+        let mut loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        loaded.apply(play("D074W1")).unwrap();
+        assert_eq!(loaded.public.players[seat].supply.wood, 2);
+        crate::engine::action_grant_tests::roundtrip(initial, &loaded);
     }
 
     #[test]

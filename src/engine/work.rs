@@ -608,6 +608,10 @@ impl Game {
             // must never leak into the next round's turns.
             self.set_a094_stage(current, A094_STAGE_IDLE);
         }
+        // A094 starts a new turn even though the same seat acts again.
+        if !repeat && !simultaneous_repeat {
+            crate::cards::per_card_generated::d074::settle_d074(&mut self.public.players[current]);
+        }
         if repeat || simultaneous_repeat || a094_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
@@ -618,7 +622,6 @@ impl Game {
                 .c053_cooking_goods_this_turn = 0;
             return Ok(());
         }
-        crate::cards::per_card_generated::d074::settle_d074(&mut self.public.players[current]);
 
         if let Some(extra_player) = self.immediate_extra_worker_player.take() {
             if extra_player < n
