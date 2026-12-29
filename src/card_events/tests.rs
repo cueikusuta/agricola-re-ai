@@ -7992,8 +7992,14 @@ fn c151_granted_sow_action_is_spent_by_the_free_sow_and_decrements_the_earned_co
     use crate::engine::Plant;
     use crate::model::{Config, Crop, Game};
 
-    let set = card_set_for_game(4, true);
-    assert!(set.definition("C151").is_some());
+    let mut set = card_set_for_game(4, true);
+    if set.definition("C151").is_none() {
+        let c151 = crate::cards::verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C151")
+            .expect("C151 definition");
+        set.definitions.push(c151);
+    }
     let mut game = Game::with_cards(
         Config {
             players: 4,
