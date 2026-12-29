@@ -15814,21 +15814,39 @@ fn e148_actual_last_r4_reservation_precedes_manual_harvest_and_replay() {
     let set = card_set_for_game(4, true);
     let mut hands = vec![vec!["E148".to_owned()], vec![], vec![], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = set.definitions.iter().filter(|c| c.kind == kind && c.id != "E148");
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "E148");
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if seat == 0 && kind == CardKind::Occupation { 6 } else { 7 };
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
             hand.extend(pool.by_ref().take(count).map(|c| c.id.clone()));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config { players: 4, seed: 148, additional_action_space_enabled: false },
-        set, hands, 1,
-    ).unwrap();
+        Config {
+            players: 4,
+            seed: 148,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        1,
+    )
+    .unwrap();
     for round in 1..=4 {
         assert_eq!(game.public.round, round);
         for (seat, space) in [
-            (1, Space::Forest), (2, Space::ClayPit), (3, Space::ReedBank),
-            (0, Space::DayLaborer), (1, Space::Fishing), (2, Space::GrainSeeds),
+            (1, Space::Forest),
+            (2, Space::ClayPit),
+            (3, Space::ReedBank),
+            (0, Space::DayLaborer),
+            (1, Space::Fishing),
+            (2, Space::GrainSeeds),
             (3, Space::TravelingPlayers),
         ] {
             a129_use_space(&mut game, seat, space, Detail::None);
@@ -15841,8 +15859,10 @@ fn e148_actual_last_r4_reservation_precedes_manual_harvest_and_replay() {
     assert_eq!(game.public.active_player, 0);
     let mut session = Session::new(game.config.clone()).unwrap();
     session.game = game;
-    session.play(&json!({"space": Space::Lessons,
-        "detail": Detail::PlayOccupation { card_id: "E148".into() }})).unwrap();
+    session
+        .play(&json!({"space": Space::Lessons,
+        "detail": Detail::PlayOccupation { card_id: "E148".into() }}))
+        .unwrap();
     let offer = session.view()["decision"].clone();
     assert_eq!(offer["type"], "e148_reserve_stables");
     assert_eq!(offer["source_card"], "E148");
@@ -15861,18 +15881,28 @@ fn e148_actual_last_r4_reservation_precedes_manual_harvest_and_replay() {
     }
     for take in [false, true] {
         let mut branch = session.clone();
-        let selected = if take { vec![0,2] } else { vec![] };
-        branch.resolve_decision(&json!({"decision_id":id, "e148_reserve_stables":selected})).unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else { panic!("manual feeding must follow reservation"); };
+        let selected = if take { vec![0, 2] } else { vec![] };
+        branch
+            .resolve_decision(&json!({"decision_id":id, "e148_reserve_stables":selected}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow reservation");
+        };
         let projected = work.final_work_projection(&branch.game).unwrap();
         let owner = &projected.public.players[0];
         assert_eq!(owner.e148_reserved_spaces.len(), if take { 2 } else { 0 });
         assert_eq!(owner.available_stables(), if take { 2 } else { 4 });
         assert!(owner.played_cards.iter().any(|c| c == "E148"));
-        branch.harvest(&json!({"feeding": FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else { panic!("manual breeding"); };
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
         let projected = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])})).unwrap();
+        branch
+            .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
         assert_eq!(branch.game.public.round, 5);
         replay::assert_session_replay(&mut branch);
     }

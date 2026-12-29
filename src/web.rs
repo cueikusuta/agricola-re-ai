@@ -2453,7 +2453,11 @@ fn e148_reserve_stables_offer(pending: &PendingDecision, id: u64) -> Option<Valu
     }))
 }
 
-fn e148_reserve_stables_answer(input: &Value, pending: &PendingDecision, id: u64) -> Result<PendingResolution, String> {
+fn e148_reserve_stables_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
     let not_offer = "現在の怠け者の予約選択ではありません。";
     if e148_reserve_stables_offer(pending, id).is_none()
         || input.get("decision_id").and_then(Value::as_u64) != Some(id)
@@ -3242,7 +3246,9 @@ impl Session {
                 *id,
             )?,
             Some("e148_reserve_stables") => e148_reserve_stables_answer(
-                input, game.pending().ok_or("厩の予約選択がありません。")?, *id,
+                input,
+                game.pending().ok_or("厩の予約選択がありません。")?,
+                *id,
             )?,
             Some("e106_emergency_seller") => e106_answer(
                 input,
@@ -3575,7 +3581,10 @@ impl Session {
                 answers.push(answer);
             }
         }
-        while let Some(answer) = trial.pending().and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p))) {
+        while let Some(answer) = trial
+            .pending()
+            .and_then(|p| e106_cpu_default(p).or_else(|| e148_cpu_default(p)))
+        {
             step = if harvesting {
                 preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
             } else {
@@ -5165,7 +5174,9 @@ impl Session {
                     )?;
                     continue;
                 }
-                if let Some(answer) = e106_cpu_default(pending).or_else(|| e148_cpu_default(pending)) {
+                if let Some(answer) =
+                    e106_cpu_default(pending).or_else(|| e148_cpu_default(pending))
+                {
                     self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
@@ -7233,10 +7244,9 @@ impl Session {
             }
             return Ok(());
         }
-        if projection
-            .pending()
-            .is_some_and(|p| e106_offer(p, p.id).is_some() || e148_reserve_stables_offer(p, p.id).is_some())
-        {
+        if projection.pending().is_some_and(|p| {
+            e106_offer(p, p.id).is_some() || e148_reserve_stables_offer(p, p.id).is_some()
+        }) {
             if self.game.will_harvest_after_work() {
                 let mut staged = self.game.clone();
                 let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
@@ -8523,7 +8533,10 @@ impl Session {
             return Ok(());
         }
         if input.get("e148_reserve_stables").is_some() {
-            let pending = self.game.pending().ok_or("現在の怠け者の予約選択ではありません。")?;
+            let pending = self
+                .game
+                .pending()
+                .ok_or("現在の怠け者の予約選択ではありません。")?;
             let answer = e148_reserve_stables_answer(input, pending, pending.id)?;
             let mut next = self.clone();
             next.game.resolve_pending_and_resume(answer)?;
