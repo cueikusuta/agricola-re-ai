@@ -37,7 +37,7 @@ test("E082: Profiteering exchanges 1 building resource for another after Day Lab
   assert.deepEqual(errors, []);
 });
 
-const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
+const HARVEST_ROUNDS = [4, 7, 9, 11, 13];
 const SAFE_IDLE = [
   "fishing", "grain_seeds", "clay_pit", "reed_bank", "resource_market",
   "western_quarry", "eastern_quarry", "traveling_players", "hollow", "copse",
@@ -109,13 +109,17 @@ test("E082: a genuinely final Day Laborer offers the exchange, blocks an interme
   const blocked = await page.request.post(new URL("/api/save", page.url()).href, {data: {}});
   assert.equal(blocked.status(), 400, "an intermediate post-work harvest save is refused");
 
-  const before = worked.view.public.players[0].supply;
+  const invalid = await page.request.post(new URL("/api/decision", page.url()).href, {
+    data: {decision_id: worked.view.decision.decision_id, option_index: 99},
+  });
+  assert.equal(invalid.status(), 400, "an invalid E082 choice is rejected without applying");
+  const beforeWork = lastWorker.public.players[0].supply;
   const exchanged = await ctx.uiPost("/api/decision", () => page.locator("#e082Option_0").click());
   assert.equal(exchanged.ok, true, exchanged.text);
-  const after = exchanged.view.public.players[0].supply;
-  assert.equal(after.wood, before.wood - 1);
-  assert.equal(after.clay, before.clay + 1);
   assert.equal(exchanged.view.harvest?.phase, "feeding");
+  const preview = exchanged.view.harvest.preview.players[0].supply;
+  assert.equal(preview.wood, beforeWork.wood - 1);
+  assert.equal(preview.clay, beforeWork.clay + 1);
 
   await reload();
   const confirmHarvest = async () => {
@@ -126,7 +130,11 @@ test("E082: a genuinely final Day Laborer offers the exchange, blocks an interme
   assert.equal(breeding.view.harvest?.phase, "breeding");
   const next = await confirmHarvest();
   assert.equal(next.view.harvest, null);
-  assert.equal(next.view.public.round, 5);
+  const harvestRound = lastWorker.public.round;
+  assert.equal(next.view.public.round, harvestRound + 1);
+  const finalSupply = next.view.public.players[0].supply;
+  assert.equal(finalSupply.wood, beforeWork.wood - 1, "the exchange applies once");
+  assert.equal(finalSupply.clay, beforeWork.clay + 1, "the exchange applies once");
 
   const saved = await api("/api/save", {});
   const loaded = await loadSaveText(ctx, saved.save_text);
