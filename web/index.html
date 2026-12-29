@@ -2984,7 +2984,7 @@ const futureRoundLabel=action=>{
  if(!rule)return cardLabel(choice.card_id)+" ラウンドスペース配置";
  const pay=(rule.cost||[]).map(([g,n])=>goods[g]+n).join("・");
  const payload=rule.payload;
- const reward=payload?.good?goods[payload.good]+payload.amount
+ const reward=payload?.good?goods[payload.good.good]+payload.good.amount
   :payload?.animal?animals[payload.animal]+payload.amount
   :payload?.field_tile?"畑1":payload?.stable?"厩1":payload?.room?"部屋1":"印";
  const t=rule.targets||{};
@@ -2992,7 +2992,8 @@ const futureRoundLabel=action=>{
  const rounds=offs.map(o=>state.public.round+o).filter(r=>r<=14);
  const payText=pay?"支払 "+pay:"支払なし";
  const place=rounds.length?"ラウンド"+rounds.join("・")+"に"+reward:"予約なし（ラウンド上限14）";
- return cardLabel(choice.card_id)+" "+payText+" → "+place;
+ const immediate=choice.card_id==="C046"?"即時ボーナス1点 ＋ ":"";
+ return cardLabel(choice.card_id)+" "+payText+" → "+immediate+place;
 };
 const futureRound=(fh?.future_round_placements||[]).map((action,i)=>["future-round:"+i,futureRoundLabel(action)]);
 const b024=fh?.b024_lasso?[["b024-lasso","投げ縄：連続する2人分の手番を宣言"]]:[];
