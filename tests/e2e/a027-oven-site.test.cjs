@@ -29,7 +29,7 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     ],
   };
   const ctx = await start(t, {
-    cardIds: ["A027", "B022", "E2E_SETUP_A027"],
+    cardIds: ["A027", "B022", "E125", "E2E_SETUP_A027"],
     definitions: {E2E_SETUP_A027: setup},
   });
   const {page, api, errors} = ctx;
@@ -64,27 +64,46 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
       HARVEST_ROUNDS.includes(p.round) &&
       total(p.workers_placed) === 0 &&
       v.legal.includes("family_growth_with_room") &&
+      v.legal.includes("lessons") &&
       v.legal.includes("meeting_place") &&
-      (v.hand ?? []).includes("B022") && (v.hand ?? []).includes("A027");
+      (v.hand ?? []).includes("B022") && (v.hand ?? []).includes("E125") &&
+      (v.hand ?? []).includes("A027");
   };
   for (let step = 0; step < 200 && !readyForBoost(view); step++) {
     if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
     assert.equal(view.decision, null, "the setup deck offers no auxiliary decisions");
     assert.equal(view.public.finished, false, "the game must not end before the target round");
-    const action = idleAction(view, ["meeting_place"]);
+    const action = idleAction(view, ["meeting_place", "lessons", "family_growth_with_room"]);
     assert.ok(action, `a legal setup placement exists at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(readyForBoost(view),
-    "reach a harvest round start with a room for the B022 extra-worker play");
+    "reach a harvest round start with room and Lessons for the extra-worker plays");
+  const boostRound = view.public.round;
+  const quotaBefore = [...view.public.work_quota];
   view = await api("/api/play", {
     space: "family_growth_with_room",
     detail: {GrowWithMinor: {card_id: "B022"}},
   });
   assert.ok(view.public.players[0].played_cards.includes("B022"));
   assert.equal(view.public.players[0].family, 3);
+  assert.equal(view.public.work_quota[0], quotaBefore[0] + 1,
+    "B022 grants the human one same-round placement");
+  assert.equal(view.public.work_quota[1], quotaBefore[1],
+    "B022 leaves the opponent quota unchanged");
+  assert.ok(JSON.stringify(view.public.temporary_workers ?? {}).includes("B022"),
+    "B022 records its temporary worker");
+  view = await api("/api/play", {
+    space: "lessons",
+    detail: {PlayOccupationChoice: {card_id: "E125", option: 0}},
+  });
+  assert.ok(view.public.players[0].played_cards.includes("E125"));
+  assert.equal(view.public.work_quota[0], quotaBefore[0] + 2,
+    "E125 adds a second same-round placement without changing the family quota base");
+  assert.equal(view.public.work_quota[1], quotaBefore[1]);
+  assert.equal(view.public.round, boostRound, "both extra-worker plays stay in the same round");
   assert.ok(view.public.work_quota[0] > view.public.work_quota[1],
-    "B022 grants the human a same-round extra placement");
+    "the human has more placements than the opponent for the final harvest action");
 
   const readyForFinalPlacement = v => {
     const p = v.public;

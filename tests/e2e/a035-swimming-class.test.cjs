@@ -34,7 +34,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   // placement of a harvest round creates the real placement.newborn@1
   // attribution A035 scores.
   const ctx = await start(t, {
-    cardIds: ["A035", "D092", "B022", "E2E_SETUP_A035"],
+    cardIds: ["A035", "D092", "B022", "E125", "E2E_SETUP_A035"],
     definitions: {E2E_SETUP_A035: setup},
   });
   const {page, errors, api} = ctx;
@@ -68,8 +68,9 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
       p.round >= 5 && HARVEST_ROUNDS.includes(p.round) &&
       total(p.workers_placed) === 0 &&
       v.legal.includes("family_growth_with_room") &&
+      v.legal.includes("lessons") &&
       v.legal.includes("fishing") &&
-      (v.hand ?? []).includes("B022");
+      (v.hand ?? []).includes("B022") && (v.hand ?? []).includes("E125");
   };
   for (let step = 0; step < 300 && !readyForBoost(view); step++) {
     if (view.harvest) { view = await finishHarvestApi(api, view); continue; }
@@ -78,21 +79,44 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
       view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: false});
       continue;
     }
-    if (view.public.finished) throw new Error("game finished before the B022 boost round");
-    const action = idleAction(view, ["fishing"]);
+    if (view.public.finished) throw new Error("game finished before the boost round");
+    const action = idleAction(view, ["fishing", "lessons", "family_growth_with_room"]);
     assert.ok(action, `no idle action at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(readyForBoost(view),
     "reach a harvest round start with an empty room and Fishing available");
+  const boostRound = view.public.round;
+  const quotaBefore = [...view.public.work_quota];
   view = await api("/api/play", {
     space: "family_growth_with_room",
     detail: {GrowWithMinor: {card_id: "B022"}},
   });
   assert.ok(view.public.players[0].played_cards.includes("B022"));
   assert.equal(view.public.players[0].family, 3);
+  assert.equal(view.public.work_quota[0], quotaBefore[0] + 1,
+    "B022 grants the human one same-round placement");
+  assert.equal(view.public.work_quota[1], quotaBefore[1],
+    "B022 leaves the opponent quota unchanged");
+  assert.ok(JSON.stringify(view.public.temporary_workers ?? {}).includes("B022"),
+    "B022 records its temporary worker");
+  while (view.decision) {
+    assert.equal(view.decision.type, "a168_d092_growth");
+    view = await api("/api/decision", {decision_id: view.decision.decision_id, confirmed: false});
+  }
+  view = await api("/api/play", {
+    space: "lessons",
+    detail: {PlayOccupationChoice: {card_id: "E125", option: 0}},
+  });
+  assert.ok(view.public.players[0].played_cards.includes("E125"));
+  assert.equal(view.public.work_quota[0], quotaBefore[0] + 2,
+    "E125 adds a second same-round placement");
+  assert.equal(view.public.work_quota[1], quotaBefore[1]);
+  assert.equal(view.public.round, boostRound, "both extra-worker plays stay in the same round");
   assert.ok(view.public.work_quota[0] > view.public.work_quota[1],
-    "B022 grants the human a same-round extra placement while one room remains empty");
+    "the human has more placements than the opponent for the final harvest action");
+  assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room" || (c.tile && c.tile.Room)).length, 4);
+  assert.ok(view.public.players[0].family < 4, "one empty room remains for the D092 growth on Fishing");
 
   const readyForFinalPlacement = v => {
     const p = v.public;
