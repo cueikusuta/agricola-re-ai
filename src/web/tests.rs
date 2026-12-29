@@ -16933,3 +16933,123 @@ fn c125_real_web_cpu_owner_declines_native_round_opening() {
         .contains_key(&Space::Forest));
     replay::assert_session_replay(&mut session);
 }
+
+#[test]
+fn d027_web_offers_the_optional_retraining_swap_after_renovation() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::Detail;
+    use crate::model::{House, Improvement, RoundCard};
+
+    let config = Config {
+        players: 2,
+        seed: 27,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    assert!(set.definition("D027").is_some());
+    let mut hands = vec![vec!["D027".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "D027");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let owner = &mut game.public.players[0];
+    owner.played_cards.push("D027".into());
+    owner.played_cards.push("TEST_OCC".into());
+    owner.supply.reed = 1;
+    owner.supply.clay = 2;
+    let joinery = game
+        .public
+        .improvement_market
+        .iter()
+        .position(|item| *item == Improvement::Joinery)
+        .expect("joinery starts in the market");
+    game.public.improvement_market.remove(joinery);
+    game.public.players[0]
+        .improvements
+        .push(Improvement::Joinery);
+    assert!(game
+        .public
+        .improvement_market
+        .contains(&Improvement::Pottery));
+    if !game
+        .public
+        .revealed
+        .contains(&RoundCard::HouseRedevelopment)
+    {
+        let index = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::HouseRedevelopment)
+            .expect("House Redevelopment is still hidden");
+        let swap = game.public.revealed.len() - 1;
+        let displaced = game.public.revealed[swap];
+        game.public.revealed[swap] = RoundCard::HouseRedevelopment;
+        game.hidden_round_deck[index] = displaced;
+    }
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::HouseRedevelopment,
+            "detail": Detail::Renovate {
+                bonus_improvement: None,
+                instant_bake: 0,
+                pastures: vec![],
+            }
+        }))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].house, House::Clay);
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "d027_retraining_swap");
+    assert_eq!(decision["source_card"], "D027");
+    assert_eq!(
+        decision["options"],
+        json!([{"index": 0, "source": "joinery", "target": "pottery"}])
+    );
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "option": 0}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "option": 5}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "option": null}))
+        .unwrap();
+    let owner = &declined.game.public.players[0];
+    assert!(owner.improvements.contains(&Improvement::Joinery));
+    assert!(!owner.improvements.contains(&Improvement::Pottery));
+    assert!(!declined.game.has_pending());
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "option": 0}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert!(owner.improvements.contains(&Improvement::Pottery));
+    assert!(!owner.improvements.contains(&Improvement::Joinery));
+    assert!(session
+        .game
+        .public
+        .improvement_market
+        .contains(&Improvement::Joinery));
+    assert!(!session
+        .game
+        .public
+        .improvement_market
+        .contains(&Improvement::Pottery));
+    assert!(!session.game.has_pending());
+}

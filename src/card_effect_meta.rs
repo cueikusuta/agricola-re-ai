@@ -1432,7 +1432,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             row(TriggerPhase::Before, "on_play_gain_by_space", &[CardPlayed])
         }
         CardEffect::OnPlayGainChoice { .. } => {
-            row(TriggerPhase::Before, "on_play_gain_choice", &[CardPlayed])
+            row(TriggerPhase::After, "on_play_gain_choice", &[CardPlayed])
         }
         CardEffect::OnPlayGainEachOtherPlayer { .. } => row(
             TriggerPhase::Before,

@@ -447,10 +447,50 @@ mod animal_relocation_before_birth {
 ///
 /// Returns the species bred, or `None` when the owner cannot pay or no
 /// species is eligible (nothing is paid in that case).
-pub(crate) fn special_breed_one(
+pub(crate) fn special_breed_eligible_species(player: &Player) -> Vec<Animal> {
+    const ORDER: [Animal; 3] = [Animal::Sheep, Animal::Boar, Animal::Cattle];
+    ORDER
+        .into_iter()
+        .filter(|species| special_breed_destination(player, *species).is_some())
+        .collect()
+}
+
+fn special_breed_destination(player: &Player, species: Animal) -> Option<BirthDestination> {
+    if player.animal_count(species) < 2 {
+        return None;
+    }
+    if let Some(pasture) = player
+        .pastures
+        .iter()
+        .find(|p| p.animal == Some(species) && p.quantity < player.pasture_capacity(p))
+    {
+        return Some(BirthDestination::Pasture(pasture.id));
+    }
+    if let Some(pasture) = player
+        .pastures
+        .iter()
+        .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
+    {
+        return Some(BirthDestination::Pasture(pasture.id));
+    }
+    if let Some(index) = player.farm.iter().position(|cell| {
+        cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
+    }) {
+        return Some(BirthDestination::Stable(index));
+    }
+    if player.pet.is_none() {
+        return Some(BirthDestination::Pet);
+    }
+    None
+}
+
+/// Pay `grain` (from the supply first, then own grain fields when
+/// `allow_field_grain`) and breed exactly `species` when it is eligible.
+pub(crate) fn special_breed_species(
     player: &mut Player,
     grain: u32,
     allow_field_grain: bool,
+    species: Animal,
 ) -> Option<Animal> {
     let field_grain: u32 = player
         .farm
@@ -467,38 +507,7 @@ pub(crate) fn special_breed_one(
     if affordable < grain {
         return None;
     }
-    let destination_for = |species: Animal| -> Option<BirthDestination> {
-        if player.animal_count(species) < 2 {
-            return None;
-        }
-        if let Some(pasture) = player
-            .pastures
-            .iter()
-            .find(|p| p.animal == Some(species) && p.quantity < player.pasture_capacity(p))
-        {
-            return Some(BirthDestination::Pasture(pasture.id));
-        }
-        if let Some(pasture) = player
-            .pastures
-            .iter()
-            .find(|p| p.animal.is_none() && p.quantity < player.pasture_capacity(p))
-        {
-            return Some(BirthDestination::Pasture(pasture.id));
-        }
-        if let Some(index) = player.farm.iter().position(|cell| {
-            cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
-        }) {
-            return Some(BirthDestination::Stable(index));
-        }
-        if player.pet.is_none() {
-            return Some(BirthDestination::Pet);
-        }
-        None
-    };
-    const ORDER: [Animal; 3] = [Animal::Sheep, Animal::Boar, Animal::Cattle];
-    let (species, destination) = ORDER
-        .into_iter()
-        .find_map(|species| destination_for(species).map(|dest| (species, dest)))?;
+    let destination = special_breed_destination(player, species)?;
     if grain > 0 {
         let from_supply = player.supply.grain.min(grain);
         player.supply.grain -= from_supply;
@@ -534,4 +543,15 @@ pub(crate) fn special_breed_one(
     )
     .ok()?;
     Some(species)
+}
+
+pub(crate) fn special_breed_one(
+    player: &mut Player,
+    grain: u32,
+    allow_field_grain: bool,
+) -> Option<Animal> {
+    const ORDER: [Animal; 3] = [Animal::Sheep, Animal::Boar, Animal::Cattle];
+    ORDER
+        .into_iter()
+        .find_map(|species| special_breed_species(player, grain, allow_field_grain, species))
 }

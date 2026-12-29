@@ -34,7 +34,6 @@ UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "a092_adopt_newborn": "existing custom pending without a Web view",
@@ -69,7 +68,6 @@ PENDING_KIND_ALLOWLIST = {
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
-    "AfterTurnRetrainingSwapOffer": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
