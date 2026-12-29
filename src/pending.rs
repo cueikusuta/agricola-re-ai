@@ -1906,9 +1906,10 @@ impl PendingKind {
             // D119 森の労役者: the printed either/or offer defaults to the
             // flat 2-wood gain on the one-shot headless path, which is always
             // legal and never spends resources.
-            Self::Custom { source_card, payload }
-                if source_card == "E087" && payload["type"] == "e087_d130_order" =>
-            {
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E087" && payload["type"] == "e087_d130_order" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"first":"D130","manual":false}),
                 })

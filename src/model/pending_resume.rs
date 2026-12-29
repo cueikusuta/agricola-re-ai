@@ -6451,10 +6451,16 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::WorkPhaseEndOptionalAction { source_card, action },
+                PendingKind::WorkPhaseEndOptionalAction {
+                    source_card,
+                    action,
+                },
                 PendingResolution::E087Renovation { choice, .. },
             ) if source_card == "E087"
-                && matches!(action, crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }) =>
+                && matches!(
+                    action,
+                    crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+                ) =>
             {
                 crate::engine::settle_e087_renovation(
                     &mut self.public.players[pending.player],
@@ -6463,10 +6469,16 @@ impl Game {
                 )
             }
             (
-                PendingKind::WorkPhaseEndOptionalAction { source_card, action },
+                PendingKind::WorkPhaseEndOptionalAction {
+                    source_card,
+                    action,
+                },
                 PendingResolution::WorkPhaseEndOptionalAction { accepted },
             ) if source_card == "E087"
-                && matches!(action, crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }) =>
+                && matches!(
+                    action,
+                    crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+                ) =>
             {
                 // Compatibility for existing headless boolean decisions.
                 crate::engine::settle_renovation_decision_with_e123_stack(
@@ -6474,7 +6486,9 @@ impl Game {
                     &self.card_set,
                     crate::cards::RenovateCost::DiscountOneBuildingResource,
                     None,
-                    &PendingResolution::Renovate { confirmed: *accepted },
+                    &PendingResolution::Renovate {
+                        confirmed: *accepted,
+                    },
                     &mut self.public.card_stacks,
                 )
             }

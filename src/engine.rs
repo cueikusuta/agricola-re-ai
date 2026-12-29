@@ -18,14 +18,13 @@ pub(crate) use construction::renovation_payment_with_e123_stack;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
-    e087_renovation_quote, settle_e087_renovation,
     build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
     build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites, e087_renovation_quote,
     free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
     renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
-    work_renovation_quotes, ConstructionQuote,
+    settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
+    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -2403,9 +2402,9 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
-            if let Some(offer) = crate::cards::per_card_generated::e087::first_end_offer(
-                self, carpenter, renovator,
-            ) {
+            if let Some(offer) =
+                crate::cards::per_card_generated::e087::first_end_offer(self, carpenter, renovator)
+            {
                 self.pending = Some(offer.clone());
                 return Ok(Some(Transition::Paused(Box::new(offer))));
             }
@@ -2546,7 +2545,8 @@ impl Game {
         remaining: Vec<String>,
     ) -> Result<()> {
         // Do not re-dispatch work-phase gains or reopen a consumed offer.
-        if let Some(offer) = crate::cards::per_card_generated::e087::next_end_offer(self, remaining) {
+        if let Some(offer) = crate::cards::per_card_generated::e087::next_end_offer(self, remaining)
+        {
             self.pending = Some(offer);
             return Ok(());
         }

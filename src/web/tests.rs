@@ -16155,7 +16155,11 @@ fn e087_real_before_last(target: u8, with_d130: bool) -> Session {
         });
         for (seat, hand) in hands.iter_mut().enumerate() {
             let count = if seat == 0 && kind == CardKind::Occupation {
-                if with_d130 { 5 } else { 6 }
+                if with_d130 {
+                    5
+                } else {
+                    6
+                }
             } else {
                 7
             };
@@ -16180,7 +16184,11 @@ fn e087_real_before_last(target: u8, with_d130: bool) -> Session {
         a129_use_space(
             &mut game,
             0,
-            if matches!(round, 3 | 4) { Space::Forest } else { Space::ClayPit },
+            if matches!(round, 3 | 4) {
+                Space::Forest
+            } else {
+                Space::ClayPit
+            },
             Detail::None,
         );
         a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
@@ -16189,9 +16197,14 @@ fn e087_real_before_last(target: u8, with_d130: bool) -> Session {
             break;
         }
         if round == 1 {
-            a129_use_space(&mut game, 0, Space::Lessons, Detail::PlayOccupation {
-                card_id: "E087".into(),
-            });
+            a129_use_space(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "E087".into(),
+                },
+            );
         } else {
             a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
         }
@@ -16205,29 +16218,35 @@ fn e087_real_before_last(target: u8, with_d130: bool) -> Session {
 
 fn e087_finish_manual_harvest(session: &mut Session, round: u8) {
     assert!(matches!(session.pending, Some(PendingHarvest::Feeding(_))));
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-    let Some(PendingHarvest::Breeding(work,feeding)) = &session.pending else {
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("E087 must preserve manual breeding");
     };
-    let projected = work.preview(&session.game,Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
-    assert_eq!(session.game.public.round,round+1);
+    let projected = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, round + 1);
     replay::assert_session_replay(session);
 }
 
 #[test]
 fn e087_real_r7_r9_web_material_or_reed_discount_and_decline() {
     use crate::model::House;
-    for round in [7,9] {
-        let mut session = e087_real_before_last(round,false);
-        session.play(&json!({"space":Space::DayLaborer,"detail":Detail::None})).unwrap();
+    for round in [7, 9] {
+        let mut session = e087_real_before_last(round, false);
+        session
+            .play(&json!({"space":Space::DayLaborer,"detail":Detail::None}))
+            .unwrap();
         let offer = session.view()["decision"].clone();
-        assert_eq!(offer["type"],"work_phase_end_renovate");
-        assert_eq!(offer["source_card"],"E087");
+        assert_eq!(offer["type"], "work_phase_end_renovate");
+        assert_eq!(offer["source_card"], "E087");
         let id = offer["decision_id"].as_u64().unwrap();
         let choices = offer["options"].as_array().unwrap();
-        assert!(choices.iter().any(|v|v["choice"]=="material"));
-        assert!(choices.iter().any(|v|v["choice"]=="reed"));
+        assert!(choices.iter().any(|v| v["choice"] == "material"));
+        assert!(choices.iter().any(|v| v["choice"] == "reed"));
         let old = session.game.public.players[0].clone();
         let used = session.game.public.workers_placed.clone();
         let saved = session.export_save().unwrap();
@@ -16237,57 +16256,69 @@ fn e087_real_r7_r9_web_material_or_reed_discount_and_decline() {
             json!({"decision_id":id,"e087_choice":"reed","extra":true}),
         ] {
             assert!(session.resolve_decision(&invalid).is_err());
-            assert_eq!(session.export_save().unwrap(),saved);
+            assert_eq!(session.export_save().unwrap(), saved);
         }
         session.import_save(&saved).unwrap();
-        assert_eq!(session.view()["decision"],offer);
-        for choice in ["decline","material","reed"] {
+        assert_eq!(session.view()["decision"], offer);
+        for choice in ["decline", "material", "reed"] {
             let mut branch = session.clone();
-            branch.resolve_decision(&json!({"decision_id":id,"e087_choice":choice})).unwrap();
+            branch
+                .resolve_decision(&json!({"decision_id":id,"e087_choice":choice}))
+                .unwrap();
             let owner = &branch.game.public.players[0];
-            assert_eq!(branch.game.public.workers_placed,used);
+            assert_eq!(branch.game.public.workers_placed, used);
             match choice {
                 "material" => {
-                    assert_eq!(owner.house,House::Clay);
-                    assert_eq!(owner.supply.clay,old.supply.clay-1);
-                    assert_eq!(owner.supply.reed,old.supply.reed-1);
+                    assert_eq!(owner.house, House::Clay);
+                    assert_eq!(owner.supply.clay, old.supply.clay - 1);
+                    assert_eq!(owner.supply.reed, old.supply.reed - 1);
                 }
                 "reed" => {
-                    assert_eq!(owner.house,House::Clay);
-                    assert_eq!(owner.supply.clay,old.supply.clay-2);
-                    assert_eq!(owner.supply.reed,old.supply.reed);
+                    assert_eq!(owner.house, House::Clay);
+                    assert_eq!(owner.supply.clay, old.supply.clay - 2);
+                    assert_eq!(owner.supply.reed, old.supply.reed);
                 }
                 _ => {
-                    assert_eq!(owner.house,House::Wood);
-                    assert_eq!(owner.supply,old.supply);
+                    assert_eq!(owner.house, House::Wood);
+                    assert_eq!(owner.supply, old.supply);
                 }
             }
-            e087_finish_manual_harvest(&mut branch,round);
+            e087_finish_manual_harvest(&mut branch, round);
         }
     }
 }
 
 #[test]
 fn e087_d130_real_same_owner_can_order_both_without_losing_manual_harvest() {
-    let mut session = e087_real_before_last(7,true);
-    session.play(&json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"D130".into()}})).unwrap();
+    let mut session = e087_real_before_last(7, true);
+    session
+        .play(
+            &json!({"space":Space::Lessons,"detail":Detail::PlayOccupation{card_id:"D130".into()}}),
+        )
+        .unwrap();
     let order = session.view()["decision"].clone();
-    assert_eq!(order["type"],"e087_d130_order");
-    let order_id=order["decision_id"].as_u64().unwrap();
-    for first in ["D130","E087"] {
-        let mut branch=session.clone();
-        branch.resolve_decision(&json!({"decision_id":order_id,"e087_first":first})).unwrap();
-        for expected in [first,if first=="D130"{"E087"}else{"D130"}] {
-            let offer=branch.view()["decision"].clone();
-            assert_eq!(offer["source_card"],expected);
-            let id=offer["decision_id"].as_u64().unwrap();
-            if expected=="D130" {
-                branch.resolve_decision(&json!({"decision_id":id,"sites":[]})).unwrap();
+    assert_eq!(order["type"], "e087_d130_order");
+    let order_id = order["decision_id"].as_u64().unwrap();
+    for first in ["D130", "E087"] {
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":order_id,"e087_first":first}))
+            .unwrap();
+        for expected in [first, if first == "D130" { "E087" } else { "D130" }] {
+            let offer = branch.view()["decision"].clone();
+            assert_eq!(offer["source_card"], expected);
+            let id = offer["decision_id"].as_u64().unwrap();
+            if expected == "D130" {
+                branch
+                    .resolve_decision(&json!({"decision_id":id,"sites":[]}))
+                    .unwrap();
             } else {
-                branch.resolve_decision(&json!({"decision_id":id,"e087_choice":"reed"})).unwrap();
+                branch
+                    .resolve_decision(&json!({"decision_id":id,"e087_choice":"reed"}))
+                    .unwrap();
             }
         }
         assert!(branch.view()["decision"].is_null());
-        e087_finish_manual_harvest(&mut branch,7);
+        e087_finish_manual_harvest(&mut branch, 7);
     }
 }

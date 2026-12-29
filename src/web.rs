@@ -2441,17 +2441,25 @@ fn e087_end_offer(game: &Game, pending: &PendingDecision) -> Option<Value> {
         return None;
     }
     if e087::is_order_offer(pending) {
-        return Some(json!({"type":"e087_d130_order","player":0,"source_card":"E087",
-            "decision_id":pending.id,"cards":["D130","E087"]}));
+        return Some(
+            json!({"type":"e087_d130_order","player":0,"source_card":"E087",
+            "decision_id":pending.id,"cards":["D130","E087"]}),
+        );
     }
     if !e087::is_offer(pending) {
         return None;
     }
-    Some(json!({"type":"work_phase_end_renovate","player":0,"source_card":"E087",
-        "decision_id":pending.id,"options":e087::payment_options(game, pending.player)}))
+    Some(
+        json!({"type":"work_phase_end_renovate","player":0,"source_card":"E087",
+        "decision_id":pending.id,"options":e087::payment_options(game, pending.player)}),
+    )
 }
 
-fn e087_end_answer(game: &Game, pending: &PendingDecision, input: &Value) -> Result<PendingResolution, String> {
+fn e087_end_answer(
+    game: &Game,
+    pending: &PendingDecision,
+    input: &Value,
+) -> Result<PendingResolution, String> {
     use crate::cards::per_card_generated::e087;
     use crate::work_phase_end_triggers::E087RenovationChoice;
     check_construction_id(input, pending.id)?;
@@ -2459,11 +2467,15 @@ fn e087_end_answer(game: &Game, pending: &PendingDecision, input: &Value) -> Res
         return Err("現在の労働終了の選択ではありません。".into());
     }
     if e087::is_order_offer(pending) {
-        let first = input["e087_first"].as_str().ok_or("先に解決するカードを選んでください。")?;
+        let first = input["e087_first"]
+            .as_str()
+            .ok_or("先に解決するカードを選んでください。")?;
         if !matches!(first, "D130" | "E087") {
             return Err("提示された効果を選んでください。".into());
         }
-        return Ok(PendingResolution::Custom { payload: json!({"first":first,"manual":true}) });
+        return Ok(PendingResolution::Custom {
+            payload: json!({"first":first,"manual":true}),
+        });
     }
     if !e087::is_offer(pending) {
         return Err("現在の改築名人の選択ではありません。".into());
@@ -2471,12 +2483,16 @@ fn e087_end_answer(game: &Game, pending: &PendingDecision, input: &Value) -> Res
     let choice: E087RenovationChoice = serde_json::from_value(input["e087_choice"].clone())
         .map_err(|_| "改築の軽減資材か辞退を選んでください。")?;
     if choice != E087RenovationChoice::Decline
-        && !e087::payment_options(game, pending.player).iter()
+        && !e087::payment_options(game, pending.player)
+            .iter()
             .any(|option| option["choice"] == input["e087_choice"])
     {
         return Err("その資材の軽減では改築できません。".into());
     }
-    Ok(PendingResolution::E087Renovation { choice, manual: true })
+    Ok(PendingResolution::E087Renovation {
+        choice,
+        manual: true,
+    })
 }
 
 fn e087_cpu_end_answer(pending: &PendingDecision) -> Option<PendingResolution> {
@@ -2486,7 +2502,9 @@ fn e087_cpu_end_answer(pending: &PendingDecision) -> Option<PendingResolution> {
         return None;
     }
     if e087::is_order_offer(pending) {
-        return Some(PendingResolution::Custom { payload: json!({"first":"D130","manual":true}) });
+        return Some(PendingResolution::Custom {
+            payload: json!({"first":"D130","manual":true}),
+        });
     }
     e087::is_offer(pending).then_some(PendingResolution::E087Renovation {
         choice: E087RenovationChoice::Decline,

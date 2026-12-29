@@ -283,11 +283,16 @@ impl Game {
                                     Transition::Paused(Box::new(child.clone()))
                                 }
                                 Transition::Completed => {
-                                    let result = serde_json::from_value::<Vec<String>>(parent["remaining"].clone())
-                                        .map_err(|error| error.to_string())
-                                        .and_then(|remaining| self.resume_after_work_phase_rooms(
-                                            parent["manual"].as_bool().unwrap_or(false), remaining,
-                                        ));
+                                    let result = serde_json::from_value::<Vec<String>>(
+                                        parent["remaining"].clone(),
+                                    )
+                                    .map_err(|error| error.to_string())
+                                    .and_then(|remaining| {
+                                        self.resume_after_work_phase_rooms(
+                                            parent["manual"].as_bool().unwrap_or(false),
+                                            remaining,
+                                        )
+                                    });
                                     if let Err(error) = result {
                                         *self = state_snapshot;
                                         return Err(error);
@@ -563,7 +568,8 @@ impl Game {
                     _ => false,
                 };
                 let remaining = match crate::cards::per_card_generated::e087::remaining_after(
-                    &pending, &resolution,
+                    &pending,
+                    &resolution,
                 ) {
                     Ok(remaining) => remaining,
                     Err(error) => {
@@ -573,8 +579,9 @@ impl Game {
                 };
                 let renovated = crate::cards::per_card_generated::e087::is_offer(&pending)
                     && match &resolution {
-                        PendingResolution::E087Renovation { choice, .. } =>
-                            *choice != E087RenovationChoice::Decline,
+                        PendingResolution::E087Renovation { choice, .. } => {
+                            *choice != E087RenovationChoice::Decline
+                        }
                         PendingResolution::WorkPhaseEndOptionalAction { accepted } => *accepted,
                         _ => false,
                     };
