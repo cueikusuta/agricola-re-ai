@@ -1112,6 +1112,12 @@ pub enum PendingResolution {
     A097ReplaceBakeBreadWithFreeOccupation {
         detail: Option<crate::engine::Detail>,
     },
+    /// E087 chooses the target house and one printed reduction.
+    E087Renovation {
+        choice: crate::work_phase_end_triggers::E087RenovationChoice,
+        target_house: Option<crate::model::House>,
+        manual: bool,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1929,6 +1935,14 @@ impl PendingKind {
             // D119 森の労役者: the printed either/or offer defaults to the
             // flat 2-wood gain on the one-shot headless path, which is always
             // legal and never spends resources.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "E087" && payload["type"] == "e087_d130_order" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"first":"D130","manual":false}),
+                })
+            }
             Self::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({
@@ -3208,6 +3222,10 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { .. },
                 PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
+            (
+                PendingKind::WorkPhaseEndOptionalAction { source_card, .. },
+                PendingResolution::E087Renovation { .. },
+            ) if source_card == "E087" => Ok(()),
             // A097: declining keeps the Bake Bread action; an accepted
             // answer must be an occupation play (hand membership and the
             // caps are re-checked by the resolver at resolution time).

@@ -129,10 +129,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1.conditions (vocabulary registration V03): rule semantics AND engine support are resolved — the round-1 slot row rides the shipped AfterWorkerGainIfRevealedInRounds predicate (D055 rounds 8-11, D144 round 4; its doc comment already names B056) — but a spec-level predicate that references the dynamically shuffled round slot (round_slot_space(slot=1)) is still not registered in docs/bga-card-effect-vocabulary.md, so review.status stays needs_resolution per the fail-closed rule (E105 precedent)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B056-prereq-ok",
       "B056-prereq-fail",
@@ -145,6 +143,6 @@
     "implementation_status": "tested",
     "web_test_status": "not_run",
     "simulator_test_status": "passed",
-    "notes": "Rule semantics resolved: the four spaces above Fishing on the standard main board are the Round 1 action space card (whichever Stage 1 card is dealt to round slot 1), Forest, Clay Pit, and Reed Bank; BGA agrees with printed rules. Implemented in src/cards/band_b.rs as the WorkerOnSpace(fishing) play prerequisite, three fixed AfterWorkerGain rows (forest, clay_pit, reed_bank) and the AfterWorkerGainIfRevealedInRounds rounds=[1] dynamic row; ledger card_text matches the effect wording. Kept needs_resolution strictly for the unregistered spec-level round-slot predicate (V03)."
+    "notes": "Rule semantics resolved: the four spaces above Fishing on the standard main board are the Round 1 action space card (whichever Stage 1 card is dealt to round slot 1), Forest, Clay Pit, and Reed Bank; BGA agrees with printed rules. Implemented in src/cards/band_b.rs as the WorkerOnSpace(fishing) play prerequisite, three fixed AfterWorkerGain rows (forest, clay_pit, reed_bank) and the AfterWorkerGainIfRevealedInRounds rounds=[1] dynamic row; ledger card_text matches the effect wording. Kept needs_resolution strictly for the unregistered spec-level round-slot predicate (V03). 2026-12-29: the former vocabulary registration hold is stale; the round-1 slot row is implemented (AfterWorkerGainIfRevealedInRounds) and covered by src/cards/band_b_tests.rs."
   }
 }

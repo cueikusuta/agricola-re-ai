@@ -347,7 +347,10 @@ mod tests {
                 {"good": "stone", "amount": 1}
             ])
         );
-        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(
+            spec["play"]["prerequisites"],
+            serde_json::json!([{"predicate": "has_improvement", "params": {"kind": "pottery"}}])
+        );
         assert_eq!(spec["play"]["printed_points"], 3);
         assert_eq!(spec["play"]["cost_expr"]["items"][0]["item"]["kind"], "return_improvement");
         assert_eq!(

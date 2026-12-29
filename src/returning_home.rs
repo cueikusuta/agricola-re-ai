@@ -1992,6 +1992,7 @@ pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     // The last placement can itself play D130. Probe before that action,
     // but check ownership and Meeting Place history only after it commits.
     game.card_set.definition("D130").is_some()
+        || (matches!(game.public.round, 7 | 9) && game.card_set.definition("E087").is_some())
         || game.card_set.definition("A100").is_some()
         || !apiary_sow_effects(game).is_empty()
         || !paid_farmland_effects(game).is_empty()

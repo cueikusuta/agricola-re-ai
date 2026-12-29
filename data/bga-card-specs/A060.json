@@ -51,7 +51,7 @@
   },
   "play": {
     "action": "special",
-    "cost": [],
+    "cost": null,
     "cost_expr": {
       "type": "item",
       "item": {

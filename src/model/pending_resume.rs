@@ -397,6 +397,27 @@ impl Game {
         )
     }
 
+    /// E015's stone payment choice precedes the Web final-worker harvest
+    /// the same way C016's fencing grant does (Issue #3912).
+    pub(crate) fn preview_resume_nail_basket(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            matches!(&pending.kind, PendingKind::AfterWorkerPlaceStoneBuildFences { source_card, trigger_space }
+                if source_card == "E015" && *trigger_space == space)
+                && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, player, .. }
+                    if completion.action.space == space && *player == pending.player)
+        }) {
+            return Err("expected an E015 worker continuation".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(
@@ -2999,6 +3020,17 @@ impl Game {
                 if pending.a159_joiner_offer().is_some() =>
             {
                 self.apply_a159_joiner_offer(pending, payload)
+            }
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if crate::cards::per_card_generated::e087::is_order_offer(pending) =>
+            {
+                if !payload.as_object().is_some_and(|object| object.len() == 2)
+                    || !matches!(payload["first"].as_str(), Some("D130" | "E087"))
+                    || payload["manual"].as_bool().is_none()
+                {
+                    return Err("invalid E087/D130 order answer".into());
+                }
+                Ok(())
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if matches!(
@@ -6456,6 +6488,68 @@ impl Game {
                 }
                 self.public = next_public;
                 Ok(())
+            }
+            (
+                PendingKind::WorkPhaseEndOptionalAction {
+                    source_card,
+                    action,
+                },
+                PendingResolution::E087Renovation {
+                    choice,
+                    target_house,
+                    ..
+                },
+            ) if source_card == "E087"
+                && matches!(
+                    action,
+                    crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+                ) =>
+            {
+                crate::engine::settle_e087_renovation(
+                    &mut self.public.players[pending.player],
+                    *choice,
+                    *target_house,
+                    &mut self.public.card_stacks,
+                )
+            }
+            (
+                PendingKind::WorkPhaseEndOptionalAction {
+                    source_card,
+                    action,
+                },
+                PendingResolution::WorkPhaseEndOptionalAction { accepted },
+            ) if source_card == "E087"
+                && matches!(
+                    action,
+                    crate::work_phase_end_triggers::FreeWorkPhaseEndAction::Renovate { .. }
+                ) =>
+            {
+                // Legacy headless bool keeps the original preferred target, but
+                // may use ordinary clay if optional direct stone is unaffordable.
+                let player = &mut self.public.players[pending.player];
+                let choice = PendingResolution::Renovate {
+                    confirmed: *accepted,
+                };
+                let result = crate::engine::settle_renovation_decision_with_e123_stack(
+                    player,
+                    &self.card_set,
+                    crate::cards::RenovateCost::DiscountOneBuildingResource,
+                    None,
+                    &choice,
+                    &mut self.public.card_stacks,
+                );
+                if result.is_err() && player.house == crate::model::House::Wood {
+                    crate::engine::settle_renovation_decision_with_e123_stack(
+                        player,
+                        &self.card_set,
+                        crate::cards::RenovateCost::DiscountOneBuildingResource,
+                        Some(crate::model::House::Clay),
+                        &choice,
+                        &mut self.public.card_stacks,
+                    )
+                } else {
+                    result
+                }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
