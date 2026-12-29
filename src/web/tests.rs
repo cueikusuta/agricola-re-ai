@@ -17231,13 +17231,20 @@ fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
         grain_before - 1
     );
     for target in round + 1..=round + 4 {
-        assert!(
-            session
-                .game
-                .delayed_well
-                .get(&(target as u8))
-                .is_some_and(|seats| seats.contains(&0)),
-            "round {target} keeps the scheduled food"
-        );
+        let deliveries = session
+            .game
+            .public
+            .players[0]
+            .round_space_deliveries
+            .get(&(target as u8))
+            .unwrap_or_else(|| panic!("round {target} keeps the scheduled food"));
+        assert!(deliveries.iter().any(|delivery| {
+            delivery.card_id == "C064"
+                && delivery.payload
+                    == crate::model::RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }
+        }));
     }
 }
