@@ -64,6 +64,8 @@ fn game_set() -> CardSet {
         effects: vec![],
         post_play: PostPlayDestination::PlayedArea,
     });
+    definitions
+        .push(crate::cards::card_definition("E064").expect("the real E064 minor oven definition"));
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for index in 0..13 {
             definitions.push(filler_card(kind, index));
@@ -414,4 +416,233 @@ fn a095_granted_paper_knife_keeps_the_real_purchase_and_pauses_before_worker_com
         assert_eq!(replay.public, branch.public);
         assert_eq!(replay.cards.hands, branch.cards.hands);
     }
+}
+
+/// A minor oven obtained through the A095 granted action opens its printed
+/// on-play Bake Bread offer, and that offer survives a save/replay round trip.
+#[test]
+fn a095_granted_minor_oven_opens_the_on_play_bake() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let mut game = game_with_a095_played_with(|game| {
+        game.public.players[0].supply.clay = 2;
+        game.public.players[0].supply.grain = 1;
+        game.cards.hands[0].push("E064".to_string());
+    });
+    opponent_places(&mut game);
+    seat0_takes_fishing_paused(&mut game);
+    let position = pending_options(&game)
+        .iter()
+        .position(|option| is_hand_minor(option, "E064"))
+        .expect("the E064 hand minor must be offered by the A095 grant");
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(position),
+        })
+        .expect("resolving the granted action must succeed");
+    let Transition::Paused(pending) = transition else {
+        panic!("E064 must open its on-play bake offer: {transition:?}");
+    };
+    assert_eq!(pending.context["minor_oven_on_play"], true);
+    assert_eq!(pending.player, 0);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E064"));
+    assert_eq!(
+        game.public.players[0].supply.clay, 0,
+        "E064 paid its printed clay cost"
+    );
+
+    // The purse and the hand are rigged after setup, so `Game::load_json`'s
+    // organic event replay cannot reconstruct this fixture; the canonical save
+    // path still preserves the paused on-play offer.
+    let paused = game.save_json().unwrap();
+    let mut replay = serde_json::from_str::<Game>(&paused).unwrap();
+    let food_before = replay.public.players[0].supply.food;
+    let grain_before = replay.public.players[0].supply.grain;
+    replay
+        .resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                    grain: 1,
+                }],
+            }),
+        })
+        .expect("the on-play bake must resolve on the replayed state");
+    assert_eq!(replay.public.players[0].supply.food, food_before + 3);
+    assert_eq!(replay.public.players[0].supply.grain, grain_before - 1);
+    assert!(replay.pending.is_none());
+}
+
+/// Organic fixture for Issue #4152: E064 is dealt in seat 0's initial hand,
+/// clay and grain come from real board placements, and the granted improvement
+/// action buys the real minor oven. The typed on-play bake pause then survives
+/// a real `Game::load_json` save/replay of the organic event log.
+fn organic_hands() -> Vec<Vec<String>> {
+    let set = game_set();
+    let mut hands: Vec<Vec<String>> =
+        vec![vec!["A095".to_string(), "E064".to_string()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut remaining = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "A095" && card.id != "E064");
+        for hand in hands.iter_mut() {
+            let already = hand
+                .iter()
+                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .count();
+            for _ in already..7 {
+                hand.push(
+                    remaining
+                        .next()
+                        .expect("enough cards to deal seven of each kind")
+                        .id
+                        .clone(),
+                );
+            }
+        }
+    }
+    hands
+}
+
+#[test]
+fn a095_organic_granted_minor_oven_replays_through_load_json() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        game_set(),
+        organic_hands(),
+        0,
+    )
+    .expect("the organic A095 game must set up");
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A095".to_string(),
+        },
+    })
+    .expect("A095 must be playable at Lessons");
+    game.apply(Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.round, 2, "round 1 ends after four placements");
+    game.apply(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::GrainSeeds,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(
+        game.public.players[0].supply.clay, 2,
+        "the Clay Pit supplied E064's printed cost"
+    );
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("the second-round Fishing placement is legal");
+    let Transition::Paused(_) = transition else {
+        panic!("A095 must pause on its granted improvement action: {transition:?}");
+    };
+    let position = pending_options(&game)
+        .iter()
+        .position(|option| is_hand_minor(option, "E064"))
+        .expect("the dealt E064 must be offered by the A095 grant");
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(position),
+        })
+        .expect("resolving the granted action must succeed");
+    let Transition::Paused(pending) = transition else {
+        panic!("E064 must open its on-play bake offer: {transition:?}");
+    };
+    assert_eq!(pending.context["minor_oven_on_play"], true);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "E064"));
+    assert_eq!(
+        game.public.players[0].supply.clay, 0,
+        "E064 paid its printed clay cost"
+    );
+    assert_eq!(game.public.players[0].supply.grain, 1);
+
+    let paused = game.save_json().expect("save the paused bake offer");
+    let mut replay =
+        Game::load_json(&paused).expect("the canonical replay keeps the organic pause");
+    assert_eq!(replay.public, game.public);
+
+    let mut forged = Game::load_json(&paused).expect("reload for the forged source");
+    if let PendingKind::GrantedAction { source_card, .. } =
+        &mut forged.pending_mut().expect("pending").kind
+    {
+        *source_card = "E063".to_string();
+    }
+    assert!(
+        Game::load_json(&forged.save_json().unwrap()).is_err(),
+        "a forged on-play source must not load"
+    );
+
+    let mut wrong_source = Game::load_json(&paused).expect("reload for the unowned slot");
+    assert!(
+        wrong_source
+            .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::BakeWithSources {
+                    baking: vec![BakingSourceAllocation {
+                        source: BakingSource::Minor(MinorBakingSlot::IronOven),
+                        grain: 1,
+                    }],
+                }),
+            })
+            .is_err(),
+        "an unowned minor slot cannot bake"
+    );
+
+    let mut declined = Game::load_json(&paused).expect("reload for the decline");
+    let food = declined.public.players[0].supply.food;
+    let grain = declined.public.players[0].supply.grain;
+    declined
+        .resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None })
+        .expect("declining the printed optional bake must resolve");
+    assert_eq!(declined.public.players[0].supply.food, food);
+    assert_eq!(declined.public.players[0].supply.grain, grain);
+
+    let food_before = replay.public.players[0].supply.food;
+    let grain_before = replay.public.players[0].supply.grain;
+    replay
+        .resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Minor(MinorBakingSlot::SimpleOven),
+                    grain: 1,
+                }],
+            }),
+        })
+        .expect("the on-play bake must resolve after the canonical load");
+    assert_eq!(replay.public.players[0].supply.food, food_before + 3);
+    assert_eq!(replay.public.players[0].supply.grain, grain_before - 1);
+    assert!(replay.pending.is_none());
 }

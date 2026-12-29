@@ -4139,6 +4139,9 @@ mod verified_band_d_tests {
             vec![
                 crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                 crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                crate::cards::AnytimeWindowKind::HarvestFeeding,
+                crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                crate::cards::AnytimeWindowKind::OtherPlayerTurn,
             ]
         );
         assert_eq!(

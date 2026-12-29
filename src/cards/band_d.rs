@@ -329,6 +329,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
         ),
         // D019 粉砕鋤 (Crusher Plow): MinorImprovement, cost 2 Wood, prereq 1 Occupation, 0 VP.
+        // Uses the shared optional after-worker offer so the printed action is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D019".into(),
@@ -339,7 +341,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(1),
                 },
-                CardEffect::AfterClaySpacePlaceClayToPlow,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "D019".into(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Clay,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: false,
+                    gain_goods: vec![],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 1,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
@@ -369,6 +383,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D068 小さなかご (Small Basket): MinorImprovement, free, prereq 2 Occupations, 0 VP.
+        // Uses the shared optional after-worker offer so the printed exchange is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D068".into(),
@@ -379,7 +395,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumOccupations(2),
                 },
-                CardEffect::AfterReedBankExchangeReedForVegetable,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "D068".into(),
+                    spaces: vec![Space::ReedBank],
+                    give_good: Good::Reed,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: Some(4),
+                    is_extra_good: false,
+                    gain_goods: vec![(Good::Vegetable, 1)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
@@ -394,13 +422,27 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D101 菓子職人 (Confectioner): Occupation, free, 0 VP.
+        // Uses the shared optional after-worker offer so the printed purchase is
+        // reachable from the real worker-placement dispatch (Issue #2700 family).
         CardDefinition {
             use_limit: None,
             id: "D101".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint],
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                card_id: "D101".into(),
+                spaces: vec![Space::GrainUtilization],
+                give_good: Good::Food,
+                give_amount: 1,
+                place_on_space: true,
+                place_only_if_min_players: None,
+                is_extra_good: true,
+                gain_goods: vec![],
+                gain_animal: None,
+                gain_bonus_points: 1,
+                plow_fields: 0,
+            }],
             post_play: super::PostPlayDestination::PlayedArea,
         },
         // D138 動物好き (Pet Lover): Occupation, free, 0 VP, 3+ players.
@@ -1130,6 +1172,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     allowed_windows: vec![
                         crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
                         crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::HarvestFeeding,
+                        crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
                     ],
                     frequency: crate::cards::AnytimeFrequency::OncePerRound,
                     commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,

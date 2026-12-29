@@ -619,8 +619,14 @@ impl ActionWindow {
                 Self::HarvestFeeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestFeeding
             ) | (
+                Self::FeedingPhase { .. },
+                crate::cards::AnytimeWindowKind::HarvestFeeding
+            ) | (
                 Self::HarvestBeforeBreeding { .. },
                 crate::cards::AnytimeWindowKind::HarvestBeforeBreeding
+            ) | (
+                Self::RoundBoundary { .. },
+                crate::cards::AnytimeWindowKind::RoundStartAfterSetup
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup

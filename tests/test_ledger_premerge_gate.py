@@ -329,6 +329,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
         self.assertIn("--base-advanced-policy retry", text)
+        self.assertIn("--allow-stale-pr-base", text)
         eval_step = text.split("- name: Evaluate ledger pre-merge gate", 1)[1]
         eval_env = eval_step.split("run:", 1)[0]
         self.assertIn("BASE_REF: ${{ steps.identity.outputs.base_ref }}", eval_env)
@@ -388,6 +389,103 @@ class WorkflowContractTests(unittest.TestCase):
             ]
             code = module.main(argv)
             self.assertEqual(code, 2)
+
+    def test_refresh_scope_for_retry_tolerates_stale_pr_base_sha(self):
+        captured = {}
+
+        def fake_resolve(
+            repo,
+            pr,
+            head_sha,
+            base_sha,
+            base_ref,
+            body_file,
+            github_output,
+            summary,
+            scope_json,
+            allow_stale_pr_base=False,
+        ):
+            captured.update(
+                allow_stale_pr_base=allow_stale_pr_base,
+                base_sha=base_sha,
+                base_ref=base_ref,
+            )
+            scope_json.write_text(
+                json.dumps(_scope(base_sha=base_sha, head_sha=head_sha)), encoding="utf-8"
+            )
+            return 0
+
+        with mock.patch(
+            "scripts.ledger_pr_scope.resolve_github_pr_scope", side_effect=fake_resolve
+        ):
+            scope = module.refresh_scope_for_retry("o/r", 7, "main", "c" * 40, HEAD)
+        self.assertTrue(captured["allow_stale_pr_base"])
+        self.assertEqual(captured["base_sha"], "c" * 40)
+        self.assertEqual(captured["base_ref"], "main")
+        self.assertEqual(scope["base_sha"], "c" * 40)
+
+    def test_retry_evaluates_against_latest_base_when_pr_api_base_lags(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            scope = base / "scope.json"
+            scope.write_text(json.dumps(_scope()), encoding="utf-8")
+            summary = base / "summary.md"
+            argv = [
+                "--mode", "required", "--scope-json", str(scope),
+                "--base-sha", BASE, "--base-ref", "main",
+                "--head-sha", HEAD, "--summary", str(summary),
+                "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+                "--base-advanced-policy", "retry",
+                "--evaluate-head-worktree",
+            ]
+            latest_base = "c" * 40
+            fetches = [
+                ("main", latest_base, "behind", 1),
+                ("main", latest_base, "behind", 1),
+            ]
+            captured = {}
+
+            def fake_resolve(
+                repo,
+                pr,
+                head_sha,
+                base_sha,
+                base_ref,
+                body_file,
+                github_output,
+                summary_path,
+                scope_json,
+                allow_stale_pr_base=False,
+            ):
+                captured["allow_stale_pr_base"] = allow_stale_pr_base
+                captured["base_sha"] = base_sha
+                scope_json.write_text(
+                    json.dumps(_scope(base_sha=base_sha, head_sha=head_sha)),
+                    encoding="utf-8",
+                )
+                return 0
+
+            def fake_evaluate(eval_scope, args):
+                captured["evaluated_base"] = eval_scope["base_sha"]
+                captured["evaluated_head"] = args.evaluate_head_sha
+                return 0, dict(eval_scope)
+
+            with mock.patch.object(
+                module, "fetch_pr_base_state", side_effect=fetches
+            ), mock.patch.object(
+                module, "create_synthetic_merge_head", return_value="d" * 40
+            ), mock.patch(
+                "scripts.ledger_pr_scope.resolve_github_pr_scope",
+                side_effect=fake_resolve,
+            ), mock.patch.object(
+                module, "evaluate", side_effect=fake_evaluate
+            ):
+                code = module.main(argv)
+            self.assertEqual(code, 0)
+            self.assertTrue(captured["allow_stale_pr_base"])
+            self.assertEqual(captured["base_sha"], latest_base)
+            self.assertEqual(captured["evaluated_base"], latest_base)
+            self.assertEqual(captured["evaluated_head"], "d" * 40)
 
     def test_base_ref_retarget_is_rejected(self):
         pr_meta = {"head": {"sha": HEAD}, "base": {"ref": "dev", "sha": BASE}}

@@ -2033,11 +2033,19 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation and
     /// saved-game bytes are unchanged.
     HasUnplacedPerson,
+<<<<<<< HEAD
     /// B037 大農場の称号 (Grange): the owner must keep at least one animal of
     /// every type (sheep, boar and cattle). Appended at the enum tail so
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     AllAnimalTypes,
+=======
+    /// E062 発酵生地: the owner has at least one baking improvement, counting
+    /// both the physical major improvements and the minor baking slots
+    /// (A060/D059/E063/E064) through `baking_capability::owned_baking_count`.
+    /// Appended at the enum tail for serde stability.
+    HasBakingImprovement,
+>>>>>>> origin/main
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
