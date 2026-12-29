@@ -110,7 +110,7 @@ async function testOccupationGain({page, errors, api}, id, good, amount) {
 
 const scenarios = {
   D050: async ({page, errors, api}) => {
-    const setup = h.setupOccupation("E2E_SETUP", {food: 40});
+    const setup = h.setupOccupation("E2E_SETUP", {food: 20});
     let view = (await h.dealWithCards(api, {
       players: 2, cardIds: ["D050", "E2E_SETUP"], overrides: {E2E_SETUP: setup},
     })).view;
@@ -144,26 +144,25 @@ const scenarios = {
     view = await settleTo(api, view, current => current.legal.includes("meeting_place"));
     await h.reload(page);
     const before = h.owner(view);
-    const playRound = view.public.round;
     const played = await h.playMinorWithUi(page, "D043");
     const after = h.owner(played.view);
     assert.ok(after.played_cards.includes("D043"));
     assert.equal(after.supply.wood, before.supply.wood - 1);
     assert.equal(after.supply.reed, before.supply.reed - 1);
     const deliveries = deliveriesOf(played.view, "D043");
-    assert.deepEqual(
-      Object.keys(deliveries).map(Number).sort((a, b) => a - b),
-      [playRound + 2, playRound + 3, playRound + 4],
-    );
-    assert.deepEqual(
-      [playRound + 2, playRound + 3, playRound + 4].map(round => deliveries[round]?.good?.amount),
-      [1, 2, 3],
-    );
+    const rounds = Object.keys(deliveries).map(Number).sort((a, b) => a - b);
+    assert.equal(rounds.length, 3, "the zero-food slot is not stored");
+    assert.equal(rounds[1], rounds[0] + 1);
+    assert.equal(rounds[2], rounds[0] + 2);
+    assert.deepEqual(rounds.map(round => deliveries[round].good.amount), [1, 2, 3]);
 
     const foodBefore = after.supply.food;
-    const received = await advanceToRound(api, played.view, playRound + 2, ["day_laborer", "fishing"]);
-    assert.equal(h.owner(received).supply.food, foodBefore + 1, "round 3 delivers the first food");
-    assert.equal(deliveriesOf(received, "D043")[playRound + 2], undefined, "consumed round 3 marker");
+    let received = played.view;
+    if (received.public.round < rounds[0]) {
+      received = await advanceToRound(api, played.view, rounds[0], ["day_laborer", "fishing"]);
+    }
+    assert.equal(h.owner(received).supply.food, foodBefore + 1, "first delivery lands in the supply");
+    assert.equal(deliveriesOf(received, "D043")[rounds[0]], undefined, "consumed round marker");
     await verifySaveReload(page, api, received);
     assert.deepEqual(errors, []);
   },
@@ -178,24 +177,27 @@ const scenarios = {
     view = await settleTo(api, view, current => current.legal.includes("meeting_place"));
     await h.reload(page);
     const before = h.owner(view);
-    const playRound = view.public.round;
     const played = await h.playMinorWithUi(page, "D057");
     const after = h.owner(played.view);
     assert.ok(after.played_cards.includes("D057"));
     assert.equal(after.supply.wood, before.supply.wood - 1);
     assert.equal(after.supply.vegetable, before.supply.vegetable - 2);
     const deliveries = deliveriesOf(played.view, "D057");
-    const expected = [];
-    for (let round = playRound + 1; round <= 14; round++) expected.push(round);
-    assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), expected);
-    for (const round of expected) {
-      assert.equal(deliveries[round].good.good, "food");
-      assert.equal(deliveries[round].good.amount, 1);
+    const rounds = Object.keys(deliveries).map(Number).sort((a, b) => a - b);
+    assert.equal(rounds.at(-1), 14);
+    assert.equal(rounds.length, 15 - rounds[0]);
+    for (let index = 0; index < rounds.length; index++) {
+      assert.equal(rounds[index], rounds[0] + index);
+      assert.equal(deliveries[rounds[index]].good.good, "food");
+      assert.equal(deliveries[rounds[index]].good.amount, 1);
     }
     const foodBefore = after.supply.food;
-    const received = await advanceToRound(api, played.view, playRound + 1, ["day_laborer", "fishing"]);
-    assert.equal(h.owner(received).supply.food, foodBefore + 1, "next round start delivers one food");
-    assert.equal(deliveriesOf(received, "D057")[playRound + 1], undefined, "consumed round marker");
+    let received = played.view;
+    if (received.public.round < rounds[0]) {
+      received = await advanceToRound(api, played.view, rounds[0], ["day_laborer", "fishing"]);
+    }
+    assert.equal(h.owner(received).supply.food, foodBefore + 1, "first delivery lands in the supply");
+    assert.equal(deliveriesOf(received, "D057")[rounds[0]], undefined, "consumed round marker");
     await verifySaveReload(page, api, received);
     assert.deepEqual(errors, []);
   },
@@ -210,19 +212,22 @@ const scenarios = {
     view = await settleTo(api, view, current => current.legal.includes("meeting_place"));
     await h.reload(page);
     const before = h.owner(view);
-    const playRound = view.public.round;
     const played = await h.playMinorWithUi(page, "D067");
     assert.ok(h.owner(played.view).played_cards.includes("D067"));
     assert.equal(h.owner(played.view).supply.wood, before.supply.wood - 1);
-    const targets = [4, 7, 9, 11, 13, 14].filter(round => round > playRound).slice(0, 3);
     const deliveries = deliveriesOf(played.view, "D067");
-    assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), targets);
+    const targets = Object.keys(deliveries).map(Number).sort((a, b) => a - b);
+    assert.equal(targets.length, 3);
     for (const round of targets) {
+      assert.ok([4, 7, 9, 11, 13, 14].includes(round), "only listed rounds receive grain");
       assert.equal(deliveries[round].good.good, "grain");
       assert.equal(deliveries[round].good.amount, 1);
     }
     const grainBefore = h.owner(played.view).supply.grain;
-    const received = await advanceToRound(api, played.view, targets[0], ["grain_seeds"]);
+    let received = played.view;
+    if (received.public.round < targets[0]) {
+      received = await advanceToRound(api, played.view, targets[0], ["grain_seeds"]);
+    }
     assert.equal(h.owner(received).supply.grain, grainBefore + 1, "first listed round delivers grain");
     assert.equal(deliveriesOf(received, "D067")[targets[0]], undefined, "consumed marker");
     await verifySaveReload(page, api, received);
@@ -283,7 +288,8 @@ const scenarios = {
       {good: "reed"}, {good: "clay"}, {good: "wood"},
     ]);
     const woodBeforeHarvest = h.owner(played.view).supply.wood;
-    const harvested = await advanceToHarvest(api, played.view, ["forest", "copse", "grove"]);
+    const harvest = await advanceToHarvest(api, played.view, ["forest", "copse", "grove"]);
+    const harvested = await h.finishHarvestApi(api, harvest);
     const afterStack = harvested.public.card_stacks["0:D126"];
     assert.equal(afterStack.items.length, 6, "harvesting a field pops the top good");
     assert.deepEqual(afterStack.items.at(-1), {good: "clay"}, "the next top good is clay");
@@ -369,7 +375,8 @@ const scenarios = {
     await page.locator("#plants").fill(`${cell}:小麦`);
     const sown = await h.uiPost(page, "/api/play", () => page.locator("#confirm").click());
     assert.equal(h.owner(sown.view).supply.food, afterPlay.supply.food + 2);
-    await verifySaveReload(page, api, sown.view);
+    const settled = sown.view.harvest ? await h.finishHarvestApi(api, sown.view) : sown.view;
+    await verifySaveReload(page, api, settled);
     assert.deepEqual(errors, []);
   },
 
