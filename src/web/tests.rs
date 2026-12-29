@@ -10718,58 +10718,70 @@ fn a167_actual_last_worker_stable_or_return_with_d074_paid_refund_and_replay() {
     session
         .play(&json!({"space":Space::FarmExpansion,"detail":{"Build":{"rooms":[1],"stables":[2]}}}))
         .unwrap();
-    let offer = session.view()["decision"].clone();
-    assert_eq!(offer["type"], "c147_animal_placement");
-    assert_eq!(offer["source_card"], "A167");
-    assert_eq!(offer["animal"], json!(Animal::Sheep));
-    let id = offer["decision_id"].as_u64().unwrap();
-    let options = offer["options"].as_array().unwrap();
-    let place = options
-        .iter()
-        .position(|plan| plan["to_stables"] == json!([2]))
-        .unwrap();
-    let discard = options
-        .iter()
-        .position(|plan| plan["discard"] == 1)
-        .unwrap();
-    let before_save = session.game.save_json().unwrap();
-    assert!(session
-        .resolve_decision(&json!({"decision_id":id,"c147_animal_option":999}))
-        .is_err());
-    assert_eq!(session.game.save_json().unwrap(), before_save);
-    assert_eq!(session.view()["decision"], offer);
-    for (choice, accepted) in [(place, true), (discard, false)] {
-        let mut branch = session.clone();
-        branch
-            .resolve_decision(&json!({"decision_id":id,"c147_animal_option":choice}))
+    let order_offer = session.view()["decision"].clone();
+    assert_eq!(order_offer["type"], "a167_trigger_order");
+    let order_id = order_offer["decision_id"].as_u64().unwrap();
+    let cards = order_offer["cards"].as_array().unwrap();
+    let a167 = cards.iter().position(|card| card == "A167").unwrap();
+    let d074 = cards.iter().position(|card| card == "D074").unwrap();
+    for order in [vec![a167, d074], vec![d074, a167]] {
+        let mut ordered = session.clone();
+        ordered
+            .resolve_decision(&json!({"decision_id":order_id,"order":order}))
             .unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
-            panic!("manual feeding follows placement");
-        };
-        let preview = work.preview(&branch.game, None).unwrap();
-        let owner = &preview.players[0];
-        assert_eq!(owner.supply.wood, before.wood - 7 + 3);
-        assert_eq!(owner.supply.reed, before.reed - 2);
-        assert_eq!(owner.animal_count(Animal::Sheep), u32::from(accepted));
-        assert_eq!(
-            owner.farm[2].stable_animal,
-            accepted.then_some(Animal::Sheep)
-        );
-        branch
-            .harvest(&json!({"feeding":FeedingPlan::default()}))
+        let offer = ordered.view()["decision"].clone();
+        assert_eq!(offer["type"], "c147_animal_placement");
+        assert_eq!(offer["source_card"], "A167");
+        assert_eq!(offer["animal"], json!(Animal::Sheep));
+        let id = offer["decision_id"].as_u64().unwrap();
+        let options = offer["options"].as_array().unwrap();
+        let place = options
+            .iter()
+            .position(|plan| plan["to_stables"] == json!([2]))
             .unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
-            panic!("manual breeding");
-        };
-        let projected = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch
-            .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+        let discard = options
+            .iter()
+            .position(|plan| plan["discard"] == 1)
             .unwrap();
-        assert_eq!(branch.game.public.round, 5);
-        let saved = branch.export_save().unwrap();
-        let mut replay = Session::new(branch.game.config.clone()).unwrap();
-        replay.import_save(&saved).unwrap();
-        assert_eq!(replay.game.public, branch.game.public);
+        let before_save = ordered.game.save_json().unwrap();
+        assert!(ordered
+            .resolve_decision(&json!({"decision_id":id,"c147_animal_option":999}))
+            .is_err());
+        assert_eq!(ordered.game.save_json().unwrap(), before_save);
+        assert_eq!(ordered.view()["decision"], offer);
+        for (choice, accepted) in [(place, true), (discard, false)] {
+            let mut branch = ordered.clone();
+            branch
+                .resolve_decision(&json!({"decision_id":id,"c147_animal_option":choice}))
+                .unwrap();
+            let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+                panic!("manual feeding follows placement");
+            };
+            let preview = work.preview(&branch.game, None).unwrap();
+            let owner = &preview.players[0];
+            assert_eq!(owner.supply.wood, before.wood - 7 + 3);
+            assert_eq!(owner.supply.reed, before.reed - 2);
+            assert_eq!(owner.animal_count(Animal::Sheep), u32::from(accepted));
+            assert_eq!(
+                owner.farm[2].stable_animal,
+                accepted.then_some(Animal::Sheep)
+            );
+            branch
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+                panic!("manual breeding");
+            };
+            let projected = work.preview(&branch.game, Some(feeding)).unwrap();
+            branch
+                .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+                .unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            let saved = branch.export_save().unwrap();
+            let mut replay = Session::new(branch.game.config.clone()).unwrap();
+            replay.import_save(&saved).unwrap();
+            assert_eq!(replay.game.public, branch.game.public);
+        }
     }
 }
 
