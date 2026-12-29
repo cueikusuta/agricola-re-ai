@@ -3481,6 +3481,12 @@ mod verified_band_e_tests {
             .collect();
         let mut seat0_hand = vec!["E082".to_owned()];
         let mut seat1_hand = Vec::new();
+        if let Some(c138) = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|c| c.id == "C138")
+        {
+            definitions.push(c138);
+        }
         for i in 0..13 {
             let id = format!("M_E082_{i}");
             definitions.push(CardDefinition {
@@ -3644,6 +3650,57 @@ mod verified_band_e_tests {
             .is_err());
         assert_eq!(game.public.players[0].supply.clay, 0);
         assert_eq!(game.public.players[0].supply.wood, 1);
+    }
+
+    /// E082 and C138 both trigger after Day Laborer: the C138 choice pauses
+    /// first, then the E082 exchange is offered once on resume without
+    /// duplicating the earlier choice.
+    #[test]
+    fn e082_exchange_is_offered_after_a_prior_after_worker_choice() {
+        use crate::engine::{Action, Detail};
+        use crate::pending::{PendingResolution, Transition};
+        let mut game = e082_test_game();
+        game.public.players[0].played_cards.push("E082".into());
+        game.public.players[0].played_cards.push("C138".into());
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut game.public.players[0],
+            "E082",
+        );
+        game.public.players[0].supply.wood = 1;
+        let food_before = game.public.players[0].supply.food;
+        let grain_before = game.public.players[0].supply.grain;
+        let Transition::Paused(first) = game
+            .apply_with_decisions(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap()
+        else {
+            panic!("C138 must pause first");
+        };
+        assert!(first.is_c138_day_laborer_offer());
+        let Transition::Paused(second) = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"choice": "grain"}),
+            })
+            .unwrap()
+        else {
+            panic!("E082 must be offered after C138 resolves");
+        };
+        assert!(second.is_e082_exchange_offer());
+        let Transition::Completed = game
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"give": "wood", "receive": "clay"}),
+            })
+            .unwrap()
+        else {
+            panic!("E082 resolution must complete the Day Laborer action");
+        };
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, food_before + 2);
+        assert_eq!(owner.supply.grain, grain_before + 1);
+        assert_eq!(owner.supply.wood, 0);
+        assert_eq!(owner.supply.clay, 1);
     }
 
     // E094 預言者 (Prophet): the definition matches the printed spec —

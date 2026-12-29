@@ -519,6 +519,59 @@ impl Game {
         )
     }
 
+    /// E082 不当利得 (Profiteering): build the optional post-Day-Laborer
+    /// building-resource exchange offer when the owner has a legal swap.
+    pub(crate) fn e082_post_day_laborer_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        if space != Space::DayLaborer {
+            return None;
+        }
+        let owner = self.public.players.get(player)?;
+        let rule = owner
+            .special_ops
+            .post_space_building_exchanges
+            .iter()
+            .find(|rule| rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer)?
+            .clone();
+        let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
+        let mut options = Vec::new();
+        for give in goods {
+            if owner.supply.get(give) < rule.give_amount {
+                continue;
+            }
+            for receive in goods {
+                if receive == give {
+                    continue;
+                }
+                options.push(serde_json::json!({
+                    "give": give,
+                    "receive": receive,
+                }));
+            }
+        }
+        if options.is_empty() {
+            return None;
+        }
+        let payload = serde_json::json!({
+            "type": "e082_exchange",
+            "card": "E082",
+            "options": options,
+        });
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "E082".to_owned(),
+                payload: payload.clone(),
+            },
+            String::new(),
+            payload,
+        ))
+    }
+
     /// Apply post-placement card rewards identically in committed moves and
     /// harvest previews, before the space becomes occupied.
     ///
@@ -1286,55 +1339,12 @@ impl Game {
             && action.space == Space::DayLaborer
             && self.pending.is_none()
         {
-            let rule = self.public.players.get(player).and_then(|owner| {
-                owner
-                    .special_ops
-                    .post_space_building_exchanges
-                    .iter()
-                    .find(|rule| rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer)
-                    .cloned()
-            });
-            if let Some(rule) = rule {
-                let goods = [Good::Wood, Good::Clay, Good::Reed, Good::Stone];
-                let mut options = Vec::new();
-                if let Some(owner) = self.public.players.get(player) {
-                    for give in goods {
-                        if owner.supply.get(give) < rule.give_amount {
-                            continue;
-                        }
-                        for receive in goods {
-                            if receive == give {
-                                continue;
-                            }
-                            options.push(serde_json::json!({
-                                "give": give,
-                                "receive": receive,
-                            }));
-                        }
-                    }
-                }
-                if !options.is_empty() {
-                    let payload = serde_json::json!({
-                        "type": "e082_exchange",
-                        "card": "E082",
-                        "options": options,
-                    });
-                    let pending = crate::pending::PendingDecision::new(
-                        0,
-                        player,
-                        crate::pending::PendingKind::Custom {
-                            source_card: "E082".to_owned(),
-                            payload: payload.clone(),
-                        },
-                        String::new(),
-                        payload,
-                    );
-                    self.pending = Some(pending.clone());
-                    return Ok((
-                        Transition::Paused(Box::new(pending)),
-                        Some(crate::pending::ChainStep::FinishPlacement),
-                    ));
-                }
+            if let Some(pending) = self.e082_post_day_laborer_offer(player, action.space) {
+                self.pending = Some(pending.clone());
+                return Ok((
+                    Transition::Paused(Box::new(pending)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
             }
         }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
