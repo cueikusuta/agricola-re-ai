@@ -606,6 +606,17 @@ pub(crate) fn projected_card_supply(
     context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
+    projected_card_payment(definitions, card, player, extra_food, context, plan).map(|p| p.0)
+}
+
+fn projected_card_payment(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    extra_food: u32,
+    context: CardPlayContext<'_>,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+) -> Result<(crate::model::Supply, u32), String> {
     let payer = pre_cost_income_payer(definitions, card, player, context)?;
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
@@ -658,7 +669,8 @@ pub(crate) fn projected_card_supply(
             return Err("cannot pay C165 remaining-harvest food".into());
         }
     }
-    Ok(supply)
+    let paid_wood = payer.supply.wood.saturating_sub(supply.wood);
+    Ok((supply, paid_wood))
 }
 
 pub(crate) fn remove_animals_any(
@@ -1584,6 +1596,9 @@ fn prerequisite_rules_met_in_context(
             CardRequirement::HasImprovementAnyOf { improvements } => {
                 has_any_improvement(player, improvements)
             }
+            CardRequirement::HasBakingImprovement => {
+                crate::baking_capability::owned_baking_count(set, player) > 0
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 base_occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -1834,6 +1849,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         // here and skip that re-payment by crediting back the card-paid
         // portion is unnecessary \u2014 instead we compute the residual after
         // the stack payment and assign it directly.
+        let mut paid_wood = 0;
         let mut e123_handled = false;
         let mut e123_supply = player.supply.clone();
         if kind == CardKind::MinorImprovement {
@@ -1853,6 +1869,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
                         &mut supply,
                         &costs,
                     )?;
+                    paid_wood = costs.get(&Good::Wood).copied().unwrap_or_default();
                     e123_supply = supply;
                 }
             }
@@ -1860,7 +1877,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         if e123_handled {
             player.supply = e123_supply;
         } else {
-            player.supply = projected_card_supply(
+            (player.supply, paid_wood) = projected_card_payment(
                 &set.definitions,
                 card,
                 player,
@@ -1882,6 +1899,9 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             };
             crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
         }
+        if kind == CardKind::MinorImprovement {
+            super::per_card_generated::d074::record_payment(player, paid_wood);
+        }
         return Ok(());
     }
     let raw_options = raw_card_cost_options(card, context.round());
@@ -1900,7 +1920,12 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .find_map(|raw| resolve_single_option_for_player(card, player, extra_food, raw))
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
-    pay_resolved_cost_option(player, &chosen)
+    pay_resolved_cost_option(player, &chosen)?;
+    if kind == CardKind::MinorImprovement {
+        let paid_wood = chosen.goods.get(&Good::Wood).copied().unwrap_or_default();
+        super::per_card_generated::d074::record_payment(player, paid_wood);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

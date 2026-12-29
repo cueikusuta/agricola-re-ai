@@ -53,6 +53,7 @@ from scripts.per_card_audit_sources import (  # noqa: E402
     CARD_ID_EXPRESSION,
     card_id_constants,
     is_per_card_source,
+    registered_direct_per_card_routes,
     registered_per_card_routes,
 )
 
@@ -189,6 +190,13 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "E087": (
+        "Game::pause_at_night_school opens the printed R7/R9 work-phase-end "
+        "offer and the E087/D130 order; explicit discount settlement and "
+        "manual harvest resume use the canonical construction and pending "
+        "paths (src/cards/per_card/e087.rs; src/engine/construction.rs; "
+        "src/model/pending_resume/room_event.rs; real Web regressions)"
+    ),
     "A162": (
         "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
         "execute_work grants the fixed reward through the ordinary worker path "
@@ -1271,6 +1279,7 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
     per_card_routes = registered_per_card_routes(sources, registered)
+    direct_routes = registered_direct_per_card_routes(sources, registered)
     # Keep parsed card definitions visible even when the generated collector
     # is not actually returned into the registry.
     graph_sources = sources if per_card_routes else {
@@ -1304,7 +1313,8 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
         in_registry = any(fn.name in reachable for fn in applicable)
         if is_per_card_source(definition["file"]):
             pools = [
-                route.pool for route in per_card_routes
+                route.pool
+                for route in [*per_card_routes, *direct_routes]
                 if route.covers(definition["card_id"])
             ]
             in_registry = in_registry and bool(pools)

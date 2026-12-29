@@ -105,6 +105,8 @@
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "実装済み: `src/cards/per_card/e062.rs` のプレイ条件（職業3・パン焼き進歩1）に加え、`engine/anytime.rs` が自ターン作業前ウィンドウで E062 の skip-and-bake を提示し、`engine/work.rs::declare_e062` がラウンド1回の使用を記録して人物を消費せず `bake_bread_max` を解決し、次のプレイヤーへターンを進める。全員に未配置人物がいる条件とパン焼き可能（改良・穀物）を確認。ルール解釈は Compendium v4.1、BGA wiki (?p=2691)。"
   }
 }

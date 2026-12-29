@@ -5160,6 +5160,17 @@ mod a004_baseboards_tests {
     }
 
     #[test]
+    fn a004_is_registered_once() {
+        assert_eq!(
+            verified_band_a_cards()
+                .iter()
+                .filter(|card| card.id == "A004")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn a004_definition_matches_the_printed_text() {
         let card = a004_card();
         assert_eq!(card.kind, CardKind::MinorImprovement);
@@ -5184,11 +5195,9 @@ mod a004_baseboards_tests {
             )),
             "per-room wood plus rooms>people extra"
         );
-        assert!(
-            card.effects
-                .iter()
-                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)),
-            "printed text: pass the card to the left neighbor"
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
         );
         assert_eq!(
             crate::post_play_destination::effective_post_play_target(&card),

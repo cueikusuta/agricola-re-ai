@@ -310,14 +310,24 @@ pub(crate) fn can_open_typed_bake_grant(
 /// The printed on-play free bake, after actual payment and zone movement.
 /// This is the existing AfterCardPlay cursor, so earlier E122 choices and
 /// later card/worker effects run exactly once around this optional child.
+/// The played card comes from the cursor itself (`card_index` in the owner's
+/// played area), so a minor improvement obtained through a granted or
+/// discounted improvement action (A095, E130) opens the same offer as a direct
+/// purchase; the trigger space only labels the decision.
 pub(crate) fn on_play_bake_offer(
     set: &crate::cards::CardSet,
     owner: &crate::model::Player,
-    action: &crate::engine::Action,
+    source: &str,
+    trigger_space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
-    let source = oven_purchase_card(action)?;
+    if !MinorBakingSlot::ON_PLAY_GRANT
+        .iter()
+        .any(|slot| slot.external_id() == source)
+    {
+        return None;
+    }
     if owner.played_cards.get(card_index)?.as_str() != source
         || !can_open_typed_bake_grant(set, owner)
     {
@@ -339,7 +349,7 @@ pub(crate) fn on_play_bake_offer(
         crate::pending::PendingKind::GrantedAction {
             source_card: source.to_owned(),
             action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
-            trigger_space: action.space,
+            trigger_space,
             optional: true,
         },
         String::new(),
@@ -651,11 +661,16 @@ pub(crate) fn typed_bake_grant_is_genuine(
                 .previous_player
                 .played_cards
                 .contains(source_card)
-            && oven_purchase_card(&completion.action) == Some(source_card.as_str())
+            && owner
+                .played_cards
+                .get(resume.after.card_index)
+                .map(String::as_str)
+                == Some(source_card.as_str())
             && on_play_bake_offer(
                 game.card_set.card_set(),
                 owner,
-                &completion.action,
+                source_card,
+                completion.action.space,
                 resume.after.card_index,
                 resume.after.effect_index,
             )
@@ -821,9 +836,10 @@ pub(crate) mod tests {
         let ids = ["E063", "E064"];
         let mut set = card_set_for_game(2, true);
         for id in ids {
-            assert!(set.definition(id).is_none());
-            set.definitions
-                .push(crate::cards::card_definition(id).unwrap());
+            assert!(
+                set.definition(id).is_some(),
+                "{id} must now be in the normal deal pool"
+            );
         }
         if grant && set.definition("E115").is_none() {
             set.definitions
@@ -923,16 +939,21 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn actual_minor_oven_ownership_is_held_from_deals_and_quotes_only_after_play() {
+    fn actual_minor_oven_ownership_is_dealt_and_quoted_only_after_play() {
         use crate::model::Game;
         use crate::predicate_expr::{CountSource, PredicateContext};
         let registry = crate::registry::build_default_registry().unwrap();
-        let ids = ["E063", "E064"];
+        let ids = ["E063", "E064", "D059"];
         for players in 2..=4 {
             let pool = crate::registry::CardPool::new(&registry, players);
             for id in ids {
-                let card = registry.get_by_external(id).expect("typed held definition");
-                assert!(!pool.contains(card.id));
+                let card = registry
+                    .get_by_external(id)
+                    .expect("typed minor oven definition");
+                assert!(
+                    pool.contains(card.id),
+                    "{id} must be dealt through the normal pool at {players} players"
+                );
             }
         }
 
@@ -1173,8 +1194,8 @@ pub(crate) mod tests {
                 hand.extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
             }
         }
-        assert!(set.definition("E063").is_none());
-        assert!(set.definition("E064").is_none());
+        assert!(set.definition("E063").is_some());
+        assert!(set.definition("E064").is_some());
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -1474,8 +1495,6 @@ pub(crate) mod tests {
 
         let opponent = 1 - owner;
         let mut set = card_set_for_game(2, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
         let featured = ["B025", "E064", "A104"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -1559,9 +1578,7 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(2, true);
-        assert!(set.definition("E064").is_none());
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
+        assert!(set.definition("E064").is_some());
         let required = ["A104", "A105", "A024", "E064"];
         set.definitions
             .sort_by_key(|card| !required.contains(&card.id.as_str()));
@@ -1693,8 +1710,6 @@ pub(crate) mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set = card_set_for_game(3, true);
-        set.definitions
-            .push(crate::cards::card_definition("E064").unwrap());
         let featured = ["B130", "E064"];
         set.definitions
             .sort_by_key(|card| !featured.contains(&card.id.as_str()));

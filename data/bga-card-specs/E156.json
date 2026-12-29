@@ -94,6 +94,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "実装済み: 他プレイヤーの改善プレイ/建設を `card_events::trigger_claypit_owner_improvement` が各経路から走査し、印刷コストに粘土を含む場合に食料1と粘土1を付与する。マイナーは `printed_minor_improvement_cost`、メジャーは `Improvement::cost()` で判定し、actor 自身の改善では発動しない。本文は BGA wiki https://agricola.cloudfree.jp/?p=2597 と英語一覧で確認済み。"
   }
 }

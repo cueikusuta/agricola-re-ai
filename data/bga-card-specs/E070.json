@@ -117,6 +117,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Free cost; prerequisite 1 occupation; 0 printed points. Encoded from the BGA wiki: the card is a field (grain or vegetable) and whenever the last grain or the last vegetable is removed from it the owner may immediately sow the opposite crop back onto the card. Removal, not harvest, is the trigger (JA commentary), hence the dedicated when_last_crop_removed_from_card trigger. Trigger and card-field contract are new data; the engine does not implement them. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

@@ -80,6 +80,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "Each time you use the Cattle Market accumulation space (introduced in round 10 or 11), you get 1 additional cattle."
   }
 }
