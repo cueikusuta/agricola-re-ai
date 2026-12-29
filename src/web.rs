@@ -1667,15 +1667,44 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
 }
 
 fn is_renovation_work_choice(pending: &PendingDecision) -> bool {
-    matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. } if matches!(completion.action.space, Space::HouseRedevelopment | Space::FarmRedevelopment))
-        && match &pending.kind {
-            PendingKind::ChooseTriggerOrder { triggers, .. } => {
-                triggers.iter().any(|(card, _, _)| card == "A037")
-            }
-            PendingKind::RenovationExchange { .. }
-            | PendingKind::AfterRenovationBuildStable { .. } => true,
-            _ => false,
+    use crate::card_events::TriggerPhase;
+    use crate::pending::{ChainStep, Continuation};
+    let Continuation::PostWork {
+        player,
+        resume,
+        completion,
+    } = &pending.continuation
+    else {
+        return false;
+    };
+    if *player != pending.player
+        || !matches!(
+            completion.action.space,
+            Space::HouseRedevelopment | Space::FarmRedevelopment
+        )
+    {
+        return false;
+    }
+    match &pending.kind {
+        PendingKind::ChooseTriggerOrder {
+            triggers,
+            phase,
+            site,
+        } => {
+            triggers.iter().any(|(card, _, _)| card == "A037")
+                || (*site == crate::registry::EventKind::ClayConstruction
+                    && *phase == TriggerPhase::After
+                    && resume.step == ChainStep::AfterClayConstruction
+                    && resume.phase == TriggerPhase::After
+                    && triggers.len() == 2
+                    && triggers.iter().any(|(id, i, _)| id == "C119" && *i == 2)
+                    && triggers.iter().any(|(id, i, _)| id == "D081" && *i == 1))
         }
+        PendingKind::RenovationExchange { .. } | PendingKind::AfterRenovationBuildStable { .. } => {
+            true
+        }
+        _ => false,
+    }
 }
 
 fn renovation_exchange_offer(decision: &PendingDecision, id: u64) -> Option<Value> {

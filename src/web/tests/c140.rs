@@ -537,6 +537,35 @@ fn c140_web_e152_round_space_gates_on_oven_and_replays() {
 }
 
 #[test]
+fn b097_empty_hand_reserves_only_a_legal_c140_bake() {
+    let mut game = c140_web_game(4, &["C140", "B097"], &[], false);
+    let owner = &mut game.public.players[0];
+    for id in game.cards.hands[0].drain(..) {
+        if matches!(id.as_str(), "B097" | "C140") {
+            owner.played_cards.push(id);
+        } else {
+            game.cards.undealt.push(id);
+        }
+    }
+    owner.house = crate::model::House::Stone;
+    owner.improvements.push(Improvement::Fireplace2);
+    game.public
+        .improvement_market
+        .retain(|&imp| imp != Improvement::Fireplace2);
+    let mut no_grain = game.clone();
+    no_grain.public.players[0].supply.grain = 0;
+    no_grain.start_round().unwrap();
+    assert!(no_grain.pending().is_none());
+
+    game.public.players[0].supply.grain = 1;
+    game.start_round().unwrap();
+    let session = session_from_game(game);
+    let offer = &session.view()["decision"];
+    assert_eq!(offer["type"], "b097_play");
+    assert_eq!(offer["c140_baking_sources"].as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn c140_web_b097_round_space_offers_bake_substitute_only_when_legal() {
     use crate::cards::{card_set_for_game, verified_round_start_cards};
     use crate::model::House;

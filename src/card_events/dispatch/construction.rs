@@ -604,6 +604,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
         pending,
         allow_choose_trigger_order_pause,
         None,
+        0,
     )
 }
 
@@ -627,6 +628,7 @@ pub(crate) fn dispatch_clay_construction_phases(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
     free_phase: Option<TriggerPhase>,
+    placements_at_renovation: u8,
 ) -> Result<Transition, String> {
     if free_phase != Some(TriggerPhase::Interrupt) {
         dispatch_other_player_renovation(
@@ -670,7 +672,7 @@ pub(crate) fn dispatch_clay_construction_phases(
         pause_permitted: allow_choose_trigger_order_pause,
         previous_accumulations: None,
         previous_animal_accumulations: None,
-        worker_ordinal: 0,
+        worker_ordinal: placements_at_renovation,
         animal_accumulations_mut: None,
         space_extra_goods: None,
         player_count: _player_count,

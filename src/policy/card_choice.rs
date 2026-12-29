@@ -314,6 +314,10 @@ fn card_priority(
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                // Estimate a renovation on the owner's second placement.
+                CardEffect::AfterRenovationGainPerWorkerPlaced { good } => {
+                    card_good_value(*good) * horizon
+                }
                 // B134 名家録の編纂者: the printed table pays food + bonus
                 // points (3/2/1 by renovation round); value each unit like
                 // food and halve like the other renovation follow-ups (at

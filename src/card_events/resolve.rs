@@ -462,6 +462,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRoomBuildDiscountedImprovementAction { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }

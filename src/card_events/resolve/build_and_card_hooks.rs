@@ -84,6 +84,10 @@ pub(super) fn resolve_build_and_card_hooks(
                 trigger_data,
             )?
         }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { good } => {
+            let amount = u32::from(ctx.worker_ordinal);
+            handle_after_renovation_gain(ctx, good, amount, trigger_data)?
+        }
         // D081 屋根梯子 (Roof Ladder): fixed 1-stone gain after each
         // renovation; unconditional once the condition holds.
         CardEffect::AfterRenovationGain { good, amount } => {

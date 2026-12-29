@@ -401,6 +401,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationGainPerStabledPasture { .. }
+        | CardEffect::AfterRenovationGainPerWorkerPlaced { .. }
         | CardEffect::AfterRenovationOptionalExchange { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
@@ -1784,6 +1785,9 @@ fn farm_and_other_condition_holds(
                     .previous_player
                     .as_ref()
                     .is_some_and(|previous| player.rooms() > previous.rooms())
+        }
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => {
+            ctx.worker_ordinal > 0 && renovation_qualifies(player, trigger)
         }
         CardEffect::AfterRenovationOptionalExchange {
             give, give_amount, ..

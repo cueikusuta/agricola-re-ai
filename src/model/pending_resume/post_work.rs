@@ -680,7 +680,10 @@ impl Game {
                         pause_permitted: true,
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
-                        worker_ordinal: 0,
+                        worker_ordinal: completion
+                            .placement
+                            .as_ref()
+                            .map_or(next.public.workers_placed[player], |p| p.ordinal),
                         animal_accumulations_mut: None,
                         space_extra_goods: None,
                         player_count: next.public.players.len(),

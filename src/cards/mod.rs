@@ -4345,6 +4345,11 @@ pub enum CardEffect {
     },
     /// A097 Freshman replaces a bake with a free occupation.
     BeforeBakeBreadReplaceWithFreeOccupation,
+    /// C119: after renovating, gain one unit per person the owner has
+    /// placed this round, including any placement causing the renovation.
+    AfterRenovationGainPerWorkerPlaced {
+        good: Good,
+    },
 }
 
 impl CardEffect {

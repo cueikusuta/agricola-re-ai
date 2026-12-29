@@ -442,6 +442,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_renovation_gain",
             &[ClayConstruction],
         ),
+        CardEffect::AfterRenovationGainPerWorkerPlaced { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_gain_per_worker_placed",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRenovationGainPerStabledPasture { .. } => row(
             TriggerPhase::After,
             "after_renovation_gain_per_stabled_pasture",
