@@ -151,28 +151,38 @@ mod tests {
                 e080_to_player_0_turn(game);
                 continue;
             }
-            let mut took = false;
-            for quarry in quarries {
-                if game.public.players[0].supply.stone >= need {
-                    break;
-                }
-                let remaining = need - game.public.players[0].supply.stone;
-                let accumulated = game
-                    .public
-                    .accumulations
-                    .get(&quarry)
-                    .copied()
-                    .unwrap_or(0);
-                if accumulated >= remaining && game.legal_spaces().contains(&quarry) {
-                    game.apply(Action {
-                        space: quarry,
-                        detail: Detail::None,
-                    })
-                    .unwrap();
-                    took = true;
-                }
-            }
-            if took {
+            // Each work placement consumes the acting player's turn, so at
+            // most ONE quarry may be taken per turn: taking a second one in
+            // the same loop would credit the second take to player 1 and
+            // leave player 0 short of the target. Pick the revealed quarry
+            // with the largest accumulated stone that covers the remaining
+            // need, take it, and yield the turn.
+            let remaining = need - game.public.players[0].supply.stone;
+            let best = quarries
+                .iter()
+                .filter(|quarry| {
+                    let accumulated = game
+                        .public
+                        .accumulations
+                        .get(quarry)
+                        .copied()
+                        .unwrap_or(0);
+                    accumulated >= remaining && game.legal_spaces().contains(quarry)
+                })
+                .max_by_key(|quarry| {
+                    game
+                        .public
+                        .accumulations
+                        .get(quarry)
+                        .copied()
+                        .unwrap_or(0)
+                });
+            if let Some(quarry) = best {
+                game.apply(Action {
+                    space: *quarry,
+                    detail: Detail::None,
+                })
+                .unwrap();
                 continue;
             }
             // No quarry covers the remaining need on player 0's turn:
