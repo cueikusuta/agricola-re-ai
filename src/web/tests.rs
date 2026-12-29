@@ -12112,8 +12112,10 @@ fn last_cpu_b025_uses_existing_max_bake_default_before_manual_harvest() {
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     let featured = ["B130", "E064"];
     set.definitions
         .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -12409,8 +12411,10 @@ fn final_oven_purchase_game_for(
 ) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(2, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     set.definitions
         .sort_by_key(|card| card.id != "E064" && occupation != Some(card.id.as_str()));
     let mut hands = vec![Vec::new(); 2];
@@ -12713,8 +12717,10 @@ fn last_human_major_via_minor_oven_offers_registered_sources() {
     use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     set.definitions
         .sort_by_key(|card| !matches!(card.id.as_str(), "D131" | "E064"));
     let mut hands = vec![Vec::new(); 3];
@@ -14578,6 +14584,119 @@ fn d016_web_stable_offer_builds_and_declines_before_sheep_market() {
     assert_eq!(decline.game.public.players[0].occupied_stables(), 0);
 }
 
+fn e148_web_session(seed: u64) -> Session {
+    use crate::cards::card_set_for_game;
+
+    let config = Config {
+        players: 4,
+        seed,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards(config.clone(), card_set_for_game(4, true)).expect("E148 web game setup");
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != "E148");
+    }
+    game.cards.undealt.retain(|id| id != "E148");
+    game.cards.hands[0].push("E148".to_owned());
+    game.public.active_player = 0;
+    let mut session = Session::new(config).unwrap();
+    session.game = game;
+    session.pending = None;
+    session
+}
+
+#[test]
+fn e148_web_offer_reserves_spaces_and_declines() {
+    let mut session = e148_web_session(1481);
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "E148".into() },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e148_reserve_stables");
+    assert_eq!(offer["source_card"], "E148");
+    assert_eq!(offer["player"], 0);
+    assert_eq!(offer["max_stables"], 4);
+    let candidates = offer["candidate_spaces"].as_array().unwrap().clone();
+    assert_eq!(candidates.len(), 4);
+    assert_eq!(candidates[0], json!(Space::GrainSeeds));
+    assert_eq!(candidates[1], json!(Space::Farmland));
+    assert_eq!(candidates[2], json!(Space::DayLaborer));
+    assert_eq!(candidates[3], json!(Space::FarmExpansion));
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert_eq!(session.game.public.players[0].available_stables(), 4);
+
+    // Out-of-range indices, duplicates and non-arrays are rejected unchanged.
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [4]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 0]}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": "grain_seeds"}))
+        .is_err());
+    let owner = &session.game.public.players[0];
+    assert!(owner.e148_reserved_spaces.is_empty());
+
+    let mut reserve = session.clone();
+    reserve
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 2]}))
+        .unwrap();
+    let owner = &reserve.game.public.players[0];
+    // CPU turns may already consume a reservation into the free stable from
+    // E148's other-player trigger, which keeps the reserved+built total fixed.
+    assert_eq!(
+        owner.e148_reserved_spaces.len() + owner.occupied_stables(),
+        2
+    );
+    assert_eq!(owner.available_stables(), 2);
+    assert!(!reserve.game.has_pending());
+
+    let mut decline = session.clone();
+    decline
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": []}))
+        .unwrap();
+    let owner = &decline.game.public.players[0];
+    assert!(owner.e148_reserved_spaces.is_empty());
+    assert_eq!(owner.available_stables(), 4);
+    assert!(!decline.game.has_pending());
+}
+
+#[test]
+fn e148_web_offer_accepts_reservations_up_to_max_stables() {
+    let mut session = e148_web_session(1482);
+    // Two built stables leave two unbuilt stables, so at most two spaces fit.
+    for cell in [2usize, 3] {
+        session.game.public.players[0].farm[cell].stable = true;
+    }
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "E148".into() },
+        }))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e148_reserve_stables");
+    assert_eq!(offer["max_stables"], 2);
+    let id = offer["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [0, 1, 2]}))
+        .is_err());
+    session
+        .resolve_decision(&json!({"decision_id": id, "e148_reserve_stables": [1, 3]}))
+        .unwrap();
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.e148_reserved_spaces.len(), 2);
+    assert!(owner.e148_reserved_spaces.contains(&Space::Farmland));
+    assert!(owner.e148_reserved_spaces.contains(&Space::FarmExpansion));
+    assert_eq!(owner.occupied_stables(), 2);
+    assert_eq!(owner.available_stables(), 0);
+}
+
 #[test]
 fn b048_web_minor_cost_choice_quotes_each_branch_and_replays() {
     use crate::cards::{card_set_for_game, CardKind};
@@ -15691,5 +15810,106 @@ fn cpu_d107_declines_after_human_final_bonus_and_finishes_the_game() {
         let saved = session.export_save().unwrap();
         session.import_save(&saved).unwrap();
         assert!(session.game.public.finished);
+    }
+}
+
+// Real four-player deal; no supply, hand, round or occupancy injection.
+#[test]
+fn e148_actual_last_r4_reservation_precedes_manual_harvest_and_replay() {
+    use crate::cards::{card_set_for_game, CardKind};
+    let set = card_set_for_game(4, true);
+    let mut hands = vec![vec!["E148".to_owned()], vec![], vec![], vec![]];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "E148");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|c| c.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 4,
+            seed: 148,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        1,
+    )
+    .unwrap();
+    for round in 1..=4 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [
+            (1, Space::Forest),
+            (2, Space::ClayPit),
+            (3, Space::ReedBank),
+            (0, Space::DayLaborer),
+            (1, Space::Fishing),
+            (2, Space::GrainSeeds),
+            (3, Space::TravelingPlayers),
+        ] {
+            a129_use_space(&mut game, seat, space, Detail::None);
+        }
+        if round < 4 {
+            a129_use_space(&mut game, 0, Space::Hollow, Detail::None);
+        }
+    }
+    assert!(game.will_harvest_after_work());
+    assert_eq!(game.public.active_player, 0);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({"space": Space::Lessons,
+        "detail": Detail::PlayOccupation { card_id: "E148".into() }}))
+        .unwrap();
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "e148_reserve_stables");
+    assert_eq!(offer["source_card"], "E148");
+    assert_eq!(offer["max_stables"], 4);
+    let id = offer["decision_id"].as_u64().unwrap();
+    let saved = session.game.save_json().unwrap();
+    for invalid in [
+        json!({"decision_id": id+1, "e148_reserve_stables":[0]}),
+        json!({"decision_id": id, "e148_reserve_stables":[0,0]}),
+        json!({"decision_id": id, "e148_reserve_stables":[4]}),
+        json!({"decision_id": id, "e148_reserve_stables":[], "extra":true}),
+    ] {
+        assert!(session.resolve_decision(&invalid).is_err());
+        assert_eq!(session.game.save_json().unwrap(), saved);
+        assert_eq!(session.view()["decision"], offer);
+    }
+    for take in [false, true] {
+        let mut branch = session.clone();
+        let selected = if take { vec![0, 2] } else { vec![] };
+        branch
+            .resolve_decision(&json!({"decision_id":id, "e148_reserve_stables":selected}))
+            .unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding must follow reservation");
+        };
+        let projected = work.final_work_projection(&branch.game).unwrap();
+        let owner = &projected.public.players[0];
+        assert_eq!(owner.e148_reserved_spaces.len(), if take { 2 } else { 0 });
+        assert_eq!(owner.available_stables(), if take { 2 } else { 4 });
+        assert!(owner.played_cards.iter().any(|c| c == "E148"));
+        branch
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
+        let projected = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding": BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 5);
+        replay::assert_session_replay(&mut branch);
     }
 }

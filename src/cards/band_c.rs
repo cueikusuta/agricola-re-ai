@@ -1362,6 +1362,24 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                         receive_animal: false,
                     }],
                 },
+                CardEffect::Anytime(crate::cards::AnytimeSpec {
+                    allowed_windows: vec![
+                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                        crate::cards::AnytimeWindowKind::HarvestBeforeBreeding,
+                        crate::cards::AnytimeWindowKind::OtherPlayerTurn,
+                    ],
+                    frequency: crate::cards::AnytimeFrequency::Unlimited,
+                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
+                    triggers_downstream: false,
+                    action: crate::cards::AnytimeActionKind::Exchange {
+                        rates: vec![crate::cards::AnytimeExchangeRate {
+                            cost: vec![(Good::Reed, 1)],
+                            gain: vec![(Good::Food, 2)],
+                        }],
+                        allow_batch_quantity: false,
+                    },
+                }),
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

@@ -2029,6 +2029,11 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation and
     /// saved-game bytes are unchanged.
     HasUnplacedPerson,
+    /// E062 発酵生地: the owner has at least one baking improvement, counting
+    /// both the physical major improvements and the minor baking slots
+    /// (A060/D059/E063/E064) through `baking_capability::owned_baking_count`.
+    /// Appended at the enum tail for serde stability.
+    HasBakingImprovement,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

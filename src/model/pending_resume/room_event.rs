@@ -433,6 +433,11 @@ impl Game {
                         || decision.is_a131_craft_offer()
                         || (decision.context.get("site_manager_oven_purchase").is_some()
                             && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
+                        // A granted or discounted minor oven (A095, E130) pauses
+                        // for its printed on-play bake before the work step
+                        // resumes, like every other second pause in this list.
+                        || (decision.context["minor_oven_on_play"] == true
+                            && crate::baking_capability::typed_bake_grant_is_genuine(self, decision))
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.

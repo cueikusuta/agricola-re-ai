@@ -4243,6 +4243,15 @@ impl Game {
                             &pending.kind,
                             crate::pending::PendingKind::Custom { payload, .. }
                                 if payload["type"] == "before_worker_gain_or_exchange"
+                        ))
+                    // E148 怠け者: the human's on-play reservation is an
+                    // optional choice Web renders, so keep it live instead of
+                    // resolving it with the headless first-candidates default.
+                    || (pending.player == 0
+                        && matches!(
+                            &pending.kind,
+                            crate::pending::PendingKind::ReserveStablesOnActionSpaces { source_card, .. }
+                                if source_card == "E148"
                         )))
             {
                 return Ok(step);
