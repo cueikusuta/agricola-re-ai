@@ -378,6 +378,25 @@ impl Game {
                 } else {
                     let mut completion = *completion;
                     let mut stage = stage;
+                    if matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+                        if source_card == "C056" && payload["type"] == "c056_stable_cost_choice")
+                    {
+                        let PendingResolution::Custom { payload } = &resolution else {
+                            *self = state_snapshot;
+                            return Err("C056 choice requires a stable payment answer".into());
+                        };
+                        let Some(use_clay) = payload["use_clay"].as_bool() else {
+                            *self = state_snapshot;
+                            return Err("C056 stable payment answer missing use_clay".into());
+                        };
+                        let inner = completion.action.detail.clone();
+                        completion.action.detail = crate::engine::Detail::WithConstructionPayment {
+                            detail: Box::new(inner),
+                            payment: crate::engine::ConstructionPayment::C056StablePayment {
+                                use_clay,
+                            },
+                        };
+                    }
                     if pending.is_a097_replacement_offer() {
                         completion.a097_bake_cancelled = matches!(
                             &resolution,

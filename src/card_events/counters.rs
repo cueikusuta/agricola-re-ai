@@ -636,6 +636,11 @@ pub(super) fn handle_after_harvest_place_on_card(
     amount: u32,
     optional: bool,
 ) -> Result<EffectResult, String> {
+    // E027's optional deposit is offered explicitly at the end of the
+    // harvest window, so the card hook must not also place it automatically.
+    if optional && card_id == "E027" {
+        return Ok(EffectResult::Resolved);
+    }
     let _ = optional;
     add_card_counter(
         ctx.card_accumulations,

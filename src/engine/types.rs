@@ -429,6 +429,13 @@ pub enum ConstructionPayment {
     JobContractUseLessons {
         second: Box<Action>,
     },
+    /// C056 給餌柵 (Feed Fence): the owner's explicit once-per-build alternate
+    /// stable payment (1 clay instead of 2 wood). `use_clay == false` records
+    /// the deliberate wood payment so the engine does not re-offer it.
+    C056StablePayment {
+        #[serde(default)]
+        use_clay: bool,
+    },
 }
 
 /// Materials that may result from renovating: a wooden destination is invalid.

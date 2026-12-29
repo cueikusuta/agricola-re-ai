@@ -11,7 +11,6 @@ const {openBrowser, client, definitionMap, makeSet, findSeed, finishHarvest} = r
 // with no exchange choice.
 test("A040: using a clay-marked farmyard space offers the clay -> 2 food exchange", {
   timeout: 120000,
-  todo: "A040 は農場スペースを使用した時点で置いたレンガを取得させず自動で食料2へ交換し（take_clay_from_cells/collect_cell_clay）、『すぐに食料2に交換してもよい』の任意選択を Web に出さない",
 }, async t => {
   const {page, errors} = await openBrowser(t);
   const {api, uiPost, openSpace, reload} = client(page);

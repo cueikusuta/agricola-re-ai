@@ -5920,6 +5920,18 @@ impl Session {
                     view
                 },
                 PendingKind::Custom { source_card, payload }
+                    if source_card == "C056" && payload["type"] == "c056_stable_cost_choice" =>
+                {
+                    json!({
+                        "type": "c056_stable_cost_choice",
+                        "decision_id": pending.id,
+                        "player": pending.player,
+                        "source_card": source_card,
+                        "can_clay": payload["can_clay"],
+                        "can_wood": payload["can_wood"],
+                    })
+                },
+                PendingKind::Custom { source_card, payload }
                     if payload["type"] == "before_worker_gain_or_exchange" =>
                 {
                     json!({
@@ -6247,6 +6259,14 @@ impl Session {
                 {
                     json!({"type":"c113_after_harvest_purchase","player":0,
                         "source_card":"C113","decision_id":pending.id})
+                }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
+                        && payload.offer.card_id == "E027"
+                        && payload.offer.stage == HarvestSubStage::PostHarvestPurchase =>
+                {
+                    json!({"type":"e027_after_harvest_food_deposit","player":0,
+                        "source_card":"E027","decision_id":pending.id})
                 }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>
@@ -9474,6 +9494,35 @@ impl Session {
             return Ok(());
         }
         if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+            if payload.offer.card_id == "E027"
+                && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
+        {
+            use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の貯金箱の選択ではありません。".into());
+            }
+            let deposit = input
+                .get("e027_deposit")
+                .and_then(Value::as_bool)
+                .ok_or("食料1をカード上に置くか、辞退してください。")?;
+            let choice = if deposit {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
             if payload.offer.card_id == "C113"
                 && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
         {
@@ -10103,6 +10152,25 @@ impl Session {
                     .ok_or("追加の品物を選んでください。")?;
                 let chosen = options.get(index).cloned().ok_or("選べない品物です。")?;
                 PendingResolution::ChooseGain { chosen }
+            }
+            PendingKind::Custom {
+                source_card,
+                payload,
+            } if source_card == "C056" && payload["type"] == "c056_stable_cost_choice" => {
+                check_construction_id(input, pending.id)?;
+                let use_clay = input
+                    .get("use_clay")
+                    .and_then(Value::as_bool)
+                    .ok_or("厩の支払い方法を選んでください。")?;
+                if use_clay && payload["can_clay"] != true {
+                    return Err("粘土が足りないため、粘土払いを選べません。".into());
+                }
+                if !use_clay && payload["can_wood"] != true {
+                    return Err("木材が足りないため、木材払いを選べません。".into());
+                }
+                PendingResolution::Custom {
+                    payload: json!({"use_clay": use_clay}),
+                }
             }
             PendingKind::Custom { source_card, .. }
                 if source_card == "E106" && pending.player == 0 =>

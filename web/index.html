@@ -1284,6 +1284,18 @@ if(decision.type==="b097_play"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:null});
    $("actions").append(b);
   }
+ }else if(decision.type==="c056_stable_cost_choice"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：厩1つを粘土1で建てるか、木材2で建てるかを選んでください。";
+  if(decision.can_clay){
+   const b=document.createElement("button");b.type="button";b.id="c056UseClay";b.textContent="粘土1で支払う";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,use_clay:true});
+   $("actions").append(b);
+  }
+  if(decision.can_wood){
+   const b=document.createElement("button");b.type="button";b.id="c056UseWood";b.textContent="木材2で支払う";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,use_clay:false});
+   $("actions").append(b);
+  }
  }else if(decision.type==="choose_gain"){
   $("notice").textContent=cardLabel(decision.source_card)+"：得るものを選んでください。";
   (decision.options||[]).forEach((option,index)=>{
@@ -1645,6 +1657,13 @@ if(decision.type==="b097_play"){
   for(const [id,label,buy] of [["c143Buy","石1を購入する",true],["c143Decline","辞退する",false]]){
    const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c143_buy:buy});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="e027_after_harvest_food_deposit"){
+  $("notice").textContent="貯金箱：食料1をこのカードの上に置くことができます。";
+  for(const [id,label,deposit] of [["e027Deposit","食料1を置く",true],["e027Decline","辞退する",false]]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e027_deposit:deposit});
    $("actions").append(b);
   }
  }else if(decision.type==="c113_after_harvest_purchase"){

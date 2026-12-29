@@ -1383,7 +1383,7 @@ impl PendingDecision {
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if let PendingKind::HarvestDecisionWindow(payload) = &self.kind {
-            if payload.offer.card_id == "C113" {
+            if matches!(payload.offer.card_id.as_str(), "C113" | "E027") {
                 return Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept,
                     chosen_follow_up: None,
@@ -1930,6 +1930,15 @@ impl PendingKind {
                 options,
             } if source_card == "A086" => options
                 .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // C073 海藻肥料: from round 11 the deterministic default remains
+            // the printed alternative (1 vegetable) while Web callers choose.
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "C073" => options
+                .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
             // D119 森の労役者: the printed either/or offer defaults to the
