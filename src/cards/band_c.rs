@@ -706,11 +706,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per occupation played.
-        // Its spec destination is left_neighbor_hand, but the existing protected
-        // scenario contract still asserts that C004 stays in played_cards, so
-        // this PR leaves it on PlayedArea and tracks the gap separately.
-        card(
+        // C004 筆記板 (Slate Board): cost 1 food; on play gain 1 wood per
+        // occupation played, then pass the card to the left neighbour's hand
+        // (spec post_play.destination = left_neighbor_hand).
+        super::pass_left(card(
             "C004",
             minor,
             vec![(Good::Food, 1)],
@@ -719,7 +718,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 good: Good::Wood,
                 amount: 1,
             }],
-        ),
+        )),
         // C005 改修 (Renovation): cost 1 food; on play gain 1 clay per clay room
         // + 1 clay per OWNED MAJOR improvement only (not minor improvements and not
         // C005 itself; C005 is a minor improvement that passes left), then pass the

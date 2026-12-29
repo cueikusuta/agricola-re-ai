@@ -4,13 +4,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
 
-// Current Web UI gap: A004 is absent from the minor-improvement payment table in
-// web/index.html, so the client sends PlayMinor without a cost option and the
-// server rejects it with 400 ("card requires a choice"). Enable this test once
-// the payment selector is wired.
 test("A004: pay the selected alternative cost and gain wood per room", {
   timeout: 120000,
-  skip: "Web UI lacks the A004 alternative-cost selector; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_A004", {food: 5, grain: 2});
   const ctx = await prepare(t, ["A004", setup], ["A004", "E2E_SETUP_A004"]);

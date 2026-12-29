@@ -4,14 +4,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
 
-// Known implementation gap: the printed text and spec say C004 must pass to the
-// left neighbour's hand ("このカードを出したあと、あなたの前に置かず、左隣の
-// プレイヤーの手札に入れる。", spec post_play.destination =
-// left_neighbor_hand), but the definition keeps it on PlayedArea. Enable this
-// test once the pass-left destination is wired.
 test("C004: Writing Boards gains 1 wood per played occupation and passes left", {
   timeout: 120000,
-  skip: "C004 stays in played_cards instead of passing left; reproduction in the PR body",
 }, async t => {
   const setup = setupOccupation("E2E_SETUP_C004", {food: 2});
   const ctx = await prepare(t, ["C004", setup], ["C004", "E2E_SETUP_C004"]);

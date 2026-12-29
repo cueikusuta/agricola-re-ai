@@ -2082,6 +2082,7 @@ const wrap=document.createElement("label");wrap.textContent=label;const el=docum
 for(const [key,value] of values){const o=document.createElement("option");o.value=key;o.textContent=value;el.append(o);}if(defaultValue!==undefined)el.value=defaultValue;wrap.append(el);$("fields").append(wrap);return el;
 }
 const explicitMinorPayments={
+ A004:["食料2","小麦1"],
  B043:["木2","レンガ2"],
  B044:["木1","レンガ1"],
  B046:["木3","レンガ2"],
