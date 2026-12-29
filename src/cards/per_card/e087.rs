@@ -6,8 +6,7 @@
 // our own words): occupation, no play cost, 0 printed points, stays in the
 // played area. At the end of the work phase in rounds 7 and 9 ONLY, the owner
 // MAY perform a Renovate action without placing a person, and that one
-// renovation is one building resource cheaper (one clay/stone if affordable,
-// otherwise one reed).
+// renovation is one building resource cheaper (owner chooses the material or reed).
 //
 // Cost/prerequisite/points agree between the ledger row (cost `none`,
 // prerequisite `none`, printed points 0, `post_play` played_area) and
@@ -24,7 +23,7 @@
 // https://agricola.cloudfree.jp/cardlist_en/ (checked 2026-11-20), both
 // recorded in data/bga-card-specs/E087.json (`review.status: bga_checked`,
 // `unresolved_fields: []`). The discount semantics — one building resource
-// cheaper, material first then reed, saturating at zero — match
+// cheaper, owner selects material or reed — use
 // `RenovateCost::DiscountOneBuildingResource` in src/engine/construction.rs.
 //
 // Wiring: the work-phase boundary handles this action, not the on-play
@@ -36,14 +35,12 @@
 // `AfterWorkPhaseRooms` continuation. Accepting executes the renovation
 // through `RenovateCost::DiscountOneBuildingResource`; declining is a no-op.
 //
-// The ledger and the spec keep `implementation_status: not_started` (the
-// status flip belongs to the ledger-owning batch step, B168 precedent), so
-// this file changes neither record.
+// Keep the existing partial implementation status until genuine acceptance evidence.
 
-use crate::cards::{CardDefinition, CardKind, PostPlayDestination, RenovateCost};
+use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 use crate::model::Game;
 use crate::pending::{Continuation, PendingDecision, PendingKind};
-use crate::work_phase_end_triggers::{FreeWorkPhaseEndAction, RenovationCostDiscount};
+use crate::work_phase_end_triggers::{E087RenovationChoice, FreeWorkPhaseEndAction, RenovationCostDiscount};
 
 const ID: &str = "E087";
 
@@ -76,6 +73,64 @@ pub(crate) fn eligible_owner(game: &Game) -> Option<usize> {
     matches!(game.public.round, 7 | 9).then_some(owner)
 }
 
+/// The same explicit payment simulation is used for eligibility, UI quote and
+/// authoritative settlement. The E123 pile is quoted separately from stock.
+pub(crate) fn payment_options(game: &Game, owner: usize) -> Vec<serde_json::Value> {
+    use crate::card_stack::{CardStackKey, CardStackToken};
+    let Some(player) = game.public.players.get(owner) else {
+        return vec![];
+    };
+    let key = CardStackKey {
+        player: owner,
+        card_id: "E123".into(),
+    };
+    [
+        E087RenovationChoice::Material,
+        E087RenovationChoice::Reed,
+        E087RenovationChoice::NoResourceCost,
+    ]
+    .into_iter()
+    .filter_map(|choice| {
+        let mut stacks = game.public.card_stacks.clone();
+        let (house, after) = crate::engine::e087_renovation_quote(player, choice, &mut stacks)?;
+        let stock: Vec<_> = crate::returning_home::ALL_GOODS
+            .into_iter()
+            .filter_map(|good| {
+                let amount = player.supply.get(good).saturating_sub(after.get(good));
+                (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
+            })
+            .collect();
+        let pile: Vec<_> = crate::returning_home::ALL_GOODS
+            .into_iter()
+            .filter_map(|good| {
+                let token = CardStackToken::Good(good);
+                let prior = game.public.card_stacks.get(&key).map_or(0, |p| p.count(&token));
+                let next = stacks.get(&key).map_or(0, |p| p.count(&token));
+                let amount = prior.saturating_sub(next);
+                (amount > 0).then(|| serde_json::json!({"good":good,"amount":amount}))
+            })
+            .collect();
+        Some(serde_json::json!({"choice":choice,"target_house":house,"stock":stock,"e123_pile":pile}))
+    })
+    .collect()
+}
+
+pub(crate) fn is_offer(pending: &PendingDecision) -> bool {
+    matches!(
+        &pending.kind,
+        PendingKind::WorkPhaseEndOptionalAction {
+            source_card,
+            action: FreeWorkPhaseEndAction::Renovate { .. },
+        } if source_card == ID
+    ) && matches!(pending.continuation, Continuation::AfterWorkPhaseRooms)
+}
+
+pub(crate) fn is_order_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, payload }
+        if source_card == ID && payload["type"] == "e087_d130_order")
+        && matches!(pending.continuation, Continuation::AfterWorkPhaseRooms)
+}
+
 /// Builds the end-of-work-phase optional renovate offer for `owner`.
 ///
 /// Returns `None` when the discounted renovation is not payable right now
@@ -85,13 +140,7 @@ pub(crate) fn eligible_owner(game: &Game) -> Option<usize> {
 /// payment is applied at resolution time through
 /// `RenovateCost::DiscountOneBuildingResource`.
 pub(crate) fn offer(game: &mut Game, owner: usize) -> Option<PendingDecision> {
-    let player = &game.public.players[owner];
-    let payable = crate::engine::can_renovate_with_cost(
-        player,
-        RenovateCost::DiscountOneBuildingResource,
-        None,
-    );
-    if !payable {
+    if payment_options(game, owner).is_empty() {
         return None;
     }
     let kind = PendingKind::WorkPhaseEndOptionalAction {
@@ -112,6 +161,87 @@ pub(crate) fn offer(game: &mut Game, owner: usize) -> Option<PendingDecision> {
     game.next_decision_id += 1;
     decision.continuation = Continuation::AfterWorkPhaseRooms;
     Some(decision)
+}
+
+/// The existing D130 single-offer form stays byte-identical when E087 does
+/// not share the phase. Only a real simultaneous pair carries this queue.
+pub(crate) fn next_end_offer(game: &mut Game, mut remaining: Vec<String>) -> Option<PendingDecision> {
+    while !remaining.is_empty() {
+        let card = remaining.remove(0);
+        let offered = if card == "D130" {
+            crate::cards::per_card_generated::d130::eligible_owner(game)
+                .and_then(|owner| crate::cards::per_card_generated::d130::offer(game, owner))
+        } else if card == "E087" {
+            eligible_owner(game).and_then(|owner| offer(game, owner))
+        } else {
+            None
+        };
+        if let Some(mut decision) = offered {
+            if !remaining.is_empty() {
+                decision.context["e087_remaining"] = serde_json::json!(remaining);
+            }
+            return Some(decision);
+        }
+    }
+    None
+}
+
+pub(crate) fn first_end_offer(
+    game: &mut Game,
+    carpenter: Option<usize>,
+    renovator: Option<usize>,
+) -> Option<PendingDecision> {
+    match (carpenter, renovator) {
+        (None, None) => None,
+        (Some(owner), None) => crate::cards::per_card_generated::d130::offer(game, owner),
+        (None, Some(owner)) => offer(game, owner),
+        (Some(a), Some(b)) if a == b => {
+            let payload = serde_json::json!({"type":"e087_d130_order","cards":["D130","E087"]});
+            let mut decision = PendingDecision::new(
+                game.next_decision_id,
+                a,
+                PendingKind::Custom { source_card: ID.into(), payload: payload.clone() },
+                game.state_hash(),
+                payload,
+            );
+            game.next_decision_id += 1;
+            decision.continuation = Continuation::AfterWorkPhaseRooms;
+            Some(decision)
+        }
+        (Some(a), Some(b)) => {
+            let seats = game.public.players.len();
+            let start = game.public.start_player;
+            let rank = |seat| (seat + seats - start) % seats;
+            let ids = if rank(a) < rank(b) { ["D130", "E087"] } else { ["E087", "D130"] };
+            next_end_offer(game, ids.into_iter().map(str::to_owned).collect())
+        }
+    }
+}
+
+pub(crate) fn remaining_after(
+    pending: &PendingDecision,
+    answer: &crate::pending::PendingResolution,
+) -> Result<Vec<String>, String> {
+    if is_order_offer(pending) {
+        let crate::pending::PendingResolution::Custom { payload } = answer else {
+            return Err("E087/D130 order answer is missing".into());
+        };
+        let first = payload["first"].as_str().ok_or("missing first card")?;
+        let ids = match first {
+            "D130" => ["D130", "E087"],
+            "E087" => ["E087", "D130"],
+            _ => return Err("invalid E087/D130 order selection".into()),
+        };
+        return Ok(ids.into_iter().map(str::to_owned).collect());
+    }
+    let Some(remaining) = pending.context.get("e087_remaining") else {
+        return Ok(vec![]);
+    };
+    let ids: Vec<String> = serde_json::from_value(remaining.clone()).map_err(|e| e.to_string())?;
+    if ids.len() > 1 || ids.iter().any(|id| !matches!(id.as_str(), "D130" | "E087")) {
+        return Err("invalid E087/D130 remaining queue".into());
+    }
+    Ok(ids)
 }
 
 #[cfg(test)]

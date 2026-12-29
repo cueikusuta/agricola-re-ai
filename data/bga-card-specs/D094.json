@@ -90,6 +90,8 @@
     "checked_by": "AI source comparison; ledger card_text cross-checked against BGA wiki and Agricola compendium",
     "checked_on": "2026-11-20",
     "implementation_status": "implemented",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Cost: none. Prereq: none. Points: 0. Eligible 2/3/4. Effect: When building a room with the 2nd person placed this round, return the 1st person placed this round home UNLESS that 1st person is on the Meeting Place action space. This matches the ledger card_text (\u300c\u96c6\u4f1a\u6240\u4ee5\u5916\u306b\u3044\u308b1\u756a\u76ee\u306e\u4eba\u7269\u300d) and BGA/compendium wording (\"unless it is on the Meeting Place\"). The earlier spec draft said \"from the Meeting Place\" which was the opposite of the printed text and is corrected here. The 'second_person_this_round' condition is resolved by tracking the owner's placement ordinal this round (workers_placed + 1 == 2) in the engine's post-work hook; MeetingPlace recall is blocked by worker_relocation::can_retrieve_worker_from(.., allow_meeting_place = false). Sources: ledger data/bga-card-base-ledger.csv row D094; agricola.cloudfree.jp/?p=2827 and /cardlist_en/ (checked 2026-11-20, third-party); reedstonefood.com/agricola/compendium (checked 2026-12-26, unofficial)."
   }
 }

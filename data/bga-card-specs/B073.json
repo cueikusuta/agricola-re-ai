@@ -108,6 +108,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Exactly 2/3/4/5 rooms yield 1 vegetable/food/grain/vegetable."
   }
 }

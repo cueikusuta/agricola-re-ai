@@ -160,6 +160,128 @@ class LedgerPrScopeTests(unittest.TestCase):
             self.assertIn("without a full diff patch", summary.read_text(encoding="utf-8"))
             self.assertEqual(json.loads(scope_json.read_text(encoding="utf-8"))["kind"], "error")
 
+    def test_github_scope_accepts_lagging_pr_base_sha_when_allowed(self):
+        head = "a" * 40
+        stale_pr_base = "c" * 40
+        live_base = "e" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": stale_pr_base, "ref": "main"},
+            "changed_files": 1,
+            "body": "",
+        }
+
+        def gh_side_effect(command, *args, **kwargs):
+            if "pulls/10/files" in " ".join(command):
+                return json.dumps([[{"filename": "src/cards/per_card/b002.rs"}]])
+            return json.dumps(meta)
+
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            subprocess, "check_output", side_effect=gh_side_effect
+        ):
+            base = Path(temp_dir)
+            body = base / "body.md"
+            body.write_text("", encoding="utf-8")
+            output = base / "output.txt"
+            summary = base / "summary.md"
+            scope_json = base / "scope.json"
+            self.assertEqual(
+                module.resolve_github_pr_scope(
+                    "o/r",
+                    10,
+                    head,
+                    live_base,
+                    "main",
+                    body,
+                    output,
+                    summary,
+                    scope_json,
+                    allow_stale_pr_base=True,
+                ),
+                0,
+            )
+            self.assertIn("scope_kind=cards", output.read_text(encoding="utf-8"))
+            scope = json.loads(scope_json.read_text(encoding="utf-8"))
+            self.assertEqual(scope["kind"], "cards")
+            self.assertEqual(scope["cards"], ["B002"])
+            self.assertEqual(scope["base_sha"], live_base)
+            self.assertEqual(scope["base_advanced_from"], stale_pr_base)
+
+    def test_github_scope_still_rejects_base_ref_retarget_when_stale_allowed(self):
+        head = "a" * 40
+        live_base = "e" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": "c" * 40, "ref": "dev"},
+            "changed_files": 1,
+            "body": "",
+        }
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            subprocess, "check_output", return_value=json.dumps(meta)
+        ):
+            base = Path(temp_dir)
+            body = base / "body.md"
+            body.write_text("", encoding="utf-8")
+            output = base / "output.txt"
+            summary = base / "summary.md"
+            self.assertEqual(
+                module.resolve_github_pr_scope(
+                    "o/r",
+                    11,
+                    head,
+                    live_base,
+                    "main",
+                    body,
+                    output,
+                    summary,
+                    allow_stale_pr_base=True,
+                ),
+                0,
+            )
+            self.assertIn("scope_kind=error", output.read_text(encoding="utf-8"))
+            self.assertIn("PR base mismatch", summary.read_text(encoding="utf-8"))
+
+    def test_github_scope_resolves_missing_ledger_patch_from_snapshots(self) -> None:
+        head = "a" * 40
+        base_sha = "c" * 40
+        meta = {
+            "head": {"sha": head},
+            "base": {"sha": base_sha, "ref": "main"},
+            "changed_files": 1,
+            "body": "Card: A001\n",
+        }
+
+        def gh_side_effect(command, *args, **kwargs):
+            joined = " ".join(command)
+            if "pulls/10/files" in joined:
+                return json.dumps([[{"filename": "data/bga-card-base-ledger.csv"}]])
+            if "contents/data/bga-card-base-ledger.csv?ref=" + base_sha in joined:
+                return "card_id,implementation_status\nA001,not_started\nA002,not_started\n"
+            if "contents/data/bga-card-base-ledger.csv?ref=" + head in joined:
+                return "card_id,implementation_status\nA001,tested\nA002,not_started\n"
+            return json.dumps(meta)
+
+        with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            subprocess, "check_output", side_effect=gh_side_effect
+        ):
+            base = Path(temp_dir)
+            body = base / "body.md"
+            body.write_text("Card: A001\n", encoding="utf-8")
+            output = base / "output.txt"
+            summary = base / "summary.md"
+            scope_json = base / "scope.json"
+            self.assertEqual(
+                module.resolve_github_pr_scope(
+                    "o/r", 10, head, base_sha, "main", body, output, summary, scope_json
+                ),
+                0,
+            )
+            self.assertIn("scope_kind=cards", output.read_text(encoding="utf-8"))
+            self.assertEqual(
+                json.loads(scope_json.read_text(encoding="utf-8"))["ledger_ids"],
+                ["A001"],
+            )
+
     def test_github_scope_rejects_identity_and_incomplete_file_mismatches(self):
         head = "a" * 40
         base_sha = "c" * 40

@@ -149,6 +149,11 @@ pub struct WorkCompletion {
     /// retain just the fact that it baked before any later card pause.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub site_manager_baked: bool,
+    /// A097 Freshman: the Bake Bread action was replaced by a free
+    /// occupation play, so resume must cancel the bake while still
+    /// committing the worker placement exactly once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub a097_bake_cancelled: bool,
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
@@ -744,6 +749,19 @@ pub enum PendingKind {
         /// mandatory sibling can reuse the kind without guessing.
         declinable: bool,
     },
+
+    /// A097 Freshman: before a Bake Bread action, the owner may replace it
+    /// with playing 1 occupation without paying its occupation cost.
+    /// turn_ordinal/round/completed_harvests freeze the once-per-turn
+    /// and once-per-harvest caps at offer time. Appended at the enum tail
+    /// so pre-A097 saves keep loading.
+    A097ReplaceBakeBreadWithFreeOccupation {
+        source_card: String,
+        trigger_space: crate::model::Space,
+        turn_ordinal: u8,
+        round: u8,
+        completed_harvests: u8,
+    },
 }
 
 /// A single gain option.
@@ -1085,6 +1103,20 @@ pub enum PendingResolution {
         sites: Vec<usize>,
         wood_sites: Vec<usize>,
     },
+
+    /// Resolution for PendingKind::A097ReplaceBakeBreadWithFreeOccupation
+    /// (A097): None declines the replacement and the Bake Bread action
+    /// proceeds normally; Some(detail) plays the chosen occupation
+    /// through the canonical occupation-play helper at fee 0 and cancels
+    /// the Bake Bread action.
+    A097ReplaceBakeBreadWithFreeOccupation {
+        detail: Option<crate::engine::Detail>,
+    },
+    /// E087 chooses one printed reduction and preserves the Web harvest handoff.
+    E087Renovation {
+        choice: crate::work_phase_end_triggers::E087RenovationChoice,
+        manual: bool,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1135,6 +1167,20 @@ impl OwnerPlowSource {
 /// also guards the sibling-space follow-up use from re-offering.
 pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> String {
     format!("B130:once_per_turn:{player}:{round}:{ordinal}")
+}
+
+/// A097 Freshman once-per-turn ledger key. One Agricola turn is one
+/// worker placement, identified by its 1-indexed ordinal within the
+/// round, so the key scopes the printed cap to that placement.
+pub(crate) fn a097_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("A097:once_per_turn:{player}:{round}:{ordinal}")
+}
+
+/// A097 Freshman once-per-harvest ledger key, scoped by the number of
+/// harvests completed when the replacement was offered.
+#[cfg(test)]
+pub(crate) fn a097_harvest_key(player: usize, completed_harvests: u8) -> String {
+    format!("A097:once_per_harvest:{player}:{completed_harvests}")
 }
 
 impl PendingDecision {
@@ -1239,6 +1285,15 @@ impl PendingDecision {
     pub(crate) fn is_full_peasant_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
+    }
+
+    /// A097 Freshman replacement offer (see
+    /// PendingKind::A097ReplaceBakeBreadWithFreeOccupation).
+    pub(crate) fn is_a097_replacement_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. }
+        )
     }
 
     /// C022 籠椅子 (Basket Chair): the optional on-play move of the first
@@ -1667,6 +1722,86 @@ impl PendingDecision {
         Ok(plantings)
     }
 
+    /// D115 Fodder Planter (飼い葉の栽培人) breeding-phase sow offer: returns
+    /// `(1, valid_sow_plantings)`. Each queued offer represents exactly one
+    /// legally obtained, non-discarded newborn; the next newborn is a later
+    /// continuation offer.
+    pub(crate) fn d115_sow_offer(&self) -> Option<(usize, &[crate::engine::Plant])> {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        let Continuation::HarvestWindow(window) = &self.continuation else {
+            return None;
+        };
+        if window.paused_stage != HarvestSubStage::BreedingPhase {
+            return None;
+        }
+        let kept = window
+            .breeding
+            .get(self.player)
+            .map(crate::cards::per_card_generated::d115::kept_newborns)
+            .unwrap_or(0);
+        if kept == 0 {
+            return None;
+        }
+        let PendingKind::HarvestDecisionWindow(payload) = &self.kind else {
+            return None;
+        };
+        let offer = &payload.offer;
+        if offer.card_id != "D115"
+            || offer.player != self.player
+            || offer.stage != HarvestSubStage::BreedingPhase
+            || !offer.optional
+            || offer.follow_up != Some(HarvestFollowUpAction::Sow)
+        {
+            return None;
+        }
+        let newborn_index =
+            crate::cards::per_card_generated::d115::offer_newborn_index(&offer.offer_id)?;
+        if newborn_index >= kept {
+            return None;
+        }
+        Some((1, &payload.valid_sow_plantings))
+    }
+
+    pub(crate) fn d115_sow_options(&self) -> Option<&[crate::engine::Plant]> {
+        self.d115_sow_offer().map(|(_, options)| options)
+    }
+
+    /// Decode the exact D115 owner answer against its frozen quote and
+    /// one-field-per-obtained-newborn cap.
+    pub(crate) fn d115_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let (max_fields, options) = self.d115_sow_offer().ok_or("D115 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("D115 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if let Some(selected) = &plantings {
+            if selected.len() > max_fields {
+                return Err(
+                    "D115 allows sowing at most 1 field per accommodated newborn animal".into(),
+                );
+            }
+            let mut seen_cells = std::collections::BTreeSet::new();
+            for planting in selected {
+                if !seen_cells.insert(planting.cell) {
+                    return Err("D115 cannot sow the same field twice".into());
+                }
+                if !options.contains(planting) {
+                    return Err(
+                        "chosen sow planting was not offered by the harvest decision".into(),
+                    );
+                }
+            }
+        }
+        Ok(plantings)
+    }
+
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         matches!(&self.continuation, Continuation::HarvestWindow(window)
@@ -1771,6 +1906,13 @@ impl PendingKind {
             // D119 森の労役者: the printed either/or offer defaults to the
             // flat 2-wood gain on the one-shot headless path, which is always
             // legal and never spends resources.
+            Self::Custom { source_card, payload }
+                if source_card == "E087" && payload["type"] == "e087_d130_order" =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"first":"D130","manual":false}),
+                })
+            }
             Self::Custom { payload, .. } if payload["type"] == "before_worker_gain_or_exchange" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({
@@ -1885,6 +2027,13 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
+            }
+            // A097: the printed replacement is DECLINED on the one-shot
+            // headless path (B028 precedent), so simulations bake normally
+            // and never stall on the optional choice. Interactive callers
+            // (apply_with_decisions) still receive the decision.
+            Self::A097ReplaceBakeBreadWithFreeOccupation { .. } => {
+                Some(PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail: None })
             }
             // E097 受益者 (Beneficiary): both follow-up halves are optional
             // (printed "may"), so the one-shot headless path DECLINES them
@@ -2619,6 +2768,11 @@ impl PendingDecision {
             {
                 self.c071_sow_selection(payload).map(|_| ())
             }
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.d115_sow_options().is_some() =>
+            {
+                self.d115_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
@@ -2731,7 +2885,24 @@ impl PendingDecision {
                         return Err("a bonus-point exchange does not take farm sites".into());
                     }
                     Some(HarvestFollowUpAction::Sow) => {
-                        // C071: every chosen site must be an offered planting cell.
+                        // C071 / D115: every chosen site must be an offered planting cell.
+                        if payload.offer.card_id == "D115" {
+                            let (max_fields, _) = self
+                                .d115_sow_offer()
+                                .ok_or("D115 sow offer requires accommodated newborns")?;
+                            if sites.len() > max_fields {
+                                return Err(
+                                    "D115 allows sowing at most 1 field per accommodated newborn animal"
+                                        .into(),
+                                );
+                            }
+                            let mut seen = std::collections::BTreeSet::new();
+                            for site in sites {
+                                if !seen.insert(*site) {
+                                    return Err("D115 cannot sow the same field twice".into());
+                                }
+                            }
+                        }
                         for site in sites {
                             if !valid_sow_plantings.iter().any(|p| &p.cell == site) {
                                 return Err(
@@ -3021,6 +3192,22 @@ impl PendingDecision {
                 PendingKind::WorkPhaseEndOptionalAction { .. },
                 PendingResolution::WorkPhaseEndOptionalAction { .. },
             ) => Ok(()),
+            (
+                PendingKind::WorkPhaseEndOptionalAction { source_card, .. },
+                PendingResolution::E087Renovation { .. },
+            ) if source_card == "E087" => Ok(()),
+            // A097: declining keeps the Bake Bread action; an accepted
+            // answer must be an occupation play (hand membership and the
+            // caps are re-checked by the resolver at resolution time).
+            (
+                PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. },
+                PendingResolution::A097ReplaceBakeBreadWithFreeOccupation { detail },
+            ) => match detail {
+                None => Ok(()),
+                Some(crate::engine::Detail::PlayOccupation { .. })
+                | Some(crate::engine::Detail::PlayOccupationChoice { .. }) => Ok(()),
+                Some(_) => Err("A097 resolution must be an occupation-play detail".into()),
+            },
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

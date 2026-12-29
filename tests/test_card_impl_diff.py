@@ -173,6 +173,14 @@ class RealTreeTests(unittest.TestCase):
                 self.assertTrue(card["implemented"])
                 self.assertEqual(card["definitions"], 1)
 
+    def test_direct_per_card_pull_keeps_chapter_registration(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        card = rows["A001"]
+        self.assertEqual(card["files"], ["src/cards/per_card/a001.rs"])
+        self.assertEqual(card["registered_pools"], ["verified_build_stable_cards"])
+        self.assertTrue(card["implemented"])
+        self.assertNotIn("not-in-default-registry", card["findings"])
+
     def test_discarded_per_card_chain_is_not_default_registration(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -327,14 +335,7 @@ class ReportHonestyTests(unittest.TestCase):
                 # is wired by played-card id through src/cards/per_card/d130.rs
                 # and the work-phase-end dispatch rather than as a CardEffect.
                 "D130",
-                "E021", "E031", "E038", "E052", "E053", "E056", "E062",
-                # E087 改築名人 (#2420): the spec records two after_work_phase
-                # renovate effects (rounds 7 and 9), while the implementation
-                # ships effects: vec![] and is wired by played-card id through
-                # src/cards/per_card/e087.rs and the work-phase-end offer in
-                # src/engine.rs rather than as a CardEffect.
-                "E087",
-                "E164",
+                "E021", "E031", "E038", "E052", "E053", "E056", "E062", "E164",
             ],
         )
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.

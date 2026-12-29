@@ -287,6 +287,17 @@ pub(crate) fn renovation_payment_with_e123_stack(
     selected: Option<&crate::cards::CardSet>,
     stacks: Option<&mut crate::card_stack::CardStackRegistry>,
 ) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(p, cost_mode, target_house, selected, stacks, None)
+}
+
+fn renovation_payment_with_explicit_discount(
+    p: &Player,
+    cost_mode: crate::cards::RenovateCost,
+    target_house: Option<House>,
+    selected: Option<&crate::cards::CardSet>,
+    stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+    e087_choice: Option<crate::work_phase_end_triggers::E087RenovationChoice>,
+) -> Option<(House, Supply)> {
     use crate::cards::RenovateCost::*;
     if crate::persistent_effects::is_renovation_forbidden(p) {
         return None;
@@ -319,22 +330,36 @@ pub(crate) fn renovation_payment_with_e123_stack(
     } else {
         renovation_reed_cost(p)
     };
-    let variants: Vec<(u32, u32)> = match cost_mode {
-        FreeBuildingResources => vec![(0, 0)],
-        Normal => vec![(material, reed)],
-        DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
-        DiscountOneBuildingResource => [
-            material.checked_sub(1).map(|m| (m, reed)),
-            reed.checked_sub(1).map(|r| (material, r)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
-        // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
-        // building resources, so the material saturates at zero while the
-        // reed keeps its normal amount (the printed text discounts only the
-        // building material; no reed fallback, unlike E087 above).
-        MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+    let variants: Vec<(u32, u32)> = if let Some(choice) = e087_choice {
+        use crate::work_phase_end_triggers::E087RenovationChoice::*;
+        if cost_mode != DiscountOneBuildingResource {
+            return None;
+        }
+        match choice {
+            Decline => return None,
+            Material => vec![(material.checked_sub(1)?, reed)],
+            Reed => vec![(material, reed.checked_sub(1)?)],
+            NoResourceCost if material == 0 && reed == 0 => vec![(0, 0)],
+            NoResourceCost => return None,
+        }
+    } else {
+        match cost_mode {
+            FreeBuildingResources => vec![(0, 0)],
+            Normal => vec![(material, reed)],
+            DiscountOneBuildingResource if material == 0 && reed == 0 => vec![(0, 0)],
+            DiscountOneBuildingResource => [
+                material.checked_sub(1).map(|m| (m, reed)),
+                reed.checked_sub(1).map(|r| (material, r)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            // B128 配管工 (Plumber): the granted renovation pays `amount` fewer
+            // building resources, so the material saturates at zero while the
+            // reed keeps its normal amount (the printed text discounts only the
+            // building material; no reed fallback, unlike E087 above).
+            MaterialDiscount { amount } => vec![(material.saturating_sub(amount), reed)],
+        }
     };
     // E123 資材ためこみ屋: quote each discounted variant against a cloned
     // trial registry so a failed variant (or a rejected follow-up choice
@@ -1260,6 +1285,38 @@ fn renovate_with_payment_impl(
         renovation_payment_with_e123_stack(p, cost_mode, target_house, selected, Some(stacks))
             .ok_or("not enough resources to renovate")?;
     finish_renovation(p, new, supply);
+    Ok(())
+}
+
+pub(crate) fn e087_renovation_quote(
+    p: &Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Option<(House, Supply)> {
+    renovation_payment_with_explicit_discount(
+        p,
+        crate::cards::RenovateCost::DiscountOneBuildingResource,
+        None,
+        None,
+        Some(stacks),
+        Some(choice),
+    )
+}
+
+pub(crate) fn settle_e087_renovation(
+    p: &mut Player,
+    choice: crate::work_phase_end_triggers::E087RenovationChoice,
+    stacks: &mut crate::card_stack::CardStackRegistry,
+) -> Result<()> {
+    if matches!(
+        choice,
+        crate::work_phase_end_triggers::E087RenovationChoice::Decline
+    ) {
+        return Ok(());
+    }
+    let (house, supply) = e087_renovation_quote(p, choice, stacks)
+        .ok_or("E087 selected renovation discount is unavailable")?;
+    finish_renovation(p, house, supply);
     Ok(())
 }
 

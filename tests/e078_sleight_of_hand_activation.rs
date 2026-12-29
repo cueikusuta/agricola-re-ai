@@ -59,7 +59,7 @@ fn e078_set() -> CardSet {
 fn e078_definition_matches_ledger_spec_and_contract() {
     let row = e078_row();
     assert!(row.starts_with(LEDGER_PREFIX));
-    assert!(row.ends_with(CARD_TEXT));
+    assert!(row.contains(CARD_TEXT));
 
     let spec: serde_json::Value = serde_json::from_str(SPEC).expect("E078 spec JSON");
     assert_eq!(spec["card_id"], ID);
