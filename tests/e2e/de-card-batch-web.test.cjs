@@ -107,10 +107,10 @@ test("D-deck card batch web acceptance", {timeout: 600000}, async t => {
       assert.equal(after.supply.reed, before.supply.reed - 1);
       const r = played.view.public.round;
       const deliveries = deliveriesOf(played.view, "D043");
-      assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), [r + 1, r + 2, r + 3, r + 4]);
+      assert.deepEqual(Object.keys(deliveries).map(Number).sort((a, b) => a - b), [r + 2, r + 3, r + 4]);
       assert.deepEqual(
-        [r + 1, r + 2, r + 3, r + 4].map(round => deliveries[round]?.good?.amount ?? 0),
-        [0, 1, 2, 3],
+        [r + 2, r + 3, r + 4].map(round => deliveries[round]?.good?.amount),
+        [1, 2, 3],
       );
       assert.deepEqual(errors, []);
     } finally {
@@ -277,7 +277,8 @@ test("D-deck card batch web acceptance", {timeout: 600000}, async t => {
       const cell = view.detail_hints?.farmland?.plow_cells?.[0] ??
         view.public.players[0].farm.findIndex(entry => entry.tile === "Empty");
       view = await api("/api/play", {space: "farmland", detail: {Plow: {cell}}});
-      view = await settleTo(api, view, current => current.legal.includes("lessons"));
+      view = await settleTo(api, view, current =>
+        current.legal.includes("lessons") && current.legal.includes("grain_utilization"));
       await h.reload(page);
       const before = h.owner(view);
       const played = await h.playOccupationWithUi(page, "D109");
