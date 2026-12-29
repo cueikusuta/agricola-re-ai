@@ -1,0 +1,507 @@
+//! D074 Royal Wood. Record wood at payment time, before any on-play gains.
+//! Each player's serialized accumulator spans pending choices and repeat
+//! actions until next_worker_or_round closes that turn.
+
+use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+use crate::model::{Good, Player, Space};
+
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        id: "D074".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Food, 1)],
+        points: 0,
+        effects: vec![CardEffect::AfterTurnWoodPaidRefund {
+            spaces: vec![Space::FarmExpansion],
+            // The printed ratio: 1 wood back per 2 wood paid, rounded down.
+            per: 2,
+            refund: 1,
+        }],
+        post_play: PostPlayDestination::PlayedArea,
+        use_limit: None,
+    }
+}
+
+pub(crate) fn record_payment(player: &mut Player, wood_before: u32) {
+    let paid = wood_before.saturating_sub(player.supply.wood);
+    if paid > 0 && player.played_cards.iter().any(|id| id == "D074") {
+        let state = &mut player.special_ops;
+        state.d074_wood_paid_this_turn = state.d074_wood_paid_this_turn.saturating_add(paid);
+        state.d074_qualifying_this_turn = true;
+    }
+}
+
+pub(crate) fn settle_d074(player: &mut Player) -> u32 {
+    let paid = player.special_ops.d074_wood_paid_this_turn;
+    let qualifying = player.special_ops.d074_qualifying_this_turn;
+    player.special_ops.d074_wood_paid_this_turn = 0;
+    player.special_ops.d074_qualifying_this_turn = false;
+    if !qualifying {
+        return 0;
+    }
+    crate::trigger_bonus_ops::apply_d074_royal_wood_turn_end(true, paid, &mut player.supply)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{card_definition, record_payment, settle_d074};
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, CardDefinition, CardKind, CardSet,
+        PostPlayDestination,
+    };
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Space};
+
+    const CARD: &str = "D074";
+    const SPEC: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-specs/D074.json"
+    ));
+    const TESTS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-tests/D074.json"
+    ));
+
+    // ---------------- definition / spec / contract ----------------
+
+    #[test]
+    fn d074_definition_matches_the_printed_spec_and_contract() {
+        let definition = card_definition();
+        assert_eq!(definition.id, CARD);
+        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.cost, vec![(Good::Food, 1)]);
+        assert_eq!(definition.points, 0);
+        assert_eq!(definition.use_limit, None);
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(definition.effects.len(), 1, "D074 carries one effect");
+
+        let crate::cards::CardEffect::AfterTurnWoodPaidRefund {
+            spaces,
+            per,
+            refund,
+        } = &definition.effects[0]
+        else {
+            panic!("D074's effect is the turn-end wood rebate");
+        };
+        assert_eq!(*spaces, vec![Space::FarmExpansion], "農場拡充 only");
+        assert_eq!(*per, 2, "the printed ratio is 2 wood paid");
+        assert_eq!(*refund, 1, "…for 1 wood back, floored");
+
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D074 spec JSON");
+        assert_eq!(spec["card_id"], CARD);
+        assert_eq!(spec["identity"]["kind"], "minor_improvement");
+        assert_eq!(spec["identity"]["name_ja"], "王家の木材");
+        assert_eq!(spec["identity"]["name_en"], "Royal Wood");
+        assert_eq!(
+            spec["play"]["cost"],
+            serde_json::json!([{ "good": "food", "amount": 1 }])
+        );
+        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+        for players in ["2", "3", "4"] {
+            assert_eq!(spec["bga"]["eligibility"][players], "yes");
+        }
+
+        let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D074 contract");
+        let contract: Vec<&str> = tests["cases"]
+            .as_array()
+            .expect("contract cases")
+            .iter()
+            .map(|case| case["id"].as_str().expect("case id"))
+            .collect();
+        let spec_ids: Vec<&str> = spec["review"]["test_case_ids"]
+            .as_array()
+            .expect("ids")
+            .iter()
+            .map(|id| id.as_str().expect("case id"))
+            .collect();
+        assert_eq!(contract, spec_ids, "spec ids must match the contract");
+        for required in [
+            "D074-farm-expansion-refund",
+            "D074-improvement-build-refund",
+            "D074-odd-wood-no-refund",
+            "D074-no-upfront-discount",
+        ] {
+            assert!(contract.contains(&required), "{required} must stay");
+        }
+    }
+
+    // Issue #3312 completion condition: the definition is auto-collected by
+    // build.rs and registered exactly once.
+    #[test]
+    fn d074_is_collected_exactly_once_and_reaches_the_game_card_sets() {
+        let collected: Vec<_> = all_per_card_definitions()
+            .into_iter()
+            .filter(|definition| definition.id == CARD)
+            .collect();
+        assert_eq!(collected.len(), 1);
+        assert_eq!(collected[0], card_definition());
+
+        for players in 2..=4 {
+            let set = card_set_for_game(players, true);
+            let card = set
+                .definition(CARD)
+                .expect("D074 must join the collected per-card pool");
+            assert_eq!(card.kind, CardKind::MinorImprovement);
+            assert_eq!(card.cost, vec![(Good::Food, 1)]);
+            assert_eq!(card.points, 0);
+        }
+
+        let registry = crate::registry::build_default_registry().expect("default registry");
+        assert!(
+            registry.get_by_external(CARD).is_some(),
+            "D074 must stay catalogued in the default registry"
+        );
+        // D-deck cards stay out of the verified A/B preset.
+        let preset = crate::cards::verified_basic_card_set(2).expect("two-player preset");
+        assert!(preset.definition(CARD).is_none());
+    }
+
+    // ---------------- fixtures ----------------
+
+    fn inert_pad(id: String, kind: CardKind) -> CardDefinition {
+        CardDefinition {
+            id,
+            kind,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    /// A synthetic minor whose printed cost is `wood` wood: the contract's
+    /// improvement-build stand-in (a `wood:3` and a `wood:1` option).
+    fn wood_minor(id: &str, wood: u32) -> CardDefinition {
+        CardDefinition {
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, wood)],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    /// A two-player padded game (the d073 harness pattern) whose card set
+    /// holds D074 (played in front of seat 0) plus the two costed synthetic
+    /// minors in seat 0's hand, padded with inert filler so
+    /// `CardSet::validate` and the full engine paths work end to end.
+    fn padded_d074_game() -> (Game, usize) {
+        let mut definitions = vec![
+            card_definition(),
+            wood_minor("D074W3", 3),
+            wood_option_minor("D074OPT"),
+            CardDefinition {
+                post_play: PostPlayDestination::LeftNeighborHand,
+                ..wood_minor("D074LEFT", 2)
+            },
+            wood_minor("D074W1", 1),
+        ];
+        for i in 0..16 {
+            definitions.push(inert_pad(format!("PAD_OCC_{i}"), CardKind::Occupation));
+            definitions.push(inert_pad(
+                format!("PAD_MIN_{i}"),
+                CardKind::MinorImprovement,
+            ));
+        }
+        let mut seat0_hand = vec![
+            "D074W3".to_owned(),
+            "D074W1".to_owned(),
+            "D074OPT".to_owned(),
+            "D074LEFT".to_owned(),
+        ];
+        for i in 0..3 {
+            seat0_hand.push(format!("PAD_MIN_{i}"));
+        }
+        for i in 0..7 {
+            seat0_hand.push(format!("PAD_OCC_{i}"));
+        }
+        let mut seat1_hand: Vec<String> = (5..12).map(|i| format!("PAD_MIN_{i}")).collect();
+        seat1_hand.extend((7..14).map(|i| format!("PAD_OCC_{i}")));
+        assert_eq!(seat0_hand.len(), 14, "7 occupations + 7 minors");
+        assert_eq!(seat1_hand.len(), 14, "7 occupations + 7 minors");
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 74,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .expect("padded D074 game setup");
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        game.public.players[0].card_points += card_definition().points;
+        (game, 0)
+    }
+
+    fn farm_expansion(rooms: &[usize], stables: &[usize]) -> Action {
+        Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: rooms.to_vec(),
+                stables: stables.to_vec(),
+            },
+        }
+    }
+
+    /// A legal room site from the engine's own hints (adjacent to the
+    /// starting room at cell 0).
+    fn room_site(game: &Game) -> usize {
+        game.detail_hints(Space::FarmExpansion)
+            .room_cells
+            .first()
+            .copied()
+            .expect("a legal room site")
+    }
+
+    /// An empty stable site distinct from `room`.
+    fn stable_site(game: &Game, room: usize) -> usize {
+        game.detail_hints(Space::FarmExpansion)
+            .stable_cells
+            .iter()
+            .copied()
+            .find(|&cell| cell != room)
+            .expect("a legal stable site")
+    }
+
+    // ---------------- contract behaviour ----------------
+
+    /// Contract `D074-farm-expansion-refund`: 4 wood paid on Farm Expansion
+    /// (two stables) refunds floor(4/2) = 2 wood at the end of the turn.
+    #[test]
+    fn d074_contract_farm_expansion_refund() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 4;
+        game.apply(farm_expansion(&[], &[1, 2]))
+            .expect("two stables for 4 wood");
+        let p = &game.public.players[p0];
+        assert_eq!(p.occupied_stables(), 2, "both stables were built");
+        assert_eq!(p.supply.wood, 2, "4 paid, floor(4/2) = 2 refunded");
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// Contract `D074-improvement-build-refund`: 3 wood paid to build an
+    /// improvement (the synthetic 3-wood minor at the Meeting Place)
+    /// refunds floor(3/2) = 1 wood.
+    #[test]
+    fn d074_contract_improvement_build_refund() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 3;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D074W3".to_owned(),
+            },
+        })
+        .expect("the 3-wood minor must be playable");
+        let p = &game.public.players[p0];
+        assert!(p.played_cards.iter().any(|id| id == "D074W3"));
+        assert_eq!(p.supply.wood, 1, "3 paid, floor(3/2) = 1 refunded");
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// Contract `D074-odd-wood-no-refund`: 1 wood paid refunds nothing
+    /// (floor(1/2) = 0).
+    #[test]
+    fn d074_contract_odd_wood_no_refund() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "D074W1".to_owned(),
+            },
+        })
+        .expect("the 1-wood minor must be playable");
+        let p = &game.public.players[p0];
+        assert!(p.played_cards.iter().any(|id| id == "D074W1"));
+        assert_eq!(p.supply.wood, 0, "1 paid, floor(1/2) = 0 refunded");
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// Contract `D074-no-upfront-discount`: 4 wood + 2 reed cannot start the
+    /// 5-wood wooden room — D074 refunds after the action, it never
+    /// discounts the price. The control half shows the same room building
+    /// with 5 wood + 2 reed and the rebate arriving afterwards
+    /// (floor(5/2) = 2), i.e. the full price is paid up front.
+    #[test]
+    fn d074_contract_no_upfront_discount() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 4;
+        game.public.players[p0].supply.reed = 2;
+        let room = room_site(&game);
+        assert!(
+            game.apply(farm_expansion(&[room], &[])).is_err(),
+            "4 wood must not build the 5-wood room: no upfront discount"
+        );
+        let p = &game.public.players[p0];
+        assert_eq!(p.supply.wood, 4, "a failed action pays nothing");
+        assert_eq!(p.rooms(), 2, "no room was built");
+
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 5;
+        game.public.players[p0].supply.reed = 2;
+        let room = room_site(&game);
+        game.apply(farm_expansion(&[room], &[]))
+            .expect("5 wood + 2 reed build the room");
+        let p = &game.public.players[p0];
+        assert_eq!(p.rooms(), 3, "the room is built at the full price");
+        assert_eq!(p.supply.wood, 2, "5 paid, floor(5/2) = 2 refunded");
+        assert_eq!(p.supply.reed, 0, "the reed is paid in full, no reed refund");
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// One room (5 wood) plus one stable (2 wood) in the same Farm
+    /// Expansion combine into a single floor: floor(7/2) = 3 wood back
+    /// (docs/rule-decisions.md §4 複合合算).
+    #[test]
+    fn d074_combines_room_and_stable_wood_in_one_floor() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 7;
+        game.public.players[p0].supply.reed = 2;
+        let room = room_site(&game);
+        let stable = stable_site(&game, room);
+        game.apply(farm_expansion(&[room], &[stable]))
+            .expect("room + stable for 7 wood");
+        let p = &game.public.players[p0];
+        assert_eq!(p.rooms(), 3, "the room was built");
+        assert_eq!(p.occupied_stables(), 1, "the stable was built");
+        assert_eq!(p.supply.wood, 3, "7 paid, floor(7/2) = 3 refunded");
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// A turn without a qualifying action (Day Laborer) pays no rebate.
+    #[test]
+    fn d074_grants_nothing_without_a_qualifying_action() {
+        let (mut game, p0) = padded_d074_game();
+        game.public.players[p0].supply.wood = 4;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("inert turn");
+        assert_eq!(
+            game.public.players[p0].supply.wood, 4,
+            "no Farm Expansion, no improvement build: no rebate"
+        );
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    /// The refund belongs to the card owner's own turns only: another
+    /// player's qualifying Farm Expansion grants D074's owner nothing.
+    #[test]
+    fn d074_refund_is_owner_only() {
+        let (mut game, p0) = padded_d074_game();
+        assert_eq!(p0, 0, "seat 0 owns D074");
+        game.public.players[0].supply.wood = 0;
+        game.public.players[1].supply.wood = 4;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("seat 0's inert turn");
+        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
+        game.apply(farm_expansion(&[], &[1, 2]))
+            .expect("seat 1 builds two stables");
+        assert_eq!(
+            game.public.players[0].supply.wood, 0,
+            "another player's qualifying turn grants the owner nothing"
+        );
+        assert_eq!(
+            game.public.players[1].supply.wood, 0,
+            "seat 1 paid 4 wood and owns no D074"
+        );
+        assert!(game.validate().is_ok(), "state stays valid");
+    }
+
+    fn wood_option_minor(id: &str) -> CardDefinition {
+        use crate::cards::{PlayCostAtom, PlayCostExpr};
+        CardDefinition {
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![crate::cards::CardEffect::PlayCost {
+                expr: PlayCostExpr::OneOf {
+                    options: vec![
+                        PlayCostExpr::Item {
+                            item: PlayCostAtom::Good {
+                                good: Good::Food,
+                                amount: 2,
+                            },
+                        },
+                        PlayCostExpr::Item {
+                            item: PlayCostAtom::Good {
+                                good: Good::Wood,
+                                amount: 3,
+                            },
+                        },
+                    ],
+                },
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    #[test]
+    fn chosen_cost_and_pass_left_are_paid_before_settlement() {
+        for (detail, expected) in [
+            (
+                Detail::PlayMinorCostOption {
+                    card_id: "D074OPT".to_owned(),
+                    cost_option: 1,
+                },
+                2,
+            ),
+            (
+                Detail::PlayMinorCostOption {
+                    card_id: "D074OPT".to_owned(),
+                    cost_option: 0,
+                },
+                4,
+            ),
+            (
+                Detail::PlayMinor {
+                    card_id: "D074LEFT".to_owned(),
+                },
+                3,
+            ),
+        ] {
+            let (mut game, seat) = padded_d074_game();
+            game.public.players[seat].supply.wood = 4;
+            game.public.players[seat].supply.food = 5;
+            let initial = game.clone();
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail,
+            })
+            .unwrap();
+            assert_eq!(game.public.players[seat].supply.wood, expected);
+            assert!(game.validate().is_ok());
+            crate::engine::action_grant_tests::roundtrip(initial, &game);
+        }
+    }
+
+    #[test]
+    fn saved_receipt_combines_odd_payments_and_settles_once() {
+        let (mut game, seat) = padded_d074_game();
+        let p = &mut game.public.players[seat];
+        p.supply.wood = 1;
+        record_payment(p, 2);
+        let saved = serde_json::to_string(&p.special_ops).unwrap();
+        p.special_ops = serde_json::from_str(&saved).unwrap();
+        p.supply.wood = 0;
+        record_payment(p, 1);
+        assert_eq!(settle_d074(p), 1);
+        assert_eq!(settle_d074(p), 0);
+        assert_eq!(p.supply.wood, 1);
+    }
+}

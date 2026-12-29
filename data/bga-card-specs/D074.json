@@ -61,7 +61,28 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "passive",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "action": "AfterTurnWoodPaidRefund: at end of owner work turn using Farm Expansion or building an improvement, gain 1 wood per 2 wood paid on those actions, rounded down (floor). Implemented via CardEffect::AfterTurnWoodPaidRefund riding after-worker snapshot dispatch; payment reconstructed by per_card d074 qualifying_wood_paid."
+          },
+          "notes": "Effect summary from ledger card_text (BGA wiki p2847, unofficial) + Compendium v4.1 (unofficial) confirming post-payment refund, not upfront discount."
+        }
+      ],
+      "optional": false,
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none"
+    }
+  ],
   "post_play": {
     "destination": "played_area",
     "notes": "継続効果: stays in play area for ongoing end-of-turn wood refund (not an upfront discount)"
@@ -69,8 +90,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01 remaining): on_turn_end trigger for turns in which the owner used Farm Expansion or built an improvement is not yet registered in active vocabulary/engine",
-      "effects (V02 remaining): per-turn counter/expression for total wood paid during qualifying Farm Expansion / improvement actions (for floor(wood_paid / 2) refund) is not yet registered in active vocabulary/engine"
+      "effects: payment-site accounting covers personal supply. Timing for off-turn builds and payments from stored goods remains unverified. See PR #3420.",
+      "effects: official Consul Dirigens rules PDF (Asmodee) contains no individual card text for D074 (expansion overview only, fetched 2026-12-24 per PR #3420); reading follows ledger transcription + Unofficial Compendium v4.1 + BGA wiki p2847 (all unofficial) and docs/rule-decisions.md §4. No official primary text for the refund ratio was located online."
     ],
     "test_case_ids": [
       "D074-farm-expansion-refund",
@@ -79,8 +100,8 @@
       "D074-no-upfront-discount"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
+    "checked_on": "2026-12-26",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2847）: 事前割引（discount_cost）ではなく、アクションスペース「農場拡充」を使用するか大小進歩を建設した自分の手番の終わりに、それらのアクションで実際に支払った木材2につき木材1（切り捨て）を払い戻す効果。全額の木材を先に支払えることが前提。旧specの passive discount_cost 表現は誤りのため effects=null に戻してフェイルクローズ化。残課題は V01（on_turn_end）および V02（対象アクションで当該手番に支払った木材総数カウント）の語彙・エンジン基盤不足。"
+    "notes": "解釈確定（Compendium v4.1 / BGA Wiki ?p=2847）: 事前割引（discount_cost）ではなく、アクションスペース「農場拡充」を使用するか大小進歩を建設した自分の手番の終わりに、それらのアクションで実際に支払った木材2につき木材1（切り捨て）を払い戻す効果。全額の木材を先に支払えることが前提。旧specの passive discount_cost 表現は誤りのため effects=null に戻してフェイルクローズ化。残課題は V01（on_turn_end）および V02（対象アクションで当該手番に支払った木材総数カウント）の語彙・エンジン基盤不足。 PR #3420: paid wood is accumulated at payment sites and settled once at turn end. See unresolved_fields for remaining boundaries."
   }
 }

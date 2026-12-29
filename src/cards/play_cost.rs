@@ -1805,6 +1805,7 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         cost_option,
         mut e123_stacks,
     } = args;
+    let wood_before = player.supply.wood;
     let card = set.definition(id).ok_or("unknown card")?;
     // Play-channel gate. A MultiType card (D025 魔女の踊り場) is playable ONLY
     // via the minor-improvement action (「小さい進歩」アクション限定; docs/
@@ -1882,6 +1883,9 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             };
             crate::field_sow_occ_ops::pay_animal_play_cost(player, &animal_cost, mode)?;
         }
+        if kind == CardKind::MinorImprovement {
+            super::per_card_generated::d074::record_payment(player, wood_before);
+        }
         return Ok(());
     }
     let raw_options = raw_card_cost_options(card, context.round());
@@ -1900,7 +1904,11 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
             .find_map(|raw| resolve_single_option_for_player(card, player, extra_food, raw))
             .ok_or("cannot pay card costs or prerequisites are unmet")?
     };
-    pay_resolved_cost_option(player, &chosen)
+    pay_resolved_cost_option(player, &chosen)?;
+    if kind == CardKind::MinorImprovement {
+        super::per_card_generated::d074::record_payment(player, wood_before);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

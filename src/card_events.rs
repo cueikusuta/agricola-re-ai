@@ -907,6 +907,8 @@ fn resolve_phase_scan(
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
             worker_is_last: trigger_data.worker_is_last,
+            d074_wood_paid: trigger_data.d074_wood_paid,
+            d074_qualifying: trigger_data.d074_qualifying,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1213,6 +1215,10 @@ pub struct PhaseTriggerData {
     /// closed for effects that require the last-person predicate.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub worker_is_last: bool,
+    #[serde(default)]
+    pub d074_wood_paid: u32,
+    #[serde(default)]
+    pub d074_qualifying: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1239,6 +1245,10 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             all_accumulated_animals_accommodated: bool,
             #[serde(default)]
             worker_is_last: bool,
+            #[serde(default)]
+            d074_wood_paid: u32,
+            #[serde(default)]
+            d074_qualifying: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1261,6 +1271,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
             worker_is_last: h.worker_is_last,
+            d074_wood_paid: h.d074_wood_paid,
+            d074_qualifying: h.d074_qualifying,
         })
     }
 }

@@ -618,6 +618,7 @@ impl Game {
                 .c053_cooking_goods_this_turn = 0;
             return Ok(());
         }
+        crate::cards::per_card_generated::d074::settle_d074(&mut self.public.players[current]);
 
         if let Some(extra_player) = self.immediate_extra_worker_player.take() {
             if extra_player < n
@@ -2948,6 +2949,7 @@ impl Game {
                     if rooms.is_empty() && stables.is_empty() {
                         return Err("build at least one item".into());
                     }
+                    let wood_before = p.supply.wood;
                     let reserved_wood = (stables.len() as u32).saturating_mul(2);
                     if rooms.len() >= 2 && p.played_cards.iter().any(|id| id == "A014") {
                         build_room_bundle(
@@ -2995,6 +2997,7 @@ impl Game {
                             build_stable(p, i)?;
                         }
                     }
+                    crate::cards::per_card_generated::d074::record_payment(p, wood_before);
                 } else {
                     return Err("build details required".into());
                 }
