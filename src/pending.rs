@@ -1669,7 +1669,8 @@ impl PendingDecision {
 
     /// D115 Fodder Planter (飼い葉の栽培人) breeding-phase sow offer: returns
     /// `(1, valid_sow_plantings)`. Each queued offer represents exactly one
-    /// accommodated newborn; the next newborn is a later continuation offer.
+    /// legally obtained, non-discarded newborn; the next newborn is a later
+    /// continuation offer.
     pub(crate) fn d115_sow_offer(&self) -> Option<(usize, &[crate::engine::Plant])> {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         let Continuation::HarvestWindow(window) = &self.continuation else {
@@ -1711,7 +1712,7 @@ impl PendingDecision {
     }
 
     /// Decode the exact D115 owner answer against its frozen quote and
-    /// accommodated-newborn field cap.
+    /// one-field-per-obtained-newborn cap.
     pub(crate) fn d115_sow_selection(
         &self,
         payload: &serde_json::Value,

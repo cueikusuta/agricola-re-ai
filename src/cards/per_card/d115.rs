@@ -414,6 +414,12 @@ mod tests {
         game.public.players[0].supply.grain = 2;
         assert!(run_harvest_paused(&mut game), "D115 offer must pause");
 
+        // The pending offer and its frozen continuation must survive the same
+        // save/replay validation used by Web and headless sessions.
+        let saved = game.save_json().unwrap();
+        let restored = Game::load_json(&saved).unwrap();
+        assert_eq!(restored.pending(), game.pending());
+
         let (max_fields, _) = game
             .pending()
             .and_then(|p| p.d115_sow_offer())

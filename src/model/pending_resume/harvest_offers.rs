@@ -154,11 +154,12 @@ impl Game {
     }
 
     /// D115 Fodder Planter (飼い葉の栽培人): resolve the single optional sow
-    /// associated with one accommodated newborn. The harvest continuation then
-    /// presents the next newborn's offer only after this sow and its `after_sow`
-    /// effects have resolved. This is deliberately not a batched multi-field
-    /// `engine::sow` call. The grant is not an unconditional Sow action
-    /// (`is_unconditional_sow_action = false`, matches D003/E023/C071).
+    /// associated with one legally obtained, non-discarded newborn. The harvest
+    /// continuation then presents the next newborn's offer only after this sow
+    /// and its non-pausing `after_sow` effects have resolved. This is deliberately
+    /// not a batched multi-field `engine::sow` call. The grant is not an
+    /// unconditional Sow action (`is_unconditional_sow_action = false`, matches
+    /// D003/E023/C071).
     pub(super) fn apply_d115_sow_plantings(
         &mut self,
         pending: &PendingDecision,
