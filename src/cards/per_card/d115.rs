@@ -67,9 +67,11 @@ pub fn card_definition() -> CardDefinition {
     }
 }
 
-/// Number of newborn animals actually accommodated (kept) on the farm in this
-/// breeding phase. Discarded newborns (`BirthDestination::Discard`) are never
-/// "得た家畜の子" and do not grant a sow (Official Rules 2016 p.9; BGA #56462).
+/// Number of newborn animals the owner legally obtains in this breeding phase:
+/// every birth the plan keeps (pasture, unfenced stable, pet slot, or card
+/// holding space), excluding `BirthDestination::Discard`. The count is based
+/// on the breeding event, not final residency; a later E134 transfer does not
+/// turn a legally obtained newborn into a discarded one.
 pub fn kept_newborns(plan: &BreedingPlan) -> usize {
     plan.births
         .iter()
@@ -618,6 +620,66 @@ mod tests {
                 crop: Some(Crop::Grain),
                 remaining: 3,
             }
+        );
+    }
+
+    /// A legally obtained newborn still grants D115 when E134 subsequently
+    /// stores it on a card. The event count excludes only discarded births,
+    /// not a later transfer, and the real harvest path must not duplicate the
+    /// animal in its original card holding.
+    #[test]
+    fn d115_counts_a_legally_obtained_newborn_that_e134_later_stores() {
+        let mut game = game_with_cards(vec![
+            card_definition(),
+            crate::cards::per_card_generated::e134::card_definition(),
+        ]);
+        owner_ready(&mut game.public.players[0]);
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("E134".to_owned());
+        owner.pastures.retain(|pasture| pasture.id == 0);
+        for cell in [8usize, 9] {
+            owner.farm[cell].tile = Tile::Empty;
+        }
+        owner.card_animal_holdings.push(
+            crate::card_animal_hold::CardAnimalHolding::new(
+                "E084",
+                crate::card_animal_hold::SlotKind::Specific(Animal::Sheep),
+                crate::card_animal_hold::SlotCapacity::Fixed(2),
+            ),
+        );
+
+        let mut feeding = vec![FeedingPlan::default(), FeedingPlan::default()];
+        feeding[0].e134_store_newborn = Some(Animal::Sheep);
+        let mut breeding: Vec<BreedingPlan> = game
+            .public
+            .players
+            .iter()
+            .map(BreedingPlan::simple)
+            .collect();
+        breeding[0].births[0].destination =
+            BirthDestination::Card("E084".to_owned());
+        assert_eq!(kept_newborns(&breeding[0]), 1);
+
+        // Run the real harvest pipeline: E134 then moves exactly that newborn
+        // to its card storage; it is not duplicated in the original holding.
+        game.run_harvest_from_stage(
+            HarvestSubStage::FieldPhase,
+            &feeding,
+            &breeding,
+            None,
+            false,
+        )
+        .expect("D115 offer and E134 transfer");
+        assert!(d115_offer_is_open(&game), "one obtained birth grants one offer");
+        decline_remaining_d115_offers(&mut game);
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pastures[0].quantity, 2);
+        assert!(owner.card_animal_holdings[0].animals.is_empty());
+        assert_eq!(
+            game.public.card_storage(0, "E134")
+                .map(|storage| storage.stack.as_slice()),
+            Some(&[crate::card_storage::CardStorageItem::Animal(Animal::Sheep)][..])
         );
     }
 

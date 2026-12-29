@@ -1809,11 +1809,12 @@ impl Game {
                 }
             }
             // D115 Fodder Planter (飼い葉の栽培人): in the breeding phase of
-            // each harvest, for each accommodated newborn animal actually
-            // gained (excluding discarded newborns; Official Rules 2016 p.9,
-            // BGA bug #56462), the owner may sow crops in up to 1 empty field
-            // per newborn. Runs after `BreedingPlan::apply` (so fields plowed
-            // by E090 in this same breeding phase are already sowable).
+            // each harvest, for each newborn animal legally obtained (excluding
+            // discarded newborns; Official Rules 2016 p.9, BGA bug #56462),
+            // the owner may sow crops in up to 1 empty field per newborn. Runs
+            // after `BreedingPlan::apply` and the E134 transfer (so fields
+            // plowed by E090 are sowable and a transferred birth still counts
+            // as obtained rather than discarded).
             // C108/E058-skipped owners never breed and receive no offer.
             {
                 let round = self.public.round;
@@ -1836,9 +1837,9 @@ impl Game {
                     {
                         continue;
                     }
-                    // Issue #3250 makes one optional sow decision per kept
-                    // newborn, not one batched decision for the whole breeding
-                    // phase. The ordinal is part of the existing offer id so
+                    // Issue #3250 makes one optional sow decision per legally
+                    // obtained newborn, not one batched decision for the whole
+                    // breeding phase. The ordinal is part of the existing offer id so
                     // the continuation can resume the exact remaining choices.
                     for newborn_index in 0..gained {
                         due.push(QueuedHarvestOffer {
