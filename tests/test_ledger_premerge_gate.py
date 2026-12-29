@@ -327,6 +327,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertNotIn("refs/pull/", text)
         self.assertIn("--evaluate-head-worktree", text)
         self.assertIn("--require-up-to-date", text)
+        self.assertIn("--base-advanced-policy soft", text)
         self.assertIn("types: [opened, synchronize, reopened]", text)
         self.assertIn("LEDGER_PRE_MERGE_REQUIRED", text)
         self.assertIn(': > "$RUNNER_TEMP/ledger-pr-body.md"', text)
@@ -335,35 +336,62 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("checks: write", override)
         self.assertIn("scripts/ledger_override_check.py", override)
 
-    def _check(self, pr_head=HEAD, current_base=BASE, compare=None, status=None):
+    def _check(self, pr_head=HEAD, current_base=BASE, compare=None, expect_error=False):
         pr_meta = {"head": {"sha": pr_head}, "base": {"ref": "main", "sha": BASE}}
         ref = {"sha": current_base}
         compare = compare or {"status": "ahead", "behind_by": 0}
+        outputs = [json.dumps(pr_meta), json.dumps(ref), json.dumps(compare)]
         with mock.patch.object(
-            module.subprocess,
-            "check_output",
-            side_effect=[json.dumps(pr_meta), json.dumps(ref), json.dumps(compare)],
+            module.subprocess, "check_output", side_effect=outputs
         ):
-            if status is None:
-                return module.check_up_to_date("o/r", 7, BASE, HEAD)
-            with self.assertRaises(module.GateError):
-                module.check_up_to_date("o/r", 7, BASE, HEAD)
+            if expect_error:
+                with self.assertRaises(module.GateError):
+                    module.check_up_to_date("o/r", 7, BASE, HEAD)
+                return None
+            return module.check_up_to_date("o/r", 7, BASE, HEAD)
+
+    def test_check_up_to_date_identifies_base_advanced_separately(self):
+        self.assertEqual(self._check(), (False, BASE))
+        self.assertEqual(
+            self._check(compare={"status": "identical", "behind_by": 0}), (False, BASE)
+        )
+        self.assertEqual(
+            self._check(current_base="c" * 40), (True, "c" * 40)
+        )
 
     def test_check_up_to_date_fails_closed_for_stale_or_diverged_pr(self):
-        for kwargs, ok in (
-            ({}, True),
-            ({"compare": {"status": "identical", "behind_by": 0}}, True),
-            ({"compare": {"status": "diverged", "behind_by": 2}}, False),
-            ({"compare": {"status": "behind", "behind_by": 1}}, False),
-            ({"compare": {"status": "ahead", "behind_by": 1}}, False),
-            ({"pr_head": "c" * 40}, False),
-            ({"current_base": "c" * 40}, False),
+        for kwargs in (
+            {"pr_head": "c" * 40},
+            {"compare": {"status": "diverged", "behind_by": 2}},
+            {"compare": {"status": "behind", "behind_by": 1}},
+            {"compare": {"status": "ahead", "behind_by": 1}},
         ):
             with self.subTest(**kwargs):
-                if ok:
-                    self._check(**kwargs)
-                else:
-                    self._check(**kwargs, status=False)
+                self._check(**kwargs, expect_error=True)
+
+    def test_base_advanced_soft_skips_evaluation_but_keeps_fail_policy(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            scope = base / "scope.json"
+            scope.write_text(json.dumps(_scope()), encoding="utf-8")
+            summary = base / "summary.md"
+            argv = [
+                "--mode", "required", "--scope-json", str(scope),
+                "--base-sha", BASE, "--head-sha", HEAD,
+                "--summary", str(summary),
+                "--require-up-to-date", "--repo", "o/r", "--pr", "7",
+            ]
+            with mock.patch.object(
+                module, "check_up_to_date", return_value=(True, "c" * 40)
+            ), mock.patch.object(module, "load_scope", side_effect=AssertionError("must skip")):
+                soft = module.main(argv + ["--base-advanced-policy", "soft"])
+            self.assertEqual(soft, 0)
+            self.assertIn("base advanced", summary.read_text(encoding="utf-8"))
+            with mock.patch.object(
+                module, "check_up_to_date", return_value=(True, "c" * 40)
+            ), mock.patch.object(module, "load_scope", side_effect=AssertionError("must skip")):
+                fail = module.main(argv)
+            self.assertEqual(fail, 2)
 
 
 if __name__ == "__main__":

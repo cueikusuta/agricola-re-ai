@@ -160,7 +160,7 @@ def _report_entries_at(sha: str) -> set[tuple[str, str, str, str]]:
         return _run_report_json(worktree)
 
 
-def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> None:
+def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> tuple[bool, str]:
     pr_output = subprocess.check_output(
         ["gh", "api", f"repos/{repo}/pulls/{pr}"],
         text=True,
@@ -188,10 +188,7 @@ def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> None:
     )
     current_base = (json.loads(ref_output) or {}).get("sha") or ""
     if current_base != base_sha:
-        raise GateError(
-            f"base branch {base_ref} advanced ({base_sha} -> {current_base or 'unknown'}); "
-            "update the branch and re-run before merging"
-        )
+        return True, current_base
     compare_output = subprocess.check_output(
         [
             "gh", "api",
@@ -209,6 +206,7 @@ def check_up_to_date(repo: str, pr: int, base_sha: str, head_sha: str) -> None:
             f"(status={data.get('status')}, behind_by={data.get('behind_by')}); "
             "update the branch before merging"
         )
+    return False, current_base
 
 
 def validate_override_text(body: str, head_sha: str, base_sha: str) -> bool:
@@ -371,6 +369,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--verify-checkout", action="store_true")
     parser.add_argument("--evaluate-head-worktree", action="store_true")
     parser.add_argument("--require-up-to-date", action="store_true")
+    parser.add_argument(
+        "--base-advanced-policy",
+        choices=("fail", "soft"),
+        default="fail",
+    )
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
 
@@ -378,6 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     verdict: dict = {}
     rc = 2
     error = None
+    base_advanced = False
+    base_advanced_sha = ""
     try:
         if args.verify_checkout:
             head_result = subprocess.run(
@@ -399,9 +404,25 @@ def main(argv: list[str] | None = None) -> int:
                 raise GateError(
                     "--require-up-to-date needs --repo, --pr, --base-sha, and --head-sha"
                 )
-            check_up_to_date(args.repo, args.pr, args.base_sha, args.head_sha)
-        scope = load_scope(args)
-        rc, verdict = evaluate(scope, args)
+            base_advanced, base_advanced_sha = check_up_to_date(
+                args.repo, args.pr, args.base_sha, args.head_sha
+            )
+            if base_advanced and args.base_advanced_policy == "fail":
+                raise GateError(
+                    f"base branch advanced ({args.base_sha} -> {base_advanced_sha or 'unknown'}); "
+                    "update the branch and re-run before merging"
+                )
+        if base_advanced and args.base_advanced_policy == "soft":
+            rc = 0
+            verdict = {
+                "cards": [],
+                "shared_paths": [],
+                "base_sha": args.base_sha,
+                "head_sha": args.head_sha,
+            }
+        else:
+            scope = load_scope(args)
+            rc, verdict = evaluate(scope, args)
     except (GateError, OSError, ValueError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
         error = f"{type(exc).__name__}: {exc}"
         rc = 2
@@ -453,6 +474,12 @@ def main(argv: list[str] | None = None) -> int:
         f"result rc: {marker_rc}",
         f"override: {override_status}",
     ]
+    if base_advanced and args.base_advanced_policy == "soft":
+        summary_lines.append(
+            "base advanced: "
+            f"{args.base_sha} -> {base_advanced_sha or 'unknown'}; "
+            "gate deferred to branch protection strict (update branch to re-evaluate)"
+        )
     if error:
         summary_lines.append(f"error: {error}")
     if verdict.get("scoped_rc") is not None:
