@@ -1765,7 +1765,22 @@ if(decision.type==="b097_play"){
   submit.onclick=()=>{const selected=decision.choices[Number(occupation.value)];
    if(selected)request("/api/decision",{decision_id:decision.decision_id,occupation:selected.occupation,minor:minor.value||null});};
   $("actions").append(occupation,minor,submit);
- }else if(decision.type==="a003_granted_purchase"){
+ }else if(decision.type==="after_worker_optional"){
+  const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
+  const effect=decision.action==="spend_plow_field"
+   ? `畑${decision.plow}枚を耕す`
+   : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。適用するか、辞退してください。";
+  for(const [id,label,confirmed] of [
+   ["afterWorkerOptionalAccept","支払って適用する",true],
+   ["afterWorkerOptionalDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ 
+}else if(decision.type==="a003_granted_purchase"){
   $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{
    const cost=Object.entries(option.cost).map(([good,n])=>(goods[good]??good)+n).join("＋");
@@ -2814,35 +2829,36 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  const move=choice.payload.move_crop;
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
-const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
-const d159=fh?.d159_sale?[["d159-sale","葦売り：葦1を売りに出す"]]:[];
 const futureRoundLabel=action=>{
- const card=state.card_definitions.find(c=>c.id===action.CardAnytime.card_id);
- const act=card?.effects?.[action.CardAnytime.effect_index]?.Anytime?.action;
- if(!act)return cardLabel(action.CardAnytime.card_id)+" 未来のラウンドスペースに配置";
- const pay=(act.cost||[]).map(([g,n])=>(goods[g]??g)+n).join("・")||"なし";
- const rp=act.payload;
- let reward="配置";
- if(rp?.good)reward=(goods[rp.good.good]??rp.good.good)+rp.good.amount;
- else if(rp?.animal)reward=(animals[rp.animal.animal]??rp.animal.animal)+rp.animal.amount;
- else if(typeof rp==="string")reward=({field_tile:"畑",stable:"厩",room:"部屋",marker:"目印"}[rp]??rp);
- const cur=state.public.round,t=act.targets||{};
- let rounds=[];
- if(Array.isArray(t.offsets))rounds=t.offsets.map(o=>cur+Number(o)).filter(r=>r<=14);
- else if(Array.isArray(t.absolute))rounds=t.absolute.map(Number).filter(r=>r<=14);
- const where=rounds.length?"ラウンド"+rounds.join("・")+"に"+reward:"予約なし（ラウンド上限14）";
- return cardLabel(action.CardAnytime.card_id)+" 支払:"+pay+" → "+where;
+ const choice=action.CardAnytime;
+ const card=state.card_definitions.find(c=>c.id===choice.card_id);
+ const act=card?.effects?.[choice.effect_index]?.Anytime?.action;
+ const rule=act?.place_on_future_round_spaces??act?.place_on_future_round_spaces_animal_cost;
+ if(!rule)return cardLabel(choice.card_id)+" ラウンドスペース配置";
+ const pay=(rule.cost||[]).map(([g,n])=>goods[g]+n).join("・");
+ const payload=rule.payload;
+ const reward=payload?.good?goods[payload.good]+payload.amount
+  :payload?.animal?animals[payload.animal]+payload.amount
+  :payload?.field_tile?"畑1":payload?.stable?"厩1":payload?.room?"部屋1":"印";
+ const t=rule.targets||{};
+ const offs=t.offsets||t.choose_offsets?.offsets||t.absolute||[];
+ const rounds=offs.map(o=>state.public.round+o).filter(r=>r<=14);
+ const payText=pay?"支払 "+pay:"支払なし";
+ const place=rounds.length?"ラウンド"+rounds.join("・")+"に"+reward:"予約なし（ラウンド上限14）";
+ return cardLabel(choice.card_id)+" "+payText+" → "+place;
 };
 const futureRound=(fh?.future_round_placements||[]).map((action,i)=>["future-round:"+i,futureRoundLabel(action)]);
 const b024=fh?.b024_lasso?[["b024-lasso","投げ縄：連続する2人分の手番を宣言"]]:[];
-const picker=select("操作","freeKind",[["ConvertRawCrop","作物をそのまま食べる（1個→食料1）"],["ConvertCrop","作物を食料へ（調理器具を利用）"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013,...d159,...futureRound,...b024]);
+const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
+const d159=fh?.d159_sale?[["d159-sale","葦売り：葦1を売りに出す"]]:[];
+const picker=select("操作","freeKind",[["ConvertRawCrop","作物をそのまま食べる（1個→食料1）"],["ConvertCrop","作物を食料へ（調理器具を利用）"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...futureRound,...b024,...e013,...d159]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value==="e013-renovation"||picker.value==="d159-sale"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:")||picker.value.startsWith("future-round:")||picker.value==="b024-lasso";
+ const fixed=picker.value==="e013-renovation"||picker.value==="d159-sale"||picker.value==="b024-lasso"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:")||picker.value.startsWith("future-round:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
