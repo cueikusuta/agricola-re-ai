@@ -230,11 +230,13 @@ test("card batch1 web acceptance", {timeout: 900000}, async t => {
       await page.locator("#editor").waitFor({state: "visible"});
       await fillPasture(page);
       const moved = await uiPost(page, "/api/decision", () => page.locator("#confirm").click());
-      const player = owner(moved.view);
-      assert.equal(moved.view.decision, null);
+      let settled = moved.view;
+      if (settled.harvest) settled = await finishHarvestApi(api, settled);
+      const player = owner(settled);
+      assert.equal(settled.decision, null);
       assert.ok(player.pastures.length >= 1);
-      assert.ok(moved.view.public.used.includes("fencing"));
-      assert.equal(moved.view.public.used.includes("grain_utilization"), false);
+      assert.ok(settled.public.used.includes("fencing"));
+      assert.equal(settled.public.used.includes("grain_utilization"), false);
       assert.deepEqual(errors, []);
     } finally {
       await page.close();
