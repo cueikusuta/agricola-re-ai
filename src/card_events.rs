@@ -72,11 +72,11 @@ pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
-    dispatch_after_harvest_bake, dispatch_after_harvest_bake_with_accumulations,
-    dispatch_after_harvest_complete, dispatch_after_harvest_complete_with_accumulations,
-    dispatch_after_sow, dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload,
-    dispatch_after_worker, dispatch_after_worker_with_accumulations,
-    dispatch_after_worker_with_board_context,
+    dispatch_after_clay_construction_with_accumulations_and_storage, dispatch_after_harvest_bake,
+    dispatch_after_harvest_bake_with_accumulations, dispatch_after_harvest_complete,
+    dispatch_after_harvest_complete_with_accumulations, dispatch_after_sow,
+    dispatch_after_sow_with_accumulations, dispatch_after_sow_with_payload, dispatch_after_worker,
+    dispatch_after_worker_with_accumulations, dispatch_after_worker_with_board_context,
     dispatch_after_worker_with_board_context_and_accumulations,
     dispatch_after_worker_with_previous, dispatch_before_bake_bread, dispatch_before_work_step,
     dispatch_harvest_field, dispatch_harvest_field_with_accumulations, dispatch_play,
@@ -88,10 +88,10 @@ pub use dispatch::{
 };
 pub(crate) use dispatch::{
     cord_maker_offer, dispatch_e148_reserved_stable_trigger, dispatch_other_player_renovation,
-    dispatch_other_player_room_build_gains, dispatch_room_build_rewards,
-    dispatch_room_construction_reactions, dispatch_stable_build_rewards,
-    trigger_claypit_owner_for_new_improvements, trigger_claypit_owner_improvement,
-    wares_salesman_work_offer,
+    dispatch_other_player_renovation_claim_pair, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
+    trigger_claypit_owner_improvement, wares_salesman_work_offer,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -354,6 +354,13 @@ pub struct DispatchContext<'a> {
     // 0 means the dispatch path does not know the ordinal, and ordinal
     // effects grant nothing rather than guessing.
     pub worker_ordinal: u8,
+    // On-card token registry (`PublicState::card_stacks`). Provided by the
+    // after-worker dispatcher so card effects that take a token from their
+    // own stack/multiset (B137 卸売業者) can read and consume it. `None` on
+    // every other dispatch path; a handler that needs the registry fails
+    // closed (takes nothing) instead of guessing. Runtime-only borrow: the
+    // struct is never serialized, so saves and observations are untouched.
+    pub card_stacks: Option<&'a mut crate::card_stack::CardStackRegistry>,
 }
 
 // Result of resolving a single effect.
@@ -946,6 +953,7 @@ fn resolve_phase_scan(
                 previous_accumulations: ctx.previous_accumulations,
                 previous_animal_accumulations: ctx.previous_animal_accumulations,
                 worker_ordinal: ctx.worker_ordinal,
+                card_stacks: None,
             };
             for &idx in &chosen_order {
                 if let Some((_, child)) = execute_ordered_effects_with_card_play(

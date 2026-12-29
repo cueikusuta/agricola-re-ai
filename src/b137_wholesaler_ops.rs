@@ -6,7 +6,9 @@
 //! - After worker space:
 //!   - `Space::VegetableSeeds` -> take Vegetable (if still on card)
 //!   - `Space::PigMarket` -> take Wild Boar (if still on card)
-//!   - `Space::WesternQuarry` -> take Stone (if still on card)
+//!   - `Space::EasternQuarry` -> take Stone (if still on card)
+//!     (the round-space cards of round spaces 8-11 are stage 3-4, and the
+//!     Eastern Quarry is the stage-4 quarry)
 //!   - `Space::CattleMarket` -> take Cattle (if still on card)
 
 use crate::card_stack::{
@@ -31,7 +33,7 @@ pub fn b137_token_for_space(space: Space) -> Option<CardStackToken> {
     match space {
         Space::VegetableSeeds => Some(CardStackToken::Good(Good::Vegetable)),
         Space::PigMarket => Some(CardStackToken::Animal(Animal::Boar)),
-        Space::WesternQuarry => Some(CardStackToken::Good(Good::Stone)),
+        Space::EasternQuarry => Some(CardStackToken::Good(Good::Stone)),
         Space::CattleMarket => Some(CardStackToken::Animal(Animal::Cattle)),
         _ => None,
     }

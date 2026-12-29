@@ -1429,7 +1429,7 @@ fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<Pend
     .flatten()
 }
 
-// A CPU C147 answer is exactly the native mandatory market-placement default.
+// A CPU C147 / B137 answer is exactly the native mandatory market-placement default.
 fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
     if pending.player == 0 {
         return None;
@@ -1458,11 +1458,15 @@ fn cpu_c147_work_default(game: &Game, pending: &PendingDecision) -> Option<Pendi
         return None;
     };
     let owner = game.public.players.get(pending.player)?;
-    if source_card != "C147"
-        || *animal != Animal::Cattle
-        || completion.action.space != Space::CattleMarket
-        || !owner.played_cards.iter().any(|id| id == source_card)
-    {
+    let market_matches = match source_card.as_str() {
+        "C147" => *animal == Animal::Cattle && completion.action.space == Space::CattleMarket,
+        "B137" => {
+            (*animal == Animal::Boar && completion.action.space == Space::PigMarket)
+                || (*animal == Animal::Cattle && completion.action.space == Space::CattleMarket)
+        }
+        _ => false,
+    };
+    if !market_matches || !owner.played_cards.iter().any(|id| id == source_card) {
         return None;
     }
     let answer = pending.headless_default_resolution()?;
@@ -3464,7 +3468,9 @@ fn c147_animal_options(
     else {
         return None;
     };
-    if pending.player != 0 || source_card != "C147" {
+    // C147 牛追い and B137 卸売業者 both hand the owner a single animal through
+    // the ordinary placement decision, so they share this option builder.
+    if pending.player != 0 || !matches!(source_card.as_str(), "C147" | "B137") {
         return None;
     }
     let p = &game.public.players[0];
@@ -3819,11 +3825,16 @@ impl Session {
                 }
             }
             if worker != 0
-                && action.space == Space::CattleMarket
-                && self.game.public.players[worker]
-                    .played_cards
-                    .iter()
-                    .any(|id| id == "C147")
+                && ((action.space == Space::CattleMarket
+                    && self.game.public.players[worker]
+                        .played_cards
+                        .iter()
+                        .any(|id| id == "C147" || id == "B137"))
+                    || (action.space == Space::PigMarket
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "B137")))
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)
@@ -4571,6 +4582,8 @@ impl Session {
                            "cards":triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>()})
                 }
                 PendingKind::RenovationExchange { source_card, give, give_amount, receive, receive_amount, bonus_points } if pending.player == 0 && matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) => json!({"type":"a037_renovation_exchange","player":0,"decision_id":pending.id,"source_card":source_card,"give":give,"give_amount":give_amount,"receive":receive,"receive_amount":receive_amount,"bonus_points":bonus_points}),
+                PendingKind::PlaceResourcePairsOnCard { source_card, candidate_pairs, count } if pending.player == 0 => json!({"type":"c146_place_pairs","player":0,"decision_id":pending.id,"source_card":source_card,"candidate_pairs":candidate_pairs,"count":count}),
+                PendingKind::ClaimPlacedResourcePair { source_card, available_pairs } if pending.player == 0 => json!({"type":"c146_claim_pair","player":0,"decision_id":pending.id,"source_card":source_card,"available_pairs":available_pairs}),
                 PendingKind::AfterRenovationBuildStable { source_card, cells, .. }
                     if matches!(&pending.continuation, crate::pending::Continuation::FreeRenovation { .. }) =>
                 {
@@ -7194,6 +7207,77 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        // C146 工房の助手 (Workshop Assistant): the owner places building-resource
+        // pairs in front of their improvements and later retrieves one pair
+        // when another player renovates. Both offers are answered here; the
+        // views are `c146_place_pairs` / `c146_claim_pair`.
+        if matches!(
+            self.game.pending().map(|p| &p.kind),
+            Some(
+                PendingKind::PlaceResourcePairsOnCard { .. }
+                    | PendingKind::ClaimPlacedResourcePair { .. }
+            )
+        ) {
+            let pending = self
+                .game
+                .pending()
+                .filter(|p| p.player == 0 && input["decision_id"].as_u64() == Some(p.id))
+                .ok_or("現在の工房の助手の選択ではありません。")?;
+            let resolution = match &pending.kind {
+                PendingKind::PlaceResourcePairsOnCard {
+                    candidate_pairs,
+                    count,
+                    ..
+                } => {
+                    let indexes: Vec<usize> = input
+                        .get("pair_indexes")
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .map_err(|e| e.to_string())?
+                        .unwrap_or_default();
+                    if indexes.len() != *count {
+                        return Err(format!("置く資源ペアを{count}組選んでください。"));
+                    }
+                    let mut pairs = Vec::with_capacity(indexes.len());
+                    for index in indexes {
+                        let pair = candidate_pairs
+                            .get(index)
+                            .copied()
+                            .ok_or("提示された資源ペアではありません。")?;
+                        if pairs.contains(&pair) {
+                            return Err("同じ資源ペアは1組だけ置けます。".into());
+                        }
+                        pairs.push(pair);
+                    }
+                    PendingResolution::PlaceResourcePairsOnCard { pairs }
+                }
+                PendingKind::ClaimPlacedResourcePair {
+                    available_pairs, ..
+                } => {
+                    let pair = match input.get("pair_index").and_then(Value::as_u64) {
+                        Some(index) => {
+                            let index =
+                                usize::try_from(index).map_err(|_| "この資源ペアは選べません。")?;
+                            Some(
+                                available_pairs
+                                    .get(index)
+                                    .copied()
+                                    .ok_or("提示された資源ペアではありません。")?,
+                            )
+                        }
+                        None => None,
+                    };
+                    PendingResolution::ClaimPlacedResourcePair { pair }
+                }
+                _ => return Err("現在の工房の助手の選択ではありません。".into()),
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(resolution)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("c147_animal_option") {
             if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
                 if game
@@ -8290,6 +8374,28 @@ impl Session {
                         .as_bool()
                         .ok_or("confirmed is required")?,
                 }
+            }
+            PendingKind::PlaceResourcePairsOnCard { .. } => {
+                check_construction_id(input, pending.id)?;
+                let pairs = serde_json::from_value(
+                    input
+                        .get("pairs")
+                        .cloned()
+                        .ok_or("C146 pairs is required")?,
+                )
+                .map_err(|_| "C146 pairs is invalid")?;
+                PendingResolution::PlaceResourcePairsOnCard { pairs }
+            }
+            PendingKind::ClaimPlacedResourcePair { .. } => {
+                check_construction_id(input, pending.id)?;
+                let pair = match input.get("pair") {
+                    None | Some(Value::Null) => None,
+                    Some(value) => Some(
+                        serde_json::from_value(value.clone())
+                            .map_err(|_| "C146 pair is invalid")?,
+                    ),
+                };
+                PendingResolution::ClaimPlacedResourcePair { pair }
             }
             PendingKind::AfterRenovationBuildStable { .. }
                 if matches!(
