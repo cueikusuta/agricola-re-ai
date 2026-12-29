@@ -1745,6 +1745,18 @@ impl Game {
             &item.cost(),
         )?;
         crate::engine::schedule_after_major_improvement(player, &self.card_set.definitions, round);
+        crate::card_events::trigger_wares_salesman_for_building_resources(
+            &mut self.public.players,
+            &self.card_set,
+            crate::card_events::building_resources_converted_to_food_by_improvement(item),
+            None,
+        );
+        crate::card_events::trigger_claypit_owner_improvement(
+            pending.player,
+            &mut self.public.players,
+            &item.cost(),
+        )?;
+        crate::card_events::trigger_charcoal_burner_for_major(&mut self.public.players, item)?;
         Ok(())
     }
 

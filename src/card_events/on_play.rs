@@ -51,6 +51,7 @@ pub(super) fn handle_on_play_build_major_improvement(
     card_id: &str,
     options: &[crate::model::Improvement],
     cost: &[(Good, u32)],
+    played_on_space: Option<crate::model::Space>,
 ) -> Result<EffectResult, String> {
     let payable: Vec<_> = options
         .iter()
@@ -66,7 +67,11 @@ pub(super) fn handle_on_play_build_major_improvement(
     // dispatch pauses with the payable oven choices (or a decline). Pin the
     // offered market entries and fixed cost in the payload so a stale answer
     // can never build a different improvement.
-    if card_id == "A027" && ctx.pause_permitted && !payable.is_empty() {
+    if card_id == "A027"
+        && ctx.pause_permitted
+        && played_on_space.is_some()
+        && !payable.is_empty()
+    {
         let mut cost_map = serde_json::Map::new();
         for (good, amount) in cost {
             let name = serde_json::to_value(good)

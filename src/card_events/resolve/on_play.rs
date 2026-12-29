@@ -37,7 +37,13 @@ pub(super) fn resolve_on_play(
         // A027 窯置き場: the granted fixed-cost build from the improvement
         // market; no market entry / unpayable cost is a clean no-op.
         CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
-            handle_on_play_build_major_improvement(ctx, card_id, options, cost)?
+            handle_on_play_build_major_improvement(
+                ctx,
+                card_id,
+                options,
+                cost,
+                trigger_data.space,
+            )?
         }
         CardEffect::OnPlayGainChoice { options } => {
             if ctx.pause_permitted && options.len() > 1 {

@@ -67,7 +67,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
     return !v.decision && !v.harvest && p.active_player === 0 &&
       p.round >= 5 && HARVEST_ROUNDS.includes(p.round) &&
       total(p.workers_placed) === 0 &&
-      v.legal.includes("family_growth_with_room") &&
+      v.legal.includes("meeting_place") &&
       v.legal.includes("lessons") &&
       v.legal.includes("fishing") &&
       (v.hand ?? []).includes("B022") && (v.hand ?? []).includes("E125");
@@ -80,20 +80,20 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
       continue;
     }
     if (view.public.finished) throw new Error("game finished before the boost round");
-    const action = idleAction(view, ["fishing", "lessons", "family_growth_with_room"]);
+    const action = idleAction(view, ["fishing", "lessons", "meeting_place"]);
     assert.ok(action, `no idle action at round ${view.public.round}`);
     view = await api("/api/play", {space: action[0], detail: action[1] ?? "None"});
   }
   assert.ok(readyForBoost(view),
-    "reach a harvest round start with an empty room and Fishing available");
+    "reach a harvest round start with Meeting Place, Lessons and Fishing available");
   const boostRound = view.public.round;
   const quotaBefore = [...view.public.work_quota];
   view = await api("/api/play", {
-    space: "family_growth_with_room",
-    detail: {GrowWithMinor: {card_id: "B022"}},
+    space: "meeting_place",
+    detail: {PlayMinor: {card_id: "B022"}},
   });
   assert.ok(view.public.players[0].played_cards.includes("B022"));
-  assert.equal(view.public.players[0].family, 3);
+  assert.equal(view.public.players[0].family, 2, "B022 adds a temporary person without family growth");
   assert.equal(view.public.work_quota[0], quotaBefore[0] + 1,
     "B022 grants the human one same-round placement");
   assert.equal(view.public.work_quota[1], quotaBefore[1],
@@ -115,6 +115,8 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.equal(view.public.round, boostRound, "both extra-worker plays stay in the same round");
   assert.ok(view.public.work_quota[0] > view.public.work_quota[1],
     "the human has more placements than the opponent for the final harvest action");
+  assert.equal(view.public.players[0].family, 2,
+    "D092 can still grow the family without exceeding the five-person supply");
   assert.equal(view.public.players[0].farm.filter(c => c.tile === "Room" || (c.tile && c.tile.Room)).length, 4);
   assert.ok(view.public.players[0].family < 4, "one empty room remains for the D092 growth on Fishing");
 
