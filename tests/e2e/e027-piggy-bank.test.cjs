@@ -10,7 +10,6 @@ const {openBrowser, client, definitionMap, makeSet, findSeed} = require("./optio
 // accept/decline choice.
 test("E027: piggy bank placement offers the optional food-on-card choice", {
   timeout: 120000,
-  todo: "E027 の AfterHarvestPlaceOnCard は optional=true を無視してカード上に食料1を自動追加し、『このカードの上に食料1を置くことができる』の任意選択を Web に出さない",
 }, async t => {
   const {page, errors} = await openBrowser(t);
   const {api, uiPost, openSpace, reload} = client(page);

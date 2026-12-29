@@ -5541,6 +5541,24 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.card_id == "E027"
+                && payload.offer.stage
+                    == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "e027_after_harvest_food_deposit".to_string(),
+                        ),
+                    ) =>
+            {
+                if !sites.is_empty() {
+                    return Err("E027 food deposit takes no farm sites".into());
+                }
+                self.apply_e027_after_harvest_food_deposit_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
