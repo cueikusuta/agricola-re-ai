@@ -114,6 +114,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "出した直後の大進歩購入。建設資材4種類の各1個までを食料1で代用できる。買える進歩がなければ職業だけを出せる。Lookout印刷面の購入範囲と人数を確認。通常デッキに追加せず、実験プール2〜4人のみ。"
   }
 }

@@ -279,7 +279,7 @@ mod tests {
 
         let d124_line = LEDGER.lines().find(|line| line.starts_with("D124,"));
         let ledger_line = d124_line.expect("D124 row present in base ledger CSV");
-        assert!(ledger_line.ends_with(&format!(",{EXPECTED_LEDGER_TEXT}")));
+        assert!(ledger_line.contains(&format!(",{EXPECTED_LEDGER_TEXT},")));
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("valid D124 spec");
         assert_eq!(spec["card_id"], CARD);
