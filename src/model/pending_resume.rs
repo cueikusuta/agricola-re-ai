@@ -1211,7 +1211,10 @@ impl Game {
         payload: &serde_json::Value,
     ) -> Result<(), String> {
         use crate::model::Good;
-        let give_value = payload.get("give").cloned().unwrap_or(serde_json::Value::Null);
+        let give_value = payload
+            .get("give")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
         if give_value.is_null() {
             return Ok(());
         }

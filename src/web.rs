@@ -36,7 +36,9 @@ mod decisions;
 mod draft_save;
 mod mushroom;
 mod paid_plow;
-use decisions::{c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_offer};
+use decisions::{
+    c060_answer, c060_before_bake_offer, c138_answer, c138_offer, e082_answer, e082_offer,
+};
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};

@@ -1291,9 +1291,7 @@ impl Game {
                     .special_ops
                     .post_space_building_exchanges
                     .iter()
-                    .find(|rule| {
-                        rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer
-                    })
+                    .find(|rule| rule.card_id == "E082" && rule.trigger_space == Space::DayLaborer)
                     .cloned()
             });
             if let Some(rule) = rule {
