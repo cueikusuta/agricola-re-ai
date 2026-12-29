@@ -32,6 +32,7 @@ pub fn card_definition() -> CardDefinition {
                 AnytimeWindowKind::OwnTurnAfterWork,
                 AnytimeWindowKind::HarvestFeeding,
                 AnytimeWindowKind::HarvestBeforeBreeding,
+                AnytimeWindowKind::OtherPlayerTurn,
             ],
             frequency: AnytimeFrequency::Unlimited,
             commit_boundary: CommitBoundary::HardCommitImmediate,
@@ -64,6 +65,16 @@ mod tests {
             AnytimeWindowKind::OwnTurnAfterWork,
             AnytimeWindowKind::HarvestFeeding,
             AnytimeWindowKind::HarvestBeforeBreeding,
+        ]
+    }
+
+    fn all_windows() -> [AnytimeWindowKind; 5] {
+        [
+            AnytimeWindowKind::OwnTurnBeforeWork,
+            AnytimeWindowKind::OwnTurnAfterWork,
+            AnytimeWindowKind::HarvestFeeding,
+            AnytimeWindowKind::HarvestBeforeBreeding,
+            AnytimeWindowKind::OtherPlayerTurn,
         ]
     }
 
@@ -176,6 +187,7 @@ mod tests {
         assert!(accepts(ActionWindow::OwnTurnAfterWork));
         assert!(accepts(ActionWindow::HarvestFeeding { player: 0 }));
         assert!(accepts(ActionWindow::HarvestBeforeBreeding { player: 0 }));
+        assert!(accepts(ActionWindow::OtherPlayerTurn { player: 0 }));
         assert!(!accepts(ActionWindow::RoundStartAfterSetup));
         assert!(!accepts(ActionWindow::Closed));
     }
@@ -212,14 +224,33 @@ mod tests {
     }
 
     #[test]
-    fn c069_is_rejected_on_another_players_turn() {
+    fn c069_is_accepted_on_another_players_turn() {
         let mut game = game_with_c069();
         game.public.active_player = 1;
+        assert!(game.legal_anytime_actions(0).contains(&replace_action(2)));
+        game.apply_free(0, replace_action(2))
+            .expect("C069 replacement should succeed on another player's turn");
+        assert_replaced(&game);
+    }
+
+    #[test]
+    fn c069_is_rejected_while_a_non_harvest_decision_is_pending() {
+        let mut game = game_with_c069();
+        game.pending = Some(PendingDecision::new(
+            1,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+            game.state_hash(),
+            serde_json::Value::Null,
+        ));
         assert_rejected(&mut game);
     }
 
     #[test]
-    fn c069_is_rejected_while_a_decision_is_pending() {
+    fn c069_is_accepted_while_the_feeding_plan_is_pending() {
         let mut game = game_with_c069();
         game.pending = Some(PendingDecision::new(
             1,
@@ -228,7 +259,10 @@ mod tests {
             game.state_hash(),
             serde_json::Value::Null,
         ));
-        assert_rejected(&mut game);
+        assert!(game.legal_anytime_actions(0).contains(&replace_action(2)));
+        game.apply_free(0, replace_action(2))
+            .expect("C069 replacement should succeed during the feeding phase");
+        assert_replaced(&game);
     }
 
     /// Contract C069-normal in every one of the owner's own four windows and
@@ -334,7 +368,7 @@ mod tests {
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         match &definition.effects[0] {
             CardEffect::Anytime(spec) => {
-                assert_eq!(spec.allowed_windows, own_turn_windows().to_vec());
+                assert_eq!(spec.allowed_windows, all_windows().to_vec());
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
                 assert_eq!(spec.commit_boundary, CommitBoundary::HardCommitImmediate);
                 assert!(!spec.triggers_downstream);

@@ -58,6 +58,9 @@ pub fn card_definition() -> CardDefinition {
                 allowed_windows: vec![
                     AnytimeWindowKind::OwnTurnBeforeWork,
                     AnytimeWindowKind::OwnTurnAfterWork,
+                    AnytimeWindowKind::HarvestFeeding,
+                    AnytimeWindowKind::HarvestBeforeBreeding,
+                    AnytimeWindowKind::OtherPlayerTurn,
                 ],
                 frequency: AnytimeFrequency::Unlimited,
                 commit_boundary: CommitBoundary::HardCommitImmediate,
@@ -117,6 +120,9 @@ mod tests {
                     vec![
                         AnytimeWindowKind::OwnTurnBeforeWork,
                         AnytimeWindowKind::OwnTurnAfterWork,
+                        AnytimeWindowKind::HarvestFeeding,
+                        AnytimeWindowKind::HarvestBeforeBreeding,
+                        AnytimeWindowKind::OtherPlayerTurn,
                     ]
                 );
                 assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
@@ -382,21 +388,21 @@ mod tests {
         assert!(game.apply_free(0, b069_move()).is_err());
     }
 
-    /// The anytime window stays closed on another player's turn (the printed
-    /// timing across other turns is deferred to the V10 boundary wiring,
-    /// Issue #2636, exactly as for D046/B032).
+    /// The printed "anytime" timing also opens on another player's turn.
     #[test]
-    fn b069_is_rejected_outside_the_owners_turn() {
+    fn b069_is_accepted_on_another_players_turn() {
         let mut game = game_with_b069();
         advance_to_round(&mut game, 5);
         stock_owner(&mut game, 3, 2);
         game.public.active_player = 1;
-        assert!(!game.legal_anytime_actions(0).contains(&b069_move()));
-        assert!(game.apply_free(0, b069_move()).is_err());
+        assert!(game.legal_anytime_actions(0).contains(&b069_move()));
+        game.apply_free(0, b069_move())
+            .expect("B069 is printed at any time, including another player's turn");
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.clay, 3);
-        assert_eq!(owner.supply.food, 2);
-        assert_eq!(b069_vegetables(&game, 0, 6), 0);
+        assert_eq!(owner.supply.clay, 0);
+        assert_eq!(owner.supply.food, 0);
+        assert_eq!(b069_vegetables(&game, 0, 6), 1);
+        assert_eq!(b069_vegetables(&game, 0, 7), 1);
     }
 
     /// Contract B069-round-13-cap: activating in round 13 places 1 vegetable

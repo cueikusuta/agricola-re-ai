@@ -46,6 +46,9 @@ impl Game {
             if self.is_in_feeding_phase() {
                 return ActionWindow::FeedingPhase { player };
             }
+            if self.is_in_breeding_phase() {
+                return ActionWindow::HarvestBeforeBreeding { player };
+            }
             if self.is_at_round_boundary() {
                 return ActionWindow::RoundBoundary { player };
             }
@@ -58,17 +61,17 @@ impl Game {
         }
     }
 
-    /// V10 timing window for one card's anytime effect. C094's confirmed
-    /// ruling allows its owner to act while another player is taking their
-    /// turn (outside an action-resolution pending decision); every other
-    /// special declaration stays on the ordinary owner-turn windows.
-    pub(crate) fn anytime_window_for(&self, player: usize, card_id: &str) -> ActionWindow {
+    /// V10 timing window for one card's anytime effect. Outside any pending
+    /// decision, a non-active player gets the `OtherPlayerTurn` window; the
+    /// card's own `allowed_windows` still decides whether a printed "anytime"
+    /// effect may use it (C094's confirmed ruling and the printed anytime
+    /// cards), while own-turn-only effects stay closed.
+    pub(crate) fn anytime_window_for(&self, player: usize, _card_id: &str) -> ActionWindow {
         let window = self.current_action_window(player);
         if window != ActionWindow::Closed {
             return window;
         }
-        if card_id == "C094"
-            && !self.public.finished
+        if !self.public.finished
             && self.pending.is_none()
             && player < self.public.players.len()
             && self.public.active_player != player
@@ -90,6 +93,20 @@ impl Game {
             self.pending,
             Some(PendingDecision {
                 kind: PendingKind::HarvestFeedingPlans,
+                ..
+            })
+        )
+    }
+
+    /// Check if the game is in the harvest breeding phase.
+    ///
+    /// Signaled by the [`PendingKind::HarvestBreedingPlans`] decision, so the
+    /// `HarvestBeforeBreeding` window is reported only for that pending kind.
+    fn is_in_breeding_phase(&self) -> bool {
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                kind: PendingKind::HarvestBreedingPlans,
                 ..
             })
         )
@@ -139,12 +156,21 @@ impl Game {
     /// `player` in the current window. Depends strictly on `self.public` and
     /// `self.card_set` (never on hidden hands or undealt decks).
     pub fn legal_anytime_actions(&self, player: usize) -> Vec<FreeAction> {
-        // `apply_free` refuses every free action while a decision is pending,
-        // so the probe must stay empty there too: the `FeedingPhase` and
-        // `RoundBoundary` windows only report the phase and authorize no
-        // card anytime action (probe/executor agreement, #2636).
-        if self.pending.is_some() {
-            return Vec::new();
+        // While a decision is pending only the phase windows that can match a
+        // card's `allowed_windows` stay open (`FeedingPhase` / `RoundBoundary`
+        // / `HarvestBeforeBreeding`); every other pending keeps the probe empty
+        // (probe/executor agreement).
+        let pending_open = self.pending.is_some();
+        if pending_open {
+            let window = self.current_action_window(player);
+            if !matches!(
+                window,
+                ActionWindow::FeedingPhase { .. }
+                    | ActionWindow::RoundBoundary { .. }
+                    | ActionWindow::HarvestBeforeBreeding { .. }
+            ) {
+                return Vec::new();
+            }
         }
         if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Vec::new();
@@ -153,35 +179,35 @@ impl Game {
             return Vec::new();
         };
         let mut out = Vec::new();
-        if self.can_declare_lasso(player) {
+        if !pending_open && self.can_declare_lasso(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "B024".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d024(player) {
+        if !pending_open && self.can_declare_d024(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D024".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d053(player) {
+        if !pending_open && self.can_declare_d053(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D053".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_e062(player) {
+        if !pending_open && self.can_declare_e062(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "E062".into(),
                 effect_index: 0,
                 payload: AnytimePayload::Simple,
             });
         }
-        if self.can_declare_d159(player) {
+        if !pending_open && self.can_declare_d159(player) {
             out.push(FreeAction::CardAnytime {
                 card_id: "D159".into(),
                 effect_index: 1,
@@ -944,7 +970,17 @@ impl Game {
             return Err("not an active game/player".into());
         }
         if self.pending.is_some() {
-            return Err("pending decision must be resolved before new action".into());
+            let window = self.current_action_window(player);
+            let phase_window = matches!(
+                window,
+                ActionWindow::FeedingPhase { .. }
+                    | ActionWindow::RoundBoundary { .. }
+                    | ActionWindow::HarvestBeforeBreeding { .. }
+            );
+            let card_anytime = matches!(free, FreeAction::CardAnytime { .. });
+            if !phase_window || !card_anytime {
+                return Err("pending decision must be resolved before new action".into());
+            }
         }
         if self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN {
             return Err("maximum free actions per turn exceeded".into());
