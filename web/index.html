@@ -1765,7 +1765,22 @@ if(decision.type==="b097_play"){
   submit.onclick=()=>{const selected=decision.choices[Number(occupation.value)];
    if(selected)request("/api/decision",{decision_id:decision.decision_id,occupation:selected.occupation,minor:minor.value||null});};
   $("actions").append(occupation,minor,submit);
- }else if(decision.type==="a003_granted_purchase"){
+ }else if(decision.type==="after_worker_optional"){
+  const cost=(goods[decision.cost_good]||decision.cost_good)+decision.cost_amount;
+  const effect=decision.action==="spend_plow_field"
+   ? `畑${decision.plow}枚を耕す`
+   : `次の${decision.rounds}ラウンドのラウンドスペースに食料1を置く`;
+  $("notice").textContent=cardLabel(decision.source_card)+"："+cost+"を払って"+effect+"ことができます。適用するか、辞退してください。";
+  for(const [id,label,confirmed] of [
+   ["afterWorkerOptionalAccept","支払って適用する",true],
+   ["afterWorkerOptionalDecline","辞退する",false],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ 
+}else if(decision.type==="a003_granted_purchase"){
   $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
   decision.options.forEach((option,index)=>{
    const cost=Object.entries(option.cost).map(([good,n])=>(goods[good]??good)+n).join("＋");

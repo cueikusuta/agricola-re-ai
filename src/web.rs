@@ -790,6 +790,8 @@ impl HarvestWork {
                             || cpu_a048_exchange_default(p).is_some()
                             || c042_extra_accumulation_offer(&projected, p.id).is_some()
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
+                            || after_worker_optional_offer(p, p.id).is_some()
+                            || p.is_c003_offer()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
                             || a167_d074_order(p)
@@ -1488,6 +1490,12 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| place_on_other_and_extra_worker_offer(game, p.id).is_some())
     {
         return game.preview_resume_after_worker_optional(choice, space);
+    }
+    if game
+        .pending()
+        .is_some_and(|p| after_worker_optional_offer(p, p.id).is_some() || p.is_c003_offer())
+    {
+        return game.preview_resume_card_before_harvest(choice, space);
     }
     if space == Space::FarmExpansion && game.pending().is_some_and(a167_d074_order) {
         return game.preview_resume_card_before_harvest(choice, space);
@@ -2857,6 +2865,58 @@ fn place_on_other_and_extra_worker_offer(game: &Game, id: u64) -> Option<Value> 
     }))
 }
 
+fn after_worker_optional_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
+    if payload.get("type").and_then(Value::as_str) != Some("after_worker_optional") {
+        return None;
+    }
+    let action = payload.get("action").and_then(Value::as_str)?;
+    if !matches!(
+        (source_card.as_str(), action),
+        ("B017", "spend_plow_field") | ("B060", "pay_to_schedule_food")
+    ) {
+        return None;
+    }
+    Some(json!({
+        "type": "after_worker_optional",
+        "decision_id": id,
+        "source_card": source_card,
+        "action": action,
+        "space": payload.get("space"),
+        "cost_good": payload.get("cost_good"),
+        "cost_amount": payload.get("cost_amount"),
+        "plow": payload.get("plow"),
+        "rounds": payload.get("rounds"),
+    }))
+}
+
+fn after_worker_optional_answer(
+    input: &Value,
+    pending: &PendingDecision,
+    id: u64,
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if after_worker_optional_offer(pending, id).is_none() {
+        return Err("現在の任意効果の選択ではありません。".into());
+    }
+    let confirmed = input
+        .get("confirmed")
+        .and_then(Value::as_bool)
+        .ok_or("この効果を適用するか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({"confirmed": confirmed}),
+    })
+}
+
 fn d151_extra_placement_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
     let PendingKind::Custom {
@@ -3012,6 +3072,17 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     }
     if let Some(offer) = d151_extra_placement_offer(game, id) {
         return Some(offer);
+    }
+    if let Some(offer) = after_worker_optional_offer(decision, id) {
+        return Some(offer);
+    }
+    if decision.is_c003_offer() {
+        return Some(json!({
+            "type": "c003_extra_placement",
+            "decision_id": id,
+            "source_card": "C003",
+            "player": 0,
+        }));
     }
     if let Some(offer) = place_on_other_and_extra_worker_offer(game, id) {
         return Some(offer);
@@ -3301,6 +3372,10 @@ impl Session {
                 PendingResolution::Custom {
                     payload: json!({"confirmed": confirmed}),
                 }
+            }
+            Some("after_worker_optional") => {
+                let pending = game.pending().ok_or("任意効果の選択がありません。")?;
+                after_worker_optional_answer(input, pending, *id)?
             }
             Some("e097_beneficiary_play") => e097_web_answer(input, &offer)?,
             Some("after_worker_occupation") => after_worker_occupation_answer(
@@ -3604,6 +3679,12 @@ impl Session {
                 }
             }
             Some("c003_extra_placement") => {
+                let pending = game.pending().ok_or("C003 の追加配置がありません。")?;
+                if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                    return Err(
+                        "現在の追加配置選択ではありません。画面を再表示してください。".into(),
+                    );
+                }
                 let confirmed = input
                     .get("confirmed")
                     .and_then(Value::as_bool)
@@ -5848,6 +5929,9 @@ impl Session {
                 PendingKind::Custom { .. } if d093_offer(pending, pending.id).is_some() => {
                     d093_offer(pending, pending.id).unwrap_or(Value::Null)
                 }
+                PendingKind::Custom { .. } if after_worker_optional_offer(pending, pending.id).is_some() => {
+                    after_worker_optional_offer(pending, pending.id).unwrap_or(Value::Null)
+                }
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -7843,6 +7927,26 @@ impl Session {
                 answers: Vec::new(),
                 offer_id: None,
             });
+            return Ok(());
+        }
+        if projection
+            .pending()
+            .is_some_and(|p| after_worker_optional_offer(p, p.id).is_some() || p.is_c003_offer())
+        {
+            if self.game.will_harvest_after_work() {
+                let mut staged = self.game.clone();
+                let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                    return Err("任意効果の選択を再現できません。".into());
+                };
+                self.pending = Some(PendingHarvest::PostWorkSequence {
+                    game: Box::new(staged),
+                    action,
+                    answers: Vec::new(),
+                    offer_id: None,
+                });
+            } else {
+                self.game.apply_with_decisions(action)?;
+            }
             return Ok(());
         }
         if projection
@@ -9926,6 +10030,25 @@ impl Session {
                 if payload["type"] == "before_worker_gain_or_exchange" =>
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
+            }
+            PendingKind::Custom { .. }
+                if after_worker_optional_offer(pending, pending.id).is_some() =>
+            {
+                after_worker_optional_answer(input, pending, pending.id)?
+            }
+            PendingKind::Custom { .. } if pending.is_c003_offer() => {
+                if input.get("decision_id").and_then(Value::as_u64) != Some(pending.id) {
+                    return Err(
+                        "現在の追加配置選択ではありません。画面を再表示してください。".into(),
+                    );
+                }
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("馬車旅行の追加配置を受諾するか辞退します。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
             }
             PendingKind::SpendResource { .. } => {
                 let option_index: Option<usize> = match input.get("option_index") {
