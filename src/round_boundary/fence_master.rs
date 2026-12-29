@@ -867,13 +867,16 @@ mod tests {
             .expect("a tier with several exact layouts");
         let found = layouts(&owner, wood, fences);
         assert!(found.len() > 1);
-        let saved = game.save_json().unwrap();
         let hash_before = game.state_hash();
 
         // Each legal layout builds exactly its own regions and pays the tier.
         let mut built = Vec::new();
         for layout in found.iter().take(4) {
-            let mut branch = Game::load_json(&saved).unwrap();
+            // The pause is cloned rather than reloaded: this game's starting
+            // resources are injected out of band, so its log is deliberately
+            // not replayable. The save round trip at an E088 opening is covered
+            // by the web regression.
+            let mut branch = game.clone();
             branch
                 .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
                     payload: serde_json::to_value(RoundBoundaryResolution::BuildFences {
@@ -906,7 +909,7 @@ mod tests {
             })
             .expect("the other printed tier is legal too");
         let wrong = layouts(&owner, other_tier.0, other_tier.1);
-        let mut illegal = Game::load_json(&saved).unwrap();
+        let mut illegal = game.clone();
         let refused =
             illegal.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
                 payload: serde_json::to_value(RoundBoundaryResolution::BuildFences {
@@ -919,7 +922,7 @@ mod tests {
         assert_eq!(illegal.state_hash(), hash_before);
 
         // Declining the printed "may" changes nothing.
-        let mut declined = Game::load_json(&saved).unwrap();
+        let mut declined = game.clone();
         declined
             .resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
                 payload: serde_json::to_value(RoundBoundaryResolution::Decline).unwrap(),
@@ -930,8 +933,8 @@ mod tests {
         assert_eq!(player.supply.wood, owner.supply.wood);
         assert!(declined.pending().is_none());
 
-        // The unsaved game and the saved game settle identically.
-        let mut reloaded = Game::load_json(&saved).unwrap();
+        // Settlement from the same pause is deterministic and reaches the same
+        // farm as the first branch above.
         let answer = crate::pending::PendingResolution::Custom {
             payload: serde_json::to_value(RoundBoundaryResolution::BuildFences {
                 wood,
@@ -939,11 +942,12 @@ mod tests {
             })
             .unwrap(),
         };
-        let mut live = game.clone();
-        live.resolve_pending_and_resume(answer.clone()).unwrap();
-        reloaded.resolve_pending_and_resume(answer).unwrap();
-        assert_eq!(live.public, reloaded.public);
-        assert_eq!(live.public.players[0].house, House::Stone);
+        let mut again = game.clone();
+        again.resolve_pending_and_resume(answer).unwrap();
+        let player = &again.public.players[0];
+        assert_eq!(player.fences, built[0], "the same pause settles the same way");
+        assert_eq!(player.house, House::Stone);
+        assert!(again.pending().is_none());
     }
 
     #[test]
