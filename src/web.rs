@@ -790,7 +790,10 @@ impl HarvestWork {
                             || a167_d074_order(p)
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
-                            || matches!(&p.kind, PendingKind::AfterCraftImprovementPlayOccupation { .. })
+                            || matches!(
+                                &p.kind,
+                                PendingKind::AfterCraftImprovementPlayOccupation { .. }
+                            )
                             || renovate_offer_view(&projected, p, p.id).is_some()
                             || p.is_c138_day_laborer_offer()
                             || p.is_d093_return_placed_person_home_offer()
@@ -1374,7 +1377,12 @@ fn preview_resume_post_work_sequence(
     {
         return game.preview_resume_c152_interrupt(choice, space);
     }
-    if game.pending().is_some_and(|p| matches!(&p.kind, PendingKind::AfterCraftImprovementPlayOccupation { .. })) {
+    if game.pending().is_some_and(|p| {
+        matches!(
+            &p.kind,
+            PendingKind::AfterCraftImprovementPlayOccupation { .. }
+        )
+    }) {
         return game.preview_resume_a131_after_craft(choice, space);
     }
     if game
@@ -1619,7 +1627,10 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
                 || cpu_c147_work_default(game, pending).as_ref() == Some(answer)
                 || cpu_c080_default(game, pending).as_ref() == Some(answer)
                 || (pending.player != 0
-                    && matches!(&pending.kind, PendingKind::AfterCraftImprovementPlayOccupation { .. })
+                    && matches!(
+                        &pending.kind,
+                        PendingKind::AfterCraftImprovementPlayOccupation { .. }
+                    )
                     && pending.headless_default_resolution().as_ref() == Some(answer))
                 || cpu_bake_sequence_default(pending).as_ref() == Some(answer)
                 || cpu_a048_exchange_default(pending).as_ref() == Some(answer)

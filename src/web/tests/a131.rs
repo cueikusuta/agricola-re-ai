@@ -164,37 +164,74 @@ fn a131_real_web_free_occupation_choice_and_decline() {
 fn a131_real_paid_joinery_last_r4_worker_keeps_choices_before_manual_harvest() {
     use crate::cards::{card_set_for_game, CardKind};
     let set = card_set_for_game(4, true);
-    let mut hands = vec![vec!["A131".to_owned(), "C138".to_owned(), "C152".to_owned()], vec![], vec![], vec![]];
+    let mut hands = vec![
+        vec!["A131".to_owned(), "C138".to_owned(), "C152".to_owned()],
+        vec![],
+        vec![],
+        vec![],
+    ];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let reserved = ["A131", "C138", "C152"];
-        let mut pool = set.definitions.iter().filter(|card| card.kind == kind && !reserved.contains(&card.id.as_str()));
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !reserved.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if seat == 0 && kind == CardKind::Occupation { 4 } else { 7 };
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                4
+            } else {
+                7
+            };
             hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config { players: 4, seed: 131, additional_action_space_enabled: false },
+        Config {
+            players: 4,
+            seed: 131,
+            additional_action_space_enabled: false,
+        },
         set,
         hands,
         1,
-    ).unwrap();
+    )
+    .unwrap();
     for round in 1..=4 {
         assert_eq!(game.public.round, round);
-        for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Fishing].into_iter().enumerate() {
+        for (seat, space) in [Space::ClayPit, Space::ReedBank, Space::Fishing]
+            .into_iter()
+            .enumerate()
+        {
             super::a129_use_space(&mut game, seat + 1, space, Detail::None);
         }
         let (space, detail) = match round {
-            1 => (Space::Lessons, Detail::PlayOccupation { card_id: "A131".into() }),
+            1 => (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A131".into(),
+                },
+            ),
             2 | 3 => (Space::ResourceMarket, Detail::None),
             _ => (Space::DayLaborer, Detail::None),
         };
         super::a129_use_space(&mut game, 0, space, detail);
-        for (seat, space) in [Space::Hollow, Space::GrainSeeds, Space::TravelingPlayers].into_iter().enumerate() {
+        for (seat, space) in [Space::Hollow, Space::GrainSeeds, Space::TravelingPlayers]
+            .into_iter()
+            .enumerate()
+        {
             super::a129_use_space(&mut game, seat + 1, space, Detail::None);
         }
         if round < 4 {
-            super::a129_use_space(&mut game, 0, if round == 1 { Space::Forest } else { Space::DayLaborer }, Detail::None);
+            super::a129_use_space(
+                &mut game,
+                0,
+                if round == 1 {
+                    Space::Forest
+                } else {
+                    Space::DayLaborer
+                },
+                Detail::None,
+            );
         }
     }
     assert!(game.will_harvest_after_work());
@@ -207,32 +244,53 @@ fn a131_real_paid_joinery_last_r4_worker_keeps_choices_before_manual_harvest() {
     assert_eq!(offer["type"], "a131_free_occupation");
     assert_eq!(offer["plays_remaining"], 2);
     let id = offer["decision_id"].as_u64().unwrap();
-    let selected = offer["options"].as_array().unwrap().iter().position(|o| o["card_id"] == "C138").unwrap();
+    let selected = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|o| o["card_id"] == "C138")
+        .unwrap();
     let initial_save = session.game.save_json().unwrap();
-    assert!(session.resolve_decision(&json!({"decision_id":id,"choice_index":999})).is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"choice_index":999}))
+        .is_err());
     assert_eq!(session.game.save_json().unwrap(), initial_save);
     assert_eq!(session.view()["decision"], offer);
     for accept in [false, true] {
         let mut branch = session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"choice_index":accept.then_some(selected)})).unwrap();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"choice_index":accept.then_some(selected)}))
+            .unwrap();
         if accept {
             let second = branch.view()["decision"].clone();
             assert_eq!(second["type"], "a131_free_occupation");
             assert_eq!(second["plays_remaining"], 1);
-            branch.resolve_decision(&json!({"decision_id":second["decision_id"],"choice_index":null})).unwrap();
+            branch
+                .resolve_decision(&json!({"decision_id":second["decision_id"],"choice_index":null}))
+                .unwrap();
         }
-        let Some(PendingHarvest::Feeding(work)) = &branch.pending else { panic!("manual feeding after A131"); };
+        let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+            panic!("manual feeding after A131");
+        };
         let preview = work.preview(&branch.game, None).unwrap();
         let owner = &preview.players[0];
         assert_eq!(owner.supply.food, before.food);
         assert_eq!(owner.supply.wood, before.wood - 2);
         assert_eq!(owner.supply.stone, before.stone - 2);
-        assert!(owner.improvements.contains(&crate::model::Improvement::Joinery));
+        assert!(owner
+            .improvements
+            .contains(&crate::model::Improvement::Joinery));
         assert_eq!(owner.played_cards.iter().any(|card| card == "C138"), accept);
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else { panic!("manual breeding"); };
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
         let projected = work.preview(&branch.game, Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])})).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&projected.players[0])}))
+            .unwrap();
         assert_eq!(branch.game.public.round, 5);
         let saved = branch.export_save().unwrap();
         let mut replay = Session::new(branch.game.config.clone()).unwrap();
@@ -240,4 +298,3 @@ fn a131_real_paid_joinery_last_r4_worker_keeps_choices_before_manual_harvest() {
         assert_eq!(replay.game.public, branch.game.public);
     }
 }
-
