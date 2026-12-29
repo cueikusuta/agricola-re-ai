@@ -1,4 +1,4 @@
-use agricola_re_ai::cards::{card_set_for_game, CardDefinition, CardKind, CardSet};
+use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, Space};
 use agricola_re_ai::pending::Transition;
