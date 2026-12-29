@@ -152,9 +152,12 @@ fn source_baking_detail(
 
 // A097 Freshman: bake fields blanked out so the non-bake portion of
 // an accepted replacement action can still execute without baking.
-fn a097_detail_without_bake(detail: &Detail) -> Option<Detail> {
+pub(crate) fn a097_detail_without_bake(detail: &Detail) -> Option<Detail> {
     match detail {
-        Detail::BakeWithSources { .. } | Detail::SubstituteBakeBread => Some(Detail::None),
+        // C140 replaces an improvement step. A097 cannot reconstruct the
+        // surrounding action, including mandatory renovation, from this token.
+        Detail::SubstituteBakeBread => None,
+        Detail::BakeWithSources { .. } => Some(Detail::None),
         Detail::Sow { plantings, .. } => Some(Detail::Sow {
             plantings: plantings.clone(),
             bake: 0,
@@ -1896,7 +1899,8 @@ impl Game {
         let before = self.public.players[player].clone();
         let stripped = Action {
             space: action.space,
-            detail: a097_detail_without_bake(&action.detail).unwrap_or(Detail::None),
+            detail: a097_detail_without_bake(&action.detail)
+                .ok_or("unsupported A097 bake replacement")?,
         };
         let is_empty_sow = matches!(&stripped.detail, Detail::None)
             || matches!(&stripped.detail, Detail::Sow { plantings, bake } if plantings.is_empty() && *bake == 0)

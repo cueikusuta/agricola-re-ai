@@ -506,6 +506,81 @@ mod tests {
     }
 
     #[test]
+    fn freshman_leaves_packaging_artist_worker_actions_intact() {
+        let mut set = card_set_for_game(3, true);
+        if set.definition("C140").is_none() {
+            set.definitions.push(
+                crate::cards::verified_band_c_cards()
+                    .into_iter()
+                    .find(|card| card.id == "C140")
+                    .unwrap(),
+            );
+        }
+        set.definitions.push(scenario_occupation());
+        let mut base = Game::with_cards(
+            Config {
+                players: 3,
+                seed: 3313,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .unwrap();
+        for id in [CARD, "C140", FREE_OCC] {
+            for hand in &mut base.cards.hands {
+                hand.retain(|held| held != id);
+            }
+            base.cards.undealt.retain(|held| held != id);
+        }
+        base.cards.hands[0].push(FREE_OCC.to_owned());
+        base.public.players[0]
+            .played_cards
+            .extend([CARD.to_owned(), "C140".to_owned()]);
+        base.public.start_player = 0;
+        base.start_round().unwrap();
+        prepare_baker(&mut base);
+        base.public.players[0].supply.clay = 2;
+        base.public.players[0].supply.reed = 1;
+        for space in [
+            Space::MajorImprovement,
+            Space::HouseRedevelopment,
+            Space::MeetingPlace,
+        ] {
+            let mut game = base.clone();
+            match space {
+                Space::MajorImprovement => reveal(&mut game, RoundCard::MajorImprovement),
+                Space::HouseRedevelopment => reveal(&mut game, RoundCard::HouseRedevelopment),
+                _ => {}
+            }
+            let mut replay = game.clone();
+            let food = game.public.players[0].supply.food;
+            let income = game.public.accumulations.get(&space).copied().unwrap_or(0);
+            assert_eq!(
+                game.apply_with_decisions(Action {
+                    space,
+                    detail: Detail::SubstituteBakeBread,
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            let owner = &game.public.players[0];
+            assert_eq!(owner.supply.grain, 0);
+            assert_eq!(owner.supply.food, food + 2 + income);
+            assert_eq!(game.public.workers_placed[0], 1);
+            assert!(game.cards.hands[0].iter().any(|id| id == FREE_OCC));
+            if space == Space::HouseRedevelopment {
+                assert_eq!(owner.house, crate::model::House::Clay);
+                assert_eq!((owner.supply.clay, owner.supply.reed), (0, 0));
+            }
+            let events = &game.log.events;
+            for index in replay.log.events.len()..events.len() {
+                replay.apply_recorded_at(events, index, false).unwrap();
+            }
+            assert_eq!(replay.state_hash(), game.state_hash());
+        }
+    }
+
+    #[test]
     fn declining_freshman_preserves_potter_ceramics() {
         let mut game = a097_game(3311, true);
         reveal(&mut game, RoundCard::GrainUtilization);
