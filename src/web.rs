@@ -787,6 +787,7 @@ impl HarvestWork {
                             || place_on_other_and_extra_worker_offer(&projected, p.id).is_some()
                             || c147_animal_options(&projected, p).is_some()
                             || p.is_c147_d164_cattle_order()
+                            || a167_d074_order(p)
                             || cpu_c147_work_default(&projected, p).is_some()
                             || matches!(&p.kind, PendingKind::C152PuppeteerInterrupt { .. })
                             || renovate_offer_view(&projected, p, p.id).is_some()
@@ -1434,6 +1435,9 @@ fn preview_resume_post_work_sequence(
         .is_some_and(|p| place_on_other_and_extra_worker_offer(game, p.id).is_some())
     {
         return game.preview_resume_after_worker_optional(choice, space);
+    }
+    if space == Space::FarmExpansion && game.pending().is_some_and(a167_d074_order) {
+        return game.preview_resume_card_before_harvest(choice, space);
     }
     if game.pending().is_some_and(|p| {
         c147_animal_options(game, p).is_some()
@@ -2449,6 +2453,15 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if b026_fences(decision, 0) {
         return Some(b026_view(game, id));
     }
+    if a167_d074_order(decision) {
+        let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
+            return None;
+        };
+        return Some(json!({
+            "type":"a167_trigger_order","decision_id":id,
+            "cards":triggers.iter().map(|(card, _, _)| card).collect::<Vec<_>>()
+        }));
+    }
     if decision.is_c147_d164_cattle_order() {
         let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind else {
             return None;
@@ -2703,6 +2716,9 @@ impl Session {
             )?,
             Some("b026_fences") => b026_answer(input, *id)?,
             Some("c147_animal_placement") => {
+                if !input.as_object().is_some_and(|input| input.len() == 2) {
+                    return Err("現在の家畜追加選択ではありません。".into());
+                }
                 let pending = game.pending().ok_or("家畜追加の選択がありません。")?;
                 let plans =
                     c147_animal_options(game, pending).ok_or("家畜追加の選択がありません。")?;
@@ -2855,6 +2871,7 @@ impl Session {
                 "b166_trigger_order"
                 | "farmland_trigger_order"
                 | "e013_trigger_order"
+                | "a167_trigger_order"
                 | "c147_trigger_order",
             ) => {
                 let chosen_order = if let Some(order) = input.get("order") {
@@ -3616,6 +3633,20 @@ fn fence_master_answer(
 
 // Native C147 offers exactly one animal of the market species. Generate
 // choices from the actual owner farm at the pause, not from caller quantities.
+fn a167_d074_order(pending: &PendingDecision) -> bool {
+    if pending.player != 0 {
+        return false;
+    }
+    matches!(&pending.kind, PendingKind::ChooseTriggerOrder { phase, site, triggers }
+        if *phase == crate::card_events::TriggerPhase::After
+            && *site == crate::registry::EventKind::WorkerPlaced
+            && triggers.len() == 2
+            && triggers.iter().any(|(card, _, _)| card == "A167")
+            && triggers.iter().any(|(card, _, _)| card == "D074"))
+        && matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+            if completion.action.space == Space::FarmExpansion)
+}
+
 fn c147_animal_options(
     game: &Game,
     pending: &PendingDecision,
@@ -3629,7 +3660,7 @@ fn c147_animal_options(
     else {
         return None;
     };
-    if pending.player != 0 || source_card != "C147" {
+    if pending.player != 0 || !matches!(source_card.as_str(), "C147" | "A167") {
         return None;
     }
     let p = &game.public.players[0];
@@ -6744,6 +6775,22 @@ impl Session {
             }
             return Ok(());
         }
+        if projection.pending().is_some_and(a167_d074_order) {
+            let mut staged = self.game.clone();
+            let Transition::Paused(pending) = staged.apply_with_decisions(action.clone())? else {
+                return Err("種畜買い付け人の順番を再現できません。".into());
+            };
+            if !a167_d074_order(&pending) {
+                return Err("種畜買い付け人の順番を再現できません。".into());
+            }
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
+            return Ok(());
+        }
         if projection
             .pending()
             .is_some_and(|p| c147_animal_options(&projection, p).is_some())
@@ -6832,6 +6879,7 @@ impl Session {
                             | "build_stable_before_space"
                             | "b166_trigger_order"
                             | "c147_trigger_order"
+                            | "a167_trigger_order"
                             | "e013_trigger_order"
                             | "e013_renovation_stable"
                             | "a037_renovation_exchange"
@@ -7479,6 +7527,9 @@ impl Session {
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
         if let Some(value) = input.get("c147_animal_option") {
+            if !input.as_object().is_some_and(|input| input.len() == 2) {
+                return Err("現在の家畜追加選択ではありません。".into());
+            }
             if let Some(PendingHarvest::PostWorkSequence { game, .. }) = &self.pending {
                 if game
                     .pending()
