@@ -144,6 +144,8 @@
     "checked_by": "Printed card and live Web/engine regressions",
     "checked_on": "2026-12-18",
     "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
     "notes": "On play, place field-tile markers on round spaces current+4/+7/+10 (rounds past 14 discarded). At each marked round start, the owner may pay 1 food to plow 1 field with the reserved tile or decline; the marker is consumed in both cases."
   }
 }

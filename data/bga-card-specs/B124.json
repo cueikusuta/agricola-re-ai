@@ -99,6 +99,8 @@
     "checked_by": "Lane-C C1-2 primary-source cross-check (Compendium v4.1, BGA wiki, BGA #149263/#157946) + 2026-12-28 B124 acceptance",
     "checked_on": "2026-12-28",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Rule semantics resolved via 2026-12-04 BGA-precedence policy: once per work phase, after enclosing >=1 new farmyard space into a pasture (not subdividing, not fields/rooms/stables per BGA #149263/#157946), gain 2 stone. Engine cap implemented and covered by B124-normal, B124-subdivide, and B124-second-enclose-same-work-phase tests."
   }
 }

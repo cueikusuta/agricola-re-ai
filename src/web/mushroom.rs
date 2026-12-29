@@ -23,6 +23,7 @@ pub(super) struct MushroomSequence {
 enum Offer<'a> {
     Exchange,
     SheepExchange,
+    ThresholdExchange,
     PaidPlow(&'a [usize]),
     Order(&'a [(String, usize, String)]),
 }
@@ -32,8 +33,18 @@ fn is_exchange_card(card_id: &str) -> bool {
 }
 
 fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
-    if !is_owner_wood_work(pending, space) {
+    if pending.player != 0 {
         return None;
+    }
+    wood_offer(pending, space)
+}
+
+fn wood_offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
+    if !is_wood_work(pending, space) {
+        return None;
+    }
+    if super::a048_exchange_pending(pending, pending.player) {
+        return Some(Offer::ThresholdExchange);
     }
     match &pending.kind {
         PendingKind::Custom {
@@ -72,10 +83,25 @@ fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
 }
 
 fn is_owner_wood_work(pending: &PendingDecision, space: Space) -> bool {
-    pending.player == 0
-        && matches!(space, Space::Forest | Space::Copse | Space::Grove)
+    pending.player == 0 && is_wood_work(pending, space)
+}
+
+fn is_wood_work(pending: &PendingDecision, space: Space) -> bool {
+    matches!(space, Space::Forest | Space::Copse | Space::Grove)
         && matches!(&pending.continuation, Continuation::PostWork { completion, .. }
             if completion.action.space == space)
+}
+
+/// Only explicit wood-work choices can be automatically answered for a CPU.
+pub(super) fn cpu_wood_choice_default(pending: &PendingDecision) -> Option<PendingResolution> {
+    if pending.player == 0 {
+        return None;
+    }
+    let Continuation::PostWork { completion, .. } = &pending.continuation else {
+        return None;
+    };
+    wood_offer(pending, completion.action.space)?;
+    pending.headless_default_resolution()
 }
 
 /// Every other effect of this exact wood action keeps the default that the
@@ -211,6 +237,7 @@ impl MushroomSequence {
                     "decision_id":id, "plan":plan,
                 }))
             }
+            Offer::ThresholdExchange => super::a048_view(self.game.pending()?, id, true),
             Offer::PaidPlow(cells) => Some(json!({
                 "type":"a108_paired_plow", "source_card":"A091", "player":0,
                 "decision_id":id, "cells":cells, "food_cost":3,
@@ -247,6 +274,11 @@ impl Session {
         let answer = match staged.offer() {
             Some(Offer::Exchange) => exchange_answer(input, "a108_exchange")?,
             Some(Offer::SheepExchange) => exchange_answer(input, "a164_exchange")?,
+            Some(Offer::ThresholdExchange) => super::a048_answer(
+                input,
+                staged.game.pending().ok_or("削り馬の選択がありません。")?,
+                id.ok_or("現在の削り馬の選択ではありません。")?,
+            )?,
             Some(Offer::PaidPlow(cells)) => {
                 let site_indices = match input.get("a108_plow_cell") {
                     Some(Value::Null) => Vec::new(),
