@@ -17184,7 +17184,8 @@ fn d096_web_offers_the_discounted_improvement_after_building_a_room() {
 #[test]
 fn c151_granted_sow_action_is_offered_and_spent_through_the_web_free_action() {
     use crate::cards::card_set_for_game;
-    use crate::model::{Crop, Good, Plant, Tile};
+    use crate::engine::Plant;
+    use crate::model::{Crop, Good, Tile};
 
     let set = card_set_for_game(4, true);
     assert!(set.definition("C151").is_some());

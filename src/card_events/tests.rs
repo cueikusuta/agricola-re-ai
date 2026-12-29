@@ -7989,7 +7989,8 @@ fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
 fn c151_granted_sow_action_is_spent_by_the_free_sow_and_decrements_the_earned_count() {
     use crate::cards::card_set_for_game;
     use crate::engine::FreeAction;
-    use crate::model::{Config, Crop, Game, Plant};
+    use crate::engine::Plant;
+    use crate::model::{Config, Crop, Game};
 
     let set = card_set_for_game(4, true);
     assert!(set.definition("C151").is_some());
