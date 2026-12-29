@@ -751,6 +751,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::ReturningHomePlaceOnCard { .. } => {
+            round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1633,6 +1636,7 @@ fn round_phase_condition_holds(
                     crate::cards::RoundStartCardCondition::LastInTurnOrder => true,
                 }
         }
+        CardEffect::ReturningHomePlaceOnCard { .. } => trigger.site == EventKind::RoundEnd,
         CardEffect::StartRoundCardChoice { .. } => trigger.site == EventKind::RoundStart,
         _ => unreachable!("unexpected effect variant in round_phase_condition_holds"),
     }

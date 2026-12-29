@@ -16852,3 +16852,163 @@ fn d027_web_offers_the_optional_retraining_swap_after_renovation() {
         .contains(&Improvement::Pottery));
     assert!(!session.game.has_pending());
 }
+
+#[test]
+fn b014_web_offers_the_free_stone_house_room_reservation() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::model::{House, RoundSpaceAction, RoundSpacePayload, Tile};
+
+    let config = Config {
+        players: 2,
+        seed: 14,
+        additional_action_space_enabled: false,
+    };
+    let set = card_set_for_game(2, true);
+    let mut hands = vec![Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in hands.iter_mut() {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    game.public.players[0].house = House::Stone;
+    game.public.players[0]
+        .reserve_round_space_action(
+            1,
+            2,
+            "B014",
+            RoundSpacePayload::Room,
+            RoundSpaceAction::BuildRoom {
+                required_house: Some(House::Stone),
+            },
+        )
+        .unwrap();
+    game.start_round().unwrap();
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "b014_room");
+    let cells = decision["cells"].as_array().unwrap().clone();
+    assert!(!cells.is_empty());
+    let cell = cells[0].as_u64().unwrap() as usize;
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "b014_build": true, "b014_cell": cell}))
+        .is_err());
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id, "b014_build": true, "b014_cell": 99}))
+        .is_err());
+
+    let rooms_before = session.game.public.players[0].rooms();
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "b014_build": false}))
+        .unwrap();
+    assert_eq!(declined.game.public.players[0].rooms(), rooms_before);
+    assert!(!declined.game.has_pending());
+
+    session
+        .resolve_decision(&json!({"decision_id": id, "b014_build": true, "b014_cell": cell}))
+        .unwrap();
+    assert_eq!(session.game.public.players[0].rooms(), rooms_before + 1);
+    assert!(matches!(
+        session.game.public.players[0].farm[cell].tile,
+        Tile::Room
+    ));
+    assert!(!session.game.has_pending());
+}
+
+#[test]
+fn c112_web_offers_the_optional_grain_purchase_before_farmland() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::Detail;
+    use crate::model::{Good, Tile};
+
+    let config = Config {
+        players: 2,
+        seed: 112,
+        additional_action_space_enabled: false,
+    };
+    let mut set = card_set_for_game(2, true);
+    if set.definition("C112").is_none() {
+        let c112 = crate::cards::verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C112")
+            .expect("C112 must be a verified band C card");
+        set.definitions.push(c112);
+    }
+    let mut hands = vec![vec!["C112".to_owned()], Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C112");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    game.public.players[0].supply.set(Good::Food, 2);
+    game.public.players[0].supply.set(Good::Grain, 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .play(&json!({
+            "space": Space::Lessons,
+            "detail": Detail::PlayOccupation { card_id: "C112".into() }
+        }))
+        .unwrap();
+    assert!(session.game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "C112"));
+    assert_eq!(session.game.public.active_player, 0);
+    session
+        .play(&json!({"space": Space::Farmland, "detail": Detail::Plow { cell: 1 }}))
+        .unwrap();
+
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "c112_exchange");
+    assert_eq!(decision["source_card"], "C112");
+    assert_eq!(decision["give"], "food");
+    assert_eq!(decision["give_amount"], 1);
+    assert_eq!(decision["receive"], "grain");
+    assert_eq!(decision["receive_amount"], 1);
+    let id = decision["decision_id"].as_u64().unwrap();
+    assert!(session
+        .resolve_decision(&json!({"decision_id": id + 1, "confirmed": true}))
+        .is_err());
+
+    let mut declined = session.clone();
+    declined
+        .resolve_decision(&json!({"decision_id": id, "confirmed": false}))
+        .unwrap();
+    let after_decline = &declined.game.public.players[0];
+    assert_eq!(after_decline.supply.get(Good::Food), 2);
+    assert_eq!(after_decline.supply.get(Good::Grain), 1);
+    assert!(matches!(after_decline.farm[1].tile, Tile::Field { .. }));
+    assert!(!declined.game.has_pending());
+
+    let round = session.game.public.round;
+    session
+        .resolve_decision(&json!({"decision_id": id, "confirmed": true}))
+        .unwrap();
+    let after = &session.game.public.players[0];
+    assert_eq!(after.supply.get(Good::Food), 1);
+    assert_eq!(after.supply.get(Good::Grain), 2);
+    assert!(matches!(after.farm[1].tile, Tile::Field { .. }));
+    assert_eq!(
+        session.game.public.round,
+        round + 1,
+        "resolving the last placement ends the round"
+    );
+    assert_eq!(session.game.public.workers_placed[0], 0);
+    assert!(!session.game.has_pending());
+}

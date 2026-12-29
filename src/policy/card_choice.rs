@@ -1617,6 +1617,7 @@ fn card_priority(
                                 | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
+                                | CardEffect::ReturningHomePlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
                                 | CardEffect::AfterWorkerPlowExtraFromCard { .. }
                                 | CardEffect::OnPlayPlaceFencesOnCard { .. }

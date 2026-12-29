@@ -43,7 +43,7 @@ pub(crate) fn is_free_plow_reservation(entry: &crate::model::RoundSpaceDelivery)
 /// round-space capabilities: an unsupported choice must not be published
 /// from an ordinary dealt card.
 pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<usize> {
-    use crate::model::{Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    use crate::model::{Good, House, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
     let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
         return None;
     };
@@ -68,6 +68,13 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 RoundSpaceAction::BuyPayload { food_cost: 1 },
             ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            (
+                "B014",
+                RoundSpacePayload::Room,
+                RoundSpaceAction::BuildRoom {
+                    required_house: Some(House::Stone),
+                },
+            ) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]

@@ -283,6 +283,11 @@ impl Game {
                                     Transition::Paused(Box::new(child.clone()))
                                 }
                                 Transition::Completed => {
+                                    let e026_queue: Vec<usize> = parent
+                                        .get("e026_queue")
+                                        .cloned()
+                                        .and_then(|value| serde_json::from_value(value).ok())
+                                        .unwrap_or_default();
                                     let result = serde_json::from_value::<Vec<String>>(
                                         parent["remaining"].clone(),
                                     )
@@ -291,6 +296,7 @@ impl Game {
                                         self.resume_after_work_phase_rooms(
                                             parent["manual"].as_bool().unwrap_or(false),
                                             remaining,
+                                            e026_queue,
                                         )
                                     });
                                     if let Err(error) = result {
@@ -579,6 +585,7 @@ impl Game {
                 let manual = match &resolution {
                     PendingResolution::WorkPhaseRoomsManual { .. } => true,
                     PendingResolution::E087Renovation { manual, .. } => *manual,
+                    PendingResolution::WorkPhaseEndSow { manual, .. } => *manual,
                     PendingResolution::Custom { payload }
                         if crate::cards::per_card_generated::e087::is_order_offer(&pending) =>
                     {
@@ -595,6 +602,16 @@ impl Game {
                         *self = state_snapshot;
                         return Err(error);
                     }
+                };
+                let e026_queue: Vec<usize> = match pending.context.get("e026_queue") {
+                    Some(value) => match serde_json::from_value(value.clone()) {
+                        Ok(queue) => queue,
+                        Err(error) => {
+                            *self = state_snapshot;
+                            return Err(format!("invalid E026 end-of-work queue: {error}"));
+                        }
+                    },
+                    None => Vec::new(),
                 };
                 let renovated = crate::cards::per_card_generated::e087::is_offer(&pending)
                     && match &resolution {
@@ -622,11 +639,16 @@ impl Game {
                 };
                 if renovation_paused {
                     let child = self.pending.as_mut().expect("renovation paused");
-                    child.context["e087_end_parent"] =
-                        serde_json::json!({"manual":manual,"remaining":remaining});
+                    child.context["e087_end_parent"] = serde_json::json!({
+                        "manual":manual,
+                        "remaining":remaining,
+                        "e026_queue":e026_queue,
+                    });
                     Transition::Paused(Box::new(child.clone()))
                 } else {
-                    if let Err(err) = self.resume_after_work_phase_rooms(manual, remaining) {
+                    if let Err(err) =
+                        self.resume_after_work_phase_rooms(manual, remaining, e026_queue)
+                    {
                         *self = state_snapshot;
                         return Err(err);
                     }

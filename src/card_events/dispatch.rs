@@ -1370,6 +1370,40 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
+            if card_id == "D014"
+                && crate::engine::hammer_crusher_before_stone_renovation(action, &players[actor])
+            {
+                consume_budget(event_budget)?;
+                let mut projected = players[actor].clone();
+                crate::engine::apply_hammer_crusher_gain(&mut projected);
+                let (valid_sites, default_sites) =
+                    crate::engine::hammer_crusher_room_offer(&projected, card_set, round);
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BuildRooms {
+                        source_card: "D014".to_string(),
+                        valid_sites: valid_sites.clone(),
+                        default_sites: default_sites.clone(),
+                        reed_discount_per_room: 0,
+                        trigger_space: action.space,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": "D014",
+                        "stage": "before_worker_space",
+                        "valid_sites": valid_sites,
+                        "default_sites": default_sites,
+                        "optional": true
+                    }),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::Actor,
+                    card_idx + 1,
+                    start_owner,
+                )));
+            }
             for effect in &card.effects {
                 if let CardEffect::BeforeWorkerSpaceBuildFences { space } = effect {
                     if action.space == *space && crate::engine::can_fence(&players[actor]) {

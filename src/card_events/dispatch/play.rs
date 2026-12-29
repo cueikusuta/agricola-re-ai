@@ -972,7 +972,11 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     continue;
                 };
                 for effect in &card.effects {
-                    let CardEffect::AfterAnyImprovementPlaceOnCard { good, amount, .. } = effect
+                    let CardEffect::AfterAnyImprovementPlaceOnCard {
+                        good,
+                        amount,
+                        points_per,
+                    } = effect
                     else {
                         continue;
                     };
@@ -984,7 +988,13 @@ pub fn dispatch_play_with_board_spaces<'a>(
                         .unwrap_or(u32::MAX);
                     check_card_use(ctx.card_uses, id, EventKind::CardPlayed, limit)?;
                     handle_after_any_improvement_place_on_card(
-                        &mut ctx, player, id, good, *amount, &trigger,
+                        &mut ctx,
+                        player,
+                        id,
+                        good,
+                        *amount,
+                        *points_per,
+                        &trigger,
                     )?;
                 }
             }

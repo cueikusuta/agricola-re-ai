@@ -2709,7 +2709,9 @@ fn multi_animal_receive_destinations(
     use crate::engine::AnimalLocation;
     let mut out = Vec::new();
     if amount == 1 {
-        out.push(AnimalLocation::Pet);
+        if !p.forbids_house_animals() {
+            out.push(AnimalLocation::Pet);
+        }
         for (i, cell) in p.farm.iter().enumerate() {
             if cell.stable && cell.stable_animal.is_none() {
                 out.push(AnimalLocation::Stable(i));
