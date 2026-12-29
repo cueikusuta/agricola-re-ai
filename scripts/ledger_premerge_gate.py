@@ -309,6 +309,7 @@ def create_synthetic_merge_head(base_sha: str, head_sha: str) -> str:
 def refresh_scope_for_retry(
     repo: str, pr: int, base_ref: str, base_sha: str, head_sha: str
 ) -> dict:
+    sys.path.insert(0, str(ROOT))
     from scripts.ledger_pr_scope import resolve_github_pr_scope
 
     with tempfile.TemporaryDirectory() as temp_dir:
