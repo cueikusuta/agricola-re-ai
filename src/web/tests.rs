@@ -17218,8 +17218,7 @@ fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
     assert!(session
         .resolve_decision(&json!({"decision_id": round, "c064_pay": true}))
         .is_ok());
-    assert!(session
-        .view()["decision"]
+    assert!(session.view()["decision"]
         .as_object()
         .is_none_or(|object| object.get("type").and_then(Value::as_str) != Some("c064_plan")));
 
