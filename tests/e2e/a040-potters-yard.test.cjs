@@ -83,12 +83,12 @@ test("A040: Potter's Yard clay can be exchanged for 2 food when the marked space
   const accepted = await uiPost("/api/decision", () => page.locator("#spendResourceOption_0").click());
   assert.equal(accepted.ok, true, accepted.text);
   const after = accepted.view.public.players[0];
-  assert.equal(after.farm[cell].clay_tokens, 0, "the clay left the space");
+  assert.equal(after.farm.reduce((sum, c) => sum + (c.clay_tokens ?? 0), 0), 0, "no clay marker remains on the farm");
   assert.equal(after.supply.food, before.supply.food + 2, "1 clay is exchanged for 2 food");
   assert.equal(after.supply.clay, before.supply.clay, "no clay stays in the supply after the exchange");
   await saveReload({page, api, reload}, loaded => {
     assert.equal(loaded.public.players[0].supply.food, after.supply.food);
-    assert.equal(loaded.public.players[0].farm[cell].clay_tokens, 0);
+    assert.equal(loaded.public.players[0].farm.reduce((sum, c) => sum + (c.clay_tokens ?? 0), 0), 0);
   });
   assert.deepEqual(errors, []);
 });
@@ -103,6 +103,6 @@ test("A040: declining the clay exchange keeps 1 clay in the owner's supply", {
   const after = declined.view.public.players[0];
   assert.equal(after.supply.food, before.supply.food, "declining gives no food");
   assert.equal(after.supply.clay, before.supply.clay + 1, "the clay is kept");
-  assert.equal(after.farm[cell].clay_tokens, 0);
+  assert.equal(after.farm.reduce((sum, c) => sum + (c.clay_tokens ?? 0), 0), 0, "no clay marker remains on the farm");
   assert.deepEqual(errors, []);
 });
