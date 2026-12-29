@@ -6795,6 +6795,26 @@ impl Session {
             if !crop_moves.is_empty() {
                 hints["crop_moves"] = json!(crop_moves);
             }
+            let future_round_placements: Vec<_> = self
+                .game
+                .legal_anytime_actions(0)
+                .into_iter()
+                .filter(|action| {
+                    matches!(
+                        action,
+                        FreeAction::CardAnytime { card_id, .. }
+                            if matches!(card_id.as_str(), "B069" | "D046" | "D106" | "C046")
+                    )
+                })
+                .collect();
+            if !future_round_placements.is_empty() {
+                hints["future_round_placements"] = json!(future_round_placements);
+            }
+            if let Some(action) = self.game.legal_anytime_actions(0).into_iter().find(|action| {
+                matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "B024")
+            }) {
+                hints["b024_lasso"] = json!(action);
+            }
             let renovation = self.game.legal_anytime_actions(0).into_iter().find(|action| {
                 matches!(action, FreeAction::CardAnytime { card_id, .. } if card_id == "E013")
             });

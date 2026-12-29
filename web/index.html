@@ -2925,16 +2925,36 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  const move=choice.payload.move_crop;
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
+const futureRoundLabel=action=>{
+ const choice=action.CardAnytime;
+ const card=state.card_definitions.find(c=>c.id===choice.card_id);
+ const act=card?.effects?.[choice.effect_index]?.Anytime?.action;
+ const rule=act?.place_on_future_round_spaces??act?.place_on_future_round_spaces_animal_cost;
+ if(!rule)return cardLabel(choice.card_id)+" ラウンドスペース配置";
+ const pay=(rule.cost||[]).map(([g,n])=>goods[g]+n).join("・");
+ const payload=rule.payload;
+ const reward=payload?.good?goods[payload.good]+payload.amount
+  :payload?.animal?animals[payload.animal]+payload.amount
+  :payload?.field_tile?"畑1":payload?.stable?"厩1":payload?.room?"部屋1":"印";
+ const t=rule.targets||{};
+ const offs=t.offsets||t.choose_offsets?.offsets||t.absolute||[];
+ const rounds=offs.map(o=>state.public.round+o).filter(r=>r<=14);
+ const payText=pay?"支払 "+pay:"支払なし";
+ const place=rounds.length?"ラウンド"+rounds.join("・")+"に"+reward:"予約なし（ラウンド上限14）";
+ return cardLabel(choice.card_id)+" "+payText+" → "+place;
+};
+const futureRound=(fh?.future_round_placements||[]).map((action,i)=>["future-round:"+i,futureRoundLabel(action)]);
+const b024=fh?.b024_lasso?[["b024-lasso","投げ縄：連続する2人分の手番を宣言"]]:[];
 const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
 const d159=fh?.d159_sale?[["d159-sale","葦売り：葦1を売りに出す"]]:[];
-const picker=select("操作","freeKind",[["ConvertRawCrop","作物をそのまま食べる（1個→食料1）"],["ConvertCrop","作物を食料へ（調理器具を利用）"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013,...d159]);
+const picker=select("操作","freeKind",[["ConvertRawCrop","作物をそのまま食べる（1個→食料1）"],["ConvertCrop","作物を食料へ（調理器具を利用）"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...futureRound,...b024,...e013,...d159]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value==="e013-renovation"||picker.value==="d159-sale"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
+ const fixed=picker.value==="e013-renovation"||picker.value==="d159-sale"||picker.value==="b024-lasso"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:")||picker.value.startsWith("future-round:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -2944,6 +2964,8 @@ function freeAction(){
 const kind=val("freeKind");
 if(kind==="e013-renovation")return state.free_action_hints.e013_renovation;
 if(kind==="d159-sale")return state.free_action_hints.d159_sale;
+if(kind==="b024-lasso")return state.free_action_hints.b024_lasso;
+if(kind.startsWith("future-round:"))return state.free_action_hints.future_round_placements[Number(kind.slice(13))];
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
 if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};
