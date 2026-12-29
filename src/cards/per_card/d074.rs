@@ -460,6 +460,126 @@ mod tests {
         assert!(game.validate().is_ok(), "state stays valid");
     }
 
+    fn reservation_game() -> Game {
+        let mut definitions = vec![
+            card_definition(),
+            crate::cards::per_card_generated::e152::card_definition(),
+            crate::cards::verified_round_start_cards()
+                .into_iter()
+                .find(|c| c.id == "B097")
+                .unwrap(),
+            crate::cards::verified_scoring_cards(4)
+                .into_iter()
+                .find(|c| c.id == "A032")
+                .unwrap(),
+        ];
+        let mut hands = vec![Vec::<String>::new(); 4];
+        hands[0].extend(["D074", "A032", "E152", "B097"].map(String::from));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for i in hand.len() / 2..7 {
+                for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                    let id = format!("PAD_{seat}_{i}_{kind:?}");
+                    definitions.push(inert_pad(id.clone(), kind));
+                    hand.push(id);
+                }
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 4,
+                seed: 74,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    fn resolve_reserved_minor_and_place(game: &mut Game, before_work: bool) {
+        let offer = game.pending().unwrap();
+        assert_eq!(offer.player, 0);
+        assert_eq!(offer.context["before_work_phase"] == true, before_work);
+        let wood = game.public.players[0].supply.wood;
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(Detail::PlayMinor {
+                card_id: "A032".into(),
+            }),
+        })
+        .unwrap();
+        let owner = &game.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == "A032"));
+        assert_eq!(owner.supply.wood, wood - 2);
+        assert_eq!(owner.special_ops.d074_wood_paid_this_turn, 0);
+        assert!(!owner.special_ops.d074_qualifying_this_turn);
+        assert_eq!(game.public.active_player, 0);
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.players[0].supply.wood, wood - 2);
+    }
+
+    #[test]
+    fn scholar_reservation_is_outside_the_start_players_first_turn() {
+        let mut game = reservation_game();
+        game.cards.hands[0].retain(|id| id != "B097" && id != CARD);
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push(CARD.to_owned());
+        owner.played_cards.push("B097".to_owned());
+        owner.house = crate::model::House::Stone;
+        owner.supply.wood = 2;
+        game.start_round().unwrap();
+        let initial = game.clone();
+        resolve_reserved_minor_and_place(&mut game, false);
+        crate::engine::action_grant_tests::replay(initial, &game);
+    }
+
+    #[test]
+    fn e152_before_work_payment_stays_out_of_first_turn_after_save_and_replay() {
+        let mut game = reservation_game();
+        let initial = game.clone();
+        for (space, detail, second) in [
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: CARD.into(),
+                },
+                Space::Forest,
+            ),
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "E152".into(),
+                },
+                Space::DayLaborer,
+            ),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+            for space in [
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::GrainSeeds,
+                second,
+                Space::Fishing,
+                Space::Grove,
+                Space::Copse,
+            ] {
+                game.apply_with_decisions(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+        let mut loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        resolve_reserved_minor_and_place(&mut loaded, true);
+        crate::engine::action_grant_tests::roundtrip(initial, &loaded);
+    }
+
     fn buy_joinery(game: &mut Game) {
         game.public.players[0].supply.wood = 2;
         game.public.players[0].supply.stone = 2;
