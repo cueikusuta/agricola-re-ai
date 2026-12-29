@@ -116,7 +116,9 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   assert.equal(afterAccept.supply.stone, before.supply.stone - 1);
   assert.equal(afterAccept.supply.wood, before.supply.wood, "2 wood was already gained when A027 was played");
 
-  const savedAfterDecision = (await api("/api/save", {})).save_text;
+  const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
+  assert.equal(rejectedSave.ok(), false,
+    "saving is blocked while the harvest after the A027 decision is still pending");
   await ctx.reload();
   const reloaded = await page.evaluate(() => state);
   assert.equal(reloaded.decision, null);
@@ -124,19 +126,22 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     "page reload does not repeat the oven build");
   assert.deepEqual(reloaded.public.players[0].supply, afterAccept.supply,
     "page reload keeps the oven payment once");
-  const restored = await loadSaveText(ctx, savedAfterDecision);
-  assert.equal(restored.decision, null);
-  assert.deepEqual(restored.public.players[0].improvements, afterAccept.improvements,
-    "restoring the save after the decision does not repeat the oven build");
-  assert.deepEqual(restored.public.players[0].supply, afterAccept.supply);
   const targetRound = reloaded.public.round;
-  const acceptedHarvest = await finishManuallyFedHarvest(restored);
+  const acceptedHarvest = await finishManuallyFedHarvest(reloaded);
   assert.equal(acceptedHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
   assert.equal(acceptedHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
   assert.equal(acceptedHarvest.view.public.players[0].supply.clay, afterAccept.supply.clay,
     "feeding does not change the oven payment");
+  assert.equal(acceptedHarvest.view.public.players[0].improvements.filter(id => id === "clay_oven").length,
+    1, "the oven is built exactly once");
   assert.ok(acceptedHarvest.view.public.round > targetRound ||
     acceptedHarvest.view.public.finished, "the round advances after harvest completes");
+  const finishedSave = (await api("/api/save", {})).save_text;
+  const restoredFinished = await loadSaveText(ctx, finishedSave);
+  assert.equal(restoredFinished.public.players[0].improvements.filter(id => id === "clay_oven").length,
+    1, "restoring the completed harvest does not repeat the oven build");
+  assert.equal(restoredFinished.public.players[0].supply.clay, afterAccept.supply.clay);
+  assert.equal(restoredFinished.public.players[0].supply.stone, afterAccept.supply.stone);
 
   // Decline branch: the same final placement can decline the oven build and
   // still completes the harvest.

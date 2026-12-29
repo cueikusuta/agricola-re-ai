@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {
-  finishHarvestApi, idleAction, loadSaveText, playMinor, playOccupation, start,
+  BASE, finishHarvestApi, idleAction, loadSaveText, playMinor, playOccupation, start,
 } = require("./support/verify-batch2.cjs");
 
 const HARVEST_ROUNDS = [4, 7, 9, 11, 13, 14];
@@ -137,7 +137,9 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
     "D092 charges 2 bonus points");
   const bonusAfterGrowth = afterGrowth.bonus_points ?? 0;
 
-  const savedAfterDecision = (await api("/api/save", {})).save_text;
+  const rejectedSave = await page.request.post(new URL("/api/save", BASE).href, {data: {}});
+  assert.equal(rejectedSave.ok(), false,
+    "saving is blocked while the harvest after the D092 decision is still pending");
   await ctx.reload();
   const reloaded = await page.evaluate(() => state);
   assert.equal(reloaded.decision, null);
@@ -145,13 +147,7 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
     "page reload does not repeat the D092 family growth");
   assert.equal(reloaded.public.players[0].newborns, afterGrowth.newborns);
   assert.equal(reloaded.public.players[0].bonus_points ?? 0, bonusAfterGrowth);
-  const restored = await loadSaveText(ctx, savedAfterDecision);
-  assert.equal(restored.decision, null);
-  assert.equal(restored.public.players[0].family, afterGrowth.family,
-    "restoring the save after D092 does not repeat the family growth");
-  assert.equal(restored.public.players[0].newborns, afterGrowth.newborns);
-  assert.equal(restored.public.players[0].bonus_points ?? 0, bonusAfterGrowth);
-  const grownHarvest = await finishManuallyFedHarvest(restored);
+  const grownHarvest = await finishManuallyFedHarvest(reloaded);
   assert.equal(grownHarvest.sawFeeding, true, "the harvest feeding phase is resolved manually");
   assert.equal(grownHarvest.sawBreeding, true, "the two sheep reach the breeding phase");
   const finished = grownHarvest.view;
