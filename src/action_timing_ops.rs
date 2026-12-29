@@ -943,6 +943,9 @@ pub(crate) fn remove_farm_animal_at(
     animal: Animal,
     source: Option<&AnimalLocation>,
 ) -> Result<(), String> {
+    if let Some(AnimalLocation::Card(card_id)) = source {
+        return crate::card_animal_hold::remove_one(player, card_id, animal);
+    }
     for pasture in &mut player.pastures {
         if source.is_none_or(|s| *s == AnimalLocation::Pasture(pasture.id))
             && pasture.animal == Some(animal)

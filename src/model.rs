@@ -3451,6 +3451,26 @@ impl Game {
         {
             return Err("saved C071 breeding sow offer differs from logged action replay".into());
         }
+        let references_d115 = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+                matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+                    if payload.offer.card_id == "D115")
+                    || matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(window)
+                        if window.remaining_offers.iter().any(|offer| offer.offer.card_id == "D115"))
+            })
+        };
+        if result
+            .queued_harvest_offers
+            .iter()
+            .any(|offer| offer.offer.card_id == "D115")
+        {
+            return Err("saved external D115 sow offer is not allowed".into());
+        }
+        if (references_d115(&result) || references_d115(&replayed))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D115 breeding sow offer differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(
