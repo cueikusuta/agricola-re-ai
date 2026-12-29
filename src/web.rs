@@ -1409,7 +1409,7 @@ fn farmland_plow_order(pending: &crate::pending::PendingDecision) -> Option<Vec<
     };
     if pending.player != 0
         || !matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
-            if completion.action.space == Space::Farmland)
+            if matches!(completion.action.space, Space::Farmland | Space::Cultivation))
         || triggers.len() < 2
     {
         return None;
@@ -1565,6 +1565,11 @@ fn preview_resume_post_work_sequence(
         .pending()
         .is_some_and(|p| after_worker_optional_offer(p, p.id).is_some() || p.is_c003_offer())
     {
+        return game.preview_resume_card_before_harvest(choice, space);
+    }
+    if game.pending().is_some_and(|p| {
+        a027_oven_offer(p, p.id).is_some() || d092_growth_offer(p, p.id).is_some()
+    }) {
         return game.preview_resume_card_before_harvest(choice, space);
     }
     if space == Space::FarmExpansion && game.pending().is_some_and(a167_d074_order) {
@@ -3245,7 +3250,13 @@ fn a027_oven_answer(
 ) -> Result<PendingResolution, String> {
     check_construction_id(input, id)?;
     let offer = a027_oven_offer(pending, id).ok_or("現在の窯建設の選択ではありません。")?;
-    let choice = input.get("improvement").cloned().unwrap_or(Value::Null);
+    if !input.as_object().is_some_and(|object| object.len() == 2) {
+        return Err("窯の選択または辞退を指定してください。".into());
+    }
+    let choice = input
+        .get("improvement")
+        .cloned()
+        .ok_or("建設する窯を選ぶか、辞退してください。")?;
     if choice.is_null() {
         return Ok(PendingResolution::Custom {
             payload: json!({"improvement": null}),
@@ -3579,9 +3590,9 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
                 valid_sites,
                 amount,
                 cost,
-                trigger_space,
+                trigger_space: Space::Farmland | Space::Cultivation,
                 ..
-            } if matches!(trigger_space, Space::Farmland | Space::Cultivation) => {
+            } => {
                 return Some(json!({
                     "type":"farmland_plow", "decision_id":id, "source_card":source_card,
                     "valid_sites":valid_sites, "amount":amount, "cost":cost,
@@ -8290,7 +8301,7 @@ impl Session {
             // The implemented pool is intentionally experimental: it is the
             // registry-derived set used by the Web selector and may contain
             // cards outside the fixed two-player verified preset.
-            Some("implemented") => crate::cards::web_implemented_card_set(config.players),
+            Some("implemented") => crate::cards::card_set_for_game(config.players, true),
             // Keep the public "verified" name aligned with the verified
             // two-player starter pool. `verified_basic` is an explicit alias
             // for callers that prefer the implementation name.
@@ -11362,7 +11373,7 @@ fn web_draft_pool(
             )
         }
         "implemented" | "verified_basic" => {
-            let set = crate::cards::web_implemented_card_set(players);
+            let set = crate::cards::card_set_for_game(players, true);
             let pool = pool_from_card_set(&set);
             (
                 set,

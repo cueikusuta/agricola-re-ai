@@ -60,4 +60,8 @@ test("A026: Sleeping Corner shares an occupied Wish for Children space", {
     "the Web action board must include the shared Wish for Children space");
   await reload();
   await ctx.openSpace("family_growth_no_room");
+  const settled = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  assert.equal(settled.ok, true, settled.text);
+  assert.equal(settled.view.decision, null);
+  assert.ok(settled.view.public.used.includes("family_growth_no_room"));
 });

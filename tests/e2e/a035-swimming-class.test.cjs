@@ -78,10 +78,12 @@ test("A035: Swimming Class scores 2 bonus points for a newborn returned from Fis
   assert.ok(fishingTurn.decision, "D092 offers the optional growth on Fishing");
   assert.equal(fishingTurn.decision.type, "a168_d092_growth");
   const beforeGrowth = fishingTurn.public.players[0];
-  const grown = await api("/api/decision", {
-    decision_id: fishingTurn.decision.decision_id,
-    confirmed: true,
-  });
+  await ctx.reload();
+  const accept = page.locator("#a168D092Accept");
+  await accept.waitFor({state: "visible"});
+  const grownResult = await ctx.uiPost("/api/decision", () => accept.click());
+  assert.equal(grownResult.ok, true, grownResult.text);
+  const grown = grownResult.view;
   const afterGrowth = grown.public.players[0];
   assert.equal(afterGrowth.family, beforeGrowth.family + 1, "D092 created a newborn on the Fishing placement");
   assert.equal(afterGrowth.newborns, beforeGrowth.newborns + 1);

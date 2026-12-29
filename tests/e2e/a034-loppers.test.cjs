@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {BASE, drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
 test("A034: Loppers offers the optional fence-exchange for 2 food and 1 point", {
   timeout: 180000,
@@ -22,7 +22,7 @@ test("A034: Loppers offers the optional fence-exchange for 2 food and 1 point", 
     cardIds: ["A034", "E2E_SETUP_A034_1", "E2E_SETUP_A034_2"],
     definitions: {E2E_SETUP_A034_1: setup1, E2E_SETUP_A034_2: setup2},
   });
-  const {api} = ctx;
+  const {page, api, reload} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A034_1");
   view = await drive(api, view, v => v.legal.includes("lessons") && !v.decision, v => idleAction(v));
   view = await playOccupation(ctx, "E2E_SETUP_A034_2");
@@ -36,13 +36,19 @@ test("A034: Loppers offers the optional fence-exchange for 2 food and 1 point", 
   assert.equal(view.decision.type, "after_worker_optional");
   assert.equal(view.decision.source_card, "A034");
   const before = view.public.players[0];
-  const resolved = await api("/api/decision", {
-    decision_id: view.decision.decision_id,
-    confirmed: true,
+  await reload();
+  const missing = await page.request.post(new URL("/api/decision", BASE).href, {
+    data: {decision_id: view.decision.decision_id},
   });
-  assert.equal(resolved.decision, null);
-  const after = resolved.public.players[0];
+  assert.equal(missing.ok(), false, "a missing confirmed value is rejected");
+  const accept = page.locator("#afterWorkerOptionalAccept");
+  await accept.waitFor({state: "visible"});
+  const resolved = await ctx.uiPost("/api/decision", () => accept.click());
+  assert.equal(resolved.ok, true, resolved.text);
+  assert.equal(resolved.view.decision, null);
+  const after = resolved.view.public.players[0];
   assert.equal(after.supply.wood, before.supply.wood - 1, "1 wood is paid");
   assert.equal(after.supply.food, before.supply.food + 2, "2 food is gained");
   assert.equal(after.bonus_points, before.bonus_points + 1, "1 bonus point is gained");
+  assert.equal(after.fences_paid ?? 0, (before.fences_paid ?? 0) + 1, "1 stock fence is paid");
 });

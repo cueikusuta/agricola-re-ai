@@ -8,6 +8,11 @@ const ACCUMULATING = [
   "forest", "clay_pit", "reed_bank", "fishing", "copse", "grove",
   "hollow", "western_quarry", "eastern_quarry",
 ];
+const SIMPLE_SHARED = [
+  "day_laborer", "grain_seeds", "lessons", "meeting_place",
+  "resource_market", "clay_pit", "reed_bank", "hollow", "forest",
+  "copse", "grove",
+];
 
 test("A025: Bassinet shares the first non-accumulating space used by another player", {
   timeout: 180000,
@@ -36,6 +41,7 @@ test("A025: Bassinet shares the first non-accumulating space used by another pla
     const first = view.public.first_non_accum_space_used;
     const owner = first ? view.public.space_occupant_owner?.[first] : undefined;
     if (first && owner === 1 && view.legal.includes(first) &&
+        SIMPLE_SHARED.includes(first) &&
         !view.public.players[0].bassinet_first_occupied_used) {
       shared = first;
       break;
@@ -53,4 +59,9 @@ test("A025: Bassinet shares the first non-accumulating space used by another pla
     "the Web action board must include the Bassinet shared space");
   await reload();
   await ctx.openSpace(shared);
+  const settled = await ctx.uiPost("/api/play", () => ctx.page.locator("#confirm").click());
+  assert.equal(settled.ok, true, settled.text);
+  assert.equal(settled.view.decision, null);
+  assert.equal(settled.view.public.players[0].bassinet_first_occupied_used, true,
+    "the Bassinet share is consumed through the Web board");
 });

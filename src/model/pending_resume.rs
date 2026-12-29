@@ -797,13 +797,6 @@ impl Game {
         )
     }
 
-    pub(crate) fn preview_resume_farmland_plows(
-        &mut self,
-        resolution: PendingResolution,
-    ) -> Result<Transition, String> {
-        self.preview_resume_plows_after_space(resolution, Space::Farmland)
-    }
-
     /// Leave staged Farmland or Cultivation work at the real pre-harvest
     /// boundary after resolving an extra-plow decision (A018).
     pub(crate) fn preview_resume_plows_after_space(
@@ -1696,10 +1689,13 @@ impl Game {
         let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
             return Err("A027 decision payload missing".into());
         };
+        if !payload.as_object().is_some_and(|object| object.len() == 1) {
+            return Err("A027 answer must name one improvement or null".into());
+        }
         let choice = payload
             .get("improvement")
             .cloned()
-            .unwrap_or(serde_json::Value::Null);
+            .ok_or("A027 answer must name one improvement or null")?;
         if choice.is_null() {
             return Ok(());
         }

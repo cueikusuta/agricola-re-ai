@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {BASE, drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
 test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1 stone", {
   timeout: 180000,
@@ -18,7 +18,7 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
     ],
   };
   const ctx = await start(t, {cardIds: ["A027", "E2E_SETUP_A027"], definitions: {E2E_SETUP_A027: setup}});
-  const {api} = ctx;
+  const {page, api, reload} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A027");
   view = await drive(api, view,
     v => v.legal.includes("major_improvement") && !v.decision, v => idleAction(v));
@@ -38,12 +38,21 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   assert.ok(view.decision.options.some(o => o.improvement_id === "clay_oven"));
   assert.ok(view.decision.options.some(o => o.improvement_id === "stone_oven"));
   const before = view.public.players[0];
-  const resolved = await api("/api/decision", {
-    decision_id: view.decision.decision_id,
-    improvement: "clay_oven",
+  await reload();
+  const missing = await page.request.post(new URL("/api/decision", BASE).href, {
+    data: {decision_id: view.decision.decision_id},
   });
-  assert.equal(resolved.decision, null);
-  const after = resolved.public.players[0];
+  assert.equal(missing.ok(), false, "a missing improvement value is rejected");
+  const unoffered = await page.request.post(new URL("/api/decision", BASE).href, {
+    data: {decision_id: view.decision.decision_id, improvement: "well"},
+  });
+  assert.equal(unoffered.ok(), false, "an unoffered oven is rejected");
+  const button = page.locator("#actions button", {hasText: "レンガ暖炉"});
+  await button.waitFor({state: "visible"});
+  const resolved = await ctx.uiPost("/api/decision", () => button.click());
+  assert.equal(resolved.ok, true, resolved.text);
+  assert.equal(resolved.view.decision, null);
+  const after = resolved.view.public.players[0];
   assert.ok(after.improvements.includes("clay_oven"), "the chosen Clay Oven is built");
   assert.equal(after.supply.clay, before.supply.clay - 1);
   assert.equal(after.supply.stone, before.supply.stone - 1);

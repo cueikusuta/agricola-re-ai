@@ -6430,23 +6430,6 @@ pub fn card_set_for_game(players: usize, cards_enabled: bool) -> CardSet {
     }
 }
 
-/// Web "implemented" preset: the registry-derived pool plus the fully
-/// implemented per-card A039 礼拝所. Issue #3085 keeps its definition out of
-/// the default registry deal pool so the protected seeded deals do not shift,
-/// while the Web selector still needs the card obtainable in normal games.
-pub fn web_implemented_card_set(players: usize) -> CardSet {
-    let mut set = card_set_for_game(players, true);
-    if set.definition("A039").is_none() {
-        if let Some(card) = all_per_card_definitions()
-            .into_iter()
-            .find(|card| card.id == "A039")
-        {
-            set.definitions.push(card);
-        }
-    }
-    set
-}
-
 /// Borrow the immutable full-catalog [`CardSet`] without cloning all definitions.
 pub(crate) fn card_set_full_catalog_ref() -> &'static CardSet {
     static FULL_CATALOG: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
