@@ -78,6 +78,8 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Verified against BGA wiki card page. Once in Stone House, each round start: pay 1 food for Occupation or normal cost for Minor Improvement."
   }
 }

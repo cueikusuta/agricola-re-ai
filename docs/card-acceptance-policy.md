@@ -24,6 +24,7 @@
 - `implemented`: 本番Rustに定義があり効果ハンドラへ接続済みだが、§2 の受入条件は未確認。
 - `tested`: §2 の全条件を満たし、実行証拠と回帰テストが main にある。
 - `in_progress`: 印刷効果の一部が未接続、Web 未配線を保留中、または挙動に影響する未解決仕様が残る状態。`tested` にしない。
+- テストの実施状況は `implementation_status` と別軸で、台帳と仕様JSONの `web_test_status` / `simulator_test_status`（`not_run` / `passed` / `failed` / `not_applicable`）に記録する。`passed` は実行証拠がある場合だけ更新し、値と証拠の整合は `scripts/check_card_test_status.py` が検査する。
 
 ## 2. `tested` の受入条件
 

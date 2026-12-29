@@ -95,6 +95,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "On play, may immediately turn up to family-size building resources into food: wood/clay to 2 food each, reed/stone to 3 food each. Stays in played area. Player-count eligibility and the shared-cap, player-selected exchange plan remain unresolved; this non-Rust-only replacement includes no Rust engine or executable tests. 2026-12-28 (Issue #3984): effects rewritten with the registered on_play trigger and a sell_building_resources_for_food other-kind carrying the shared family-size cap and both rate tiers. Implementation: the play dispatcher (src/card_events/dispatch/play.rs) pauses an E106 Custom decision (type e106_emergency_seller) with the cap and available stock; model::pending_resume::apply_e106_emergency_seller pays through on_play_immediate_ops::apply_emergency_seller_exchange, and the headless default declines with an empty sale. Tests: src/cards/e106_emergency_seller_tests.rs (mixed sale inside the cap, over-cap refusal, no-offer without building resources, empty-sale decline and default). unresolved_fields cleared and implementation_status set to tested."
   }
 }

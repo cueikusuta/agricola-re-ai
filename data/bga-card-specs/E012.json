@@ -103,6 +103,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-02",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Each unfenced stable holds 1 additional animal; each pasture with a stable holds 2 additional animals. Pasture/stable capacity modifier implemented through the common PassiveRule set in src/cards.rs; capacity is recomputed from live state."
   }
 }
