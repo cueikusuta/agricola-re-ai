@@ -1528,6 +1528,29 @@ if(decision.type==="b097_play"){
   accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[...selected]});
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[]});
   $("actions").append(accept,decline);
+ }else if(decision.type==="c099_garden_designer"){
+  $("notice").textContent="ガーデンデザイナー：空いている畑に食料を置けます。1個で1点、4個で2点、7個で3点です（それ以外の数は0点）。置いた食料のある畑は「空の畑」として数えません。";
+  const selects=[];
+  for(const field of decision.fields){
+   const label=document.createElement("label"),select=document.createElement("select");
+   select.id=`c099Field_${field}`;
+   for(let amount=0;amount<=7;amount++){
+    const option=document.createElement("option");option.value=String(amount);option.textContent=`食料${amount}個`;
+    select.append(option);
+   }
+   label.append(select,document.createTextNode(` 畑 ${field}`));
+   $("actions").append(label);selects.push([field,select]);
+  }
+  const accept=document.createElement("button"),decline=document.createElement("button");
+  accept.type=decline.type="button";accept.textContent="置く";accept.id="c099PlaceFood";
+  decline.textContent="辞退する";
+  accept.onclick=()=>{
+   const placements={};
+   for(const [field,select] of selects){if(Number(select.value)>0)placements[field]=Number(select.value);}
+   request("/api/decision",{decision_id:decision.decision_id,placements});
+  };
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,placements:null});
+  $("actions").append(accept,decline);
  }else if(decision.type==="c071_breeding_sow"){
   $("notice").textContent="液体肥料：2種類以上の家畜が繁殖したので、ここで種まきできます。畑と作物を選ぶか辞退してください。";
   const choices=new Map();

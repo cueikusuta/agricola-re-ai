@@ -5234,6 +5234,37 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::Custom { payload: answer },
+            ) if pending.is_c099_garden_designer_offer() => {
+                let placements = pending.c099_garden_designer_selection(answer)?;
+                self.apply_c099_garden_designer(pending, payload, placements)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.stage
+                == crate::harvest_window_and_adjacency::HarvestSubStage::EndOfHarvest
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "c099_garden_designer_food_placement".to_string(),
+                        ),
+                    ) =>
+            {
+                // The per-field amounts travel in the explicit placements
+                // payload; the harvest-window resolution can only decline
+                // (the headless default), never accept with bare sites.
+                if *choice == crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept
+                    || !sites.is_empty()
+                {
+                    return Err(
+                        "garden designer placement requires an explicit placements answer".into(),
+                    );
+                }
+                self.apply_c099_garden_designer(pending, payload, None)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,

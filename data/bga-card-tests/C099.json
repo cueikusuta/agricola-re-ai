@@ -115,6 +115,56 @@
         "points_delta": 0
       },
       "notes": "Only 1/4/7 food per field score; a field with 2 food spends the food and yields nothing."
+    },
+    {
+      "id": "C099-mixed-amounts-per-field",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C099"
+        ],
+        "food": 13,
+        "empty_fields": 3,
+        "bonus_points": 0
+      },
+      "action": {
+        "score": true,
+        "place_food": {
+          "field_1": 7,
+          "field_2": 4,
+          "field_3": 1
+        }
+      },
+      "expected": {
+        "food_delta": -12,
+        "points_delta": 6
+      },
+      "notes": "Each field is scored independently: 7/4/1 across three fields pays 3+2+1=6 bonus points and spends 12 food, based on the own allocation chosen by the owner."
+    },
+    {
+      "id": "C099-placed-food-counts-as-planted",
+      "scope": "effect_only",
+      "setup": {
+        "occupation_in_play": [
+          "C099",
+          "C033"
+        ],
+        "food": 4,
+        "empty_fields": 3,
+        "bonus_points": 0
+      },
+      "action": {
+        "score": true,
+        "place_food": {
+          "field_1": 4
+        }
+      },
+      "expected": {
+        "food_delta": -4,
+        "points_delta": 2,
+        "empty_fields_after": 2
+      },
+      "notes": "Lookout erratum 'This food is considered planted': the field holding placed food drops out of the empty-field count, so C033 scores on the remaining empty fields only."
     }
   ]
 }
