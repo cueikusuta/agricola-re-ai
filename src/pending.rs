@@ -1898,6 +1898,16 @@ impl PendingKind {
                 .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // A086 調教師: the one-shot headless path takes the printed first
+            // option (wood), matching the legacy deterministic default while
+            // interactive callers receive the full choice.
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "A086" => options
+                .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
             // D119 森の労役者: the printed either/or offer defaults to the
             // flat 2-wood gain on the one-shot headless path, which is always
             // legal and never spends resources.

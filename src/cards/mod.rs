@@ -4693,7 +4693,7 @@ pub(crate) fn apply_on_play_with_receipts(
             } => {
                 // The projection has no choice channel. Leave the optional
                 // C057 Crudite purchase to the owner's post-play decision.
-                if id != "C057" && player.supply.get(*give) >= *give_amount {
+                if !matches!(id, "C057" | "C143") && player.supply.get(*give) >= *give_amount {
                     player.supply.pay(*give, *give_amount)?;
                     credit(&mut after_gain, player, *receive, *receive_amount)?;
                 }

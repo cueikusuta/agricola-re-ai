@@ -5538,7 +5538,8 @@ impl Session {
                         .unwrap_or(json!({"type": "unsupported"}))
                 }
                 PendingKind::Custom { source_card, .. }
-                    if matches!(source_card.as_str(), "E102" | "E088") && pending.player == 0 =>
+                    if matches!(source_card.as_str(), "E102" | "E088" | "C143")
+                        && pending.player == 0 =>
                 {
                     use crate::round_boundary::{opening_offer, RoundBoundaryOfferKind};
                     match opening_offer(pending).map(|offer| offer.kind) {
@@ -5549,6 +5550,14 @@ impl Session {
                             "type":"acquirer_purchase", "player":0, "source_card":"E102",
                             "decision_id":pending.id, "cost":cost, "options":options
                         }),
+                        Some(RoundBoundaryOfferKind::OptionalExchange { give, receive })
+                            if source_card == "C143" =>
+                        {
+                            json!({
+                                "type":"c143_round_purchase", "player":0, "source_card":"C143",
+                                "decision_id":pending.id, "give":give, "receive":receive,
+                            })
+                        }
                         _ => json!({"type":"unsupported"}),
                     }
                 },
@@ -5642,6 +5651,14 @@ impl Session {
                     json!({"type":"d115_breeding_sow","player":0,"source_card":"D115",
                         "decision_id":pending.id,"max_fields":max_fields,"options":options,"card_field_sites":fields})
                 }
+                PendingKind::HarvestDecisionWindow(payload)
+                    if pending.player == 0
+                        && payload.offer.card_id == "C113"
+                        && payload.offer.stage == HarvestSubStage::PostHarvestPurchase =>
+                {
+                    json!({"type":"c113_after_harvest_purchase","player":0,
+                        "source_card":"C113","decision_id":pending.id})
+                }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>
                 {
@@ -5663,10 +5680,21 @@ impl Session {
                     optional,
                 } => json!({
                     "type": "spend_resource",
+                    "decision_id": pending.id,
                     "player": pending.player,
                     "source_card": source_card,
                     "options": options,
                     "optional": optional,
+                }),
+                PendingKind::ChooseGain {
+                    source_card,
+                    options,
+                } if pending.player == 0 && source_card == "A086" => json!({
+                    "type": "choose_gain",
+                    "decision_id": pending.id,
+                    "player": pending.player,
+                    "source_card": source_card,
+                    "options": options,
                 }),
                 PendingKind::ChooseAnimalPlacement {animal,amount,source_card} if
                     c147_animal_options(&self.game,pending).is_some() =>
@@ -8740,6 +8768,35 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if matches!(&pending.kind, PendingKind::HarvestDecisionWindow(payload)
+            if payload.offer.card_id == "C113"
+                && payload.offer.stage == HarvestSubStage::PostHarvestPurchase)
+        {
+            use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の冬場の管理人の選択ではありません。".into());
+            }
+            let buy = input
+                .get("c113_buy")
+                .and_then(Value::as_bool)
+                .ok_or("野菜を購入するか、辞退してください。")?;
+            let choice = if buy {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.is_d132_exemption_offer() {
             use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
@@ -9204,7 +9261,17 @@ impl Session {
             {
                 return Err("現在の購入選択ではありません。".into());
             }
-            let choice = if offer.card_id == "E088" {
+            let choice = if offer.card_id == "C143" {
+                let buy = input
+                    .get("c143_buy")
+                    .and_then(Value::as_bool)
+                    .ok_or("石を購入するか、辞退してください。")?;
+                if buy {
+                    RoundBoundaryResolution::AcceptExchange
+                } else {
+                    RoundBoundaryResolution::Decline
+                }
+            } else if offer.card_id == "E088" {
                 fence_master_answer(input)?
             } else {
                 let purchase: Option<AcquirerPurchase> = serde_json::from_value(
@@ -9414,7 +9481,10 @@ impl Session {
             {
                 before_worker_gain_or_exchange_answer(input, pending.id)?
             }
-            PendingKind::SpendResource { .. } => {
+            PendingKind::SpendResource {
+                options, optional, ..
+            } => {
+                check_construction_id(input, pending.id)?;
                 let option_index: Option<usize> = match input.get("option_index") {
                     None | Some(Value::Null) => None,
                     Some(v) => Some(
@@ -9422,7 +9492,27 @@ impl Session {
                             .map_err(|e| format!("invalid spend_resource option_index: {e}"))?,
                     ),
                 };
+                if option_index.is_some_and(|index| index >= options.len()) {
+                    return Err("提示された資源交換を選んでください。".into());
+                }
+                if option_index.is_none() && !*optional {
+                    return Err("この資源交換は辞退できません。".into());
+                }
                 PendingResolution::SpendResource { option_index }
+            }
+            PendingKind::ChooseGain { options, .. }
+                if input.get("gain_index").is_some() =>
+            {
+                check_construction_id(input, pending.id)?;
+                let index = input["gain_index"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("得る品物を選んでください。")?;
+                let chosen = options
+                    .get(index)
+                    .cloned()
+                    .ok_or("提示された品物を選んでください。")?;
+                PendingResolution::ChooseGain { chosen }
             }
             PendingKind::A097ReplaceBakeBreadWithFreeOccupation { .. } => {
                 // A097 has no Web presentation yet; the Web submit path

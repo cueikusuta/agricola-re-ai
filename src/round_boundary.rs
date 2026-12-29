@@ -466,6 +466,34 @@ pub(crate) fn start_opening_offers(
 ) -> Result<Transition, String> {
     let mut queue = RoundBoundaryQueue::new();
     fence_master::enqueue(game, planned, &mut queue);
+    // C143 石買い付け人 (Stone Buyer): once per round, from the round after
+    // the card was played, the owner may pay 2 food for 1 stone. The round
+    // boundary queues the choice so the printed "may" is not forced.
+    for player in &game.public.players {
+        let Some(played_order) = player.played_cards.iter().position(|id| id == "C143") else {
+            continue;
+        };
+        if player.supply.get(Good::Food) < 2 {
+            continue;
+        }
+        queue.enqueue(RoundBoundaryOffer {
+            stage: RoundBoundaryStage::BeforeRoundStart,
+            player: player.id,
+            card_id: "C143".into(),
+            played_order,
+            kind: RoundBoundaryOfferKind::OptionalExchange {
+                give: ResourceBundle {
+                    food: 2,
+                    ..ResourceBundle::default()
+                },
+                receive: ResourceBundle {
+                    stone: 1,
+                    ..ResourceBundle::default()
+                },
+            },
+            optional: true,
+        });
+    }
     if !game.card_set.definition("E102").is_some_and(|card| {
         card.effects.iter().any(|effect| {
             matches!(
@@ -511,6 +539,7 @@ pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOf
         (&*offer.card_id, &offer.kind),
         ("E102", RoundBoundaryOfferKind::AcquirerPurchase { .. })
             | ("E088", RoundBoundaryOfferKind::FenceMaster { .. })
+            | ("C143", RoundBoundaryOfferKind::OptionalExchange { .. })
     );
     (valid && offer.player == pending.player
         && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
@@ -530,6 +559,14 @@ pub(crate) fn resolve_opening_offer(
             options,
             resolution,
         );
+    }
+    if offer.card_id == "C143" {
+        let player = &mut game.public.players[offer.player];
+        if !player.played_cards.iter().any(|id| id == "C143") {
+            return Err("stale C143 purchase".into());
+        }
+        apply_offer_resolution(player, offer, &resolution)?;
+        return Ok(());
     }
     let RoundBoundaryOfferKind::AcquirerPurchase { cost, options } = &offer.kind else {
         return Err("invalid E102 offer".into());
