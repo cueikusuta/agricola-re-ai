@@ -61,13 +61,41 @@ mod tests {
         "/data/bga-card-tests/E080.json"
     ));
 
+    /// Pick the first legal filler work space for a throwaway placement.
+    /// The basic accumulation spaces (Forest, ClayPit, Fishing, ReedBank,
+    /// TravelingPlayers, Copse, Grove, Hollow) and DayLaborer all resolve
+    /// with `Detail::None` and grant only resources/food, so they are safe
+    /// to burn. The list is broad because a round only allows one use per
+    /// space, so the three most obvious spaces (Forest, DayLaborer,
+    /// ClayPit) can all be used up within a single round and leave the
+    /// other seat without a legal filler.
+    fn e080_filler_space(game: &crate::model::Game) -> crate::model::Space {
+        use crate::model::Space;
+        const FILLERS: [Space; 9] = [
+            Space::Forest,
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::Fishing,
+            Space::ReedBank,
+            Space::TravelingPlayers,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ];
+        FILLERS
+            .iter()
+            .copied()
+            .find(|space| game.legal_spaces().contains(space))
+            .unwrap_or_else(|| panic!("no filler space available"))
+    }
+
     /// Play filler actions until the current round completes and a fresh
     /// HARVEST round starts with no worker placed yet. The field phase
     /// only fires on the harvest rounds (`HARVEST_ROUNDS`), so the
     /// caller must begin on one for the sow/harvest assertions below.
     fn e080_advance_to_fresh_harvest_round(game: &mut crate::model::Game) {
         use crate::engine::{Action, Detail};
-        use crate::model::{Space, HARVEST_ROUNDS};
+        use crate::model::HARVEST_ROUNDS;
 
         let mut guard = 0;
         while !(HARVEST_ROUNDS.contains(&game.public.round)
@@ -79,15 +107,7 @@ mod tests {
         {
             assert!(guard < 60, "no fresh harvest round in time");
             guard += 1;
-            let space = if game.legal_spaces().contains(&Space::Forest) {
-                Space::Forest
-            } else if game.legal_spaces().contains(&Space::DayLaborer) {
-                Space::DayLaborer
-            } else if game.legal_spaces().contains(&Space::ClayPit) {
-                Space::ClayPit
-            } else {
-                panic!("no filler space available");
-            };
+            let space = e080_filler_space(game);
             game.apply(Action {
                 space,
                 detail: Detail::None,
@@ -101,21 +121,12 @@ mod tests {
     /// actions (quarry takes, sows) must wait for player 0's turn.
     fn e080_to_player_0_turn(game: &mut crate::model::Game) {
         use crate::engine::{Action, Detail};
-        use crate::model::Space;
 
         let mut guard = 0;
         while game.public.active_player != 0 {
             assert!(guard < 8, "active player did not return to 0");
             guard += 1;
-            let space = if game.legal_spaces().contains(&Space::Forest) {
-                Space::Forest
-            } else if game.legal_spaces().contains(&Space::DayLaborer) {
-                Space::DayLaborer
-            } else if game.legal_spaces().contains(&Space::ClayPit) {
-                Space::ClayPit
-            } else {
-                panic!("no filler space available");
-            };
+            let space = e080_filler_space(game);
             game.apply(Action {
                 space,
                 detail: Detail::None,
@@ -136,12 +147,6 @@ mod tests {
         use crate::engine::{Action, Detail};
         use crate::model::Space;
 
-        let routine = [
-            Space::DayLaborer,
-            Space::Forest,
-            Space::Fishing,
-            Space::ClayPit,
-        ];
         let quarries = [Space::WesternQuarry, Space::EasternQuarry];
         let mut guard = 0;
         while game.public.players[0].supply.stone < need {
@@ -188,11 +193,7 @@ mod tests {
             // No quarry covers the remaining need on player 0's turn:
             // burn a filler placement to advance the round so the
             // accumulations (and any newly revealed quarry) keep growing.
-            let space = routine
-                .iter()
-                .find(|space| game.legal_spaces().contains(space))
-                .copied()
-                .unwrap_or_else(|| panic!("no filler space available to advance the round"));
+            let space = e080_filler_space(game);
             game.apply(Action {
                 space,
                 detail: Detail::None,
