@@ -156,7 +156,7 @@ mod tests {
             panic!("E087 owner must receive an end-of-work-phase renovate offer");
         };
         assert_eq!(pending.player, 1);
-        pending
+        *pending
     }
 
     #[test]
@@ -216,7 +216,7 @@ mod tests {
         game.public.players[1].supply.stone = 10;
         let pending = take_offer(&mut game);
         assert!(matches!(
-            pending.kind,
+            &pending.kind,
             PendingKind::WorkPhaseEndOptionalAction { .. }
         ));
         let before_stone = game.public.players[1].supply.stone;
@@ -276,7 +276,7 @@ mod tests {
         let mut r7 = scenario();
         r7.public.round = 7;
         assert!(matches!(
-            take_offer(&mut r7).kind,
+            &take_offer(&mut r7).kind,
             PendingKind::WorkPhaseEndOptionalAction { .. }
         ));
 
@@ -286,7 +286,7 @@ mod tests {
         r9.public.players[1].supply.clay = 0;
         r9.public.players[1].supply.stone = 10;
         assert!(matches!(
-            take_offer(&mut r9).kind,
+            &take_offer(&mut r9).kind,
             PendingKind::WorkPhaseEndOptionalAction { .. }
         ));
     }
