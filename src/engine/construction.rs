@@ -494,7 +494,7 @@ fn hammer_crusher_requested_target(detail: &crate::engine::Detail) -> Option<Opt
             match payment {
                 crate::engine::ConstructionPayment::Renovation => Some(None),
                 crate::engine::ConstructionPayment::RenovationTo { target, .. } => {
-                    Some(Some(*target))
+                    Some(Some(target.house()))
                 }
                 _ => None,
             }
