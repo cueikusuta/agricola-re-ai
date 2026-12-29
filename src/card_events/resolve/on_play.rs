@@ -40,10 +40,30 @@ pub(super) fn resolve_on_play(
             handle_on_play_build_major_improvement(ctx, options, cost)?
         }
         CardEffect::OnPlayGainChoice { options } => {
-            if let Some((good, amount)) = options.first() {
-                handle_on_play_gain(ctx, player, good, *amount)?;
+            if ctx.pause_permitted && options.len() > 1 {
+                let kind = crate::pending::PendingKind::ChooseGain {
+                    source_card: card_id.to_owned(),
+                    options: options
+                        .iter()
+                        .map(|(good, amount)| crate::pending::GainOption {
+                            good: *good,
+                            amount: *amount,
+                        })
+                        .collect(),
+                };
+                EffectResult::Pending(Box::new(PendingDecision::new(
+                    0,
+                    ctx.actor,
+                    kind,
+                    String::new(),
+                    serde_json::json!({ "card": card_id }),
+                )))
+            } else {
+                if let Some((good, amount)) = options.first() {
+                    handle_on_play_gain(ctx, player, good, *amount)?;
+                }
+                EffectResult::Resolved
             }
-            EffectResult::Resolved
         }
         CardEffect::OnPlayGainPerStored {
             stored,
@@ -365,10 +385,11 @@ pub(super) fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            if card_id == "C057" {
-                // C057 Crudite's purchase is optional and offered once by the
-                // interruptible post-play scan (`post_play_offer`); paying it
-                // unconditionally here would deny the printed decline.
+            if card_id == "C057" || card_id == "C143" {
+                // C057 Crudite / C143 Stone Buyer: the printed on-play purchase
+                // is optional and offered once by the interruptible post-play
+                // scan (`post_play_offer`); paying it unconditionally here
+                // would deny the printed decline.
                 EffectResult::Resolved
             } else {
                 handle_on_play_exchange_gain(

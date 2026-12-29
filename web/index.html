@@ -1265,6 +1265,33 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
+ }else if(decision.type==="spend_resource"){
+  const fmt=(entries)=>(entries??[]).map(([good,n])=>(goods[good]??good)+n).join("＋");
+  $("notice").textContent=cardLabel(decision.source_card)+"：資源を支払って効果を得るか、辞退してください。";
+  (decision.options||[]).forEach((option,index)=>{
+   const parts=[];const costs=fmt(option.costs);if(costs)parts.push(costs);
+   const gains=fmt(option.gain_goods);if(gains)parts.push(gains);
+   if(option.gain_animal)parts.push(String(option.gain_animal[0])+"×"+option.gain_animal[1]);
+   if(option.gain_animals?.length)parts.push(option.gain_animals.map(([animal,n])=>String(animal)+"×"+n).join("＋"));
+   if(option.gain_points)parts.push("ボーナス"+option.gain_points+"点");
+   const b=document.createElement("button");b.type="button";b.id="spendResourceOption_"+index;
+   b.textContent=(costs||"なし")+" → "+(parts.slice(1).join("＋")||"効果");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:index});
+   $("actions").append(b);
+  });
+  if(decision.optional){
+   const b=document.createElement("button");b.type="button";b.id="spendResourceDecline";b.textContent="辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option_index:null});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="choose_gain"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：得るものを選んでください。";
+  (decision.options||[]).forEach((option,index)=>{
+   const b=document.createElement("button");b.type="button";b.id="chooseGainOption_"+index;
+   b.textContent=(goods[option.good]??option.good)+option.amount;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,gain_index:index});
+   $("actions").append(b);
+  });
  }else if(decision.type==="a048_wood_exchange"){
   $("notice").textContent="削り馬：木材"+decision.wood_deposited+"を得て所持数が"+decision.wood_after+"になりました。木材"+decision.wood_cost+"を食料"+decision.food+"に交換しますか？";
   for(const exchange of (decision.optional?[true,false]:[true])){
@@ -1294,7 +1321,16 @@ if(decision.type==="b097_play"){
    cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
    $("actions").append(cancel);
   }
- }else if(decision.type==="before_worker_gain_or_exchange"){
+ }else if(decision.type==="d027_retraining_swap"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：改築した手番の終わりに、手持ちの工房を市場の上位工房と交換できます。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";b.id="d027Option_"+option.index;
+   b.textContent=(improvements[option.source]||option.source)+"を"+(improvements[option.target]||option.target)+"に交換する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:option.index});
+   $("actions").append(b);
+  }
+ 
+}else if(decision.type==="before_worker_gain_or_exchange"){
   $("notice").textContent="森の労役者：木材2を得るか、木材を葦に交換するか、辞退してください。";
   const gain=document.createElement("button");gain.type="button";gain.textContent="木材2を得る";
   gain.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,choice:"gain"});$("actions").append(gain);
@@ -1602,6 +1638,20 @@ if(decision.type==="b097_play"){
    const b=document.createElement("button");b.type="button";
    b.textContent=option?names[option.good]+"1（食料"+option.food+"）":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="c143_round_purchase"){
+  $("notice").textContent="石買い付け人：食料2を支払って石1を購入できます。";
+  for(const [id,label,buy] of [["c143Buy","石1を購入する",true],["c143Decline","辞退する",false]]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c143_buy:buy});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="c113_after_harvest_purchase"){
+  $("notice").textContent="冬場の管理人：食料2を支払って野菜1を購入できます。";
+  for(const [id,label,buy] of [["c113Buy","野菜1を購入する",true],["c113Decline","辞退する",false]]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,c113_buy:buy});
    $("actions").append(b);
   }
  }else if(decision.type==="d132_exemption"){

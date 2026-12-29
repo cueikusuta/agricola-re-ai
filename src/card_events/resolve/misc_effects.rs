@@ -187,7 +187,15 @@ pub(super) fn resolve_misc_effects(
         CardEffect::SpecialBreed {
             grain,
             allow_field_grain,
-        } => handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?,
+        } => {
+            if matches!(card_id, "A084" | "C084") {
+                // Offered once per harvest-free round end through the
+                // resumable returning-home queue (scheduled_round_end_effects).
+                EffectResult::Resolved
+            } else {
+                handle_special_breed(ctx, *grain, *allow_field_grain, trigger_data)?
+            }
+        }
         CardEffect::NonHarvestRoundEndChooseExchange { options } => {
             handle_non_harvest_round_end_choose_exchange(ctx, options, trigger_data)?
         }

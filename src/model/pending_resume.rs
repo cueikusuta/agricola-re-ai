@@ -5523,6 +5523,24 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.card_id == "C113"
+                && payload.offer.stage
+                    == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase
+                && payload.offer.follow_up.as_ref()
+                    == Some(
+                        &crate::harvest_window_and_adjacency::HarvestFollowUpAction::Custom(
+                            "after_harvest_vegetable_purchase".to_string(),
+                        ),
+                    ) =>
+            {
+                if !sites.is_empty() {
+                    return Err("C113 purchase takes no farm sites".into());
+                }
+                self.apply_c113_after_harvest_purchase_offer(pending, payload, *choice)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow {
                     choice,
                     chosen_follow_up,
