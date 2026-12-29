@@ -668,6 +668,8 @@ mod site_manager;
 #[derive(Clone, Copy)]
 pub(crate) enum PostWorkMode<'a> {
     Commit(bool),
+    /// E010 acts with an existing person's placement ordinal.
+    Relocated(u8),
     HarvestPreview {
         fireplace_choice: Option<usize>,
         site_manager_choice: Option<(usize, &'a [BakeAllocation])>,

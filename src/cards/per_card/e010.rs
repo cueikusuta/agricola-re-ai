@@ -265,7 +265,8 @@ mod tests {
         for round in [3, 6] {
             let mut set = card_set_for_game(2, true);
             let named = [CARD, "B091", "C080"];
-            set.definitions.sort_by_key(|c| !named.contains(&c.id.as_str()));
+            set.definitions
+                .sort_by_key(|c| !named.contains(&c.id.as_str()));
             let mut hands = vec![Vec::new(); 2];
             for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
                 let mut deck = set.definitions.iter().filter(|c| c.kind == kind);
@@ -273,57 +274,123 @@ mod tests {
                     hand.extend(deck.by_ref().take(7).map(|c| c.id.clone()));
                 }
             }
-            let config = Config { players: 2, seed: 10003, additional_action_space_enabled: false };
+            let config = Config {
+                players: 2,
+                seed: 10003,
+                additional_action_space_enabled: false,
+            };
             let mut game = Game::with_cards_and_hands_with_start_player(
-                config.clone(), set.clone(), hands.clone(), 0,
-            ).unwrap();
+                config.clone(),
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
             for (space, detail) in [
                 (Space::ReedBank, Detail::None),
                 (Space::ClayPit, Detail::None),
-                (Space::MeetingPlace, Detail::PlayMinor { card_id: CARD.into() }),
+                (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: CARD.into(),
+                    },
+                ),
                 (Space::Fishing, Detail::None),
-                (Space::Lessons, Detail::PlayOccupation { card_id: "B091".into() }),
+                (
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "B091".into(),
+                    },
+                ),
                 (Space::ClayPit, Detail::None),
-                (Space::MeetingPlace, Detail::PlayMinor { card_id: "C080".into() }),
+                (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "C080".into(),
+                    },
+                ),
                 (Space::Fishing, Detail::None),
             ] {
                 game.apply(Action { space, detail }).unwrap();
             }
             while game.public.round < round {
-                for space in [Space::Fishing, Space::ClayPit, Space::Forest, Space::DayLaborer] {
-                    game.apply(Action { space, detail: Detail::None }).unwrap();
+                for space in [
+                    Space::Fishing,
+                    Space::ClayPit,
+                    Space::Forest,
+                    Space::DayLaborer,
+                ] {
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
                 }
             }
-            for space in [Space::Fishing, Space::ClayPit] {
-                game.apply(Action { space, detail: Detail::None }).unwrap();
-            }
             game.apply_with_decisions(Action {
-                space: Space::Farmland, detail: Detail::Plow { cell: 2 },
-            }).unwrap();
-            game.resolve_pending_and_resume(PendingResolution::SpendResource { option_index: None }).unwrap();
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 2 },
+            })
+            .unwrap();
+            game.resolve_pending_and_resume(PendingResolution::SpendResource {
+                option_index: None,
+            })
+            .unwrap();
+            for space in [Space::ClayPit, Space::Fishing] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
             assert_eq!(game.public.active_player, 1);
-            game.apply_with_decisions(Action { space: Space::Forest, detail: Detail::None }).unwrap();
+            game.apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
             let quota = game.public.work_quota.clone();
             let stone = game.public.players[0].supply.stone;
             let food = game.public.players[0].supply.food;
-            let step = game.resolve_pending_and_resume(PendingResolution::Custom {
-                payload: serde_json::json!({"action":"accept","space":Space::DayLaborer}),
-            }).unwrap();
+            let step = game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"action":"accept","space":Space::DayLaborer}),
+                })
+                .unwrap();
             assert!(matches!(step, Transition::Paused(p) if p.player == 0 &&
                 matches!(&p.kind, PendingKind::PlowFields { source_card, .. } if source_card == "B091")));
+            let pending = game.pending().unwrap();
+            let crate::pending::Continuation::PostWork {
+                resume, completion, ..
+            } = &pending.continuation
+            else {
+                panic!("the relocated worker must keep its action cursor");
+            };
+            assert!(resume.space_applied);
+            assert_eq!(completion.placement.as_ref().unwrap().ordinal, 1);
             assert_eq!(game.public.workers_placed, quota);
             assert_eq!(game.public.players[0].supply.food, food + 2);
             let saved = game.save_json().unwrap();
             let mut game = Game::load_json(&saved).unwrap();
-            assert!(game.resolve_pending_and_resume(PendingResolution::PlowFields {
-                site_indices: vec![999],
-            }).is_err());
+            assert!(game
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: vec![999],
+                })
+                .is_err());
             assert_eq!(game.save_json().unwrap(), saved);
             let mut decline = game.clone();
-            decline.resolve_pending_and_resume(PendingResolution::PlowFields { site_indices: vec![] }).unwrap();
+            decline
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: vec![],
+                })
+                .unwrap();
             assert_eq!(decline.public.round, round + 1);
             assert_eq!(decline.public.players[0].farm_fields(), 1);
-            let step = game.resolve_pending_and_resume(PendingResolution::PlowFields { site_indices: vec![0] }).unwrap();
+            let step = game
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: vec![0],
+                })
+                .unwrap();
             assert!(matches!(step, Transition::Paused(p) if
                 matches!(&p.kind, PendingKind::SpendResource { source_card, .. } if source_card == "C080")));
             assert_eq!(game.public.round, round);
@@ -331,16 +398,26 @@ mod tests {
             let saved = game.save_json().unwrap();
             for accepted in [false, true] {
                 let mut restored = Game::load_json(&saved).unwrap();
-                let result = restored.resolve_pending_and_resume(PendingResolution::SpendResource {
-                    option_index: accepted.then_some(0),
-                }).unwrap();
+                let result = restored
+                    .resolve_pending_and_resume(PendingResolution::SpendResource {
+                        option_index: accepted.then_some(0),
+                    })
+                    .unwrap();
                 assert!(matches!(result, Transition::Completed));
                 assert_eq!(restored.public.round, round + 1);
                 assert_eq!(restored.public.players[0].farm_fields(), 2);
-                assert_eq!(restored.public.players[0].supply.stone, stone + u32::from(accepted));
+                assert_eq!(
+                    restored.public.players[0].supply.stone,
+                    stone + u32::from(accepted)
+                );
                 let replay = Game::replay_with_setup_and_start_player(
-                    config.clone(), set.clone(), Some(hands.clone()), Some(0), &restored.log.events,
-                ).unwrap();
+                    config.clone(),
+                    set.clone(),
+                    Some(hands.clone()),
+                    Some(0),
+                    &restored.log.events,
+                )
+                .unwrap();
                 assert_eq!(replay.public, restored.public);
             }
         }

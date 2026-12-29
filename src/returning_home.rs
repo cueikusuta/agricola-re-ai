@@ -3023,11 +3023,19 @@ pub fn apply_returning_home_resolution(
             let last_worker = game.public.active_player;
             game.public.active_player = owner;
             game.execute_worker_with_field_gains(&before, &second)?;
+            let ordinal = game
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .rev()
+                .find(|r| r.player == owner && r.currently_occupies(target))
+                .map_or(game.public.workers_placed[owner], |r| r.player_ordinal);
             let (transition, step) = game.apply_post_work_card_effects(
                 owner,
                 &second,
                 &before,
-                crate::engine::PostWorkMode::Commit(true),
+                crate::engine::PostWorkMode::Relocated(ordinal),
                 &goods,
                 &animals,
             )?;
@@ -3070,7 +3078,7 @@ pub fn apply_returning_home_resolution(
                         action: second,
                         previous_player: before,
                         placement: Some(crate::pending::PlacementSnapshot {
-                            ordinal: game.public.workers_placed[owner],
+                            ordinal,
                             accumulations: goods,
                             animal_accumulations: animals,
                         }),

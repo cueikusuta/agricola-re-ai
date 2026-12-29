@@ -471,6 +471,27 @@ impl Game {
                 resume,
                 completion,
             } => {
+                let parent = pending.context.get("straw_hat_parent");
+                if let Some(parent) = parent {
+                    let space = completion.action.space;
+                    if !resume.space_applied
+                        || !matches!(self.public.round, 3 | 6)
+                        || !self
+                            .public
+                            .players
+                            .get(player)
+                            .is_some_and(|p| p.played_cards.iter().any(|id| id == "E010"))
+                        || self.public.space_occupant_owner.get(&space) != Some(&player)
+                    {
+                        *self = state_snapshot;
+                        return Err("invalid Straw Hat relocation".into());
+                    }
+                    // A child created by the answer itself can bypass the
+                    // dispatcher below (ordered effects, another grant).
+                    if let Some(child) = self.pending.as_mut() {
+                        child.context["straw_hat_parent"] = parent.clone();
+                    }
+                }
                 // The `work` event for the paused action was already recorded at
                 // pause time (with `after` = the paused hash), so only the
                 // resolution event is appended here; it spans the whole resume.
@@ -559,7 +580,6 @@ impl Game {
                             return Err(error);
                         }
                     }
-                    let parent = pending.context.get("straw_hat_parent");
                     match self.resume_post_work(
                         player,
                         resume,
