@@ -2,7 +2,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {drive, finishHarvestApi, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
+const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
 // Known gap: A070's spec marks the end-of-round vegetable move optional
 // (decision_owner owner), but the non-harvest round-end dispatcher resolves it
@@ -28,15 +28,19 @@ test("A070: Lifting Machine offers the optional end-of-round field vegetable lif
   const {api} = ctx;
   let view = await playOccupation(ctx, "E2E_SETUP_A070");
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
+  const before = view.public.players[0];
+  const fieldBefore = before.farm.filter(c => c.tile?.Field?.crop === "vegetable")
+    .map(c => c.tile.Field.remaining);
+  const vegetableBefore = before.supply.vegetable;
   view = await playMinor(ctx, "A070");
-  assert.equal(view.decision, null, "A070 must offer the optional lift decision");
-  const round = view.public.round;
-  let current = view;
-  for (let guard = 0; guard < 20 && current.public.round === round; guard++) {
-    if (current.decision) { assert.equal(current.decision.type, "optional_lift"); break; }
-    if (current.harvest) { current = await finishHarvestApi(api, current); continue; }
-    const space = ["clay_pit", "reed_bank", "forest", "copse", "grove"].find(id => current.legal.includes(id));
-    assert.ok(space, `no non-harvest action at round ${current.public.round}`);
-    current = await api("/api/play", {space, detail: "None"});
-  }
+  assert.ok(view.public.players[0].played_cards.includes("A070"));
+  assert.ok(view.decision,
+    "A070 must present the optional lift decision before moving a vegetable out of a field");
+  const after = view.public.players[0];
+  assert.deepEqual(
+    after.farm.filter(c => c.tile?.Field?.crop === "vegetable").map(c => c.tile.Field.remaining),
+    fieldBefore,
+    "no vegetable moves before the owner accepts the optional lift",
+  );
+  assert.equal(after.supply.vegetable, vegetableBefore, "the supply does not gain a vegetable without a choice");
 });

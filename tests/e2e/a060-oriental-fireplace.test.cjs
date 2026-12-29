@@ -2,20 +2,37 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {openBrowser, client, definitionMap} = require("./optional-choice-helpers.cjs");
+const {setupOccupation} = require("./support/verify.cjs");
+const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: A060 is defined as CardKind::MultiType, and CardSet::deal puts
-// every MultiType card in `undealt` instead of any starting hand. The Web card
-// pool therefore never offers A060 to a player, so it cannot be acquired in a
-// normal browser game and the printed return-a-Fireplace cost cannot be paid.
-test("A060: Oriental Fireplace is dealt into a player's starting hand by the Web card setup", {
-  timeout: 120000,
-  skip: "A060 is MultiType and is never dealt into a starting hand by the Web card pool; no acquisition path in the browser",
+// Known gap: A060 is dealt as a minor improvement (registry deal_kind) and can
+// be played after returning a Fireplace, but its printed anytime conversion
+// "1 vegetable -> 4 food" is a single-rate AnytimeActionKind::Exchange, which
+// the engine enumerates with AnytimePayload::Quantity(1). The Web free-action
+// hints only expose RateMix / FarmAnimalExchange payloads, so the browser's
+// "任意の操作" picker never lists the vegetable exchange (free_action_hints has
+// no `exchanges` entry after A060 is in play).
+test("A060: Oriental Fireplace exposes its anytime vegetable -> 4 food conversion in the browser", {
+  timeout: 180000,
+  skip: "A060 is playable, but the Web free-action picker omits its Quantity-payload vegetable exchange (only RateMix/FarmAnimalExchange are listed)",
 }, async t => {
-  const {page} = await openBrowser(t);
-  const {api} = client(page);
-  const defs = await definitionMap(page, 2);
-  assert.ok(defs.A060, "A060 exists in the implementation registry");
-  const created = await api("/api/new", {players: 2, seed: 1, budget: 1, preset: "implemented"});
-  assert.ok(created.hand.includes("A060"), "A060 must be acquired from the dealt hand");
+  const setup = setupOccupation("E2E_SETUP_A060", {wood: 4, clay: 8, food: 12, vegetable: 2, grain: 2});
+  const ctx = await start(t, {cardIds: ["A060", "E2E_SETUP_A060"], definitions: {E2E_SETUP_A060: setup}});
+  const {page, api, reload} = ctx;
+  let view = await playOccupation(ctx, "E2E_SETUP_A060");
+  view = await drive(api, view, v => v.legal.includes("major_improvement") && !v.decision, v => idleAction(v));
+  view = await api("/api/play", {space: "major_improvement", detail: {Buy: {improvement: "fireplace2", instant_bake: 0}}});
+  view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
+  await reload();
+  await ctx.openSpace("meeting_place");
+  await page.locator("#minor").selectOption("A060");
+  const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(played.ok, true, played.text);
+  assert.ok(played.view.public.players[0].played_cards.includes("A060"));
+  assert.equal(played.view.public.players[0].improvements.includes("fireplace2"), false,
+    "the owned Fireplace is returned as the play cost");
+  await reload();
+  const hints = await page.evaluate(() => state.free_action_hints);
+  const exchange = (hints?.exchanges ?? []).find(item => item.CardAnytime?.card_id === "A060");
+  assert.ok(exchange, "the browser must offer A060's anytime vegetable -> 4 food conversion");
 });

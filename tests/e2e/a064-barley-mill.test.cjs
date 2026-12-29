@@ -64,9 +64,15 @@ test("A064: Barley Mill pays 1 wood plus 4 clay and gains 1 food per harvested g
   assert.equal(preview.supply.grain, current.public.players[0].supply.grain + 1,
     "the grain field itself yields 1 grain");
   const finished = await finishHarvestApi(api, current);
+  const settled = finished.public.players[0];
+  assert.equal(settled.supply.food, preview.supply.food - 2 * preview.family,
+    "after the harvest feeding (2 food per family member), the A064 +1 food survives in the supply");
+  assert.equal(settled.supply.grain, preview.supply.grain,
+    "the field's grain yield is kept because feeding used stored food");
   await saveReload(ctx, loaded => {
     assert.ok(loaded.public.players[0].played_cards.includes("A064"));
-    assert.equal(loaded.public.players[0].supply.food, finished.public.players[0].supply.food);
+    assert.equal(loaded.public.players[0].supply.food, settled.supply.food);
+    assert.equal(loaded.public.players[0].supply.grain, settled.supply.grain);
   });
   assert.deepEqual(errors, []);
 });
