@@ -2751,6 +2751,31 @@ fn execute_sorted_queue(
                 allow_decline,
             } => {
                 let owner = effect.owner;
+                // Recompute field-vegetable options at execution: an earlier
+                // choice in this same queue (A058/A070 together) may have
+                // taken the last vegetable from a field that was planted
+                // when the option list was frozen.
+                let options: Vec<ReturningHomeChoiceOption> = options
+                    .iter()
+                    .filter(|opt| match &opt.extra_action {
+                        Some(ExtraHomeAction::TakeFieldVegetable { cell }) => matches!(
+                            game.public
+                                .players
+                                .get(owner)
+                                .and_then(|player| player.farm.get(*cell))
+                                .map(|slot| slot.tile),
+                            Some(Tile::Field {
+                                crop: Some(Crop::Vegetable),
+                                remaining,
+                            }) if remaining >= 1
+                        ),
+                        _ => true,
+                    })
+                    .cloned()
+                    .collect();
+                if options.is_empty() {
+                    continue;
+                }
                 let owned_clay = game
                     .public
                     .count_owned_good_including_card_storage(owner, Good::Clay);
@@ -2769,9 +2794,14 @@ fn execute_sorted_queue(
                     continue;
                 }
                 let remaining = effects[idx + 1..].to_vec();
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::Choice {
+                    options,
+                    allow_decline: *allow_decline,
+                };
                 let decision = build_returning_home_pending(
                     game,
-                    effect,
+                    &effect,
                     stage,
                     remaining,
                     already_applied_count,

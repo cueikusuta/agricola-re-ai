@@ -28,7 +28,24 @@ test("A060: Oriental Fireplace exposes its anytime vegetable -> 4 food conversio
   assert.equal(played.view.public.players[0].improvements.includes("fireplace2"), false,
     "the owned Fireplace is returned as the play cost");
   await reload();
-  const hints = await page.evaluate(() => state.free_action_hints);
-  const exchange = (hints?.exchanges ?? []).find(item => item.CardAnytime?.card_id === "A060");
-  assert.ok(exchange, "the browser must offer A060's anytime vegetable -> 4 food conversion");
+  for (let use = 0; use < 2; use++) {
+    const hints = await page.evaluate(() => state.free_action_hints);
+    const exchanges = hints?.exchanges ?? [];
+    const index = exchanges.findIndex(item => item.CardAnytime?.card_id === "A060");
+    assert.ok(index >= 0, "the browser must offer A060's anytime vegetable -> 4 food conversion");
+    const before = await page.evaluate(() => state.public.players[0]);
+    await page.locator("#free").click();
+    await page.locator("#freeKind").selectOption("exchange:" + index);
+    assert.match(await page.locator("#freeExchangeDetail").textContent(), /A060.*野菜1 → 食料4/);
+    const accepted = await ctx.uiPost("/api/free", () => page.locator("#confirm").click());
+    assert.equal(accepted.ok, true, accepted.text);
+    const after = accepted.view.public.players[0];
+    assert.equal(after.supply.vegetable, before.supply.vegetable - 1, "1 vegetable is paid");
+    assert.equal(after.supply.food, before.supply.food + 4, "4 food is gained");
+    await reload();
+  }
+  const remaining = await page.evaluate(() => state.free_action_hints);
+  assert.equal((remaining?.exchanges ?? []).some(item => item.CardAnytime?.card_id === "A060"), false,
+    "no vegetable remains, so the conversion is no longer offered");
+  assert.deepEqual(ctx.errors, []);
 });
