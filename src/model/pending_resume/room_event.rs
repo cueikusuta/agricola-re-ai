@@ -374,12 +374,30 @@ impl Game {
                         };
                         completion.action.detail = crate::engine::Detail::Animals(plan);
                     }
+                    // D066's native exchange pauses before the actual bake. Only the
+                    // disposable Web harvest projection stops after that worker;
+                    // normal resolution and replay must still complete the round.
+                    let d066_preview = matches!(
+                        &pending.kind,
+                        PendingKind::BeforeWorkerExchange {
+                            source_card,
+                            pay_good: Good::Clay,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                            ..
+                        } if source_card == "D066"
+                    ) && matches!(
+                        room_source,
+                        RoomEventSource::PostWorkBeforeHarvest(space)
+                            if completion.action.space == space
+                    );
                     match self.resume_before_work(
                         player, stage, next_owner, next_card_index, completion,
                         match room_source {
                             RoomEventSource::PostWorkBeforeHarvest(space)
                                 if matches!(&pending.kind, PendingKind::GrantedAction { source_card, .. }
-                                    if source_card == "C015") || pending.is_c015_market_placement() =>
+                                    if source_card == "C015") || pending.is_c015_market_placement() || d066_preview =>
                             { Some(space) }
                             _ => None,
                         },

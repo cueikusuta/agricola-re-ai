@@ -249,6 +249,46 @@ impl Game {
         )
     }
 
+    /// D066's before-bake optional exchange precedes the Web final-worker harvest.
+    pub(crate) fn preview_resume_before_bake_bread_optional_exchange(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self
+            .pending()
+            .is_some_and(|pending| match (&pending.kind, &resolution) {
+                (
+                    PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                    PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+                ) => true,
+                (
+                    PendingKind::BeforeWorkerExchange {
+                        source_card,
+                        pay_good: Good::Clay,
+                        pay_amount: 1,
+                        gain_good: Good::Grain,
+                        gain_amount: 1,
+                        ..
+                    },
+                    PendingResolution::BeforeWorkerExchange { .. },
+                ) => {
+                    source_card == "D066"
+                        && matches!(&pending.continuation,
+                    crate::pending::Continuation::BeforeWork { completion, .. }
+                        if completion.action.space == space)
+                }
+                _ => false,
+            })
+        {
+            return Err("expected the recorded before-bake exchange choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// B026's optional Build Fences replacement precedes the Web final-worker
     /// harvest the same way C016's fencing grant does (Issue #3897).
     pub(crate) fn preview_resume_b026_fences(
