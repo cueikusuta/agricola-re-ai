@@ -15473,11 +15473,7 @@ fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
     );
 }
 
-fn d107_before_round_end(
-    target: u8,
-    limited_grain: bool,
-    extra: Option<(usize, &str)>,
-) -> Session {
+fn d107_before_round_end(target: u8, limited_grain: bool, extra: Option<(usize, &str)>) -> Session {
     use crate::cards::{card_set_for_game, CardKind};
     use crate::model::RoundCard;
 
