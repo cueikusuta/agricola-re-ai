@@ -1651,9 +1651,9 @@ pub fn major_pair_build_allowed(
     played_cards: &[String],
     improvements: [Improvement; 2],
 ) -> bool {
-    let mut requested = improvements;
-    requested.sort();
-    if requested != [Improvement::Joinery, Improvement::Well] {
+    if !(improvements.contains(&Improvement::Joinery)
+        && improvements.contains(&Improvement::Well))
+    {
         return false;
     }
     major_via_minor_permissions_for_defs(&card_set.definitions, played_cards)
