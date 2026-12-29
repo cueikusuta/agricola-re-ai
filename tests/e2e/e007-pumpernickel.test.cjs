@@ -4,6 +4,13 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
 
+async function savedHands(page) {
+  const response = await page.request.post(new URL("/api/save", page.url()).href, {data: {}});
+  assert.equal(response.ok(), true);
+  const {save_text} = await response.json();
+  return JSON.parse(save_text).game.cards.hands;
+}
+
 test("E007: Pumpernickel costs 1 grain, gains 4 food and passes to the left neighbour", {
   timeout: 120000,
 }, async t => {
@@ -24,5 +31,11 @@ test("E007: Pumpernickel costs 1 grain, gains 4 food and passes to the left neig
   assert.equal(after.supply.food, before.supply.food + 4, "immediate 4 food");
   assert.equal(after.played_cards.includes("E007"), false, "E007 passes to the left neighbour");
   assert.equal(played.view.hand.includes("E007"), false, "E007 leaves the owner's hand");
+  const hands = await savedHands(page);
+  assert.ok(hands[1].includes("E007"), "E007 is in the left neighbour's hand");
+  assert.equal(hands[0].includes("E007"), false);
+  await reload();
+  const reloaded = await page.evaluate(() => state.public.players[0].supply);
+  assert.deepEqual(reloaded, after.supply, "the state survives a reload");
   assert.deepEqual(errors, []);
 });

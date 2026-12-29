@@ -17,12 +17,17 @@ test("E164: Mountain Plowman gains 1 sheep when plowing a field", {
 
   view = await advanceUntil(api, played, v => v.legal.includes("farmland") && !v.decision);
   await reload();
-  const sheepBefore = view.standings.scores[0].categories.sheep;
+  const before = view.public.players[0];
+  assert.equal(before.pet, null);
   await ctx.openSpace("farmland");
   await page.locator("#cell").fill("1");
   const plowed = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(plowed.ok, true, plowed.text);
-  const sheepAfter = plowed.view.standings.scores[0].categories.sheep;
-  assert.ok(sheepAfter > sheepBefore, `sheep category ${sheepBefore} -> ${sheepAfter}`);
+  const after = plowed.view.public.players[0];
+  assert.equal(after.pet, "sheep", "the plowed field grants 1 sheep");
+  assert.equal(after.pet, "sheep");
+  await reload();
+  assert.equal(await page.evaluate(() => state.public.players[0].pet), "sheep",
+    "the sheep stays after a reload");
   assert.deepEqual(errors, []);
 });

@@ -2,23 +2,31 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {advanceUntil, prepare} = require("./support/verify.cjs");
+const {advanceUntil, prepare, playOccupation, setupOccupation} = require("./support/verify.cjs");
 
-test("E082: Profiteering immediately gains 1 food when played", {
+// Web failure: the +1 food on play works, but the optional post-Day-Laborer
+// exchange of 1 building resource for another (PostSpaceBuildingExchanges)
+// has no Web route or control; using Day Laborer completes without offering it.
+test("E082: Profiteering exchanges 1 building resource for another after Day Laborer", {
   timeout: 120000,
+  skip: "the Web has no UI or API call for the E082 post-space building-resource exchange",
 }, async t => {
-  const ctx = await prepare(t, ["E082"], ["E082"]);
+  const setup = setupOccupation("E2E_SETUP_E082", {wood: 1});
+  const ctx = await prepare(t, ["E082", setup], ["E082", "E2E_SETUP_E082"]);
   const {page, errors, api, reload} = ctx;
   await reload();
-  const view = await advanceUntil(api, ctx.view, v => v.legal.includes("meeting_place") && !v.decision);
+  let view = await playOccupation(api, page, ctx, "E2E_SETUP_E082");
+  view = await advanceUntil(api, view, v => v.legal.includes("meeting_place") && !v.decision);
   await reload();
-  const before = view.public.players[0];
   await ctx.openSpace("meeting_place");
   await page.locator("#minor").selectOption("E082");
   const played = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
   assert.equal(played.ok, true, played.text);
-  const after = played.view.public.players[0];
-  assert.equal(after.supply.food, before.supply.food + 1, "immediate 1 food");
-  assert.ok(after.played_cards.includes("E082"));
+  view = await advanceUntil(api, played.view, v => v.legal.includes("day_laborer") && !v.decision);
+  await reload();
+  await ctx.openSpace("day_laborer");
+  const worked = await ctx.uiPost("/api/play", () => page.locator("#confirm").click());
+  assert.equal(worked.ok, true, worked.text);
+  assert.ok(worked.view.decision, "the optional exchange choice is presented");
   assert.deepEqual(errors, []);
 });

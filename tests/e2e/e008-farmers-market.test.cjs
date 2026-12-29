@@ -4,6 +4,13 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {advanceUntil, prepare} = require("./support/verify.cjs");
 
+async function savedHands(page) {
+  const response = await page.request.post(new URL("/api/save", page.url()).href, {data: {}});
+  assert.equal(response.ok(), true);
+  const {save_text} = await response.json();
+  return JSON.parse(save_text).game.cards.hands;
+}
+
 test("E008: Farmers Market costs 2 food, gains 1 vegetable and passes to the left neighbour", {
   timeout: 120000,
 }, async t => {
@@ -22,5 +29,11 @@ test("E008: Farmers Market costs 2 food, gains 1 vegetable and passes to the lef
   assert.equal(after.supply.vegetable, before.supply.vegetable + 1, "immediate 1 vegetable");
   assert.equal(after.played_cards.includes("E008"), false, "E008 passes to the left neighbour");
   assert.equal(played.view.hand.includes("E008"), false, "E008 leaves the owner's hand");
+  const hands = await savedHands(page);
+  assert.ok(hands[1].includes("E008"), "E008 is in the left neighbour's hand");
+  assert.equal(hands[0].includes("E008"), false);
+  await reload();
+  const reloaded = await page.evaluate(() => state.public.players[0].supply);
+  assert.deepEqual(reloaded, after.supply, "the state survives a reload");
   assert.deepEqual(errors, []);
 });
