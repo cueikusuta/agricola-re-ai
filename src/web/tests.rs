@@ -16780,11 +16780,21 @@ fn b069_web_free_action_hints_expose_anytime_placement() {
 
 #[test]
 fn b024_web_free_action_hint_declares_lasso() {
-    let mut game = Game::new(Config {
+    let mut set = crate::cards::verified_basic_card_set(2).expect("two-player base set");
+    if set.definition("B024").is_none() {
+        set.definitions.push(
+            crate::cards::verified_band_b_cards()
+                .into_iter()
+                .find(|card| card.id == "B024")
+                .expect("B024 in band B"),
+        );
+    }
+    let config = Config {
         players: 2,
         seed: 24,
         additional_action_space_enabled: false,
-    });
+    };
+    let mut game = Game::with_cards(config.clone(), set).expect("game setup");
     game.public.start_player = 0;
     game.public.active_player = 0;
     game.public.players[0].played_cards.push("B024".to_owned());
@@ -16798,7 +16808,6 @@ fn b024_web_free_action_hint_declares_lasso() {
             .push(crate::model::RoundCard::SheepMarket);
     }
     game.grant_b024_consecutive_bonus(0);
-    let config = game.config.clone();
     let mut session = Session::new(config).unwrap();
     session.game = game;
     let action = session.view()["free_action_hints"]["b024_lasso"].clone();
