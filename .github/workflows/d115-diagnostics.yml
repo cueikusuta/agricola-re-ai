@@ -1,0 +1,36 @@
+name: D115 integration diagnostics (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2
+        with:
+          tool: nextest@0.9.151
+      - name: Run integration shard 1 and publish diagnostics
+        shell: bash
+        run: |
+          set -uo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard 1/2 --with-tested-bins)"
+          log=/tmp/d115-integration-shard1.log
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}" >"$log" 2>&1
+          status=$?
+          python3 - "$log" "$status" <<'PY'
+          from pathlib import Path
+          import sys
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          status = sys.argv[2]
+          if status != "0":
+              # Keep the failure and its assertion output in a check annotation;
+              # Actions' blob log download is unavailable in the agent sandbox.
+              excerpt = text[-50000:]
+              escaped = excerpt.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error title=D115 integration shard 1::" + escaped)
+          print(f"diagnostic exit status: {status}; log bytes: {len(text.encode())}")
+          PY
+          exit 0
