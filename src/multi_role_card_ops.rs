@@ -55,6 +55,28 @@ fn multi_type_role_table() -> BTreeMap<&'static str, Vec<CardRole>> {
             CardRole::MajorImprovement,
         ],
     );
+    // D059 掘り土窯 (Earth Oven) prints 「小進歩または大進歩」: it is dealt
+    // through its minor card back, so the runtime kind is MinorImprovement
+    // while the card may also count as one major improvement.
+    table.insert(
+        "D059",
+        vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
+    );
+    // D060 大製陶所 (Large Pottery) prints 「小進歩または大進歩として扱う」:
+    // the registry deals it through its minor card back, so the runtime
+    // definition kind is MinorImprovement while the card may also count as
+    // one major improvement whenever that is the favourable role.
+    table.insert(
+        "D060",
+        vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
+    );
+    // A060 東洋かまど (Oriental Fireplace) prints 「小進歩または大進歩」 and
+    // is dealt/drafted as a Minor Improvement; it may count as one major
+    // improvement instead whenever that role is favourable.
+    table.insert(
+        "A060",
+        vec![CardRole::MinorImprovement, CardRole::MajorImprovement],
+    );
     table
 }
 
@@ -64,16 +86,46 @@ fn multi_type_role_table() -> BTreeMap<&'static str, Vec<CardRole>> {
 /// every role they are eligible for; the caller is responsible for applying
 /// the single-role-per-condition constraint via [`roles_satisfy_minimums`].
 pub fn card_roles(definitions: &[CardDefinition], card_id: &str) -> Option<CardRoleSet> {
+    // The declared multi-role table wins over the definition kind: a
+    // multi-type card is dealt through one card back, so its runtime kind
+    // does not describe every role it may play.
+    if let Some(roles) = multi_type_role_table().get(card_id) {
+        return Some(CardRoleSet {
+            roles: roles.clone(),
+        });
+    }
     let def = definitions.iter().find(|d| d.id == card_id)?;
     let roles = match def.kind {
         CardKind::Occupation => vec![CardRole::Occupation],
         CardKind::MinorImprovement => vec![CardRole::MinorImprovement],
-        CardKind::MultiType => multi_type_role_table()
-            .get(card_id)
-            .cloned()
-            .unwrap_or_default(),
+        CardKind::MultiType => Vec::new(),
     };
     Some(CardRoleSet { roles })
+}
+
+/// Whether a played card may be counted as a major improvement for a single
+/// condition check. Only dual minor+major improvements (D060 大製陶所) do so;
+/// the single-role-per-condition rule (BGG D-deck ruling #2555413) keeps every
+/// such card to at most one role in any one check.
+pub fn counts_as_major_improvement(definitions: &[CardDefinition], card_id: &str) -> bool {
+    card_roles(definitions, card_id).is_some_and(|set| {
+        set.roles.contains(&CardRole::MajorImprovement)
+            && set.roles.contains(&CardRole::MinorImprovement)
+    })
+}
+
+/// Major improvements in front of `player`: the purchased major improvements
+/// plus any played dual minor+major improvement counted as one major. The
+/// player picks the favourable role per check, so this count is the "counts
+/// as a major improvement" reading while [`crate::cards::improvement_count_in_front`]
+/// keeps counting the same card once overall.
+pub fn major_improvement_count(definitions: &[CardDefinition], player: &Player) -> u32 {
+    let dual = player
+        .played_cards
+        .iter()
+        .filter(|id| counts_as_major_improvement(definitions, id))
+        .count() as u32;
+    player.improvements.len() as u32 + dual
 }
 
 /// Check whether `minimums` can be simultaneously satisfied by `played_cards`,

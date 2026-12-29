@@ -82,6 +82,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
     "implementation_status": "not_started",
+    "web_test_status": "not_run",
+    "simulator_test_status": "not_run",
     "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: only stone may be planted on the card, it counts as 1 field but stone may be planted as if it were 3 fields, and that stone is sown and harvested with the vegetable amounts. The counts_as_fields / plants_as_fields split is new data; the engine does not implement card fields yet. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

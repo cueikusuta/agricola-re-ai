@@ -1,12 +1,16 @@
-name: Browser UI E2E
+name: Browser UI E2E + Full Game
 
-# This is deliberately separate from the mandatory Rust CI until the runtime
-# is measured and the 60-second target can be preserved.
+# Tiered heavy browser gate: automatically on PRs that touch web paths, post-merge
+# on main (web paths), nightly on main, and explicit workflow_dispatch. PRs that
+# do not touch web paths create no run. To re-run a PR branch manually:
+#   gh workflow run web-e2e.yml --ref <branch>
+# The full-game 14-round check shares the built server and browser setup with
+# the E2E smoke check. Its inputs are covered by the web-e2e push paths below.
 on:
-  workflow_dispatch:
+  # Path-filtered: GitHub creates no run at all for PRs that do not touch these
+  # paths, and this job has no label guard, so matching PRs always run.
   pull_request:
     paths:
-      # Exercise the actual browser when either UI markup or its Web API changes.
       - 'web/**'
       - 'src/web.rs'
       - 'src/web/**'
@@ -14,6 +18,19 @@ on:
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'src/web.rs'
+      - 'src/web/**'
+      - '!src/web/tests.rs'
+      - 'tests/e2e/**'
+      - 'package.json'
+      - '.github/workflows/web-e2e.yml'
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,15 +40,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  browser-smoke:
+  browser-ui:
+    name: Browser UI E2E + Full Game
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           shared-key: web-e2e
       - name: Install Japanese UI fonts for screenshot evidence
@@ -48,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./target/debug/agricola-re-ai --web > /tmp/agricola-web-e2e.log 2>&1 &
+          ./target/debug/agricola-re-ai --web > /tmp/agricola-web.log 2>&1 &
           for i in $(seq 1 80); do
             if curl -fsS http://127.0.0.1:8787/ > /dev/null; then
               exit 0
@@ -56,15 +74,23 @@ jobs:
             sleep 0.25
           done
           exit 1
-      - name: Playwright browser scenarios
+      - name: Playwright browser scenarios (E2E)
         id: chromium_tests
         run: npm run test:e2e
-      - name: Show web server diagnostics on failure
-        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure') }}
+      - name: Run actual Chromium 14-round tests (Full Game)
+        id: full_game_tests
+        if: ${{ !cancelled() && steps.server_start.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
-          log=/tmp/agricola-web-e2e.log
+          mkdir -p artifacts
+          node --test tests/e2e/full-game.cjs 2>&1 | tee artifacts/full-game-run.log
+      - name: Show web server diagnostics on failure
+        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure' || steps.full_game_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/agricola-web.log
           if [[ ! -r "$log" || ! -s "$log" ]]; then
             echo "Web server log is missing, empty, or unreadable."
             exit 0

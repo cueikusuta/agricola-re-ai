@@ -40,7 +40,7 @@
   },
   "effects": [
     {
-      "trigger": "after_work_phase",
+      "trigger": "after_worker_space",
       "conditions": [],
       "steps": [
         {
@@ -74,20 +74,18 @@
     "notes": "継続効果: 各労働フェイズに1回、羊1+食料2で配置済み人物を帰宅させる"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.kind=other: return_placed_person_home の詳細仕様（対象人物の選択制約・同一人物の複数回使用可否・コスト支払い不可時の挙動）が未確定",
-      "effects[0].trigger: after_work_phase で『各労働フェイズに1回』をどう制限するか（ラウンド単位かフェイズ単位か）",
-      "classification: 段階外（単一サイト: アクション後/人物の帰還）だが、労働フェイズ終了時のタイミングと1回制限のスコープが要確認"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D093-return-person-pay-cost",
       "D093-cannot-pay-cost",
       "D093-once-per-work-phase"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "in_progress",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: Once per work phase, pay 1 sheep and 2 food to return one placed person home. Trigger: after_work_phase. Unresolved: target person selection constraints, cost payment failure handling, once-per scope (per round vs per work phase)."
+    "checked_by": "AI source comparison + 2026-12-27 ruling review",
+    "checked_on": "2026-12-28",
+    "implementation_status": "tested",
+    "web_test_status": "passed",
+    "simulator_test_status": "passed",
+    "notes": "Cost: none. Prereq: none. Points: 0. Printed effect: once per work phase, after completing a person's action, pay 1 sheep and 2 food to return another already placed person home. The 2026-12-27 ruling confirms the target is any eligible placed person, the returned person may be reused in the same work phase, and an unaffordable cost gives no effect. Trigger is after_worker_space (after the owner's person action); the printed once-per-work-phase cap is recorded on acceptance, which is equivalent to once_per_round because a round has one work phase. The Meeting Place is excluded because the official Lookout appendix forbids card effects from reopening it. Implemented in src/cards/per_card/d093.rs with engine offer hooks and tests."
   }
 }

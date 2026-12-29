@@ -19,6 +19,7 @@
 //! serde save/restore, and `LOG_VERSION=5` `state_hash` compatibility.
 
 mod acquirer;
+pub(crate) mod fence_master;
 pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
@@ -58,6 +59,14 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
             return false;
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
+            (
+                "D069",
+                RoundSpacePayload::Good {
+                    good: Good::Vegetable,
+                    amount: 1,
+                },
+                RoundSpaceAction::BuyPayload { food_cost: 1 },
+            ) => true,
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
@@ -106,7 +115,7 @@ pub(crate) fn is_c125_night_placement(pending: &PendingDecision) -> bool {
     matches!(&pending.kind,PendingKind::BeforeWorkPhaseWorkerPlacement {source_card,..} if source_card=="C125")
 }
 pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
-    acquirer_offer(pending).is_some()
+    opening_offer(pending).is_some()
         || live_web_round_space_entry(pending).is_some()
         || is_c125_night_placement(pending)
 }
@@ -260,7 +269,9 @@ pub enum RoundBoundaryOfferKind {
         gain: ResourceBundle,
     },
     /// Choose one of `options` for an animal gain (e.g. `C103`, `E102`).
-    OptionalAnimalChoice { options: Vec<AnimalChoiceOption> },
+    OptionalAnimalChoice {
+        options: Vec<AnimalChoiceOption>,
+    },
     /// Accept or decline a granted action at the round boundary (e.g. `A096`, `B110`).
     OptionalActionGrant {
         action_tag: String,
@@ -268,6 +279,9 @@ pub enum RoundBoundaryOfferKind {
         cost: ResourceBundle,
         #[serde(default)]
         free_action: bool,
+    },
+    FenceMaster {
+        options: Vec<(u32, u32)>,
     },
     AcquirerPurchase {
         cost: u32,
@@ -304,10 +318,25 @@ fn default_true() -> bool {
 pub enum RoundBoundaryResolution {
     Decline,
     AcceptPayForGain,
-    AcceptAnimalChoice { option_index: usize },
+    AcceptAnimalChoice {
+        option_index: usize,
+    },
     AcceptActionGrant,
     AcceptExchange,
-    AcceptAcquirerPurchase { purchase: AcquirerPurchase },
+    /// E088 柵作りの達人: pay the printed `wood` tier for the printed number of
+    /// fences. `detail` is the canonical Build Fences layout the owner chose
+    /// (`Detail::Fence` / `Detail::FenceDetailed`); the engine validates it and
+    /// records its exact regions/occupancy as the round-start receipt. A
+    /// missing detail keeps the deterministic first legal layout of the tier
+    /// for the headless/CPU path and for legacy tier-only receipts.
+    BuildFences {
+        wood: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<crate::engine::Detail>,
+    },
+    AcceptAcquirerPurchase {
+        purchase: AcquirerPurchase,
+    },
 }
 
 /// Outcome record produced when a round-boundary offer is resolved.
@@ -437,8 +466,12 @@ pub fn round_boundary_timing_for(card_id: &str) -> Option<RoundBoundaryCardTimin
 
 /// Collect payable E102 choices while the round is opening, before work and
 /// delayed benefits. This does not commit any purchase.
-pub(crate) fn start_acquirer_offers(game: &mut Game) -> Result<Transition, String> {
+pub(crate) fn start_opening_offers(
+    game: &mut Game,
+    planned: &[usize],
+) -> Result<Transition, String> {
     let mut queue = RoundBoundaryQueue::new();
+    fence_master::enqueue(game, planned, &mut queue);
     if !game.card_set.definition("E102").is_some_and(|card| {
         card.effects.iter().any(|effect| {
             matches!(
@@ -447,7 +480,7 @@ pub(crate) fn start_acquirer_offers(game: &mut Game) -> Result<Transition, Strin
             )
         })
     }) {
-        return Ok(Transition::Completed);
+        return start_round_boundary_channel(game, queue);
     }
     for player in &game.public.players {
         let Some(played_order) = player.played_cards.iter().position(|id| id == "E102") else {
@@ -471,26 +504,39 @@ pub(crate) fn start_acquirer_offers(game: &mut Game) -> Result<Transition, Strin
     start_round_boundary_channel(game, queue)
 }
 
-pub(crate) fn acquirer_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
+pub(crate) fn opening_offer(pending: &PendingDecision) -> Option<RoundBoundaryOffer> {
     if !matches!(
-        &pending.kind, PendingKind::Custom { source_card, .. } if source_card == "E102"
+        &pending.kind, PendingKind::Custom { source_card, .. } if source_card == "E102" || source_card == "E088"
     ) || pending.context.get("type")?.as_str()? != ROUND_BOUNDARY_OFFER_CONTEXT_TYPE
     {
         return None;
     }
     let offer: RoundBoundaryOffer =
         serde_json::from_value(pending.context.get("offer")?.clone()).ok()?;
-    (offer.card_id == "E102"
-        && offer.player == pending.player
-        && matches!(offer.kind, RoundBoundaryOfferKind::AcquirerPurchase { .. }))
-    .then_some(offer)
+    let valid = matches!(
+        (&*offer.card_id, &offer.kind),
+        ("E102", RoundBoundaryOfferKind::AcquirerPurchase { .. })
+            | ("E088", RoundBoundaryOfferKind::FenceMaster { .. })
+    );
+    (valid && offer.player == pending.player
+        && matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == &offer.card_id))
+        .then_some(offer)
 }
 
-pub(crate) fn resolve_acquirer(
+pub(crate) fn resolve_opening_offer(
     game: &mut Game,
     offer: &RoundBoundaryOffer,
     resolution: RoundBoundaryResolution,
 ) -> Result<(), String> {
+    if let RoundBoundaryOfferKind::FenceMaster { options } = &offer.kind {
+        let round = game.public.round;
+        return fence_master::resolve(
+            &mut game.public.players[offer.player],
+            round,
+            options,
+            resolution,
+        );
+    }
     let RoundBoundaryOfferKind::AcquirerPurchase { cost, options } = &offer.kind else {
         return Err("invalid E102 offer".into());
     };
@@ -653,6 +699,9 @@ pub fn apply_offer_resolution(
             }
             _ => Err("AcceptActionGrant does not match offer kind".to_string()),
         },
+        RoundBoundaryResolution::BuildFences { .. } => {
+            Err("E088 requires the opening resolver".into())
+        }
         RoundBoundaryResolution::AcceptAcquirerPurchase { .. } => {
             Err("E102 requires the game purchase resolver".into())
         }

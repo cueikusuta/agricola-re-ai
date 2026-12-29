@@ -88,6 +88,8 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
     "notes": "Once per successful action that builds at least one wooden room, whether the actor is the owner or another player. Verified with ordinary two-room construction and an A149 construction grant."
   }
 }

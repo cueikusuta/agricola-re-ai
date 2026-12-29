@@ -5160,6 +5160,17 @@ mod a004_baseboards_tests {
     }
 
     #[test]
+    fn a004_is_registered_once() {
+        assert_eq!(
+            verified_band_a_cards()
+                .iter()
+                .filter(|card| card.id == "A004")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn a004_definition_matches_the_printed_text() {
         let card = a004_card();
         assert_eq!(card.kind, CardKind::MinorImprovement);
@@ -5184,11 +5195,9 @@ mod a004_baseboards_tests {
             )),
             "per-room wood plus rooms>people extra"
         );
-        assert!(
-            card.effects
-                .iter()
-                .any(|effect| matches!(effect, CardEffect::PostPlayPassLeft)),
-            "printed text: pass the card to the left neighbor"
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::LeftNeighborHand
         );
         assert_eq!(
             crate::post_play_destination::effective_post_play_target(&card),
@@ -7042,5 +7051,21 @@ mod a031_debt_security_tests {
         );
         assert_eq!(scored.categories["card_bonus"], 2);
         assert_eq!(scored.total, crate::score::score(owner).total + 2);
+    }
+}
+
+#[cfg(test)]
+mod a130_distribution {
+    use crate::cards::{all_per_card_definitions, card_set_for_game, verified_band_a_cards};
+
+    #[test]
+    fn a130_joins_the_default_pool_for_three_or_more_players() {
+        assert!(all_per_card_definitions()
+            .iter()
+            .any(|card| card.id == "A130"));
+        assert!(verified_band_a_cards().iter().any(|card| card.id == "A130"));
+        assert!(card_set_for_game(3, true).definition("A130").is_some());
+        assert!(card_set_for_game(4, true).definition("A130").is_some());
+        assert!(card_set_for_game(2, true).definition("A130").is_none());
     }
 }

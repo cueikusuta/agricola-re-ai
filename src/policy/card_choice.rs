@@ -450,6 +450,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerSpaceExtraPlacementAnySpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerSpacePlayOccupationIfLessonsOccupied { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                 | CardEffect::AfterWorkerPairTakeOther { .. }
                 | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
@@ -510,6 +511,16 @@ fn card_priority(
                     // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
                     12 * horizon / 2
                 }
+                // E088: pay wood at round start to build fences; value the
+                // larger printed tier like the B089 stable arm below.
+                CardEffect::StartRoundBuildFencesIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(wood_cost, fences)| {
+                        card_good_value(Good::Wood) * i64::from(*fences) * horizon / 4
+                            - card_good_value(Good::Wood) * i64::from(*wood_cost) * horizon / 4
+                    })
+                    .max()
+                    .unwrap_or(0),
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
                     // the saved wood is the value of the ability.
@@ -871,6 +882,7 @@ fn card_priority(
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
                                 CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => 0,
+                                CardEffect::AfterRoomBuildDiscountedImprovementAction { .. } => 0,
                                 CardEffect::AfterAnyWoodRoomBuildGain { good, amount } | CardEffect::AfterOtherPlayerRenovationGain { good, amount } => card_good_value(*good) * i64::from(*amount) * horizon / 3,
                                 CardEffect::AfterAnyWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
@@ -986,6 +998,9 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
                                     horizon * 5
                                 }
+                                CardEffect::AfterWorkerSpacePayFoodRepeatImprovementAction { .. } => {
+                                    horizon * 5
+                                }
                                 // B128 配管工: an optional renovation that costs 2
                                 // fewer building resources after the Major Improvement
                                 // space; valued like the sibling granted actions, net of
@@ -1002,6 +1017,9 @@ fn card_priority(
                                 // sibling granted bake actions.
                                 CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 CardEffect::OnPlayBakeBread => horizon * 6,
+                                CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {
+                                    horizon * 4
+                                }
                                 CardEffect::HarvestFeedingBakeBread => card_good_value(Good::Food) * horizon / 2,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
@@ -1079,6 +1097,13 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
+                                // D074 王家の木材: a turn-end rebate of half
+                                // the wood paid on qualifying build turns;
+                                // worth about half a wood per remaining
+                                // round of building activity.
+                                CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 2
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
@@ -1095,6 +1120,7 @@ fn card_priority(
                                 CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
                                     horizon * 5
                                 }
+                                CardEffect::OnPlayRunFieldPhaseOnlyOwner => horizon * 5,
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling
@@ -1361,6 +1387,15 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C092 秋の母: optional paid family growth once
+                                // per harvest while a room stands empty; value
+                                // it like the D010 optional family growth arm
+                                // (conservative: the family cap, room count and
+                                // the printed 3-food payment bound how often it
+                                // fires).
+                                CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
                                 // C097 種子研究者: one fee-0 occupation play per
                                 // round whose seed-pair condition holds (the
                                 // owner answers the offer) at the same
@@ -1578,6 +1613,8 @@ fn card_priority(
                                 | CardEffect::EndGameScoreFromCard { .. }
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
+                                | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
+                                | CardEffect::BeforeWorkerSpaceBuildFences { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
@@ -1850,6 +1887,7 @@ fn card_priority(
                                 CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation {
                                     ..
                                 } => 2,
+                                CardEffect::BeforeBakeBuildMajorImprovement { .. } => 0,
                                 CardEffect::EndScoringGainVegetablesByCardSets => {
                                     card_good_value(crate::model::Good::Vegetable)
                                 }

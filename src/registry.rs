@@ -129,14 +129,12 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
-            return true;
-        }
-        // D069 小温室 places its vegetables on the round spaces, but the
-        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
-        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
-        // vocabulary yet, and the vegetable is never gained automatically.
-        if self.external_id == "D069" {
+        if self.kind == crate::cards::CardKind::MultiType
+            && self.external_id != "D060"
+            && self.external_id != "D059"
+            && self.external_id != "A060"
+            && self.external_id != "D025"
+        {
             return true;
         }
         // The old Bucksaw definition has its printed price but no effect.
@@ -145,6 +143,9 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            // The typed minor baking slots (A060/D059/E063/E064) are live in
+            // the ordinary bake action and the granted on-play bake, so they
+            // stay in the normal deal pools (Issue #4134).
             if let Passive {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
@@ -158,6 +159,24 @@ impl RegisteredCard {
                 // -> `PendingKind::DiscountedImprovementAction`), so this rule
                 // shape is wired even though it is not the Sweep income.
                 if let ActionTimingEffect::GrantDiscountedImprovement { .. } = &rule.effect {
+                    return false;
+                }
+                // D119 森の労役者: the gain-or-exchange offer is opened from
+                // live before-work dispatch (`before_space_exchange`).
+                if self.external_id == "D119"
+                    && matches!(
+                        &rule.effect,
+                        ActionTimingEffect::OptionalGainOrOneForOneExchange { .. }
+                    )
+                {
+                    return false;
+                }
+                // D016 木製ホエイ桶: the optional stable build before Sheep
+                // Market / Cattle Market is handled by the before-worker
+                // dispatch (`before_space_optional_stable`).
+                if self.external_id == "D016"
+                    && matches!(&rule.effect, ActionTimingEffect::OptionalBuildStable { .. })
+                {
                     return false;
                 }
                 // Only Sweep has a live placement-income path for this timing rule.
@@ -177,6 +196,7 @@ impl RegisteredCard {
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A156Buyer
                         | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
@@ -187,13 +207,14 @@ impl RegisteredCard {
                 effect,
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
-                    | OnPlayCarriageTrip
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // E026 has a trigger index, but no live owner offer (#2700).
+                    | WorkPhaseEndOfferSow { .. }
             )
         })
     }
@@ -216,7 +237,11 @@ impl RegisteredCard {
     // D060 has a minor card back. Keep its catalog identity separate
     // from the hand slot it occupies (rule-decisions, multi_type_counting).
     fn deal_kind(&self) -> CardKind {
-        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+        // D060 大製陶所, D059 掘り土窯, A060 and D025 魔女の踊り場 carry a minor
+        // card back in the deal pool while keeping their printed multi-type role.
+        if matches!(self.external_id.as_str(), "D060" | "D059" | "A060" | "D025")
+            && self.kind == CardKind::MultiType
+        {
             CardKind::MinorImprovement
         } else {
             self.kind

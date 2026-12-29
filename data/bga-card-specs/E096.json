@@ -70,7 +70,9 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "in_progress",
-    "notes": "May play at start of round 1 work phase without placing a person. No other effect besides counting as occupation. Stays in played area."
+    "implementation_status": "tested",
+    "web_test_status": "not_run",
+    "simulator_test_status": "passed",
+    "notes": "May play at start of round 1 work phase without placing a person. No other effect besides counting as occupation. Stays in played area. 2026-12-27 (Issue #3984): behaviour tests added in src/card_events/e096_elder_scenario_tests.rs (playing E096 moves it to the played area with no other effect); implementation_status set to tested."
   }
 }

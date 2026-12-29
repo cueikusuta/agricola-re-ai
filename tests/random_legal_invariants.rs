@@ -45,6 +45,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::FenceDetailed { .. } => "FenceDetailed",
         Detail::Sow { .. } => "Sow",
         Detail::SowDetailed { .. } => "SowDetailed",
+        Detail::BakeWithSources { .. } => "BakeWithSources",
         Detail::Cultivate { .. } => "Cultivate",
         Detail::AgrarianFences { .. } => "AgrarianFences",
         Detail::Buy { .. } => "Buy",
@@ -65,6 +66,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::RenovateAndPlayMinor { .. } => "RenovateAndPlayMinor",
         Detail::FamilyGrowthInsteadOfMinor => "FamilyGrowthInsteadOfMinor",
         Detail::CardActionSpaceChoice { .. } => "CardActionSpaceChoice",
+        Detail::SubstituteBakeBread => "SubstituteBakeBread",
     }
 }
 

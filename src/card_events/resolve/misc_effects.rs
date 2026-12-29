@@ -136,6 +136,9 @@ pub(super) fn resolve_misc_effects(
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
         // machinery, never by the generic dispatcher.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: scheduled and executed by the AfterReturningHome
+        // machinery, never by the generic dispatcher.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         // C097 種子研究者: both halves are owned by the returning-home
         // machinery (`returning_home::scheduled_gains` for the mandatory
         // 2 food and `seed_pair_free_occupation_effects` for the optional
@@ -317,6 +320,10 @@ pub(super) fn resolve_misc_effects(
         // decision at 5..=6 wood.
         CardEffect::AfterWoodDepositThresholdExchange => {
             handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
+        }
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            handle_after_turn_wood_paid_refund(ctx, card_id, trigger_data, spaces)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,

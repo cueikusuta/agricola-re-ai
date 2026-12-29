@@ -79,7 +79,7 @@ async function cancelDwellingPlan(page, original, originalSave) {
   const sent = posted(page, "/api/decision");
   await page.locator("#cancelDwellingPlan").click();
   assert.equal((await sent).ok(), true);
-  await page.waitForFunction(() => state.decision === null && !busy);
+  await page.waitForFunction(() => state?.decision === null && !busy);
   assert.deepEqual(await view(page), original);
   assert.equal(await save(page), originalSave);
 }

@@ -275,15 +275,11 @@ impl Game {
         ) {
             return Err("D019 requires a clay accumulation space".into());
         }
-        let owns_d019 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(eff, crate::cards::CardEffect::AfterClaySpacePlaceClayToPlow)
-                    })
-                })
-            })
-        });
+        let owns_d019 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D019"));
         if !owns_d019 {
             return Err("player does not own D019".into());
         }
@@ -313,18 +309,11 @@ impl Game {
         if space != Space::ReedBank {
             return Err("D068 requires ReedBank".into());
         }
-        let owns_d068 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d068 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D068"));
         if !owns_d068 {
             return Err("player does not own D068".into());
         }
@@ -352,18 +341,11 @@ impl Game {
         if space != Space::GrainUtilization {
             return Err("D101 requires GrainUtilization".into());
         }
-        let owns_d101 = self.public.players.get(player_id).is_some_and(|p| {
-            p.played_cards.iter().any(|card_id| {
-                self.card_set.definition(card_id).is_some_and(|def| {
-                    def.effects.iter().any(|eff| {
-                        matches!(
-                            eff,
-                            crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
-                        )
-                    })
-                })
-            })
-        });
+        let owns_d101 = self
+            .public
+            .players
+            .get(player_id)
+            .is_some_and(|p| p.played_cards.iter().any(|card_id| card_id == "D101"));
         if !owns_d101 {
             return Err("player does not own D101".into());
         }
@@ -610,6 +592,19 @@ impl Game {
                 ));
             }
         }
+        if first.is_none() {
+            if let Some(offer) = crate::baking_capability::major_oven_purchase_offer(
+                self.card_set.card_set(),
+                &self.public.players[player],
+                previous,
+                action,
+            ) {
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -681,13 +676,27 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
-                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
-                            card,
-                            &mut self.public.players[player],
-                            action.space,
-                            card_index,
-                            effect_index,
-                        ) {
+                        if let Some(decision) = (if first.is_none() {
+                            crate::baking_capability::on_play_bake_offer(
+                                &self.card_set,
+                                &self.public.players[player],
+                                card_id,
+                                action.space,
+                                card_index,
+                                effect_index,
+                            )
+                        } else {
+                            None
+                        })
+                        .or_else(|| {
+                            crate::on_play_real_actions::post_play_offer(
+                                card,
+                                &mut self.public.players[player],
+                                action.space,
+                                card_index,
+                                effect_index,
+                            )
+                        }) {
                             return Ok((
                                 Transition::Paused(Box::new(decision)),
                                 Some(crate::pending::ChainStep::AfterCardPlay),
@@ -1302,13 +1311,15 @@ impl Game {
         // most once per round per owner; the cap lives in
         // `public.card_uses` (cleared at round start).
         if let PostWorkMode::Commit(_) = mode {
-            // The two printed Wish-for-Children spaces only; the
-            // engine-specific ModestFamilyGrowth (a 2-player extra action)
-            // is intentionally excluded, matching A026 Sleeping Corner.
+            // Family Growth from any source counts: the printed action
+            // spaces and a card effect that grew the family during this
+            // owner's second placement of the round. (The engine-specific
+            // ModestFamilyGrowth is a 2-player action, so it cannot coexist
+            // with this 4-player-only card.)
             let is_family_growth = matches!(
                 action.space,
                 Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
-            );
+            ) || self.public.players[player].family > previous.family;
             let worker_ordinal = self.public.workers_placed[player] + 1;
             let owns_d150 = self.public.players[player]
                 .played_cards

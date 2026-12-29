@@ -18,19 +18,15 @@ class ExplicitM13RunContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.workflow = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_only_explicit_issue_comment_or_workflow_dispatch(self):
+    def test_only_explicit_workflow_dispatch(self):
         workflow = self.workflow
-        self.assertIn("  issue_comment:\n    types: [created]", workflow)
+        self.assertNotIn("  issue_comment:", workflow)
+        self.assertNotIn(f"'{COMMAND}'", workflow)
         self.assertIn("  workflow_dispatch:", workflow)
         self.assertNotIn("  push:", workflow)
         self.assertNotIn("  pull_request:", workflow)
         self.assertIn("github.repository == 'cueikusuta/agricola-re-ai'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
-        self.assertIn("github.event.issue.number == 106", workflow)
-        self.assertIn("github.event.issue.pull_request == null", workflow)
-        self.assertIn(f"github.event.comment.body == '{COMMAND}'", workflow)
-        self.assertIn("github.event.comment.user.login == 'cueikusuta'", workflow)
-        self.assertIn("github.actor == 'cueikusuta'", workflow)
         self.assertNotIn("permissions:\n  contents: write", workflow)
 
     def test_formal_fixed_experiment_matches_preregistered_protocol(self):

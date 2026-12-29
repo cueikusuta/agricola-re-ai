@@ -347,10 +347,12 @@ pub fn build_harvest_window_pending_decision(
     } else {
         Vec::new()
     };
-    let valid_sow_plantings = if queued.offer.card_id == "C071"
-        && offers_follow_up(queued, &HarvestFollowUpAction::Sow)
-    {
-        crate::cards::per_card_generated::c071::sow_options(player)
+    let valid_sow_plantings = if offers_follow_up(queued, &HarvestFollowUpAction::Sow) {
+        match queued.offer.card_id.as_str() {
+            "C071" => crate::cards::per_card_generated::c071::sow_options(player),
+            "D115" => crate::cards::per_card_generated::d115::sow_options(player),
+            _ => Vec::new(),
+        }
     } else {
         Vec::new()
     };

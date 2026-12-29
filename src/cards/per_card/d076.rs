@@ -246,6 +246,12 @@ mod tests {
             serde_json::json!([{ "predicate": "occupation_count", "params": { "max": 1 } }])
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
+        assert_eq!(spec["effects"][0]["trigger"], "harvest_feeding_end");
+        assert_eq!(spec["effects"][0]["conditions"], serde_json::json!([]));
+        assert_eq!(
+            spec["review"]["unresolved_fields"],
+            serde_json::json!([])
+        );
         for players in ["2", "3", "4"] {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }

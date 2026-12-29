@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "card_id": "D070",
+  "cases": [
+    {
+      "id": "D070-pay-grain-gain-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "vegetable_fields": 2
+      },
+      "action": {
+        "run_harvest": true,
+        "d070_fields": [
+          2,
+          3
+        ]
+      },
+      "expected": {
+        "grain_delta": -1,
+        "field_vegetable_delta": 2
+      }
+    },
+    {
+      "id": "D070-one-field",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "vegetable_fields": 2
+      },
+      "action": {
+        "run_harvest": true,
+        "d070_fields": [
+          2
+        ]
+      },
+      "expected": {
+        "grain_delta": -1,
+        "field_vegetable_delta": 1
+      }
+    },
+    {
+      "id": "D070-decline",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1,
+        "vegetable_fields": 2
+      },
+      "action": {
+        "run_harvest": true,
+        "d070_fields": []
+      },
+      "expected": {
+        "grain_delta": 0,
+        "field_vegetable_delta": 0
+      }
+    },
+    {
+      "id": "D070-insufficient-grain",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 0,
+        "vegetable_fields": 2
+      },
+      "action": {
+        "run_harvest": true,
+        "d070_fields": [
+          2
+        ]
+      },
+      "expected": {
+        "effect_rejected": true,
+        "reason": "insufficient grain to pay cost"
+      }
+    }
+  ]
+}

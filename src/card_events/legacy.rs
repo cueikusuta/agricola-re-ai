@@ -190,6 +190,7 @@ pub fn apply_on_play_effects_legacy(
                 // play.
                 crate::cards::PassiveRule::SecondSpouseUrgentWishForChildren => {}
                 crate::cards::PassiveRule::ReuseRightNeighborLastSpace => {}
+                crate::cards::PassiveRule::ReuseOwnSecondPersonSpaceOncePerRound => {}
                 // A026 Sleeping Corner / A085 Homekeeper / A087 Conservator:
                 // flags are set here so Path 3 matches Path 1 and the engine path.
                 crate::cards::PassiveRule::SleepingCornerWishForChildren => {
@@ -241,6 +242,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
@@ -426,6 +428,10 @@ pub fn apply_on_play_effects_legacy(
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
+            CardEffect::OnPlayRunFieldPhaseOnlyOwner => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
             // mirroring the dispatcher handler and
             // `apply_on_play_effects_at_round` so the legacy play
@@ -477,6 +483,8 @@ pub fn apply_on_play_effects_legacy(
             CardEffect::AfterOccupationChooseGain { .. } => {}
             CardEffect::OnPlayBakeBread => {}
             CardEffect::HarvestFeedingBakeBread => {}
+            // A097: replacement offered by dispatch_before_work_step, never on play.
+            CardEffect::BeforeBakeBreadReplaceWithFreeOccupation => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's
@@ -491,6 +499,12 @@ pub fn apply_on_play_effects_legacy(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            // C092 秋の母: the per-harvest paid family growth is offered and
+            // answered through the returning-home machinery
+            // (`returning_home::harvest_start_optional_family_growth_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // D076 生活保護 (Social Benefits): this post-feeding relief gain
             // fires immediately after each harvest's feeding phase when the
             // owner has no food (`src/harvest.rs`), never while playing the
@@ -523,6 +537,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never pays or clears a newborn. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AdoptNewbornPayToActSameRound { .. } => {}
+            // D074 王家の木材 (Royal Wood): the end-of-turn wood rebate rides
+            // the after-worker snapshot diff (like D027/A048), never while
+            // playing the card. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterTurnWoodPaidRefund { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so
@@ -555,6 +574,9 @@ pub fn apply_on_play_effects_legacy(
             // anything. Listed explicitly so the legacy coverage guard sees
             // the variant's disposition.
             CardEffect::StartRoundGainAccumulationDifference { .. } => {}
+            // A081 releases stored goods only through the round-start dispatcher.
+            CardEffect::StartRoundMoveAllFromCardInRounds { .. }
+            | CardEffect::BeforeWorkerSpaceBuildFences { .. } => {}
             // C157 資源分析者: the round-start cross-player stock comparison
             // belongs to the round-start dispatch; playing the card never
             // grants anything. Listed explicitly so the legacy coverage guard
