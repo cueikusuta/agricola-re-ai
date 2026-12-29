@@ -9,16 +9,8 @@ const ACCUMULATING = [
   "hollow", "western_quarry", "eastern_quarry",
 ];
 
-// Known Web UI gap: after A025 is played, the engine's legal list includes the
-// CPU's first non-accumulating space (for example farmland: legal contains it,
-// space_occupants has 1 CPU person), but the Web view's `available` list omits
-// it and renderActionBoard draws only `available`. The player therefore cannot
-// pick the shared space in the real browser even though the server would accept
-// it. Enable this test once the shared space is included in the Web action
-// board.
 test("A025: Bassinet shares the first non-accumulating space used by another player", {
   timeout: 180000,
-  skip: "Web action board omits the Bassinet shared space from `available`; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A025", kind: "occupation", cost: [], points: 0,

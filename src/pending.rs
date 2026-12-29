@@ -2018,6 +2018,23 @@ impl PendingKind {
                     payload: serde_json::json!({"accept": false}),
                 })
             }
+            // A027 窯置き場: the printed optional oven build takes the first
+            // offered payable oven on the one-shot headless path (the
+            // pre-interactive deterministic policy); interactive callers
+            // choose the oven or decline.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A027" && payload["type"] == "a027_oven_build" => {
+                let first = payload["options"]
+                    .as_array()
+                    .and_then(|options| options.first())
+                    .and_then(|option| option["improvement_id"].as_str())
+                    .map(|id| serde_json::json!(id));
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "improvement": first }),
+                })
+            }
             // C060 陶工の小窯: the printed 「〜してもよい」 before-bake build
             // is optional, so the one-shot headless path DECLINES it and the
             // bake proceeds with whatever the player already owns. Interactive

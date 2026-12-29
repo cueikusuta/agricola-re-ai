@@ -4,14 +4,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {drive, idleAction, playMinor, playOccupation, start} = require("./support/verify-batch2.cjs");
 
-// Known gap: the spec marks the Oven Site build (on_play: other
-// build_improvement) optional: true, but after A027 is played the Web response
-// carries no decision and the engine immediately builds Clay Oven for 1 clay
-// and 1 stone (wood +2, clay -1, stone -1, improvements gains clay_oven).
-// Enable this test once the optional build choice is offered.
 test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1 stone", {
   timeout: 180000,
-  skip: "A027 auto-builds Clay Oven without offering the optional choice; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A027", kind: "occupation", cost: [], points: 0,
@@ -40,4 +34,18 @@ test("A027: Oven Site offers the optional Clay/Stone Oven build for 1 clay and 1
   view = await drive(api, view, v => v.legal.includes("meeting_place") && !v.decision, v => idleAction(v));
   view = await playMinor(ctx, "A027");
   assert.ok(view.decision, "A027 must offer the optional oven build decision");
+  assert.equal(view.decision.type, "a027_oven_build");
+  assert.ok(view.decision.options.some(o => o.improvement_id === "clay_oven"));
+  assert.ok(view.decision.options.some(o => o.improvement_id === "stone_oven"));
+  const before = view.public.players[0];
+  const resolved = await api("/api/decision", {
+    decision_id: view.decision.decision_id,
+    improvement: "clay_oven",
+  });
+  assert.equal(resolved.decision, null);
+  const after = resolved.public.players[0];
+  assert.ok(after.improvements.includes("clay_oven"), "the chosen Clay Oven is built");
+  assert.equal(after.supply.clay, before.supply.clay - 1);
+  assert.equal(after.supply.stone, before.supply.stone - 1);
+  assert.equal(after.supply.wood, before.supply.wood, "2 wood was already gained when A027 was played");
 });

@@ -9,14 +9,8 @@ const ACCUMULATING = [
   "hollow", "western_quarry", "eastern_quarry",
 ];
 
-// Known Web UI gap: after A026 is played, when the CPU occupies
-// family_growth_no_room the engine's legal list includes the shared Wish for
-// Children space (and the engine accepts the action), but the Web view's
-// `available` list omits it, so the real browser action board cannot offer the
-// shared space. Enable this test once the shared space is in `available`.
 test("A026: Sleeping Corner shares an occupied Wish for Children space", {
   timeout: 180000,
-  skip: "Web action board omits the shared family_growth_no_room space from `available`; reproduction in the PR body",
 }, async t => {
   const setup = {
     id: "E2E_SETUP_A026", kind: "occupation", cost: [], points: 0,

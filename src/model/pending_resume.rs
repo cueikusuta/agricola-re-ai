@@ -801,9 +801,22 @@ impl Game {
         &mut self,
         resolution: PendingResolution,
     ) -> Result<Transition, String> {
+        self.preview_resume_plows_after_space(resolution, Space::Farmland)
+    }
+
+    /// Leave staged Farmland or Cultivation work at the real pre-harvest
+    /// boundary after resolving an extra-plow decision (A018).
+    pub(crate) fn preview_resume_plows_after_space(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !matches!(space, Space::Farmland | Space::Cultivation) {
+            return Err("expected a plow-capable worker space".into());
+        }
         self.resume_pending_with_room_event(
             resolution,
-            RoomEventSource::PostWorkBeforeHarvest(Space::Farmland),
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
@@ -1671,6 +1684,70 @@ impl Game {
     /// `on_play_immediate_ops::apply_emergency_seller_exchange`. A malformed
     /// answer or a sale over the cap / stock is an error and leaves the
     /// pending decision untouched.
+    /// A027 窯置き場 (Oven Site): resolve the optional immediate Clay Oven /
+    /// Stone Oven build at the card's fixed 1 clay + 1 stone cost. `null`
+    /// declines; otherwise the improvement must be one of the offered payable
+    /// options pinned in the decision payload.
+    fn apply_a027_oven_build(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let crate::pending::PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+            return Err("A027 decision payload missing".into());
+        };
+        let choice = payload.get("improvement").cloned().unwrap_or(serde_json::Value::Null);
+        if choice.is_null() {
+            return Ok(());
+        }
+        let improvement_id = choice
+            .as_str()
+            .ok_or("choose the oven to build or decline")?;
+        let options = offer
+            .get("options")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("A027 decision options missing")?;
+        let chosen = options
+            .iter()
+            .find(|option| {
+                option.get("improvement_id").and_then(serde_json::Value::as_str)
+                    == Some(improvement_id)
+            })
+            .ok_or("chosen A027 improvement was not offered")?;
+        let cost: std::collections::BTreeMap<Good, u32> = serde_json::from_value(
+            chosen.get("cost").cloned().unwrap_or(serde_json::Value::Null),
+        )
+        .map_err(|error| format!("invalid A027 cost in decision: {error}"))?;
+        let item = *crate::model::Improvement::ALL
+            .iter()
+            .find(|improvement| improvement.id() == improvement_id)
+            .ok_or("unknown A027 improvement")?;
+        let round = self.public.round;
+        let position = self
+            .public
+            .improvement_market
+            .iter()
+            .position(|&entry| entry == item)
+            .ok_or("A027 improvement is no longer in the market")?;
+        let player = &mut self.public.players[pending.player];
+        for (good, amount) in &cost {
+            player.supply.pay(*good, *amount)?;
+        }
+        self.public.improvement_market.remove(position);
+        player.improvements.push(item);
+        crate::engine::grant_after_improvement_printed_cost_gain(
+            player,
+            &self.card_set.definitions,
+            &item.cost(),
+        )?;
+        crate::engine::schedule_after_major_improvement(
+            player,
+            &self.card_set.definitions,
+            round,
+        );
+        Ok(())
+    }
+
     fn apply_e106_emergency_seller(
         &mut self,
         pending: &PendingDecision,
@@ -3068,6 +3145,15 @@ impl Game {
                                 == Some("c060_before_bake_build")
                 ) {
                     return self.apply_c060_before_bake_build(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "A027"
+                            && p.get("type").and_then(|v| v.as_str())
+                                == Some("a027_oven_build")
+                ) {
+                    return self.apply_a027_oven_build(pending, payload);
                 }
                 if matches!(
                     &pending.kind,
