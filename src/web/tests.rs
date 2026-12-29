@@ -12231,8 +12231,10 @@ fn last_cpu_b025_uses_existing_max_bake_default_before_manual_harvest() {
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     let featured = ["B130", "E064"];
     set.definitions
         .sort_by_key(|card| !featured.contains(&card.id.as_str()));
@@ -12528,8 +12530,10 @@ fn final_oven_purchase_game_for(
 ) -> Game {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(2, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     set.definitions
         .sort_by_key(|card| card.id != "E064" && occupation != Some(card.id.as_str()));
     let mut hands = vec![Vec::new(); 2];
@@ -12832,8 +12836,10 @@ fn last_human_major_via_minor_oven_offers_registered_sources() {
     use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);
-    set.definitions
-        .push(crate::cards::card_definition("E064").unwrap());
+    if set.definition("E064").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("E064").unwrap());
+    }
     set.definitions
         .sort_by_key(|card| !matches!(card.id.as_str(), "D131" | "E064"));
     let mut hands = vec![Vec::new(); 3];
