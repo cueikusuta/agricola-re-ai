@@ -3563,11 +3563,18 @@ mod a084_silage_tests {
         // Player 0 is the active player; player 1 has already placed all workers,
         // so player 0's next action ends round 1 (a non-harvest round).
         game.public.active_player = 0;
-        game.public.workers_placed = game.public.work_quota.clone();
-        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        fill_almost_full_round(&mut game);
         game.public.players[0].supply.food = 10;
         game.public.players[1].supply.food = 10;
         game
+    }
+
+    fn fill_almost_full_round(game: &mut Game) {
+        game.public.workers_placed = game.public.work_quota.clone();
+        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            game.public.used.insert(space);
+        }
     }
 
     fn add_pasture(
@@ -3690,8 +3697,7 @@ mod a084_silage_tests {
             game.start_round().expect("round start succeeds");
         }
         game.public.active_player = 0;
-        game.public.workers_placed = game.public.work_quota.clone();
-        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        fill_almost_full_round(&mut game);
         add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
         game.public.players[0].supply.grain = 1;
 
@@ -3810,8 +3816,7 @@ mod a084_silage_tests {
 
         // Round 2 is also a non-harvest round; seat the players the same way.
         game.public.active_player = 0;
-        game.public.workers_placed = game.public.work_quota.clone();
-        game.public.workers_placed[0] = game.public.work_quota[0] - 1;
+        fill_almost_full_round(&mut game);
         apply_with_a084_choice(&mut game, place_day_laborer()).expect("round 2 applies");
 
         assert_eq!(game.public.round, 3);
