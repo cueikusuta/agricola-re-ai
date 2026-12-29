@@ -315,15 +315,11 @@ impl Game {
                 // suffix through every nested renovation-phase child so it is
                 // neither dropped nor run before the renovation finishes.
                 let deferred_suffix = pending.context.get("b087_ordered_suffix").cloned();
-                let next = if self.pending.is_some() {
-                    if let (Some(suffix), Some(child)) =
-                        (deferred_suffix.as_ref(), self.pending.as_mut())
-                    {
+                let next = if let Some(child) = self.pending.as_mut() {
+                    if let Some(suffix) = deferred_suffix.as_ref() {
                         child.context["b087_ordered_suffix"] = suffix.clone();
                     }
-                    Ok(Transition::Paused(Box::new(
-                        self.pending.as_ref().expect("checked above").clone(),
-                    )))
+                    Ok(Transition::Paused(Box::new(child.clone())))
                 } else if resume_interrupt {
                     let result = self.advance_renovation_phases(
                         player,

@@ -11988,7 +11988,7 @@ fn b087_web_ready_game(final_worker: bool) -> Game {
             }
             None
         })
-        .expect("a three-player B087 Web fixture");
+        .expect("a three-player B087 Web fixture")
 }
 
 fn fund_b087_web_player(game: &mut Game) {

@@ -462,7 +462,7 @@ mod tests {
                 }
                 None
             })
-            .expect("a real three-player B087 fixture");
+            .expect("a real three-player B087 fixture")
     }
 
     /// Save/load and recorded-log replay must both preserve the complete public
