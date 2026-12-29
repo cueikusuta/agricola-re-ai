@@ -450,12 +450,20 @@ pub(crate) fn registered_legacy_bake_pending(
         || !owner.played_cards.contains(source_card)
         // C025 does not wait for a registered minor slot the way A024/B025
         // can: it has no generic Farmland offer, so the C025 arm below
-        // binds owner/effect/space/last-worker proof and only needs the
-        // typed route open (its kernel resolution still picks the correct
-        // registered-vs-physical max bake from the owner's actual ovens).
+        // binds owner/effect/space/last-worker proof. Its kernel resolution
+        // still picks the correct registered-vs-physical max bake from the
+        // owner's actual ovens.
         || (source_card != "C025"
             && !has_owned_minor_baking_slot(game.card_set.card_set(), owner))
-        || !can_open_typed_bake_grant(game.card_set.card_set(), owner)
+        // The executor creates this pending when the owner can bake
+        // physically OR the typed route is open
+        // (`handle_after_worker_space_bake_bread`); recognition must accept
+        // exactly those genuine pendings. A physical oven with a held typed
+        // route (e.g. a bake-exchange card is played) still resolves
+        // through the physical max bake, so rejecting it here would leave
+        // a genuine grant unofferable in Web play.
+        || !(can_open_typed_bake_grant(game.card_set.card_set(), owner)
+            || crate::engine::can_bake_bread(owner))
     {
         return false;
     }

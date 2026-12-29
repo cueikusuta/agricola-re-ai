@@ -11348,6 +11348,140 @@ fn last_cpu_c025_uses_max_bake_default_before_manual_harvest() {
     );
 }
 
+/// Regression test for the P1 found in the independent review of PR #4366:
+/// with a physical oven and a held typed route (bake-exchange card C061
+/// played), the C025 executor creates the pending via `can_bake_bread`, so
+/// recognition must still offer `farmland_bake` (resolution falls back to
+/// the physical max bake) instead of an unsupported view.
+#[test]
+fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_game;
+    let mut game = final_c025_game(0, false);
+    game.public.players[0].played_cards.push("C061".into());
+    assert!(
+        !crate::baking_capability::can_open_typed_bake_grant(
+            game.card_set.card_set(),
+            &game.public.players[0],
+        ),
+        "precondition: C061 must hold the typed route closed"
+    );
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let grain_before = session.game.public.players[0].supply.grain;
+    let food_before = session.game.public.players[0].supply.food;
+    assert_eq!(grain_before, 2);
+    session
+        .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+        .unwrap();
+    let decision = session.view()["decision"].clone();
+    assert_eq!(decision["type"], "farmland_bake");
+    assert_eq!(decision["source_card"], "C025");
+    let id = decision["decision_id"].as_u64().unwrap();
+    session
+        .resolve_decision(&json!({"decision_id":id,"confirmed":true}))
+        .unwrap();
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("C025 choice must precede feeding");
+    };
+    // Settled only inside the projection: physical Fireplace2 max bake.
+    assert_eq!(session.game.public.players[0].supply.grain, grain_before);
+    let projected = work.preview(&session.game, None).unwrap();
+    assert_eq!(projected.players[0].supply.grain, 0);
+    assert_eq!(projected.players[0].supply.food, food_before + 4);
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("C025 choice must preserve breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 8);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
+}
+
+/// CPU counterpart of the held-typed-route regression above: the CPU
+/// default must resolve through the same recognition widening.
+#[test]
+fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
+    use crate::baking_capability::tests::final_c025_game;
+    let mut game = final_c025_game(1, false);
+    game.public.players[1].played_cards.push("C061".into());
+    assert!(
+        !crate::baking_capability::can_open_typed_bake_grant(
+            game.card_set.card_set(),
+            &game.public.players[1],
+        ),
+        "precondition: C061 must hold the typed route closed"
+    );
+    let grain = game.public.players[1].supply.grain;
+    let food = game.public.players[1].supply.food;
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    session
+        .queue_or_apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+    for _ in 0..3 {
+        if matches!(session.pending, Some(PendingHarvest::Feeding(_))) {
+            break;
+        }
+        let space = [Space::ReedBank, Space::Fishing, Space::DayLaborer]
+            .into_iter()
+            .find(|space| session.game.legal_spaces().contains(space))
+            .expect("opponent filler space");
+        session
+            .play(&json!({"space":space,"detail":Detail::None}))
+            .unwrap();
+    }
+    let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+        panic!("CPU C025 must preserve manual feeding");
+    };
+    let projected = work.preview(&session.game, None).unwrap();
+    // Physical Fireplace2 max bake via the headless default.
+    assert_eq!(projected.players[1].supply.grain, grain - 2);
+    assert_eq!(projected.players[1].supply.food, food + 4);
+    assert_eq!(projected.workers_placed, vec![2, 2]);
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("CPU C025 must preserve manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 8);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
+}
+
 fn final_b130_registered_sibling_game(owner: usize) -> (Game, usize) {
     use crate::cards::{card_set_for_game, CardKind};
     let mut set = card_set_for_game(3, true);

@@ -153,6 +153,33 @@ mod tests {
             trigger_space: Space::DayLaborer,
         };
         assert!(!registered_legacy_bake_pending(&forged, forged.pending().unwrap()));
+
+        // Held typed route (bake-exchange card C061 played) with a physical
+        // oven: the executor's can_bake_bread gate creates this pending, so
+        // recognition must accept it even though can_open_typed_bake_grant
+        // is false; resolution then falls back to the physical max bake.
+        // Regression test for the independent-review P1 on PR #4366.
+        let mut held_game = setup(2, 0, 1, true);
+        held_game.public.players[0].played_cards.push("C061".into());
+        assert!(
+            !crate::baking_capability::can_open_typed_bake_grant(
+                held_game.card_set.card_set(),
+                &held_game.public.players[0],
+            ),
+            "precondition: C061 must hold the typed route closed"
+        );
+        take(&mut held_game, Space::DayLaborer); // P0 worker 1 of 2
+        take(&mut held_game, Space::Fishing); // P1 worker 1 of 2
+        let held_transition = held_game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(held_pending) = held_transition else {
+            panic!("expected C025 bake offer with held typed route");
+        };
+        assert!(registered_legacy_bake_pending(&held_game, &held_pending));
     }
 
     #[test]
