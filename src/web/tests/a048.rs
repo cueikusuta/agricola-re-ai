@@ -677,7 +677,13 @@ fn a048_real_web_wood_companions_keep_each_owner_choice() {
                     u32::from(companion == "A164" && companion_take)
                 );
                 assert_eq!(
-                    trial.game.public.accumulations[&Space::Forest],
+                    trial
+                        .game
+                        .public
+                        .accumulations
+                        .get(&Space::Forest)
+                        .copied()
+                        .unwrap_or(0),
                     u32::from(companion_take)
                 );
                 assert_session_replay(&mut trial);
