@@ -1843,10 +1843,7 @@ impl Game {
                     for newborn_index in 0..gained {
                         due.push(QueuedHarvestOffer {
                             offer: HarvestDecisionOffer {
-                                offer_id: format!(
-                                    "D115:{round}:{}:{newborn_index}",
-                                    player.id
-                                ),
+                                offer_id: format!("D115:{round}:{}:{newborn_index}", player.id),
                                 card_id: "D115".into(),
                                 player: player.id,
                                 stage,
@@ -2579,7 +2576,8 @@ impl Game {
                 plan.apply(&mut changed)?;
                 if e133_in_play {
                     crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
-                        &mut changed, plan,
+                        &mut changed,
+                        plan,
                     );
                 }
                 let e134_birth = if let Some(animal) = e134_plans.get(seat_i).copied().flatten() {

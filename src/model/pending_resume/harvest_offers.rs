@@ -209,13 +209,8 @@ impl Game {
         let one_planting = std::slice::from_ref(planting);
         crate::engine::sow(&mut self.public.players[owner], one_planting)?;
         let player = &self.public.players[owner];
-        let sow_payload = crate::sow_hooks::SowPayload::from_plantings(
-            player,
-            None,
-            false,
-            one_planting,
-            &[],
-        );
+        let sow_payload =
+            crate::sow_hooks::SowPayload::from_plantings(player, None, false, one_planting, &[]);
         self.dispatch_after_sow_with_payload(owner, sow_payload)
     }
 

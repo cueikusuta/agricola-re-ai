@@ -1698,9 +1698,8 @@ impl PendingDecision {
         {
             return None;
         }
-        let newborn_index = crate::cards::per_card_generated::d115::offer_newborn_index(
-            &offer.offer_id,
-        )?;
+        let newborn_index =
+            crate::cards::per_card_generated::d115::offer_newborn_index(&offer.offer_id)?;
         if newborn_index >= kept {
             return None;
         }

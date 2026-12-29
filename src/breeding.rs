@@ -206,9 +206,7 @@ pub(crate) fn remove_newborn_at_destination(
         BirthDestination::Pasture(id) => crate::engine::AnimalLocation::Pasture(*id),
         BirthDestination::Stable(index) => crate::engine::AnimalLocation::Stable(*index),
         BirthDestination::Pet => crate::engine::AnimalLocation::Pet,
-        BirthDestination::Card(card_id) => {
-            crate::engine::AnimalLocation::Card(card_id.clone())
-        }
+        BirthDestination::Card(card_id) => crate::engine::AnimalLocation::Card(card_id.clone()),
         BirthDestination::Discard => {
             return Err("a discarded newborn cannot be stored".into());
         }
