@@ -2492,15 +2492,19 @@ fn e087_end_answer(
         None
     } else {
         if !input.as_object().is_some_and(|object| object.len() == 3)
-            || !e087::payment_options(game, pending.player).iter().any(|option| {
-                option["choice"] == input["e087_choice"]
-                    && option["target_house"] == input["target_house"]
-            })
+            || !e087::payment_options(game, pending.player)
+                .iter()
+                .any(|option| {
+                    option["choice"] == input["e087_choice"]
+                        && option["target_house"] == input["target_house"]
+                })
         {
             return Err("提示された改築先と軽減資材の組を選んでください。".into());
         }
-        Some(serde_json::from_value(input["target_house"].clone())
-            .map_err(|_| "改築先が不正です。")?)
+        Some(
+            serde_json::from_value(input["target_house"].clone())
+                .map_err(|_| "改築先が不正です。")?,
+        )
     };
     Ok(PendingResolution::E087Renovation {
         choice,

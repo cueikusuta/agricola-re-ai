@@ -16437,7 +16437,9 @@ fn e087_d130_real_same_owner_can_order_both_without_losing_manual_harvest() {
                     .unwrap();
             } else {
                 branch
-                    .resolve_decision(&json!({"decision_id":id,"e087_choice":"reed","target_house":"clay"}))
+                    .resolve_decision(
+                        &json!({"decision_id":id,"e087_choice":"reed","target_house":"clay"}),
+                    )
                     .unwrap();
             }
         }
@@ -16475,9 +16477,9 @@ fn e087_conservator_can_choose_clay_or_direct_stone_without_losing_harvest() {
             ("stone", House::Stone, with_stone),
         ] {
             for choice in ["material", "reed"] {
-                let shown = options.iter().any(|option| {
-                    option["target_house"] == target && option["choice"] == choice
-                });
+                let shown = options
+                    .iter()
+                    .any(|option| option["target_house"] == target && option["choice"] == choice);
                 assert_eq!(shown, available);
                 let mut branch = session.clone();
                 let result = branch.resolve_decision(
