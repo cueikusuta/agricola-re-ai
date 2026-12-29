@@ -3617,7 +3617,10 @@ impl Game {
             }
             let standalone = matches!(&action.detail, Detail::BakeWithSources { .. });
             let c140 = (standalone
-                && matches!(action.space, Space::MeetingPlace | Space::MajorImprovement | Space::HouseRedevelopment))
+                && matches!(
+                    action.space,
+                    Space::MeetingPlace | Space::MajorImprovement | Space::HouseRedevelopment
+                ))
                 || (action.space == Space::HouseRedevelopment
                     && matches!(&action.detail,
                         Detail::WithConstructionPayment { detail, payment:

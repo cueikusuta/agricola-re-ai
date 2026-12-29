@@ -431,7 +431,12 @@ fn c140_web_e152_round_space_gates_on_oven_and_replays() {
     assert_eq!(offer_r3["type"], "e152_minor");
     let options_r3 = offer_r3["options"].as_array().unwrap();
     assert!(!options_r3.iter().any(|opt| opt == "パンを焼く（C140）"));
-    assert_eq!(offer_r3["c140_baking_sources"][0]["source"], json!(crate::baking_capability::BakingSource::Major(Improvement::Fireplace2)));
+    assert_eq!(
+        offer_r3["c140_baking_sources"][0]["source"],
+        json!(crate::baking_capability::BakingSource::Major(
+            Improvement::Fireplace2
+        ))
+    );
     let minor_idx = options_r3
         .iter()
         .position(|opt| opt == "A016")
@@ -553,7 +558,12 @@ fn c140_web_b097_round_space_offers_bake_substitute_only_when_legal() {
     let with_oven = build_b097_session(true);
     let offer_with_oven = with_oven.view()["decision"].clone();
     assert_eq!(offer_with_oven["type"], "b097_play");
-    assert_eq!(offer_with_oven["c140_baking_sources"][0]["source"], json!(crate::baking_capability::BakingSource::Major(Improvement::Fireplace2)));
+    assert_eq!(
+        offer_with_oven["c140_baking_sources"][0]["source"],
+        json!(crate::baking_capability::BakingSource::Major(
+            Improvement::Fireplace2
+        ))
+    );
     let id = offer_with_oven["decision_id"].as_u64().unwrap();
 
     let mut accept = with_oven.clone();
@@ -573,14 +583,18 @@ fn c140_web_b097_round_space_offers_bake_substitute_only_when_legal() {
     assert_eq!(decline.game.public.players[0].supply.food, 1);
 }
 
-
 #[test]
 fn c140_real_web_registered_a060_and_partial_bake() {
     use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
     let mut game = c140_web_game(3, &["C140"], &["A060"], false);
-    c140_use_space(&mut game, 0, Space::Lessons, Detail::PlayOccupation {
-        card_id: "C140".into(),
-    });
+    c140_use_space(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "C140".into(),
+        },
+    );
     c140_use_space(&mut game, 1, Space::Fishing, Detail::None);
     c140_use_space(&mut game, 2, Space::DayLaborer, Detail::None);
     c140_use_space(&mut game, 0, Space::Hollow, Detail::None);
@@ -589,9 +603,16 @@ fn c140_real_web_registered_a060_and_partial_bake() {
     c140_use_space(&mut game, 0, Space::ClayPit, Detail::None);
     c140_use_space(&mut game, 1, Space::Forest, Detail::None);
     c140_use_space(&mut game, 2, Space::Grove, Detail::None);
-    c140_use_space(&mut game, 0, Space::MajorImprovement, Detail::BuyWithMode {
-        improvement: Improvement::Fireplace2, instant_baking: vec![], mode: crate::engine::PurchaseMode::Pay,
-    });
+    c140_use_space(
+        &mut game,
+        0,
+        Space::MajorImprovement,
+        Detail::BuyWithMode {
+            improvement: Improvement::Fireplace2,
+            instant_baking: vec![],
+            mode: crate::engine::PurchaseMode::Pay,
+        },
+    );
     c140_use_space(&mut game, 1, Space::Fishing, Detail::None);
     c140_use_space(&mut game, 2, Space::DayLaborer, Detail::None);
     assert_eq!(game.public.round, 3);
@@ -602,19 +623,37 @@ fn c140_real_web_registered_a060_and_partial_bake() {
     // A physical fireplace also requires an explicit quantity, not max bake.
     let mut physical = session_from_game(game.clone());
     let food_before = physical.game.public.players[0].supply.food;
-    let meeting_food = physical.game.public.accumulations.get(&Space::MeetingPlace)
-        .copied().unwrap_or(0);
+    let meeting_food = physical
+        .game
+        .public
+        .accumulations
+        .get(&Space::MeetingPlace)
+        .copied()
+        .unwrap_or(0);
     physical.play(&json!({"space":Space::MeetingPlace,"detail":Detail::BakeWithSources {
         baking:vec![BakingSourceAllocation {source:BakingSource::Major(Improvement::Fireplace2),grain:1}]
     }})).unwrap();
     assert_eq!(physical.game.public.players[0].supply.grain, 1);
-    assert_eq!(physical.game.public.players[0].supply.food, food_before + meeting_food + 2);
+    assert_eq!(
+        physical.game.public.players[0].supply.food,
+        food_before + meeting_food + 2
+    );
     assert_session_replay(&mut physical);
-    c140_use_space(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor {
-        card_id: "A060".into(),
-    });
-    assert!(!game.public.players[0].improvements.contains(&Improvement::Fireplace2));
-    assert!(game.public.players[0].played_cards.iter().any(|id| id == "A060"));
+    c140_use_space(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "A060".into(),
+        },
+    );
+    assert!(!game.public.players[0]
+        .improvements
+        .contains(&Improvement::Fireplace2));
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A060"));
     c140_use_space(&mut game, 1, Space::Fishing, Detail::None);
     c140_use_space(&mut game, 2, Space::DayLaborer, Detail::None);
     assert_eq!(game.public.round, 4);
@@ -624,8 +663,13 @@ fn c140_real_web_registered_a060_and_partial_bake() {
     let source = BakingSource::Minor(MinorBakingSlot::OrientalFireplace);
     let view = base.view();
     for space in ["meeting_place", "major_improvement"] {
-        assert_eq!(view["detail_hints"][space]["c140_substitute_bake_bread"], true);
-        let hints = view["detail_hints"][space]["c140_baking_sources"].as_array().unwrap();
+        assert_eq!(
+            view["detail_hints"][space]["c140_substitute_bake_bread"],
+            true
+        );
+        let hints = view["detail_hints"][space]["c140_baking_sources"]
+            .as_array()
+            .unwrap();
         assert_eq!(hints.len(), 1);
         assert_eq!(hints[0]["source"], json!(source));
     }
@@ -634,16 +678,23 @@ fn c140_real_web_registered_a060_and_partial_bake() {
         let mut session = base.clone();
         let before = session.game.state_hash();
         for wrong in [
-            vec![BakingSourceAllocation {source:BakingSource::Major(Improvement::Fireplace2), grain:1}],
-            vec![BakingSourceAllocation {source, grain:3}],
+            vec![BakingSourceAllocation {
+                source: BakingSource::Major(Improvement::Fireplace2),
+                grain: 1,
+            }],
+            vec![BakingSourceAllocation { source, grain: 3 }],
             vec![],
         ] {
-            assert!(session.play(&json!({"space":space, "detail":Detail::BakeWithSources {baking:wrong}})).is_err());
+            assert!(session
+                .play(&json!({"space":space, "detail":Detail::BakeWithSources {baking:wrong}}))
+                .is_err());
             assert_eq!(session.game.state_hash(), before);
         }
-        session.play(&json!({"space":space,"detail":Detail::BakeWithSources {
-            baking:vec![BakingSourceAllocation {source,grain:1}]
-        }})).unwrap();
+        session
+            .play(&json!({"space":space,"detail":Detail::BakeWithSources {
+                baking:vec![BakingSourceAllocation {source,grain:1}]
+            }}))
+            .unwrap();
         assert_eq!(session.game.public.players[0].supply.grain, 1);
         assert_eq!(session.game.public.players[0].supply.food, food + 2);
         assert_session_replay(&mut session);

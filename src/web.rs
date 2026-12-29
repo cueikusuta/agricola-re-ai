@@ -847,10 +847,7 @@ fn b097_entry(pending: &PendingDecision) -> Option<usize> {
 
 // Quote the existing registered baking sources, and retain only those for
 // which a one-grain full action or reservation dry run is actually legal.
-fn c140_baking_source_hints(
-    game: &Game,
-    mut legal: impl FnMut(Detail) -> bool,
-) -> Vec<Value> {
+fn c140_baking_source_hints(game: &Game, mut legal: impl FnMut(Detail) -> bool) -> Vec<Value> {
     let player = &game.public.players[0];
     if !crate::alt_action_access::c140_registered_substitute_available(
         game.card_set.card_set(),
@@ -863,15 +860,14 @@ fn c140_baking_source_hints(
         .filter_map(|source| {
             let profile = source.profile()?;
             let detail = Detail::BakeWithSources {
-                baking: vec![crate::baking_capability::BakingSourceAllocation {
-                    source,
-                    grain: 1,
-                }],
+                baking: vec![crate::baking_capability::BakingSourceAllocation { source, grain: 1 }],
             };
-            legal(detail).then(|| json!({
-                "source": source, "max_grain": profile.max_grain,
-                "food_per_grain": profile.food_per_grain,
-            }))
+            legal(detail).then(|| {
+                json!({
+                    "source": source, "max_grain": profile.max_grain,
+                    "food_per_grain": profile.food_per_grain,
+                })
+            })
         })
         .collect()
 }
@@ -887,17 +883,20 @@ fn c140_work_baking_hints(game: &Game, space: Space) -> Vec<Value> {
                         detail: Box::new(detail.clone()),
                         payment: crate::engine::ConstructionPayment::Renovation,
                     })
-                    || game.worker_renovation_quotes(space).into_iter().any(|quote| {
-                        [false, true].into_iter().any(|with_wood| {
-                            validates(Detail::WithConstructionPayment {
-                                detail: Box::new(detail.clone()),
-                                payment: crate::engine::ConstructionPayment::RenovationTo {
-                                    target: quote.target,
-                                    with_wood,
-                                },
+                    || game
+                        .worker_renovation_quotes(space)
+                        .into_iter()
+                        .any(|quote| {
+                            [false, true].into_iter().any(|with_wood| {
+                                validates(Detail::WithConstructionPayment {
+                                    detail: Box::new(detail.clone()),
+                                    payment: crate::engine::ConstructionPayment::RenovationTo {
+                                        target: quote.target,
+                                        with_wood,
+                                    },
+                                })
                             })
                         })
-                    })
             }
             _ => false,
         }
@@ -906,10 +905,12 @@ fn c140_work_baking_hints(game: &Game, space: Space) -> Vec<Value> {
 
 fn c140_round_space_baking_hints(game: &Game, entry: usize) -> Vec<Value> {
     c140_baking_source_hints(game, |detail| {
-        game.clone().resolve_pending_and_resume(PendingResolution::RoundSpace {
-            entry,
-            detail: Some(detail),
-        }).is_ok()
+        game.clone()
+            .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                entry,
+                detail: Some(detail),
+            })
+            .is_ok()
     })
 }
 
@@ -7393,20 +7394,25 @@ impl Session {
             if !input.as_object().is_some_and(|object| object.len() == 2) {
                 return Err("現在のC140のパン焼き選択ではありません。".into());
             }
-            let entry = self.game.pending()
-                .filter(|pending| pending.player == 0 && input["decision_id"].as_u64() == Some(pending.id))
+            let entry = self
+                .game
+                .pending()
+                .filter(|pending| {
+                    pending.player == 0 && input["decision_id"].as_u64() == Some(pending.id)
+                })
                 .and_then(|pending| b097_entry(pending).or_else(|| e152_entry(pending)))
                 .ok_or("現在のC140のパン焼き選択ではありません。")?;
             if c140_round_space_baking_hints(&self.game, entry).is_empty() {
                 return Err("C140のパン焼きができません。".into());
             }
-            let baking = serde_json::from_value(value.clone())
-                .map_err(|_| "窯と小麦の配分が不正です。")?;
+            let baking =
+                serde_json::from_value(value.clone()).map_err(|_| "窯と小麦の配分が不正です。")?;
             let mut next = self.clone();
-            next.game.resolve_pending_and_resume(PendingResolution::RoundSpace {
-                entry,
-                detail: Some(Detail::BakeWithSources { baking }),
-            })?;
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace {
+                    entry,
+                    detail: Some(Detail::BakeWithSources { baking }),
+                })?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());
