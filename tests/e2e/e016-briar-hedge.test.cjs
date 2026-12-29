@@ -48,9 +48,9 @@ test("E016: free outer-edge fences through the browser fence editor", {timeout: 
   view = await drive(
     api,
     played,
-    current => owner(current).supply.wood >= 3 &&
+    current => owner(current).supply.wood >= 4 &&
       current.legal.includes("fencing") && owner(current).pastures.length === 0,
-    current => owner(current).supply.wood < 3
+    current => owner(current).supply.wood < 4
       ? woodAction(current) ?? idleAction(current)
       : idleAction(current),
   );
