@@ -99,7 +99,7 @@ jobs:
               --head-sha "$HEAD_SHA" \
               --evaluate-head-worktree \
               --require-up-to-date \
-              --base-advanced-policy retry \
+              --base-advanced-policy fail \
               --repo "$GITHUB_REPOSITORY" \
               --pr "$PR_NUMBER" \
               --summary "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/ledger-gate.out" 2>&1 || gate_exit_rc=$?
