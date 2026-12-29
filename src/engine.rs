@@ -3900,7 +3900,6 @@ impl Game {
                             0,
                             crate::pending::BeforeWorkStage::Actor,
                             0,
-                            0,
                             before,
                             record,
                         );
