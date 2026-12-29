@@ -2435,6 +2435,102 @@ fn e148_cpu_default(pending: &PendingDecision) -> Option<PendingResolution> {
     }
 }
 
+fn e087_end_offer(game: &Game, pending: &PendingDecision) -> Option<Value> {
+    use crate::cards::per_card_generated::e087;
+    if pending.player != 0 {
+        return None;
+    }
+    if e087::is_order_offer(pending) {
+        return Some(
+            json!({"type":"e087_d130_order","player":0,"source_card":"E087",
+            "decision_id":pending.id,"cards":["D130","E087"]}),
+        );
+    }
+    if !e087::is_offer(pending) {
+        return None;
+    }
+    Some(
+        json!({"type":"work_phase_end_renovate","player":0,"source_card":"E087",
+        "decision_id":pending.id,"options":e087::payment_options(game, pending.player)}),
+    )
+}
+
+fn e087_end_answer(
+    game: &Game,
+    pending: &PendingDecision,
+    input: &Value,
+) -> Result<PendingResolution, String> {
+    use crate::cards::per_card_generated::e087;
+    use crate::work_phase_end_triggers::E087RenovationChoice;
+    check_construction_id(input, pending.id)?;
+    if pending.player != 0 {
+        return Err("現在の労働終了の選択ではありません。".into());
+    }
+    if e087::is_order_offer(pending) {
+        if !input.as_object().is_some_and(|object| object.len() == 2) {
+            return Err("先に解決するカードを選んでください。".into());
+        }
+        let first = input["e087_first"]
+            .as_str()
+            .ok_or("先に解決するカードを選んでください。")?;
+        if !matches!(first, "D130" | "E087") {
+            return Err("提示された効果を選んでください。".into());
+        }
+        return Ok(PendingResolution::Custom {
+            payload: json!({"first":first,"manual":true}),
+        });
+    }
+    if !e087::is_offer(pending) {
+        return Err("現在の改築名人の選択ではありません。".into());
+    }
+    let choice: E087RenovationChoice = serde_json::from_value(input["e087_choice"].clone())
+        .map_err(|_| "改築の軽減資材か辞退を選んでください。")?;
+    let target_house = if choice == E087RenovationChoice::Decline {
+        if !input.as_object().is_some_and(|object| object.len() == 2) {
+            return Err("辞退に改築先を指定できません。".into());
+        }
+        None
+    } else {
+        if !input.as_object().is_some_and(|object| object.len() == 3)
+            || !e087::payment_options(game, pending.player)
+                .iter()
+                .any(|option| {
+                    option["choice"] == input["e087_choice"]
+                        && option["target_house"] == input["target_house"]
+                })
+        {
+            return Err("提示された改築先と軽減資材の組を選んでください。".into());
+        }
+        Some(
+            serde_json::from_value(input["target_house"].clone())
+                .map_err(|_| "改築先が不正です。")?,
+        )
+    };
+    Ok(PendingResolution::E087Renovation {
+        choice,
+        target_house,
+        manual: true,
+    })
+}
+
+fn e087_cpu_end_answer(pending: &PendingDecision) -> Option<PendingResolution> {
+    use crate::cards::per_card_generated::e087;
+    use crate::work_phase_end_triggers::E087RenovationChoice;
+    if pending.player == 0 {
+        return None;
+    }
+    if e087::is_order_offer(pending) {
+        return Some(PendingResolution::Custom {
+            payload: json!({"first":"D130","manual":true}),
+        });
+    }
+    e087::is_offer(pending).then_some(PendingResolution::E087Renovation {
+        choice: E087RenovationChoice::Decline,
+        target_house: None,
+        manual: true,
+    })
+}
+
 fn e148_reserve_stables_offer(pending: &PendingDecision, id: u64) -> Option<Value> {
     if pending.player != 0 || !is_e148_reserve_stables(pending) {
         return None;
@@ -5289,6 +5385,10 @@ impl Session {
                         })?;
                     continue;
                 }
+                if let Some(answer) = e087_cpu_end_answer(pending) {
+                    self.game.resolve_pending_and_resume(answer)?;
+                    continue;
+                }
                 if pending.player != 0 && pending.is_work_phase_rooms() {
                     let PendingKind::BuildRooms { default_sites, .. } = &pending.kind else {
                         return Err("expected room sites".into());
@@ -5800,6 +5900,11 @@ impl Session {
                     "type":"a168_b063_exchange", "player":0, "source_card":"B063",
                     "decision_id":pending.id, "grain":pay_amount, "food":gain_amount,
                 }),
+                PendingKind::WorkPhaseEndOptionalAction { .. }
+                    if crate::cards::per_card_generated::e087::is_offer(pending) =>
+                    e087_end_offer(&self.game, pending).unwrap_or(Value::Null),
+                _ if crate::cards::per_card_generated::e087::is_order_offer(pending) =>
+                    e087_end_offer(&self.game, pending).unwrap_or(Value::Null),
                 PendingKind::BuildRooms {
                     source_card,
                     valid_sites,
@@ -9136,6 +9241,16 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: json!({"confirmed":confirmed}),
                 })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if crate::cards::per_card_generated::e087::is_offer(pending)
+            || crate::cards::per_card_generated::e087::is_order_offer(pending)
+        {
+            let answer = e087_end_answer(&self.game, pending, input)?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(answer)?;
             next.advance_cpu()?;
             *self = next;
             return Ok(());

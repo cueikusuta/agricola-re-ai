@@ -20,11 +20,11 @@ pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
     build_room_with_reed_discount, build_room_with_reed_discount_for_batch, build_stable_with_clay,
     build_stable_with_wood, can_build_room_with_reed_discount, can_pay_room_with_wood,
-    can_renovate_with_cost, check_wood_sites, default_room_build_sites,
+    can_renovate_with_cost, check_wood_sites, default_room_build_sites, e087_renovation_quote,
     free_stable_site_candidates, renovate_for_action, renovate_for_action_with_e123_stack,
     renovate_with_cost, renovation_offer, renovation_quote, room_build_candidates, room_quote,
-    settle_renovation_decision_with_e123_stack, stable_site_available, take_clay_from_cells,
-    work_renovation_quotes, ConstructionQuote,
+    settle_e087_renovation, settle_renovation_decision_with_e123_stack, stable_site_available,
+    take_clay_from_cells, work_renovation_quotes, ConstructionQuote,
 };
 mod fencing;
 use fencing::*;
@@ -2379,7 +2379,9 @@ impl Game {
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         let archway_offer = !crate::returning_home::archway_relocation_offers(self).is_empty();
         let carpenter = crate::cards::per_card_generated::d130::eligible_owner(self);
+        let renovator = crate::cards::per_card_generated::e087::eligible_owner(self);
         if carpenter.is_none()
+            && renovator.is_none()
             && !four_player_offer
             && !archway_offer
             && crate::returning_home::curator_effects(self).is_empty()
@@ -2400,11 +2402,11 @@ impl Game {
             .is_stage_completed(ReturningHomeStage::ReturningHomeStart)
         {
             self.dispatch_work_phase_end()?;
-            if let Some(owner) = carpenter {
-                if let Some(offer) = crate::cards::per_card_generated::d130::offer(self, owner) {
-                    self.pending = Some(offer.clone());
-                    return Ok(Some(Transition::Paused(Box::new(offer))));
-                }
+            if let Some(offer) =
+                crate::cards::per_card_generated::e087::first_end_offer(self, carpenter, renovator)
+            {
+                self.pending = Some(offer.clone());
+                return Ok(Some(Transition::Paused(Box::new(offer))));
             }
         }
         self.run_returning_home_stages(true)?;
@@ -2537,8 +2539,17 @@ impl Game {
         Ok((feeding, breeding))
     }
 
-    pub(crate) fn resume_after_work_phase_rooms(&mut self, manual: bool) -> Result<()> {
-        // Do not re-dispatch work-phase gains or reopen the room offer.
+    pub(crate) fn resume_after_work_phase_rooms(
+        &mut self,
+        manual: bool,
+        remaining: Vec<String>,
+    ) -> Result<()> {
+        // Do not re-dispatch work-phase gains or reopen a consumed offer.
+        if let Some(offer) = crate::cards::per_card_generated::e087::next_end_offer(self, remaining)
+        {
+            self.pending = Some(offer);
+            return Ok(());
+        }
         self.run_returning_home_stages(true)?;
         if self.pending.is_none() {
             if manual && HARVEST_ROUNDS.contains(&self.public.round) {
