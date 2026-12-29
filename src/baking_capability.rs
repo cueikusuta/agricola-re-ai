@@ -1600,6 +1600,23 @@ pub(crate) mod tests {
     /// also starts with the opponent (MeetingPlace user becomes the
     /// next round's start player) and the scripted order above holds.
     pub(crate) fn final_c025_game(owner: usize, registered: bool) -> crate::model::Game {
+        final_c025_game_inner(owner, registered, false)
+    }
+
+    /// Like [`final_c025_game`] with the physical Fireplace2, except the
+    /// owner also plays the bake-exchange card C061 (round 5, at the
+    /// MeetingPlace visit the script already contains), holding the typed
+    /// bake route closed. Playing it through the engine keeps the card
+    /// history consistent, unlike pushing it into `played_cards`.
+    pub(crate) fn final_c025_exchange_game(owner: usize) -> crate::model::Game {
+        final_c025_game_inner(owner, false, true)
+    }
+
+    fn final_c025_game_inner(
+        owner: usize,
+        registered: bool,
+        exchange: bool,
+    ) -> crate::model::Game {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game, Improvement, Space};
         use std::collections::VecDeque;
@@ -1610,7 +1627,9 @@ pub(crate) mod tests {
             set.definitions
                 .push(crate::cards::card_definition("E064").unwrap());
         }
-        let featured: &[&str] = if registered {
+        let featured: &[&str] = if exchange {
+            &["C025", "C061"]
+        } else if registered {
             &["C025", "E064"]
         } else {
             &["C025"]
@@ -1737,7 +1756,16 @@ pub(crate) mod tests {
         // and MeetingPlace, so round 6 starts with the owner.
         owner_q.extend([
             (Space::GrainSeeds, Detail::None),
-            (Space::MeetingPlace, Detail::None),
+            (
+                Space::MeetingPlace,
+                if exchange {
+                    Detail::PlayMinor {
+                        card_id: "C061".into(),
+                    }
+                } else {
+                    Detail::None
+                },
+            ),
         ]);
         opponent_q.extend([
             (Space::Fishing, Detail::None),

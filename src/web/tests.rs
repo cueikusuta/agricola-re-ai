@@ -11355,9 +11355,8 @@ fn last_cpu_c025_uses_max_bake_default_before_manual_harvest() {
 /// the physical max bake) instead of an unsupported view.
 #[test]
 fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
-    use crate::baking_capability::tests::final_c025_game;
-    let mut game = final_c025_game(0, false);
-    game.public.players[0].played_cards.push("C061".into());
+    use crate::baking_capability::tests::final_c025_exchange_game;
+    let game = final_c025_exchange_game(0);
     assert!(
         !crate::baking_capability::can_open_typed_bake_grant(
             game.card_set.card_set(),
@@ -11423,14 +11422,8 @@ fn last_human_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harv
 /// default must resolve through the same recognition widening.
 #[test]
 fn last_cpu_c025_bakes_with_physical_oven_and_exchange_card_before_manual_harvest() {
-    use crate::baking_capability::tests::final_c025_game;
-    let mut game = final_c025_game(1, false);
-    // Move C061 from the undealt pool (where the deal left it) into play so
-    // the card-location partition stays valid.
-    if let Some(pos) = game.cards.undealt.iter().position(|id| id == "C061") {
-        game.cards.undealt.remove(pos);
-    }
-    game.public.players[1].played_cards.push("C061".into());
+    use crate::baking_capability::tests::final_c025_exchange_game;
+    let game = final_c025_exchange_game(1);
     assert!(
         !crate::baking_capability::can_open_typed_bake_grant(
             game.card_set.card_set(),
