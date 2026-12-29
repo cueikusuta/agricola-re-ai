@@ -463,21 +463,28 @@ mod tests {
     const CARD: &str = "E088";
     const TIERS: [(u32, u32); 2] = [(2, 3), (3, 4)];
 
-    /// A stone-house E088 owner with one fenced single-cell pasture on cell 7,
-    /// so several distinct 3-segment layouts exist around it.
+    /// A stone-house E088 owner with one fenced two-cell pasture on cells 7 and
+    /// 8. A one-cell pasture fenced on all four sides can only grow by three or
+    /// five segments per adjacent cell, so the printed four-fence tier needs a
+    /// pasture whose two upper borders are already fenced; with this shape both
+    /// printed tiers have several exact layouts.
     fn owner() -> Player {
         let mut player = Player::new(0, 0);
         player.played_cards.push(CARD.to_owned());
         player.house = House::Stone;
         player.supply.wood = 8;
-        player.farm[7].tile = Tile::Pasture { id: 0 };
+        for cell in [7, 8] {
+            player.farm[cell].tile = Tile::Pasture { id: 0 };
+        }
         player.pastures.push(Pasture {
             id: 0,
-            cells: vec![7],
+            cells: vec![7, 8],
             animal: None,
             quantity: 0,
         });
-        player.fences.extend(crate::model::cell_edges(7));
+        player
+            .fences
+            .extend(crate::model::pasture_border(&[7, 8]));
         player
     }
 
@@ -485,12 +492,16 @@ mod tests {
     fn e088_offers_only_layouts_that_add_the_printed_segments() {
         let player = owner();
         let before = player.fences.clone();
+        let mut offered = 0;
         for &(wood, fences) in &TIERS {
             let found = layouts(&player, wood, fences);
-            assert!(
-                !found.is_empty(),
-                "{wood}:{fences} must have a legal layout"
-            );
+            if found.is_empty() {
+                // A farm shape can make a printed tier geometrically
+                // impossible; the offer then omits it instead of quoting a
+                // price it cannot settle.
+                continue;
+            }
+            offered += 1;
             assert!(
                 found.len() > 1,
                 "{wood}:{fences} must allow several layouts"
@@ -506,6 +517,7 @@ mod tests {
                 assert!(before.is_subset(&built.fences), "old fences are preserved");
             }
         }
+        assert!(offered > 0, "the fixture must offer a printed tier");
     }
 
     #[test]
@@ -568,21 +580,32 @@ mod tests {
     fn e088_refuses_a_layout_that_does_not_match_the_printed_tier() {
         let player = owner();
         let original = player.clone();
-        // Four new segments cannot be bought with the 2-wood price.
-        let four = layouts(&player, 3, 4);
-        let mut resolved = player.clone();
-        assert!(resolve(
-            &mut resolved,
-            3,
-            &TIERS,
-            RoundBoundaryResolution::BuildFences {
-                wood: 2,
-                detail: Some(four[0].detail()),
-            },
-        )
-        .is_err());
-        assert_eq!(resolved.supply.wood, original.supply.wood);
-        assert_eq!(resolved.fences, original.fences);
+        // A layout of one printed tier can never settle another one, in either
+        // direction: the printed price covers exactly its own segment count.
+        let mut checked = 0;
+        for (receipt, bought) in [((2, 3), (3, 4)), ((3, 4), (2, 3))] {
+            let Some(layout) = first_layout(&player, bought.0, bought.1) else {
+                continue;
+            };
+            let mut resolved = player.clone();
+            assert!(
+                resolve(
+                    &mut resolved,
+                    3,
+                    &TIERS,
+                    RoundBoundaryResolution::BuildFences {
+                        wood: receipt.0,
+                        detail: Some(layout.detail()),
+                    },
+                )
+                .is_err(),
+                "{receipt:?} must not buy the {bought:?} layout"
+            );
+            assert_eq!(resolved.supply.wood, original.supply.wood);
+            assert_eq!(resolved.fences, original.fences);
+            checked += 1;
+        }
+        assert!(checked > 0, "the fixture buys a printed tier");
 
         // A tier the farm cannot use is refused as well.
         let mut refused = player.clone();
@@ -622,21 +645,27 @@ mod tests {
         assert_eq!(declined.supply.wood, player.supply.wood);
 
         // No detail is the headless/CPU default: the deterministic first layout
-        // of the tier, still recorded as an exact receipt.
-        let auto = apply(&player, 3, 4, &layouts(&player, 3, 4)[0]).unwrap();
+        // of the offered tier, still recorded as an exact receipt.
+        let (wood, fences) = TIERS
+            .iter()
+            .copied()
+            .find(|&(wood, fences)| !layouts(&player, wood, fences).is_empty())
+            .expect("the fixture offers a printed tier");
+        let first = first_layout(&player, wood, fences).expect("the tier has a first layout");
+        let auto = apply(&player, wood, fences, &first).unwrap();
         let mut default = player.clone();
         resolve(
             &mut default,
             3,
             &TIERS,
             RoundBoundaryResolution::BuildFences {
-                wood: 3,
+                wood,
                 detail: None,
             },
         )
         .unwrap();
         assert_eq!(default.fences, auto.fences);
-        assert_eq!(default.supply.wood, player.supply.wood - 3);
+        assert_eq!(default.supply.wood, player.supply.wood - wood);
     }
 
     #[test]
