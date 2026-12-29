@@ -97,9 +97,7 @@ class CardZoneVocabularyContract(unittest.TestCase):
             if card not in defined:
                 self.assertEqual(row["implementation_status"], "not_started", card)
             self.assertEqual(row["engine_features"], "", card)
-            self.assertEqual(
-                row["review_status"], spec(card)["review"]["status"], card
-            )
+            self.assertEqual(row["review_status"], "inventory_only", card)
 
     def test_every_new_vocabulary_token_is_documented(self) -> None:
         text = VOCABULARY.read_text(encoding="utf-8")

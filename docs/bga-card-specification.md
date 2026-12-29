@@ -37,9 +37,9 @@ C帯を含む各JSONの出典は `bga.references` にカード単位で記録す
   **`left_neighbor_hand` は各デッキの `001`–`009`（矢印アイコンの traveling カード）だけに使う**（Lookout 公式付録）。
   番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
   `left_neighbor_hand` をエラーにする（Issue #715）。
-- `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。仕様 JSON の `review.status` が正本であり、台帳 `review_status` は `scripts/sync_card_review_status.py` でスコープ内カードを写したミラーとする（一括同期は Ledger pre-merge gate のカードスコープ制約により T3 集約で扱う）。
+- `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。`implemented`→`tested` の受入条件は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) を参照。
-- `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。契約 JSON `data/bga-card-tests/<ID>.json` は Rust シナリオテストへ移行したカードでも退役させず、`test_case_ids` と一致するケースを保持する（2026-12-29 方針、[データ棚卸し](card-data-reconciliation-2026-12-29.md)）。
+- `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。
 - `review.web_test_status` / `review.simulator_test_status`: カードごとの Web テストとシミュレータ（Rust エンジン）テストの実施状況。値は `not_run` / `passed` / `failed` / `not_applicable` の4種で、台帳 `data/bga-card-base-ledger.csv` の同名列入と一致させる。`passed` は証拠があるカードだけに付ける（Web: `tests/e2e/` のカード別 E2E ファイルまたは `src/web/tests.rs`・`src/web/tests/` のカード別テスト関数。シミュレータ: `scripts/check_bga_card_status_consistency.py` の `SourceIndex` が検出する専用の Rust テスト）。根拠の検査は `scripts/check_card_test_status.py` が行う。
 - `review.implementation_status` は台帳 `data/bga-card-base-ledger.csv` の同名列と同じ値でなければならない。機械的整合の判定方法、CIゲート、移行経緯は [`docs/rust-effect-migration.md`](rust-effect-migration.md)、`tested` 受入の条件は [`docs/card-acceptance-policy.md`](card-acceptance-policy.md) を参照。
 

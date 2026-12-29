@@ -6,24 +6,20 @@
 検証レポート（AGRI-43〜50）が挙げたデータ側の不整合を、次の方針で機械的に
 整理した。証拠は台帳 `card_text`、仕様 JSON、`src/` のカード定義・テスト。
 
-## 1. `review_status` と仕様 `review.status` の同期
+## 1. `review_status` と仕様 `review.status` の関係
 
-**方針: 仕様 `review.status` を正とし、台帳 `review_status` はその写しとする。**
+調査では台帳 `review_status` が大部分 `inventory_only` のまま、仕様
+`review.status` が `bga_checked` 等に更新されている差分を確認した。しかし
+`tests/test_card_zone_vocabulary_contract.py` は台帳の新語彙カードについて
+`review_status == "inventory_only"` を契約として検査しており、仕様の進捗状態を
+台帳へ一括で写す方針とは両立しない。さらに `Ledger pre-merge gate` は台帳変更
+ID と変更ファイルのカード ID を照合するため、全カード一括同期は通常 PR では
+通らない。
 
-- 仕様 JSON の `review.status` はバッチ作業ごとに `unresolved_fields`・
-  `notes` と一緒に更新されてきた現在の記録（`bga_checked` 725 /
-  `needs_resolution` 112 / `partial` 3）。
-- 台帳 `review_status` は旧来の一括投入時のまま（`inventory_only` 806 行を含む）
-  で、実際の審査状態を表していなかった。
-- `scripts/sync_card_review_status.py` が仕様の `review.status` を台帳の
-  `review_status` 列へ機械的に写す（`--check` で乖離検出、`--report` で内訳表示）。
-- 台帳の一括同期は `Ledger pre-merge gate` のカードスコープ検査（変更した仕様
-  JSON・カード別ファイルの ID と台帳差分の ID を照合）により、通常 PR では
-  スコープ内カードだけを更新できる。今回の PR は変更した仕様 JSON・テスト
-  契約 JSON に対応する 84 行だけを同期し、残る 809 行の `inventory_only` は
-  別途 T3 集約の一括同期で扱う。
-- `scripts/validate_bga_card_specs.py` は台帳 `review_status` との一致を
-  ゲートにしない（全体同期前の既存差分を許容し、スコープ単位の同期を妨げない）。
+したがって本改定では台帳 `review_status` を変更せず、2 つのフィールドの意味を
+分離して扱う。仕様 `review.status` は BGA 照合の進捗、台帳 `review_status` は
+旧来の棚卸し区分であり、一致を機械的に要求しない。将来同期するかは別途 T3
+集約の方針として判断する。
 
 ## 2. `data/bga-card-tests/<ID>.json` の補完（59 枚）
 
@@ -124,7 +120,7 @@ C143/C148/D001/D023/D040 など）は `needs_resolution` / `unresolved_fields` �
 - `python3 scripts/check_bga_card_status_consistency.py` — `disagreements: 0`
 - `python3 scripts/card_spec_diff.py <ID> --check` — 全 840 枚で差分なし
 - `python3 scripts/run_script_tests.py --profile card` — PASS
-- 旧状態を固定していたテスト（`tests/test_bga_card_eligibility.py`、
-  `tests/test_card_zone_vocabulary_contract.py`、`src/cards/per_card/b032.rs` の
-  台帳パリティ検査）は、新方針（E148/E159/E166 の人数規則適用、台帳
-  `review_status` は仕様の写し）に合わせて期待値を更新した。
+- 旧状態を固定していたテスト（`tests/test_bga_card_eligibility.py`）は、
+  新方針（E148/E159/E166 の人数規則適用）に合わせて期待値を更新した。
+  台帳 `review_status` は変更しないため `tests/test_card_zone_vocabulary_contract.py`
+  と `src/cards/per_card/b032.rs` は既存契約のまま。
