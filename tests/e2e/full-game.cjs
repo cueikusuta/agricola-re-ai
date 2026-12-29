@@ -703,6 +703,29 @@ async function runGame(page, options) {
           document.querySelector("#notice")?.textContent.trim() !== before, notice);
         continue;
       }
+      // D107's existing returning-home choice now reaches the browser.
+      // Recognize only its exact two options; keep unknown decisions fatal.
+      if (notice === "帰宅フェイズ：任意の効果を選ぶか、辞退してください。") {
+        const buttons = (await actions.getByRole("button").allTextContents()).map(text => text.trim());
+        if (buttons.length === 3 && buttons.includes("discard_all_clay_for_food")
+            && buttons.includes("discard_all_clay_for_points") && buttons.includes("辞退する")) {
+          const response = page.waitForResponse(item =>
+            new URL(item.url()).pathname === "/api/decision"
+            && item.request().method() === "POST", { timeout: 15000 });
+          traffic.submits++;
+          noteAction("confirm:D107-returning-home-decline");
+          await actions.getByRole("button", { name: "辞退する", exact: true }).click();
+          const result = await response;
+          const answer = result.request().postDataJSON();
+          assert.ok(Number.isSafeInteger(answer.decision_id) && answer.decision_id > 0,
+            "D107 decline answers the live decision ID");
+          assert.equal(answer.returning_home_response, null);
+          assert.ok(result.ok(), "D107 decline was accepted by the server");
+          await page.waitForFunction(before =>
+            document.querySelector("#notice")?.textContent.trim() !== before, notice);
+          continue;
+        }
+      }
       const buttons = await actions.getByRole("button").allTextContents();
       assert.fail("Unsupported explicitly displayed decision: " + notice
         + "; controls: " + buttons.join(", "));
