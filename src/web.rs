@@ -6148,6 +6148,45 @@ impl Session {
             && self.game.log.events.iter().all(|event| event.player != Some(0))
     }
 
+    /// C064 穀物蒸留酒製造所's optional round-start choice is recorded ahead
+    /// of the round (the round-start dispatcher cannot pause). Offer the
+    /// upcoming round's pay/skip decision while the owner can still answer.
+    fn c064_plan_offer(&self) -> Option<Value> {
+        if self.pending.is_some()
+            || self.game.pending().is_some()
+            || self.game.public.finished
+            || !self.human_turn()
+        {
+            return None;
+        }
+        let player = self.game.public.players.first()?;
+        if !player.played_cards.iter().any(|id| id == "C064") {
+            return None;
+        }
+        let next_round = self.game.public.round.checked_add(1)?;
+        if next_round > 14 {
+            return None;
+        }
+        if player
+            .round_start_plans
+            .plans_by_card_and_round
+            .get("C064")
+            .is_some_and(|rounds| rounds.contains_key(&next_round))
+        {
+            return None;
+        }
+        Some(json!({
+            "type": "c064_plan",
+            "decision_id": next_round,
+            "round": next_round,
+            "cost_good": "grain",
+            "cost_amount": 1,
+            "food_per_space": 1,
+            "rounds": 4,
+            "can_pay": player.supply.get(Good::Grain) >= 1,
+        }))
+    }
+
     pub fn view(&self) -> Value {
         let human_turn = self.human_turn();
         let decision = match &self.pending {
@@ -6744,6 +6783,10 @@ impl Session {
                 "phase": "breeding",
                 "preview": action.preview(&self.game, Some(feeding)).expect("validated plans"),
             }),
+        };
+        let decision = match decision {
+            None => self.c064_plan_offer(),
+            other => other,
         };
         let detail_hints = if human_turn {
             let mut map = serde_json::Map::new();
@@ -9324,6 +9367,26 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(pay) = input.get("c064_pay").and_then(Value::as_bool) {
+            if self.pending.is_some() {
+                return Err("現在の穀物蒸留酒製造所の選択ではありません。".into());
+            }
+            let offer = self
+                .c064_plan_offer()
+                .ok_or("現在の穀物蒸留酒製造所の選択ではありません。")?;
+            let round = offer["decision_id"].as_u64().unwrap_or(0) as u8;
+            if input.get("decision_id").and_then(Value::as_u64) != Some(u64::from(round)) {
+                return Err("現在の穀物蒸留酒製造所の選択ではありません。".into());
+            }
+            use crate::future_delivery_ops::RoundStartPlanChoice;
+            let choice = if pay {
+                RoundStartPlanChoice::Pay
+            } else {
+                RoundStartPlanChoice::Skip
+            };
+            self.game.public.players[0].record_round_start_plan("C064", round, choice);
+            return Ok(());
+        }
         if let Some(value) = input.get("c147_animal_option") {
             if !input.as_object().is_some_and(|input| input.len() == 2) {
                 return Err("現在の家畜追加選択ではありません。".into());
