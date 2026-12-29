@@ -488,6 +488,20 @@ mod tests {
             assert!(!receipt.baked_for_post_work());
             receipt.site_manager_baked = true;
             assert!(receipt.baked_for_post_work());
+
+            // Resolve the real child decision too, including the last-worker
+            // continuation. The exchange must be offered and paid exactly once.
+            assert_eq!(
+                game.resolve_pending_and_resume(
+                    PendingResolution::AfterBakeBreadOptionalExchange { confirmed: true },
+                )
+                .unwrap(),
+                Transition::Completed
+            );
+            let owner = &game.public.players[0];
+            assert_eq!((owner.supply.grain, owner.supply.food), (0, food + 4));
+            assert_eq!(owner.bonus_points, 1);
+            assert!(game.pending.is_none());
         }
     }
 
