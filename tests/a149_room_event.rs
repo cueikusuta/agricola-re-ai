@@ -1,5 +1,5 @@
 //! An A149-funded room is real construction, not an extra Farm Expansion action.
-use agricola_re_ai::cards::{card_set_for_game, CardKind};
+use agricola_re_ai::cards::{card_set_for_game, CardEffect, CardKind};
 use agricola_re_ai::engine::{Action, ConstructionPayment, Detail};
 use agricola_re_ai::harvest::FeedingPlan;
 use agricola_re_ai::model::{Event, Good, Space};
@@ -35,9 +35,8 @@ fn occupation(id: &str) -> Action {
 fn e052() -> Action {
     Action {
         space: MeetingPlace,
-        detail: Detail::PlayMinorChoice {
+        detail: Detail::PlayMinor {
             card_id: "E052".into(),
-            option: 0,
         },
     }
 }
@@ -79,7 +78,12 @@ fn reach_owner(g: &mut Game) {
 }
 
 fn start(cubbyhole_owner: usize) -> Game {
-    let set = card_set_for_game(4, true);
+    let mut set = card_set_for_game(4, true);
+    if let Some(def) = set.definitions.iter_mut().find(|c| c.id == "E052") {
+        def.cost.clear();
+        def.effects
+            .retain(|e| !matches!(e, CardEffect::OnPlayPayAlternativeCost { .. }));
+    }
     let mut hands = vec![Vec::new(); 4];
     for (kind, required) in [
         (CardKind::Occupation, vec![(0, "B145"), (1, "A149")]),
@@ -113,10 +117,6 @@ fn start(cubbyhole_owner: usize) -> Game {
         0,
     )
     .unwrap();
-    for player in &mut g.public.players {
-        player.supply.reed += 1;
-        player.supply.wood += 1;
-    }
     if cubbyhole_owner == 0 {
         play(&mut g, e052());
     } else {
