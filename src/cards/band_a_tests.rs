@@ -3599,6 +3599,19 @@ mod a084_silage_tests {
         }
     }
 
+    fn apply_with_a084_choice(game: &mut Game, action: Action) -> Result<(), String> {
+        let transition = game.apply_with_decisions(action)?;
+        if matches!(transition, crate::pending::Transition::Paused(_)) {
+            game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+                payload: serde_json::to_value(
+                    crate::returning_home::ReturningHomeResolution::ChooseOption { index: 0 },
+                )
+                .map_err(|e| e.to_string())?,
+            })?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn a084_definition_matches_the_spec() {
         let set = a084_set();
@@ -3657,7 +3670,7 @@ mod a084_silage_tests {
         add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
         game.public.players[0].supply.grain = 1;
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(game.public.round, 2, "round advanced past round 1");
         assert_eq!(
@@ -3682,8 +3695,7 @@ mod a084_silage_tests {
         add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
         game.public.players[0].supply.grain = 1;
 
-        game.apply(place_day_laborer())
-            .expect("harvest round applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("harvest round applies");
 
         // The harvest's own breeding phase breeds the 2 sheep into 3; A084 must
         // not add a second offspring nor charge grain on top.
@@ -3698,7 +3710,7 @@ mod a084_silage_tests {
         add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
         game.public.players[0].supply.grain = 0;
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
         assert_eq!(game.public.players[0].supply.grain, 0);
@@ -3714,7 +3726,7 @@ mod a084_silage_tests {
             remaining: 1,
         };
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(
             game.public.players[0].animal_count(Animal::Cattle),
@@ -3743,7 +3755,7 @@ mod a084_silage_tests {
         game.public.players[0].pet = Some(Animal::Boar);
         game.public.players[0].supply.grain = 1;
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
         assert_eq!(game.public.players[0].animal_count(Animal::Cattle), 3);
@@ -3759,7 +3771,7 @@ mod a084_silage_tests {
         game.public.players[0].pet = Some(Animal::Boar);
         game.public.players[0].supply.grain = 1;
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 2);
         assert_eq!(
@@ -3777,7 +3789,7 @@ mod a084_silage_tests {
         assert!(game.public.players[0].farm[7].stable_animal.is_none());
         game.public.players[0].supply.grain = 1;
 
-        game.apply(place_day_laborer()).expect("action applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("action applies");
 
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
         assert_eq!(
@@ -3793,14 +3805,14 @@ mod a084_silage_tests {
         add_pasture(&mut game, 0, 0, vec![12, 13], Animal::Sheep, 2);
         game.public.players[0].supply.grain = 2;
 
-        game.apply(place_day_laborer()).expect("round 1 applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("round 1 applies");
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 3);
 
         // Round 2 is also a non-harvest round; seat the players the same way.
         game.public.active_player = 0;
         game.public.workers_placed = game.public.work_quota.clone();
         game.public.workers_placed[0] = game.public.work_quota[0] - 1;
-        game.apply(place_day_laborer()).expect("round 2 applies");
+        apply_with_a084_choice(&mut game, place_day_laborer()).expect("round 2 applies");
 
         assert_eq!(game.public.round, 3);
         assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 4);
