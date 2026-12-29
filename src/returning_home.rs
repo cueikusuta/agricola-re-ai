@@ -1768,13 +1768,19 @@ pub(crate) fn straw_hat_relocation_offers(game: &Game) -> Vec<ScheduledHomeEffec
 pub(crate) fn straw_hat_free_spaces(game: &Game, owner: usize) -> Vec<Space> {
     let mut quote = game.search_clone();
     quote.public.active_player = owner;
-    quote.available_spaces_for_resume()
+    quote
+        .available_spaces_for_resume()
         .into_iter()
-        .filter(|space| !space.is_virtual_action_space()
-            && *space != Space::Farmland
-            && !game.public.used.contains(space)
-            && game.public.space_occupants.get(space).copied().unwrap_or(0) == 0
-            && !game.public.round_placement_history.is_blocked_after_retrieval(*space))
+        .filter(|space| {
+            !space.is_virtual_action_space()
+                && *space != Space::Farmland
+                && !game.public.used.contains(space)
+                && game.public.space_occupants.get(space).copied().unwrap_or(0) == 0
+                && !game
+                    .public
+                    .round_placement_history
+                    .is_blocked_after_retrieval(*space)
+        })
         .collect()
 }
 
@@ -2864,14 +2870,19 @@ pub fn apply_returning_home_resolution(
             }
             let owner = effect.owner;
             if !straw_hat_free_spaces(game, owner).contains(&target) {
-                return Err("Straw Hat relocation target is no longer available to the owner".into());
+                return Err(
+                    "Straw Hat relocation target is no longer available to the owner".into(),
+                );
             }
             let detail = match payload.get("detail") {
                 None => crate::engine::Detail::None,
                 Some(value) => serde_json::from_value(value.clone())
                     .map_err(|err| format!("invalid Straw Hat action detail: {err}"))?,
             };
-            let second = crate::engine::Action { space: target, detail };
+            let second = crate::engine::Action {
+                space: target,
+                detail,
+            };
             // Validate the target before mutating anything so a refused
             // move leaves the live game (and pending) untouched.
             {

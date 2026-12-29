@@ -8179,18 +8179,26 @@ impl Session {
                     } else {
                         let (space_value, detail) = match response.as_object() {
                             Some(object) if object.len() == 2 => (
-                                object.get("space").cloned().ok_or("移動先を選んでください。")?,
-                                Some(serde_json::from_value::<Detail>(
-                                    object.get("detail").cloned().ok_or("行動の詳細を指定してください。")?
-                                ).map_err(|_| "移動先の詳細が不正です。")?),
+                                object
+                                    .get("space")
+                                    .cloned()
+                                    .ok_or("移動先を選んでください。")?,
+                                Some(
+                                    serde_json::from_value::<Detail>(
+                                        object
+                                            .get("detail")
+                                            .cloned()
+                                            .ok_or("行動の詳細を指定してください。")?,
+                                    )
+                                    .map_err(|_| "移動先の詳細が不正です。")?,
+                                ),
                             ),
                             None => (response.clone(), None),
                             _ => return Err("移動先の詳細が不正です。".into()),
                         };
-                        let target: Space =
-                            serde_json::from_value(space_value).map_err(|_| {
-                                "移動先を選ぶか、食料1を得るか、辞退してください。".to_string()
-                            })?;
+                        let target: Space = serde_json::from_value(space_value).map_err(|_| {
+                            "移動先を選ぶか、食料1を得るか、辞退してください。".to_string()
+                        })?;
                         if !candidate_spaces.contains(&target) {
                             return Err("そのマスへは移動できません。".into());
                         }
@@ -8198,7 +8206,8 @@ impl Session {
                             .map_err(|e| e.to_string())?;
                         p["space"] = serde_json::to_value(target).map_err(|e| e.to_string())?;
                         if let Some(detail) = detail {
-                            p["detail"] = serde_json::to_value(detail).map_err(|e| e.to_string())?;
+                            p["detail"] =
+                                serde_json::to_value(detail).map_err(|e| e.to_string())?;
                         }
                         p
                     }

@@ -14708,7 +14708,6 @@ fn d115_real_web_r7_breeding_sow_enforces_cap_and_cpu_decline() {
     );
 }
 
-
 #[test]
 fn e010_real_web_r3_owner_builds_room_with_native_detail_after_other_last_worker() {
     use crate::cards::{card_set_for_game, CardKind};
@@ -14716,21 +14715,40 @@ fn e010_real_web_r3_owner_builds_room_with_native_detail_after_other_last_worker
     assert!(set.definition("E010").is_some());
     let mut hands = vec![vec!["E010".to_owned()], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut deck = set.definitions.iter().filter(|c| c.kind == kind && c.id != "E010");
+        let mut deck = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && c.id != "E010");
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let count = if seat == 0 && kind == CardKind::MinorImprovement { 6 } else { 7 };
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
             hand.extend(deck.by_ref().take(count).map(|c| c.id.clone()));
         }
     }
     let mut game = Game::with_cards_and_hands_with_start_player(
-        Config { players: 2, seed: 10003, additional_action_space_enabled: false },
-        set, hands, 0,
-    ).unwrap();
+        Config {
+            players: 2,
+            seed: 10003,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
     a129_use_space(&mut game, 0, Space::ReedBank, Detail::None);
     a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
-    a129_use_space(&mut game, 0, Space::MeetingPlace, Detail::PlayMinor {
-        card_id: "E010".to_owned(),
-    });
+    a129_use_space(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "E010".to_owned(),
+        },
+    );
     a129_use_space(&mut game, 1, Space::Fishing, Detail::None);
     a129_use_space(&mut game, 0, Space::Forest, Detail::None);
     a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
@@ -14740,10 +14758,15 @@ fn e010_real_web_r3_owner_builds_room_with_native_detail_after_other_last_worker
     a129_use_space(&mut game, 1, Space::ClayPit, Detail::None);
     a129_use_space(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
     assert_eq!(game.public.active_player, 1);
-    let transition = game.apply_with_decisions(Action {
-        space: Space::Fishing, detail: Detail::None,
-    }).unwrap();
-    assert!(matches!(transition, Transition::Paused(ref p) if p.player == 0 && crate::returning_home::is_straw_hat_offer(p)));
+    let transition = game
+        .apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+    assert!(
+        matches!(transition, Transition::Paused(ref p) if p.player == 0 && crate::returning_home::is_straw_hat_offer(p))
+    );
     assert_eq!(game.public.round, 3);
     assert_eq!(game.public.players[0].supply.wood, 6);
     assert_eq!(game.public.players[0].supply.reed, 2);
@@ -14753,8 +14776,14 @@ fn e010_real_web_r3_owner_builds_room_with_native_detail_after_other_last_worker
     let view = session.view();
     let decision = &view["decision"];
     assert_eq!(decision["source_card"], "E010");
-    assert!(decision["options"].as_array().unwrap().contains(&json!(Space::FarmExpansion)));
-    assert!(view["detail_hints"]["farm_expansion"]["room_cells"].as_array().unwrap().contains(&json!(1)));
+    assert!(decision["options"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(Space::FarmExpansion)));
+    assert!(view["detail_hints"]["farm_expansion"]["room_cells"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(1)));
     let id = decision["decision_id"].as_u64().unwrap();
     let before = session.game.state_hash();
     assert!(session.resolve_decision(&json!({
@@ -14766,10 +14795,12 @@ fn e010_real_web_r3_owner_builds_room_with_native_detail_after_other_last_worker
     let mut restored = Session::new(session.game.config.clone()).unwrap();
     restored.import_save(&save).unwrap();
     assert_eq!(restored.view()["decision"], *decision);
-    restored.resolve_decision(&json!({
-        "decision_id":id,"returning_home_response":{"space":Space::FarmExpansion,
-            "detail":Detail::Build {rooms:vec![1],stables:vec![]}}
-    })).unwrap();
+    restored
+        .resolve_decision(&json!({
+            "decision_id":id,"returning_home_response":{"space":Space::FarmExpansion,
+                "detail":Detail::Build {rooms:vec![1],stables:vec![]}}
+        }))
+        .unwrap();
     assert_eq!(restored.game.public.players[0].rooms(), 3);
     assert_eq!(restored.game.public.players[0].supply.wood, 1);
     assert_eq!(restored.game.public.players[0].supply.reed, 0);
