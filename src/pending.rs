@@ -1382,6 +1382,24 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if let PendingKind::HarvestDecisionWindow(payload) = &self.kind {
+            if payload.offer.card_id == "C113" {
+                return Some(PendingResolution::HarvestDecisionWindow {
+                    choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Accept,
+                    chosen_follow_up: None,
+                    sites: Vec::new(),
+                });
+            }
+        }
+        if let PendingKind::Custom { source_card, .. } = &self.kind {
+            if matches!(source_card.as_str(), "A084" | "C084")
+                && crate::returning_home::is_returning_home_choice_offer(self)
+            {
+                return Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"action":"choose_option","index":0}),
+                });
+            }
+        }
         if self.is_c015_market_placement() {
             let PendingKind::Custom { payload, .. } = &self.kind else {
                 unreachable!()
@@ -1902,6 +1920,16 @@ impl PendingKind {
                 options,
             } if source_card == "A142" => options
                 .last()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            // A086 調教師: the one-shot headless path takes the printed first
+            // option (wood), matching the legacy deterministic default while
+            // interactive callers receive the full choice.
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "A086" => options
+                .first()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
             // D119 森の労役者: the printed either/or offer defaults to the

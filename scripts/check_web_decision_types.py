@@ -34,7 +34,6 @@ UNSUPPORTED_TYPE = "unsupported"
 UNHANDLED_ALLOWLIST = {
     "apiary_sow": "existing unhandled view",
     "plow_fields": "existing unhandled view (PaidPlow uses paid_plow/additional_plow)",
-    "spend_resource": "existing unhandled view (shared with C057 etc.)",
 }
 UNHANDLED_PENDING_ALLOWLIST = {
     "a092_adopt_newborn": "existing custom pending without a Web view",

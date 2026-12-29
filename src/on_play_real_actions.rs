@@ -324,7 +324,7 @@ pub(crate) fn post_play_offer(
     // another decision must offer the same purchase. Other
     // `OnPlayExchangeGain` cards keep their unconditional-if-affordable
     // resolution and fall through to the shelter check below.
-    if card.id == "C057" {
+    if matches!(card.id.as_str(), "C057" | "C143") {
         if let CardEffect::OnPlayExchangeGain {
             give,
             give_amount,
