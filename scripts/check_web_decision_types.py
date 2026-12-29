@@ -68,7 +68,6 @@ PENDING_KIND_ALLOWLIST = {
     "SowOneField": "existing pending kind without a Web view",
     "ReturnStables": "existing pending kind without a Web view",
     "AfterImprovementPrintedCostGain": "existing pending kind without a Web view",
-    "BeforeWorkPhaseWorkerPlacement": "existing pending kind without a Web view",
     "DiscountedImprovementAction": "E130: existing pending kind without a Web view",
 }
 RETURNING_HOME_OP_ALLOWLIST = {}
