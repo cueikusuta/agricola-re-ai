@@ -3121,9 +3121,11 @@ impl Session {
                 game.pending().ok_or("削り馬の選択がありません。")?,
                 *id,
             )?,
-            Some("before_bake_bread_optional_exchange") => {
-                before_bake_bread_exchange_answer(input, game.pending().ok_or("パン焼き前の交換がありません。")?, *id)?
-            }
+            Some("before_bake_bread_optional_exchange") => before_bake_bread_exchange_answer(
+                input,
+                game.pending().ok_or("パン焼き前の交換がありません。")?,
+                *id,
+            )?,
             Some("b026_fences") => b026_answer(input, *id)?,
             Some("c147_animal_placement") => {
                 if !input.as_object().is_some_and(|input| input.len() == 2) {
@@ -3847,8 +3849,10 @@ fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
 
 fn before_bake_bread_exchange_pending(pending: &PendingDecision, player: usize) -> bool {
     pending.player == player
-        && (matches!(&pending.kind, PendingKind::BeforeBakeBreadOptionalExchange { .. })
-            || matches!(&pending.kind, PendingKind::BeforeWorkerExchange {
+        && (matches!(
+            &pending.kind,
+            PendingKind::BeforeBakeBreadOptionalExchange { .. }
+        ) || matches!(&pending.kind, PendingKind::BeforeWorkerExchange {
                 source_card, pay_good: Good::Clay, pay_amount: 1,
                 gain_good: Good::Grain, gain_amount: 1, ..
             } if source_card == "D066"))
@@ -3862,18 +3866,46 @@ fn before_bake_bread_exchange_view(
     if !before_bake_bread_exchange_pending(pending, 0) {
         return None;
     }
-    let (source_card, give, give_amount, receive, receive_amount, bonus_points) = match &pending.kind {
-        PendingKind::BeforeBakeBreadOptionalExchange {
-            source_card, give, give_amount, receive, receive_amount, bonus_points,
-        } => (source_card, *give, *give_amount, *receive, *receive_amount, *bonus_points),
-        PendingKind::BeforeWorkerExchange { source_card, pay_good, pay_amount, gain_good, gain_amount, .. } =>
-            (source_card, *pay_good, *pay_amount, *gain_good, *gain_amount, 0),
-        _ => return None,
-    };
-    Some(json!({"type":"before_bake_bread_optional_exchange", "player":0,
+    let (source_card, give, give_amount, receive, receive_amount, bonus_points) =
+        match &pending.kind {
+            PendingKind::BeforeBakeBreadOptionalExchange {
+                source_card,
+                give,
+                give_amount,
+                receive,
+                receive_amount,
+                bonus_points,
+            } => (
+                source_card,
+                *give,
+                *give_amount,
+                *receive,
+                *receive_amount,
+                *bonus_points,
+            ),
+            PendingKind::BeforeWorkerExchange {
+                source_card,
+                pay_good,
+                pay_amount,
+                gain_good,
+                gain_amount,
+                ..
+            } => (
+                source_card,
+                *pay_good,
+                *pay_amount,
+                *gain_good,
+                *gain_amount,
+                0,
+            ),
+            _ => return None,
+        };
+    Some(
+        json!({"type":"before_bake_bread_optional_exchange", "player":0,
         "source_card":source_card, "decision_id":id, "cancellable":cancellable,
         "give":give, "give_amount":give_amount, "receive":receive,
-        "receive_amount":receive_amount, "bonus_points":bonus_points}))
+        "receive_amount":receive_amount, "bonus_points":bonus_points}),
+    )
 }
 
 fn before_bake_bread_exchange_answer(
@@ -3892,10 +3924,12 @@ fn before_bake_bread_exchange_answer(
         .and_then(Value::as_bool)
         .ok_or("交換するか辞退してください。")?;
     match &pending.kind {
-        PendingKind::BeforeWorkerExchange { .. } =>
-            Ok(PendingResolution::BeforeWorkerExchange { take: confirmed }),
-        PendingKind::BeforeBakeBreadOptionalExchange { .. } =>
-            Ok(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed }),
+        PendingKind::BeforeWorkerExchange { .. } => {
+            Ok(PendingResolution::BeforeWorkerExchange { take: confirmed })
+        }
+        PendingKind::BeforeBakeBreadOptionalExchange { .. } => {
+            Ok(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed })
+        }
         _ => Err("パン焼き前の交換がありません。".into()),
     }
 }
