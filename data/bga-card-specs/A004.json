@@ -137,7 +137,7 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "tested",
-    "web_test_status": "not_run",
+    "web_test_status": "failed",
     "simulator_test_status": "passed",
     "notes": "Gain 1 wood per room; if rooms exceed people, gain 1 extra wood; pass left."
   }
