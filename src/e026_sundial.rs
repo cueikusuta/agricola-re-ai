@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn e026_definition_is_registered_with_the_round_set() {
-        let set = card_set_for_game(3, true);
+        let set = crate::cards::card_set_full_catalog();
         let definition = set.definition(ID).expect("E026 registered");
         assert!(definition.effects.iter().any(|effect| matches!(
             effect,
