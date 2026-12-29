@@ -17231,10 +17231,7 @@ fn c064_web_records_the_round_start_pay_plan_and_schedules_food() {
         grain_before - 1
     );
     for target in round + 1..=round + 4 {
-        let deliveries = session
-            .game
-            .public
-            .players[0]
+        let deliveries = session.game.public.players[0]
             .round_space_deliveries
             .get(&(target as u8))
             .unwrap_or_else(|| panic!("round {target} keeps the scheduled food"));
